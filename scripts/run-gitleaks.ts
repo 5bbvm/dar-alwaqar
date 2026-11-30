@@ -18,7 +18,7 @@ if (mode === 'history') {
   }
 }
 
-const binary = process.env['GITLEAKS_BIN'] ?? 'gitleaks';
+const binary = process.env['GITLEAKS_BIN'] || 'gitleaks';
 const result = spawnSync(binary, gitleaksArgs(mode), { stdio: 'inherit' });
 if (result.error !== undefined) {
   process.stderr.write(`${installHint()}\n`);

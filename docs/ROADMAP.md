@@ -24,7 +24,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - Each decision is either confirmed or replaced through a new entry in DECISIONS.md.
   - Nothing is scaffolded before this ticket is approved.
 
-### ☐ T0.1 Workspace and tooling
+### ☑ T0.1 Workspace and tooling
 
 - **Goal:** set up the monorepo, strict TypeScript, linting and formatting, tests, supply-chain settings (D-024), a pre-commit secret check (D-036), a git-ignored `security-reports/` folder (D-037), and a single check command.
 - **Acceptance:** a clean clone installs and passes the check. Any lint, type or test failure fails the check.

@@ -30,7 +30,7 @@ describe('gitleaksArgs', () => {
 // Runs the real binary against the project's .gitleaks.toml. Values are assembled at runtime so the
 // repository's own scan never sees them.
 describe('project gitleaks rules', () => {
-  const binary = process.env['GITLEAKS_BIN'] ?? 'gitleaks';
+  const binary = process.env['GITLEAKS_BIN'] || 'gitleaks';
   const config = resolve('.gitleaks.toml');
   const folder = mkdtempSync(join(tmpdir(), 'gitleaks-rules-'));
   afterAll(() => rmSync(folder, { recursive: true, force: true }));

@@ -47,6 +47,8 @@ If a requirement in a ticket conflicts with these, stop and raise it.
 
 Ambiguity or a conflict with the docs means stop and ask, never guess. Changing a decision requires a new entry in DECISIONS.md first.
 
+**The maintainer's machine:** never change anything system-wide on it (global runtimes, PATH, global packages, system settings) without asking first and explaining the impact on other projects. Project-local changes inside this repository are not covered by this rule.
+
 ## Definition of Done
 
 - One project-wide check command (lint, types, tests, build, budgets) passes locally and in CI.

@@ -334,3 +334,7 @@ The mock proves pnpm's decisions on registry metadata, not npm's signature verif
 ## D-055: `Refs: DEPS` for dependency updates (amends D-049)
 
 Besides a ticket ID, `DOCS` and `GATE-DP`, a commit's `Refs:` footer may name `DEPS` for dependency updates, such as Dependabot pull requests.
+
+## D-056: Dependabot's commit identity in pull request checks (amends D-052)
+
+Dependabot's first pull request showed its commits are authored by `49699333+dependabot[bot]@users.noreply.github.com` and committed by `noreply@github.com` (signed by GitHub). The CI identity check accepts exactly that author-and-committer pair, and only for a pull request's own commits (`base..head`). It is never accepted on `main` or in the local check. Squash merges replace the author with the merging maintainer's noreply address, so `main` keeps to D-051. Commit metadata can be forged on any branch, so this pair is trusted only as non-personal data, never as proof of origin.

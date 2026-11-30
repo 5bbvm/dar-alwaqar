@@ -1,6 +1,7 @@
 // Commit identity (D-051, D-052): only the maintainer's GitHub noreply address may author a commit.
 // The maintainer also commits, except that GitHub's web-flow identity may commit the squash merges
-// it creates on `main` (D-052). The web-flow identity is never accepted as an author.
+// it creates on `main` (D-052). The web-flow identity is never accepted as an author. In a pull
+// request check only, Dependabot's own commits are also accepted (D-052 amendment, D-056).
 export const ALLOWED_COMMIT_EMAILS: readonly string[] = [
   '140017066+5bbvm@users.noreply.github.com',
 ];
@@ -29,16 +30,31 @@ export function parseCommitIdentities(log: string): CommitIdentity[] {
     });
 }
 
+/** Dependabot's commits: this exact author with GitHub's web-flow committer (D-052 amendment). */
+export const DEPENDABOT_AUTHOR_EMAIL = '49699333+dependabot[bot]@users.noreply.github.com';
+
+export interface IdentityOptions {
+  /** True only for a pull request's own commits in CI; never for history that reaches `main`. */
+  readonly allowDependabot?: boolean;
+}
+
+const isDependabotCommit = (commit: CommitIdentity): boolean =>
+  commit.author === DEPENDABOT_AUTHOR_EMAIL && commit.committer === WEB_FLOW_COMMITTER_EMAIL;
+
 /**
  * Returns the distinct identity problems. `onMain` holds the SHAs reachable from `main`, the only
- * commits that GitHub's web-flow identity may have committed.
+ * commits that GitHub's web-flow identity may have committed. With `allowDependabot`, Dependabot's
+ * exact author-and-committer pair is accepted; squash merges replace it before anything reaches
+ * `main`.
  */
 export function identityProblems(
   commits: readonly CommitIdentity[],
   onMain: ReadonlySet<string>,
+  options: IdentityOptions = {},
 ): string[] {
   const problems = new Set<string>();
   for (const commit of commits) {
+    if (options.allowDependabot === true && isDependabotCommit(commit)) continue;
     if (!ALLOWED_COMMIT_EMAILS.includes(commit.author)) {
       problems.add(`author ${commit.author || '(none)'}`);
     }

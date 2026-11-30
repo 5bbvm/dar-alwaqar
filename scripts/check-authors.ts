@@ -69,7 +69,8 @@ if (process.argv.includes('--identity')) {
           .filter(Boolean),
   );
 
-  const problems = identityProblems(commits, onMain);
+  // Dependabot's commits are accepted only in a pull request's own range (D-056).
+  const problems = identityProblems(commits, onMain, { allowDependabot: range !== undefined });
   if (problems.length > 0) fail(problems);
   else process.stdout.write(`Commit identity: OK (${commits.length} commits)\n`);
 }

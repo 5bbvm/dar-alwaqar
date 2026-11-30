@@ -29,7 +29,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
 - **Goal:** set up the monorepo, strict TypeScript, linting and formatting, tests, supply-chain settings (D-024), a pre-commit secret check (D-036), a git-ignored `security-reports/` folder (D-037), and a single check command.
 - **Acceptance:** a clean clone installs and passes the check. Any lint, type or test failure fails the check.
 
-### ☐ T0.2 Continuous integration
+### ☑ T0.2 Continuous integration
 
 - **Goal:** CI runs the check on every push and pull request, plus vulnerability scanning and automated dependency updates.
 - **Acceptance:**
@@ -37,6 +37,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - Secret scanning and push protection were enabled before the first push (D-036).
   - No workflow that holds secrets runs on pull requests from forks.
   - CI stays within the free tier of GitHub Actions.
+- **Stated deviation (D-053):** the fork criterion is verified by the repository settings, actionlint and zizmor, not by a live pull request from a fork, because no second account is available.
 
 ### ☐ T0.3 API foundation
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_COMMIT_EMAILS,
+  DEPENDABOT_AUTHOR_EMAIL,
   disallowedEmails,
   identityProblems,
   parseCommitIdentities,
@@ -82,6 +83,40 @@ describe('identityProblems', () => {
       `committer ${other}`,
       'committer (none)',
       'author (none)',
+    ]);
+  });
+});
+
+describe('identityProblems with Dependabot (D-056)', () => {
+  const dependabot = {
+    sha: sha('f'),
+    author: DEPENDABOT_AUTHOR_EMAIL,
+    committer: WEB_FLOW_COMMITTER_EMAIL,
+  };
+
+  it('accepts the exact Dependabot pair only when allowed', () => {
+    expect(identityProblems([dependabot], new Set(), { allowDependabot: true })).toEqual([]);
+  });
+
+  it('rejects it by default, as on main and in the local check', () => {
+    expect(identityProblems([dependabot], new Set([sha('f')]))).toEqual([
+      `author ${DEPENDABOT_AUTHOR_EMAIL}`,
+    ]);
+  });
+
+  it('rejects a Dependabot author with any other committer, even when allowed', () => {
+    const other = { ...dependabot, committer: DEPENDABOT_AUTHOR_EMAIL };
+    expect(identityProblems([other], new Set(), { allowDependabot: true })).toEqual([
+      `author ${DEPENDABOT_AUTHOR_EMAIL}`,
+      `committer ${DEPENDABOT_AUTHOR_EMAIL}`,
+    ]);
+  });
+
+  it('still checks the other commits of the same pull request', () => {
+    const human = { sha: sha('9'), author: other, committer: other };
+    expect(identityProblems([dependabot, human], new Set(), { allowDependabot: true })).toEqual([
+      `author ${other}`,
+      `committer ${other}`,
     ]);
   });
 });

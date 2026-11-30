@@ -49,6 +49,13 @@ Ambiguity or a conflict with the docs means stop and ask, never guess. Changing 
 
 **The maintainer's machine:** never change anything system-wide on it (global runtimes, PATH, global packages, system settings) without asking first and explaining the impact on other projects. Project-local changes inside this repository are not covered by this rule.
 
+**Credentials and permissions:** the maintainer's GitHub token keeps broad scopes for other projects, so:
+
+- Use credentials and permissions only for what the current approved task needs, and only on this repository. Never touch other repositories, organizations, gists or account settings.
+- Any destructive or irreversible action on GitHub or Cloudflare (deleting, changing visibility, changing protections or rulesets, rotating secrets, force pushing) requires the maintainer's explicit approval first, even when the token allows it.
+- Never print tokens or secrets, and never write them to files or logs.
+- When a task needs a new scope, request the minimum one, and remove it after use.
+
 ## Definition of Done
 
 - One project-wide check command (lint, types, tests, build, budgets) passes locally and in CI.
@@ -80,7 +87,7 @@ Prerequisites: Node.js 26, pnpm 12.23.0, and gitleaks 8.30.1 on `PATH` (see READ
 | `pnpm test:coverage`             | Vitest with the coverage thresholds (D-048)                                                                                                                                 |
 | `pnpm build`                     | Builds every package that has a `build` script                                                                                                                              |
 | `pnpm budgets`                   | Checks each web entry's initial JS against `budgets.json`; run it after `pnpm build`                                                                                        |
-| `pnpm hygiene`                   | Rejects per-file `@ts-nocheck`, disallowed commit identities (D-051, D-052), and lockfile entries that are not registry resolutions (D-054)                                 |
+| `pnpm hygiene`                   | Rejects per-file `@ts-nocheck`, disallowed commit identities (D-051, D-052, D-056), and lockfile entries that are not registry resolutions (D-054)                          |
 | `pnpm supply-chain`              | Proves pnpm's supply-chain refusals against a local mock registry, offline (D-054)                                                                                          |
 | `pnpm secrets`                   | gitleaks over the full git history and the working folder, with the personal-data rules (D-046)                                                                             |
 

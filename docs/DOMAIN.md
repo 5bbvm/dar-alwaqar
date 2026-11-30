@@ -1,0 +1,27 @@
+# Domain
+
+This document defines the core entities, their relationships and the rules that must always hold. The concrete schema (tables, columns, indexes) is designed in the tickets.
+
+## Entities
+
+- **User:** a person who can log in. A user holds one or more roles: admin, teacher, parent, student. Accounts are issued by the center and identified by a center-issued login code.
+- **Student:** a child enrolled at the center. May or may not have their own user account. Linked to one or more parents (guardians).
+- **Section (شعبة):** the only unit of organization below the center. Has a weekly schedule and one or more teachers.
+- **Enrollment:** a student's membership in a section over a date range.
+- **Session:** a meeting of one section on one date.
+- **Attendance:** one status per student per session: present, late, absent or excused.
+- **Evaluation:** one per student per session. Holds grades for memorization, tajweed and behavior, plus an optional note.
+- **Assignment:** the student's current next assignment, as short free text. Replacing it keeps the previous one in the history.
+- **Exam:** a nomination for an exam level, then scheduling with an examining teacher, then a result, then a certificate if the student passed.
+- **Notification:** a message in a user's inbox, optionally also delivered as a push notification.
+- **Audit entry:** a record of a sensitive action. Append-only.
+
+## Invariants
+
+- A student has at most one active enrollment at any time. Reports attribute records to the section the student was in on that date.
+- Attendance and evaluation exist only for students enrolled in the session's section on that date.
+- A teacher acts only on sections assigned to them. A parent sees only linked students. A student sees only themselves.
+- A record can be corrected by its teacher only within the correction window. After that, only an admin can correct it. Every correction is audited.
+- People, sections and historical records are never hard-deleted. They are archived or deactivated instead.
+- A certificate exists only for a published, passing exam result, and cannot be changed after it is issued.
+- Every user and every section has a gender. Version 1 does not enforce gender rules, so girls' sections can be added later as a rule rather than a redesign.

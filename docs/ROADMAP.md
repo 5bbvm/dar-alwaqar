@@ -1,0 +1,145 @@
+# Roadmap
+
+Phases are delivered in order and tickets one at a time. Each ticket states its **goal** and its **acceptance criteria**; the design is proposed in the ticket's plan (see CLAUDE.md). The Definition of Done applies to every ticket.
+
+Status: ☐ todo · ◐ in progress · ☑ done
+
+## Gate: before Phase 0
+
+☐ **Data protection decision.** See PRD §Pre-start gate. The outcome is recorded in DECISIONS.md.
+
+---
+
+## Phase 0: Foundations
+
+**Outcome:** a secure, deployable skeleton in which users can log in and reach the empty shell for their role, in production.
+
+### ☑ T0.0 Stack and platform review (no code)
+
+- **Goal:** review every stack and platform decision against the criteria in ARCHITECTURE.md, using current pricing, limits and library status. Report:
+  - agreement, or proposed changes, each with its evidence and trade-offs;
+  - the estimated monthly cost of the full setup;
+  - any risks we have missed.
+- **Acceptance:**
+  - Each decision is either confirmed or replaced through a new entry in DECISIONS.md.
+  - Nothing is scaffolded before this ticket is approved.
+
+### ☐ T0.1 Workspace and tooling
+
+- **Goal:** set up the monorepo, strict TypeScript, linting and formatting, tests, supply-chain settings (D-024), a pre-commit secret check (D-036), a git-ignored `security-reports/` folder (D-037), and a single check command.
+- **Acceptance:** a clean clone installs and passes the check. Any lint, type or test failure fails the check.
+
+### ☐ T0.2 Continuous integration
+
+- **Goal:** CI runs the check on every push and pull request, plus vulnerability scanning and automated dependency updates.
+- **Acceptance:**
+  - A failing change is visibly blocked.
+  - Secret scanning and push protection were enabled before the first push (D-036).
+  - No workflow that holds secrets runs on pull requests from forks.
+  - CI stays within the free tier of GitHub Actions.
+
+### ☐ T0.3 API foundation
+
+- **Goal:** set up the API skeleton with validated configuration, structured logging, a consistent error model, security headers, a health endpoint and contract generation.
+- **Acceptance:**
+  - The API refuses to start with invalid configuration.
+  - Errors never expose internals.
+  - The contract and the client are generated, not hand-written.
+
+### ☐ T0.4 Database foundation
+
+- **Goal:** set up D1 for local development, staging and production, the migration workflow, and integration tests that run in the real Workers runtime against D1.
+- **Acceptance:**
+  - Migrations are repeatable and applied the same way in every environment.
+  - Integration tests run isolated and deterministic.
+
+### ☐ T0.5 Authentication
+
+- **Goal:** implement login, logout, the current-user endpoint, password change (forced on first login), role switching, brute-force protection, and admin MFA with recovery. Include a way to create the first admin.
+- **Acceptance:** every requirement in ARCHITECTURE.md §Security item 1 is demonstrated by tests, including the failure paths.
+
+### ☐ T0.6 Authorization and audit
+
+- **Goal:** build the authorization layer (role plus ownership) and the audit trail, both reusable by every module, with a reusable test helper for the access matrix.
+- **Acceptance:**
+  - A sample endpoint proves allowed, denied and foreign-resource cases.
+  - Audit entries cannot be altered by the application.
+
+### ☐ T0.7 Web foundation
+
+- **Goal:** build the RTL, mobile-first app shell: design tokens, the Arabic font, the login and password-change screens, a separate layout per role that is loaded only for that role, and the installable PWA.
+- **Acceptance:**
+  - The budgets in ARCHITECTURE.md are met.
+  - The app installs on Android and iOS.
+  - The login screen passes an accessibility audit.
+
+### ☐ T0.8 Production
+
+- **Goal:** set up the staging and production environments in separate Cloudflare accounts (D-029), with:
+  - deployment through the protected GitHub environment, with rollback;
+  - least-privilege API tokens;
+  - production deploys gated by GitHub environment protection (D-036);
+  - backups as set in D-028, including the importer and the weekly off-platform copy;
+  - error monitoring, uptime checks, and the spend controls in D-033;
+  - an incident and breach-notification runbook, with deadlines confirmed by counsel.
+- **Acceptance:**
+  - The app runs in production.
+  - A restore from Time Travel and from an export has each been performed once on staging and documented.
+  - The security headers pass an external scan.
+
+---
+
+## Phase 1: Administration
+
+**Outcome:** the center is fully set up: settings, sections, people, accounts and enrollments.
+
+### ☐ T1.1 Center settings
+
+- **Goal:** admins view and edit the center settings.
+- **Acceptance:** changes are validated and audited.
+
+### ☐ T1.2 Sections and schedules
+
+- **Goal:** create, edit and archive sections; manage weekly schedules; assign teachers.
+- **Acceptance:**
+  - Invalid or overlapping schedules are rejected.
+  - Archived sections stay available in reports.
+
+### ☐ T1.3 Accounts
+
+- **Goal:** create staff, students and parents; link parents to students; issue accounts with printable credential slips; reset passwords; disable accounts.
+- **Acceptance:**
+  - Temporary passwords are never retrievable after they are issued.
+  - Disabling an account ends its sessions immediately.
+
+### ☐ T1.4 Enrollment
+
+- **Goal:** enroll students in sections and transfer them, keeping the history.
+- **Acceptance:**
+  - Two active enrollments for one student are impossible.
+  - Each historical record keeps the section it belonged to.
+
+### ☐ T1.5 Admin home
+
+- **Goal:** an overview of counts, today's sessions and missing attendance.
+- **Acceptance:** loads in one request within the budgets.
+
+---
+
+## Phase 2: Teacher (tickets written when Phase 1 closes)
+
+Today's sessions, attendance with notification events, daily evaluation, next assignment, and the correction window with audit.
+
+## Phase 3: Parent and student, then the pilot release
+
+Children switcher, history views, next assignment, contact links, notification inbox, push subscription and delivery, and installation guidance.
+
+**Gate before the pilot:** a full OWASP WSTG assessment on staging (ARCHITECTURE.md §Security testing), with no open high or critical findings. **Pilot with real users after this gate.**
+
+## Phase 4: Exams and certificates
+
+Exam levels, nomination, scheduling, grading and publishing, certificate generation and download.
+
+## Phase 5: Reports, broadcasts, launch
+
+Reports with export, broadcasts, a full OWASP WSTG reassessment and an ASVS L2 review, a performance pass on real devices, and the launch checklist.

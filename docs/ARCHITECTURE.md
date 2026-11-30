@@ -1,0 +1,158 @@
+# Architecture
+
+## System shape
+
+The whole system runs on Cloudflare's developer platform (D-017). There is no server, operating system or container to manage.
+
+- **One Worker, one origin:**
+  - serves the static SPA (an installable PWA) as static assets;
+  - serves the HTTP API under `/api`;
+  - consumes the job queue;
+  - runs scheduled tasks.
+- **D1** is the only relational datastore.
+- **Queues** carries side effects (notifications, PDFs). **Cron Triggers** run scheduled work.
+- **R2** holds certificates and data exports. **Browser Rendering** produces certificate PDFs.
+- **Separate environments:** staging and production live in **separate Cloudflare accounts** (D-029), each with its own Worker, D1, R2 and Queues resources and its own API tokens. Production owns the only custom domain; staging runs on its `workers.dev` subdomain.
+- **Staging access:** staging is reachable only through Cloudflare Access (D-042).
+- **Placement:** the Worker runs next to the D1 primary, not at the user's edge PoP (D-026). Static assets are still served from the edge.
+
+## How the stack and platforms are chosen
+
+Every component, whether a library, a service or a hosting platform, must earn its place against these criteria, in this order:
+
+1. **Security:** a smaller attack surface wins. Prefer managed platforms that remove whole classes of risk (OS patching, exposed ports, DDoS) over infrastructure we must harden ourselves.
+2. **Performance:** fast for users in Jordan, on mid-range phones over mobile data.
+3. **Cost:** prefer generous free tiers and services included in a platform we already pay for. Do not pay separately for something a chosen platform provides cheaply or for free. Total monthly cost is judged across the whole stack, not per component.
+4. **Quality and longevity:** a mature, well-maintained, well-documented choice that fits TypeScript end to end and is well understood by AI coding tools.
+5. **Operational simplicity:** fewer moving parts for a single maintainer.
+
+Each entry in the stack table below carries its reason. Pricing and platform limits change, so they are re-verified at T0.0 and whenever a choice is revisited.
+
+## Stack
+
+Use the latest stable versions at the time of scaffolding, and pin them exactly. Exceptions are recorded in DECISIONS.md (currently D-030, Vitest).
+
+| Concern            | Choice                                                                                                                                                   | Why                                                                                                                                                                                          |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Platform           | Cloudflare Workers Paid, one account per environment (~$5/month each)                                                                                    | No server to harden; DDoS protection and WAF built in; one flat price covers everything at our scale. Paid is needed in both accounts for the per-request CPU time password hashing requires |
+| Tooling runtime    | Node.js 26 LTS (D-032)                                                                                                                                   | Runs Wrangler, Vite and the tests; never production                                                                                                                                          |
+| Language           | TypeScript 7 (strict), end to end (D-045)                                                                                                                | One language and shared types across web and API; the native compiler type-checks fast                                                                                                       |
+| Repo               | pnpm workspaces: `apps/web`, `apps/api`, `packages/shared`                                                                                               | Shared schemas and types without publishing packages                                                                                                                                         |
+| API                | Hono, with zod-based validation that produces an OpenAPI contract; the web app uses a typed client generated from it                                     | Native to Workers, tiny and fast; a single source of truth for the contract                                                                                                                  |
+| Database           | Cloudflare D1 + Drizzle ORM, versioned migrations                                                                                                        | Included in the plan; 30-day point-in-time recovery (Time Travel); no database server to run                                                                                                 |
+| Jobs and schedules | Cloudflare Queues + Cron Triggers                                                                                                                        | Included; guaranteed delivery with retries; no extra infrastructure                                                                                                                          |
+| Web                | React + Vite, TanStack Router + TanStack Query                                                                                                           | Mature, type-safe routing with per-role code splitting                                                                                                                                       |
+| UI                 | Tailwind CSS + shadcn/ui on Base UI primitives (D-022), RTL                                                                                              | Small CSS output; accessible primitives; shadcn's default with first-class RTL                                                                                                               |
+| PWA and push       | Service worker; Web Push (VAPID), sent from the Worker with a WebCrypto-based library (the Node `web-push` package does not run on Workers)              | Free; no third-party push service                                                                                                                                                            |
+| PDFs               | Cloudflare Browser Rendering (HTML → PDF)                                                                                                                | Chromium renders Arabic correctly; the free daily allowance covers certificate volume                                                                                                        |
+| Files              | Cloudflare R2 (private), streamed through the Worker after an authorization check (D-031)                                                                | No egress fees; same platform; no forwardable links                                                                                                                                          |
+| Quality tooling    | Biome, Vitest 4.1.x (with the Workers runtime pool, D-030), Playwright, Sentry                                                                           | Tests run in the real Workers runtime; fast lint and format                                                                                                                                  |
+| Repository hygiene | gitleaks (a pinned binary) with personal-data rules, simple-git-hooks, and project scripts for commit messages and commit identity (D-046, D-049, D-051) | Secrets and personal data never reach the public repository; no commitlint dependency tree                                                                                                   |
+
+Adding to or replacing anything in this table requires a decision entry.
+
+## Architectural principles
+
+- **Modular monolith.** The API is organized by business module (sections, people, attendance, evaluations, exams, notifications, and so on). A module owns its data and rules and exposes them only through its public interface. Modules never reach into each other's tables.
+- **Extension by addition.** A new feature (for example, memorization tracking) arrives as a new module that reacts to existing events and uses existing interfaces. Existing modules should not need restructuring. Design every module with this in mind.
+- **Layering.** HTTP handlers stay thin, business rules live in services, and persistence is isolated. Business rules can be tested without HTTP.
+- **One source of truth for contracts.** Validation schemas define the API contract and the client types. There are no hand-written duplicates.
+- **Side effects run through jobs.** Notifications and PDFs are triggered reliably by the change that causes them (via Queues) and processed asynchronously, with retries and idempotent handlers.
+- **Platform-aware data access.** D1 has no interactive transactions. Multi-statement writes use atomic batches, and the invariants in DOMAIN.md are enforced by database constraints wherever possible. All persistence stays behind the repository layer, so moving to another SQL database remains a contained change.
+- **Few round trips.** Each request reaches the database in as few round trips as possible: one batch per screen is the goal. The Worker runs next to the D1 primary (D-026), so a round trip costs milliseconds, not an Amman–Europe crossing. Read replicas are used only if measurements show the need.
+- **Reliable side effects.** A change and its side effect are written together through a transactional outbox in one D1 batch, then dispatched to Queues (D-027).
+- **Bulk writes** are split into statements of at most 100 bound parameters (D1's limit) inside one batch.
+- **Simplicity.** Choose the simplest design that keeps every non-negotiable. Add no abstraction, dependency or infrastructure before there is a need for it.
+
+## Security requirements
+
+The target is OWASP ASVS Level 2. For every ticket, the plan must state how each relevant threat below is handled, and tests or verification must prove it.
+
+1. **Authentication:**
+   - Strong password storage: Argon2id with m = 7 MiB, t = 5, p = 1 (OWASP's low-memory equivalent), a per-isolate cap on concurrent hashes, and measurements in T0.5 (D-034).
+   - Server-side sessions (D-005) that persist in the browser and the installed PWA alike (D-035). Revocation is instant.
+   - **Session lifetimes (D-040):**
+     - Non-admin sessions expire after 30 days of inactivity (sliding), with a 90-day absolute maximum.
+     - Sessions holding the admin role have a 12-hour idle timeout and a 7-day absolute maximum.
+     - The password is re-entered before sensitive actions: password or MFA changes, exports, and backup download.
+   - Password policy: at least 8 characters, and common or breached passwords are rejected.
+   - Brute-force and credential-stuffing protection. Rate limiting and lockout checks run **before** any password hashing, because Argon2 is memory-heavy and must not be usable to exhaust the server.
+   - Forced password change on first login, and mandatory MFA for admins with a safe recovery path. Recovery does not depend on a second admin (D-039): two registered factors, offline single-use recovery codes, and an audited break-glass reset by the account holder.
+2. **Authorization:** deny by default. Every endpoint enforces role **and** ownership. A teacher reaches only their own sections, a parent only their own children, a student only themselves. Insecure direct object reference (IDOR) is tested on every endpoint.
+3. **Injection:** SQL, command and template injection, including in PDF generation.
+4. **Cross-site attacks:** XSS, CSRF and clickjacking. This includes a strict Content Security Policy and the full set of security headers.
+5. **Sensitive data:** collect as little as possible about minors. Nothing sensitive goes into logs or error responses.
+   - **Which fields:** the data-protection gate sets the data inventory. The sensitive fields are then listed in DOMAIN.md, and each is visible only to the roles that need it.
+   - **How (proposed; decided in the first ticket that stores such a field):** application-level AES-256-GCM. The key is a per-environment Worker secret. Each value stores its key ID, so keys can be rotated.
+   - **What it protects:** data in exports, backups, Time Travel and the dashboard's data browser. It does **not** protect against a compromised Worker, which holds the key; the other controls in this section address that.
+6. **Abuse:** rate limits and request size limits, and no endpoint that can be used to exhaust server resources.
+   - Login protection is keyed primarily per account, using durable counters in D1. Per-IP limits are generous, because users share IPs behind carrier NAT (D-025). The Workers rate-limit binding is per location and eventually consistent, so it is used only for per-IP limits.
+   - Spend controls guard against denial-of-wallet (D-033).
+7. **Supply chain:** few dependencies, pinned versions, and automated update and vulnerability checks. pnpm `minimumReleaseAge` is 7 days, with a documented exception for urgent security patches (D-024).
+   - **Public repository (D-036):**
+     - GitHub secret scanning and push protection are on before the first push.
+     - A pre-commit secret check runs locally.
+     - No workflow that holds secrets runs on pull requests from forks.
+     - Production deploys require approval through GitHub environment protection.
+8. **Secrets and platform:**
+   - Secrets are stored only as platform secrets and validated at startup.
+   - Cloudflare API tokens are least-privilege and scoped per environment.
+   - The Cloudflare account has MFA enabled.
+   - Staging and production never share resources: they live in separate Cloudflare accounts (D-029).
+9. **Traceability:** a tamper-resistant audit trail for account actions, record corrections, result publishing and exports. It is append-only, enforced at the database level.
+10. **Recovery:** recovery time is 4 hours or less (D-021). The mechanism is set in D-028. The recovery point depends on the scenario:
+    - **Data damaged inside the account:** minutes, through Time Travel.
+    - **Time Travel unavailable:** 24 hours, from the nightly export.
+    - **Cloudflare account lost or compromised:** up to 7 days, from the weekly off-platform copy.
+    - D1 Time Travel gives 30 days of point-in-time recovery inside the account. It restores in place, so drills run on staging only.
+    - Each night, a Worker cron exports a consistent snapshot, taken as one read-only batch and tagged with the schema version. It is encrypted to a key held off Cloudflare and stored in a locked, bucket-scoped R2 bucket.
+    - Each week, an admin downloads the latest encrypted export outside Cloudflare, through an admin-only streaming endpoint with re-authentication. That copy survives loss of the account.
+    - The private key has two holders: the maintainer (in their password manager) and the center director (a sealed offline copy). See D-041 and `docs/operations/backup-keys.md`.
+    - Every copy is covered by the retention procedure (D-020). The restore procedure, including the importer, has been tested.
+
+## Security testing: OWASP WSTG
+
+Security is verified against the **OWASP Web Security Testing Guide (WSTG)**. A full WSTG assessment is a phase gate, required at the milestones listed in ROADMAP.md. It is not required for every ticket, but each ticket's own tests must cover the threats it touches.
+
+Every assessment follows these rules:
+
+- Cover all 12 WSTG testing categories, including every injection test. Any test that does not apply is marked N/A, with the reason.
+- Each finding reports:
+  - the WSTG test ID and the OWASP Top 10 category;
+  - severity;
+  - evidence and reproduction steps;
+  - the recommended fix.
+- Test only the authorized scope, preferably in a staging environment. No destructive actions, and no exposure of real user data.
+- A test is marked Pass only if it was actually performed.
+- **Reports are never committed** (D-037). The repository is public. Assessments, findings and anything describing an unfixed weakness live only in the git-ignored local folder `security-reports/`.
+- End with a summary table of every test and its status: Pass / Fail / Not Tested / N/A.
+
+Fail findings of high or critical severity block the milestone until they are fixed and retested.
+
+## Performance budgets
+
+These are outcomes. How they are met is up to the implementation. They are verified in CI where measurable, and with real-user monitoring otherwise.
+
+- **Initial JavaScript:** small enough for the login, parent and student screens to be interactive quickly on a mid-range Android phone over 4G. Target ≤ 100 KB gzip. Admin code is never loaded for other roles.
+- **Core Web Vitals:** LCP < 2.0 s, INP < 200 ms, CLS < 0.1 (field data).
+- **API:** p95 < 150 ms for reads and < 250 ms for writes, measured at the server as Worker wall time (D-023). Field Web Vitals cover the end-to-end experience. Each main screen loads in one request.
+- **Database:** no N+1 query patterns, indexed access paths, and paginated lists.
+
+## Operations
+
+- CI runs the full check on every change and must pass before merging.
+- Deploying is a deliberate action. Production deploys require approval through GitHub environment protection (D-036):
+  - deploys run only from the protected `production` environment, restricted to `main`;
+  - the production Cloudflare token is an environment secret, never a repository secret or a token on a developer machine, so there are no local production deploys;
+  - with a single maintainer, approval is a deliberate pause, not a two-person control.
+
+  Staging never holds real personal data. Releases are reproducible and can be rolled back to the previous version. Database migrations stay compatible with the previous release.
+- Errors are monitored on both the web and the API, with structured logs, a health endpoint and an external uptime check.
+- Infrastructure cost is around $10/month: Workers Paid in each of the two accounts, with every component within its included usage. A domain adds about $1/month once bought.
+- **Spend controls (D-033):** in each account:
+  - a Workers spending limit set well above expected cost, because reaching it blocks Workers;
+  - billing email alerts at a low threshold;
+  - `limits.cpu_ms` in the Wrangler configuration.
+
+  In production, the zone's WAF rate-limit rule sits in front of `/api/auth/*`.
+- Scaling is automatic on Workers. If D1 ever becomes a constraint, moving to Postgres through Hyperdrive is the documented path. That move is confined to the repository layer and is taken only when metrics show the need.

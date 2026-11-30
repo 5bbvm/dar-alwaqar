@@ -1,0 +1,61 @@
+# Backup key procedure (D-028, D-041)
+
+This document describes **how** the backup encryption key is handled. It contains **no key material**, no names and no locations, and none may ever be added (D-043).
+
+## What the key protects
+
+- The nightly export (D-028) is encrypted with [age](https://age-encryption.org) to a **public key** (recipient).
+  - The public key is not secret. It is set as a configuration variable of the production Worker.
+  - Staging has its own, separate key pair, and that key never decrypts production data.
+- Only the matching **private key** can decrypt an export. Whoever holds it can read every backup, so it is never stored on Cloudflare, on GitHub or in this repository.
+
+## Holders
+
+| Copy      | Holder              | Form                                                                                                                                        |
+| --------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Primary   | The maintainer      | An entry in their password manager                                                                                                          |
+| Secondary | The center director | A sealed offline copy: a paper printout, or an encrypted USB drive whose passphrase is kept separately. It is in a tamper-evident envelope. |
+
+No one else holds a copy. Holders are identified by role only in this document.
+
+## Generating a key pair (once per environment, and at rotation)
+
+1. On the maintainer's own trusted computer, generate the pair with `age-keygen`. Do this outside the repository folder.
+2. Store the private key in the password manager immediately. Name the entry by environment and the date it was generated.
+3. Prepare the secondary copy, seal it, and hand it to the center director in person. Record the handover date in the password-manager entry, without the key.
+4. Set the public key as the production Worker's backup recipient variable.
+5. Securely delete any file containing the private key from disk.
+6. Run the verification below before relying on the new key.
+
+## Verification (after generation, then every 6 months)
+
+1. Trigger an export on **staging** with that environment's key, and confirm it decrypts with the staging private key.
+2. For production, check that the public key configured in the Worker matches the primary copy. `age-keygen -y` derives the public key from the private key.
+3. Once a year, the director unseals the secondary copy in the maintainer's presence. Confirm it derives the same public key, then reseal it in a new envelope.
+4. Record each verification date (no key material) in the operations log.
+
+## Weekly off-platform download
+
+1. An admin signs in, re-enters their password (D-040), and downloads the latest encrypted export through the admin-only endpoint. The download is audited.
+2. The file stays encrypted. It is kept only in the off-platform location agreed with the center, which is not recorded here.
+3. Older copies are destroyed on the schedule set by the retention procedure (D-020).
+
+## Restoring from an export
+
+1. Work on a trusted computer, never on a shared one.
+2. Decrypt the export locally with the private key from the password manager.
+3. Import it with the project's importer into the target environment. Drills always target staging (D-028).
+4. Securely delete the decrypted file as soon as the import is verified.
+
+## Rotation
+
+Rotate the key when a holder changes, when either copy may have been exposed, or when the secondary seal is found broken.
+
+1. Generate a new key pair (see above) and switch the Worker to the new public key.
+2. **Keep the old private key** until every export encrypted with it has been destroyed under the retention procedure. Then destroy both copies of the old key.
+3. Record the rotation date and reason in the operations log.
+
+## Loss of a copy
+
+- **One copy is lost:** the other still decrypts. Rotate at once, and re-establish two copies.
+- **Both copies are lost:** existing exports can no longer be decrypted. Time Travel (30 days) is still available. Rotate at once, then verify that the next nightly export decrypts.

@@ -1,0 +1,36 @@
+{
+  "name": "dar-alwaqar",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "scripts": {
+    "prepare": "simple-git-hooks",
+    "lint": "biome ci .",
+    "fix": "biome check --write .",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "build": "pnpm -r --if-present build",
+    "budgets": "node scripts/check-budgets.ts",
+    "hygiene": "node scripts/check-ts-nocheck.ts && node scripts/check-authors.ts",
+    "secrets": "node scripts/run-gitleaks.ts history && node scripts/run-gitleaks.ts dir",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build && pnpm budgets && pnpm hygiene && pnpm secrets"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "node scripts/check-authors.ts --identity && node scripts/run-gitleaks.ts staged",
+    "commit-msg": "node scripts/check-commit-msg.ts \"$1\""
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@types/node": "26.6.6",
+    "@vitest/coverage-v8": "4.1.12",
+    "simple-git-hooks": "2.14.0",
+    "typescript": "7.0.2",
+    "vitest": "4.1.12"
+  }
+}

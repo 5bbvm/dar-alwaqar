@@ -1,0 +1,10 @@
+{
+  "$comment": "Performance budgets checked by scripts/check-budgets.ts (ARCHITECTURE §Performance budgets). 1 KB = 1000 bytes.",
+  "web": {
+    "manifest": "apps/web/dist/.vite/manifest.json",
+    "distDir": "apps/web/dist",
+    "entries": {
+      "index.html": { "initialJsGzipMaxBytes": 100000 }
+    }
+  }
+}

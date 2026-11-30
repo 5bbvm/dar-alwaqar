@@ -1,0 +1,27 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+.tsbuild/
+*.tsbuildinfo
+
+# Cloudflare / local secrets (never committed)
+.wrangler/
+.dev.vars*
+.env
+.env.*
+
+# Security reports never leave this machine (D-037)
+security-reports/
+
+# Backups and encrypted exports (D-028, D-041)
+backups/
+*.age
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log

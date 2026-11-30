@@ -1,0 +1,36 @@
+# Dar Al-Waqar (دار الوقار)
+
+A management system for a single Quran memorization center: one responsive, mobile-first PWA for admins, teachers, parents and students, on top of a separate API, running on Cloudflare.
+
+The product and engineering rules live in [`docs/`](docs/):
+
+- [PRD](docs/PRD.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Domain](docs/DOMAIN.md)
+- [Decisions](docs/DECISIONS.md)
+- [Roadmap](docs/ROADMAP.md)
+
+## Prerequisites
+
+| Tool     | Version                              | Install                                                                                                                                                                                                                                     |
+| -------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node.js  | 26 LTS                               | [nodejs.org](https://nodejs.org) or `winget install OpenJS.NodeJS.LTS`                                                                                                                                                                      |
+| pnpm     | 12.23.0 (pinned in `packageManager`) | `npm install -g pnpm@12.23.0`                                                                                                                                                                                                               |
+| gitleaks | 8.30.1                               | Download from the [v8.30.1 release](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1), verify the SHA-256 against `gitleaks_8.30.1_checksums.txt`, extract it outside the repository and put it on `PATH` (or set `GITLEAKS_BIN`). |
+
+## Getting started
+
+```sh
+pnpm install --frozen-lockfile   # also installs the git hooks
+pnpm check                       # lint, types, tests with coverage, build, budgets, hygiene, secrets
+```
+
+The full list of commands is in [CLAUDE.md](CLAUDE.md#commands).
+
+## Security
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md). Never open a public issue for one.
+
+## License
+
+[MIT](LICENSE)

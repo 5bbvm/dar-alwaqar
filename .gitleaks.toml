@@ -1,0 +1,36 @@
+title = "dar-alwaqar"
+
+# Keep gitleaks' default secret rules and add the project's personal-data rules (D-043, D-046).
+[extend]
+useDefault = true
+
+[[rules]]
+id = "jordan-mobile-number"
+description = "Jordanian mobile phone number. No personal data may be committed (D-043)."
+regex = '''(?:(?:\+|\b00)962[\s-]?|\b0)7[789][\s-]?\d{3}[\s-]?\d{4}\b'''
+
+[[rules]]
+id = "email-address"
+description = "Email address. No personal data may be committed (D-043)."
+regex = '''\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b'''
+
+[[rules.allowlists]]
+description = "Reserved example domains, GitHub noreply and SSH addresses, and the commit co-author trailer."
+regexTarget = "match"
+regexes = [
+  '''@example\.(?:com|org|net)$''',
+  '''^\d+\+[A-Za-z0-9-]+@users\.noreply\.github\.com$''',
+  '''^git@github\.com$''',
+  '''^noreply@anthropic\.com$''',
+]
+
+[[allowlists]]
+description = "Generated or third-party content that is never committed or is not authored here."
+paths = [
+  '''(?:^|[\\/])node_modules[\\/]''',
+  '''(?:^|[\\/])dist[\\/]''',
+  '''(?:^|[\\/])coverage[\\/]''',
+  '''(?:^|[\\/])\.tsbuild[\\/]''',
+  '''(?:^|[\\/])\.git[\\/]''',
+  '''(?:^|[\\/])pnpm-lock\.yaml$''',
+]

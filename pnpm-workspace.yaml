@@ -1,0 +1,26 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Supply chain (ARCHITECTURE §Security 7, D-024).
+# Only install versions published at least 7 days ago (value in minutes).
+# Setting it makes minimumReleaseAgeStrict default to true: a too-new version fails the install.
+minimumReleaseAge: 10080
+# The only exception route, for urgent security patches (D-024). Each entry needs a comment naming
+# the advisory, a commit explaining why, and is removed once the release is 7 days old.
+minimumReleaseAgeExclude: []
+# Fail if a package version loses provenance or trust evidence an earlier version had.
+trustPolicy: no-downgrade
+# Transitive dependencies may not come from git or tarball URLs (default, stated explicitly).
+blockExoticSubdeps: true
+# Dependency lifecycle scripts never run unless reviewed and allowed here (default, stated explicitly).
+strictDepBuilds: true
+allowBuilds:
+  # Its postinstall only installs git hooks; the root `prepare` script does that instead.
+  simple-git-hooks: false
+saveExact: true
+engineStrict: true
+# Fail `pnpm run` if node_modules does not match the lockfile, instead of silently reinstalling.
+verifyDepsBeforeRun: error
+# A pnpm version other than `packageManager` fails instead of switching or downloading.
+pmOnFail: error

@@ -9,6 +9,7 @@ const ALLOWED_EMAILS = [
   /^\d+\+[A-Za-z0-9-]+@users\.noreply\.github\.com$/,
   /^git@github\.com$/,
   /^noreply@anthropic\.com$/,
+  /^noreply@github\.com$/,
 ];
 
 /** Returns human-readable findings; an empty list means none was found. Values are redacted. */

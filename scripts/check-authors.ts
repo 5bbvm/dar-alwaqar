@@ -1,20 +1,38 @@
-// Fails if any commit's author or committer email, or (with --identity) the configured identity,
-// is not the maintainer's GitHub noreply address (D-051). Used by `pnpm check` and the pre-commit hook.
+// Commit identity check (D-051, D-052). Used by `pnpm check` and the pre-commit hook.
+//   --identity                 checks the configured git identity (pre-commit hook)
+//   CHECK_AUTHORS_RANGE=a..b   checks only the commits of a pull request (CI; full SHAs)
+//   otherwise                  checks every ref, except Dependabot's remote branches, whose commits
+//                              never reach `main` (pull requests are squash-merged, D-053)
 import { execFileSync } from 'node:child_process';
-import { ALLOWED_COMMIT_EMAILS, disallowedEmails } from './lib/authors.ts';
+import {
+  ALLOWED_COMMIT_EMAILS,
+  disallowedEmails,
+  IDENTITY_LOG_FORMAT,
+  identityProblems,
+  parseCommitIdentities,
+  parseRange,
+} from './lib/authors.ts';
 
 const git = (...args: string[]): string => execFileSync('git', args, { encoding: 'utf8' });
 
-function hasCommits(): boolean {
+function refExists(ref: string): boolean {
   try {
-    git('rev-parse', '--verify', '--quiet', 'HEAD');
+    git('rev-parse', '--verify', '--quiet', ref);
     return true;
   } catch {
     return false;
   }
 }
 
-let emails: string[];
+function fail(found: readonly string[]): void {
+  process.stderr.write(
+    `Commit identity rejected (D-051, D-052). Only ${ALLOWED_COMMIT_EMAILS.join(', ')} may author ` +
+      `or commit; GitHub's web-flow may only commit squash merges on main.\n` +
+      `Found: ${found.join('; ')}\nFix with: git config user.email <the noreply address>\n`,
+  );
+  process.exitCode = 1;
+}
+
 if (process.argv.includes('--identity')) {
   let configured = '';
   try {
@@ -22,21 +40,36 @@ if (process.argv.includes('--identity')) {
   } catch {
     // No email configured: reported below as not allowed.
   }
-  emails = [configured === '' ? '(none configured)' : configured];
-} else if (hasCommits()) {
-  emails = git('log', '--all', '--format=%ae%n%ce').split('\n');
-} else {
+  const offending = disallowedEmails([configured === '' ? '(none configured)' : configured]);
+  if (offending.length > 0) fail(offending);
+  else process.stdout.write('Commit identity: OK\n');
+} else if (!refExists('HEAD')) {
   process.stdout.write('Commit identity: no commits yet.\n');
-  emails = [];
-}
-
-const offending = disallowedEmails(emails);
-if (offending.length > 0) {
-  process.stderr.write(
-    `Commit identity rejected (D-051). Only ${ALLOWED_COMMIT_EMAILS.join(', ')} may author or commit.\n` +
-      `Found: ${offending.length} other address(es). Fix with: git config user.email <the noreply address>\n`,
-  );
-  process.exitCode = 1;
 } else {
-  process.stdout.write('Commit identity: OK\n');
+  const rangeValue = process.env['CHECK_AUTHORS_RANGE'] || undefined;
+  const range = rangeValue === undefined ? undefined : parseRange(rangeValue);
+  if (rangeValue !== undefined && range === undefined) {
+    process.stderr.write('CHECK_AUTHORS_RANGE must be "<base sha>..<head sha>" (full SHAs).\n');
+    process.exit(1);
+  }
+  const selection =
+    range === undefined
+      ? ['--exclude=refs/remotes/*/dependabot/*', '--all']
+      : [`${range.base}..${range.head}`];
+  const commits = parseCommitIdentities(
+    git('log', `--format=${IDENTITY_LOG_FORMAT}`, ...selection),
+  );
+
+  const mainRefs = ['refs/heads/main', 'refs/remotes/origin/main'].filter(refExists);
+  const onMain = new Set(
+    mainRefs.length === 0
+      ? []
+      : git('rev-list', ...mainRefs)
+          .split('\n')
+          .filter(Boolean),
+  );
+
+  const problems = identityProblems(commits, onMain);
+  if (problems.length > 0) fail(problems);
+  else process.stdout.write(`Commit identity: OK (${commits.length} commits)\n`);
 }

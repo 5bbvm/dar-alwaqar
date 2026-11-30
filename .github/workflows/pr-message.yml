@@ -1,0 +1,36 @@
+# Validates a pull request's title and body, which become the squash commit message on main
+# (D-049, D-053). It is a separate workflow so that editing the title or body re-runs only this
+# check: re-running ci.yml with its jobs skipped would report skipped required checks as passing.
+name: pr-message
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: pr-message-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-message:
+    name: pr-message
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js (version from .node-version)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      # The title and body are read from the event file by the script, never templated into a shell.
+      - name: Validate the future squash commit message
+        run: node scripts/check-ci-messages.ts pr

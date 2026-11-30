@@ -66,6 +66,7 @@ describe('project gitleaks rules', () => {
     ['an example.com address', `user${'@'}example.com`],
     ['a GitHub noreply address', `1+someone${'@'}users.noreply.github.com`],
     ['the co-author trailer', `Co-Authored-By: Claude <noreply${'@'}anthropic.com>`],
+    ["GitHub's web-flow address", `committer noreply${'@'}github.com`],
     ['ordinary numbers', 'order 1234567890 and version 7.0.2'],
   ])('allows %s', (_label, content) => {
     expect(scan(content)).toBe(0);

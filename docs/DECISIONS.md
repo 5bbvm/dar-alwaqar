@@ -276,3 +276,61 @@ Biome formats with a 2-space indent, single quotes, a line width of 100 and LF l
 ## D-051: Commit identity
 
 Commits are authored as the maintainer's GitHub username, with the ID-based GitHub noreply address, set in the repository's local git config. No real name or personal email appears in the history (D-043).
+
+## D-052: Commit identities in CI and on `main`
+
+Authors stay the maintainer's noreply address (D-051) everywhere. GitHub's web-flow identity (`noreply@github.com`) is accepted only as the committer of commits reachable from `main`, which are the squash merges GitHub creates. It is never accepted as an author. In CI, a pull request's identity check covers only its own commits (`base..head`, read from the event file), never the synthetic `refs/pull/N/merge` commit, whose identity is not documented. The local check covers every ref except Dependabot's remote branches, whose commits never reach `main` because pull requests are squash-merged under the maintainer's authorship. Dependabot's identity is not pre-approved. It is decided in a later entry, once a real Dependabot pull request shows it. The maintainer's GitHub account keeps "Keep my email addresses private" and "Block command line pushes that expose my email" switched on, so web merges are authored with the noreply address.
+
+## D-053: Continuous integration on GitHub Actions
+
+- **Workflows:**
+  - `ci.yml` runs on every push to `main` and every pull request, with these jobs:
+    - `check`: `pnpm check`, plus a validation of every pushed commit message on `main`;
+    - `dependency-review`: fails on any severity;
+    - `workflow-lint`: actionlint and zizmor.
+  - `pr-message.yml` validates the pull request title and body, which become the squash commit message. It also runs when they are edited. It is a separate workflow because a re-run with skipped jobs would report skipped required checks as passing.
+- **Hardening:**
+  - no `pull_request_target`, `workflow_run` or secrets;
+  - `permissions: {}` at the top level and `contents: read` per job;
+  - `persist-credentials: false`;
+  - actions are pinned by commit SHA;
+  - tools are downloaded with pinned SHA-256 checksums;
+  - runners are pinned to `ubuntu-24.04`;
+  - only superseded pull-request runs are cancelled.
+- **Repository settings:**
+  - squash merges only, with the pull request title and body as the message;
+  - branches are deleted on merge; no auto-merge;
+  - the default token is read-only, and Actions cannot approve pull requests;
+  - workflows from external contributors' forks need approval;
+  - allowed actions are limited to GitHub's own and `pnpm/action-setup`;
+  - a ruleset on `main` with no bypass, not even for the maintainer: a pull request is required, all four checks must pass, history stays linear, and force pushes and deletion are blocked.
+- **Scanning:**
+  - secret scanning, push protection, private vulnerability reporting, Dependabot alerts and security updates are all enabled before the first push;
+  - CodeQL default setup covers JavaScript/TypeScript and Actions.
+- **Dependabot over Renovate:** it is native, needs no app installation, and supports pnpm 12. Updates are weekly, grouped, with a 7-day cooldown that matches D-024. Security updates ignore the cooldown, so a fix younger than 7 days fails the frozen install until it receives a `minimumReleaseAgeExclude` entry under D-024. Dependabot pull requests are merged with `Refs: DEPS` (D-055), after the release notes are removed from their body.
+- **The Node.js patch version floats within 26** (`.node-version`), locally and in CI, so security patches flow through.
+- **Residual risks, accepted:**
+  - The merge dialog lets the merger rewrite the squash message after the checks have run. The push-to-`main` validation detects this after the merge; it does not prevent it.
+  - `main` is unprotected for the few minutes between the first push and the creation of the ruleset.
+- **A stated deviation from T0.2's acceptance criteria:** fork-PR safety is verified by the settings read back from GitHub, actionlint and zizmor, not by a live pull request from a fork, because no second account is available.
+- **Cost:** $0. Standard runners are free for public repositories, and no paid security add-on is needed.
+
+## D-054: The supply-chain settings are proven by an offline test
+
+`pnpm supply-chain` (part of `pnpm check`) serves synthetic packages from a mock npm registry on 127.0.0.1. It runs the real pnpm against them in isolated throwaway projects, with their own store, cache and an empty user config, and it proves the following refusals:
+
+| Case                                                                                 | Refused by                                                             |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| a version younger than 7 days                                                        | `minimumReleaseAge`                                                    |
+| the same, when a dependency points to it by a tarball URL on the registry host       | `minimumReleaseAge` (pnpm resolves such a URL as the registry version) |
+| a tarball-URL dependency of a dependency on another host                             | `blockExoticSubdeps`                                                   |
+| a remote git dependency of a dependency                                              | `blockExoticSubdeps`                                                   |
+| a release that lost its trusted publisher                                            | `trustPolicy: no-downgrade`                                            |
+| an unreviewed install script                                                         | `strictDepBuilds`                                                      |
+| a lockfile pinning a version younger than 7 days, installed with `--frozen-lockfile` | `minimumReleaseAge`                                                    |
+
+The mock proves pnpm's decisions on registry metadata, not npm's signature verification. Each case asserts the behavior actually observed, so a pnpm upgrade that changes it fails the check. As defense in depth, `pnpm hygiene` rejects any `pnpm-lock.yaml` resolution that is not a registry integrity hash (a tarball URL, git or a directory).
+
+## D-055: `Refs: DEPS` for dependency updates (amends D-049)
+
+Besides a ticket ID, `DOCS` and `GATE-DP`, a commit's `Refs:` footer may name `DEPS` for dependency updates, such as Dependabot pull requests.

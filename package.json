@@ -17,9 +17,10 @@
     "test:coverage": "vitest run --coverage",
     "build": "pnpm -r --if-present build",
     "budgets": "node scripts/check-budgets.ts",
-    "hygiene": "node scripts/check-ts-nocheck.ts && node scripts/check-authors.ts",
+    "hygiene": "node scripts/check-ts-nocheck.ts && node scripts/check-authors.ts && node scripts/check-lockfile.ts",
+    "supply-chain": "node scripts/verify-supply-chain.ts",
     "secrets": "node scripts/run-gitleaks.ts history && node scripts/run-gitleaks.ts dir",
-    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build && pnpm budgets && pnpm hygiene && pnpm secrets"
+    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build && pnpm budgets && pnpm hygiene && pnpm supply-chain && pnpm secrets"
   },
   "simple-git-hooks": {
     "pre-commit": "node scripts/check-authors.ts --identity && node scripts/run-gitleaks.ts staged",

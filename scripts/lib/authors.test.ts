@@ -1,15 +1,103 @@
 import { describe, expect, it } from 'vitest';
-import { ALLOWED_COMMIT_EMAILS, disallowedEmails } from './authors.ts';
+import {
+  ALLOWED_COMMIT_EMAILS,
+  disallowedEmails,
+  identityProblems,
+  parseCommitIdentities,
+  parseRange,
+  WEB_FLOW_COMMITTER_EMAIL,
+} from './authors.ts';
+
+const maintainer = ALLOWED_COMMIT_EMAILS[0] ?? '';
+const other = `someone${'@'}mail.test-domain.com`;
+const sha = (digit: string): string => digit.repeat(40);
 
 describe('disallowedEmails', () => {
-  const allowed = ALLOWED_COMMIT_EMAILS[0] ?? '';
-
   it('accepts the maintainer noreply address and ignores blank lines', () => {
-    expect(disallowedEmails([allowed, ` ${allowed} `, ''])).toEqual([]);
+    expect(disallowedEmails([maintainer, ` ${maintainer} `, ''])).toEqual([]);
   });
 
   it('reports each other address once', () => {
-    const other = `someone${'@'}mail.test-domain.com`;
-    expect(disallowedEmails([allowed, other, other])).toEqual([other]);
+    expect(disallowedEmails([maintainer, other, other])).toEqual([other]);
+  });
+});
+
+describe('parseCommitIdentities', () => {
+  it('reads sha, author and committer separated by the unit separator', () => {
+    const log = `${sha('a')}\u001f${maintainer}\u001f${WEB_FLOW_COMMITTER_EMAIL}\n\n`;
+    expect(parseCommitIdentities(log)).toEqual([
+      { sha: sha('a'), author: maintainer, committer: WEB_FLOW_COMMITTER_EMAIL },
+    ]);
+  });
+
+  it('tolerates a malformed line without throwing', () => {
+    expect(parseCommitIdentities('abc')).toEqual([{ sha: 'abc', author: '', committer: '' }]);
+  });
+});
+
+describe('identityProblems', () => {
+  const onMain = new Set([sha('a')]);
+
+  it('accepts commits authored and committed by the maintainer', () => {
+    expect(
+      identityProblems([{ sha: sha('b'), author: maintainer, committer: maintainer }], onMain),
+    ).toEqual([]);
+  });
+
+  it('accepts the web-flow committer on a commit reachable from main (D-052)', () => {
+    expect(
+      identityProblems(
+        [{ sha: sha('a'), author: maintainer, committer: WEB_FLOW_COMMITTER_EMAIL }],
+        onMain,
+      ),
+    ).toEqual([]);
+  });
+
+  it('rejects the web-flow committer off main', () => {
+    expect(
+      identityProblems(
+        [{ sha: sha('b'), author: maintainer, committer: WEB_FLOW_COMMITTER_EMAIL }],
+        onMain,
+      ),
+    ).toEqual([`committer ${WEB_FLOW_COMMITTER_EMAIL}`]);
+  });
+
+  it('never accepts the web-flow identity as author, even on main', () => {
+    expect(
+      identityProblems(
+        [{ sha: sha('a'), author: WEB_FLOW_COMMITTER_EMAIL, committer: WEB_FLOW_COMMITTER_EMAIL }],
+        onMain,
+      ),
+    ).toEqual([`author ${WEB_FLOW_COMMITTER_EMAIL}`]);
+  });
+
+  it('reports other identities once, and empty ones as none', () => {
+    const commits = [
+      { sha: sha('c'), author: other, committer: other },
+      { sha: sha('d'), author: other, committer: '' },
+      { sha: sha('e'), author: '', committer: maintainer },
+    ];
+    expect(identityProblems(commits, onMain)).toEqual([
+      `author ${other}`,
+      `committer ${other}`,
+      'committer (none)',
+      'author (none)',
+    ]);
+  });
+});
+
+describe('parseRange', () => {
+  it('accepts two full SHAs', () => {
+    expect(parseRange(`${sha('a')}..${sha('b')}`)).toEqual({ base: sha('a'), head: sha('b') });
+  });
+
+  it.each([
+    ['short SHAs', 'abc..def'],
+    ['a ref name', `main..${sha('b')}`],
+    ['three parts', `${sha('a')}..${sha('b')}..${sha('c')}`],
+    ['an option', `--all..${sha('b')}`],
+    ['empty', ''],
+  ])('rejects %s', (_label, value) => {
+    expect(parseRange(value)).toBeUndefined();
   });
 });

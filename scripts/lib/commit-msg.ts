@@ -15,7 +15,8 @@ const TYPES = [
   'revert',
 ];
 const HEADER = new RegExp(`^(?:${TYPES.join('|')})(?:\\([a-z0-9][a-z0-9-]*\\))?!?: \\S`);
-const REF = '(?:T\\d+\\.\\d+|DOCS|GATE-DP)';
+// DEPS marks dependency updates (Dependabot), amended into D-049.
+const REF = '(?:T\\d+\\.\\d+|DOCS|GATE-DP|DEPS)';
 const REFS_FOOTER = new RegExp(`^Refs: ${REF}(?:, ${REF})*$`, 'm');
 const MAX_HEADER_LENGTH = 100;
 const SCISSORS = '# ------------------------ >8 ------------------------';
@@ -58,7 +59,7 @@ export function validateCommitMessage(raw: string): string[] {
   }
   if (!REFS_FOOTER.test(message)) {
     errors.push(
-      'Add a footer line "Refs: <ticket>", for example "Refs: T0.1", "Refs: DOCS" or "Refs: GATE-DP".',
+      'Add a footer line "Refs: <ticket>", for example "Refs: T0.1", "Refs: DOCS", "Refs: GATE-DP" or "Refs: DEPS" (dependency updates).',
     );
   }
   return errors;

@@ -14,7 +14,7 @@ The product and engineering rules live in [`docs/`](docs/):
 
 | Tool     | Version                              | Install                                                                                                                                                                                                                                     |
 | -------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node.js  | 26 LTS                               | [nodejs.org](https://nodejs.org) or `winget install OpenJS.NodeJS.LTS`                                                                                                                                                                      |
+| Node.js  | 26 LTS (from `.node-version`)        | A version manager that reads `.node-version`, such as [fnm](https://github.com/Schniz/fnm) with `--use-on-cd`, so other projects keep their own Node version                                                                                |
 | pnpm     | 12.23.0 (pinned in `packageManager`) | `npm install -g pnpm@12.23.0`                                                                                                                                                                                                               |
 | gitleaks | 8.30.1                               | Download from the [v8.30.1 release](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1), verify the SHA-256 against `gitleaks_8.30.1_checksums.txt`, extract it outside the repository and put it on `PATH` (or set `GITLEAKS_BIN`). |
 
@@ -22,10 +22,14 @@ The product and engineering rules live in [`docs/`](docs/):
 
 ```sh
 pnpm install --frozen-lockfile   # also installs the git hooks
-pnpm check                       # lint, types, tests with coverage, build, budgets, hygiene, secrets
+pnpm check                       # lint, types, tests with coverage, build, budgets, hygiene, supply chain, secrets
 ```
 
 The full list of commands is in [CLAUDE.md](CLAUDE.md#commands).
+
+## Contributing
+
+Every change reaches `main` through a pull request that passes CI and is squash-merged. The pull request title and body become the commit message, so they follow the commit format: `type(scope): subject`, then a body ending in a `Refs:` line.
 
 ## Security
 

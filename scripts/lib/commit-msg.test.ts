@@ -14,6 +14,7 @@ describe('validateCommitMessage', () => {
   it('accepts non-ticket refs, multiple refs, breaking changes and no scope', () => {
     expect(validateCommitMessage('docs: record D-045\n\nRefs: DOCS')).toEqual([]);
     expect(validateCommitMessage('chore!: drop node 25\n\nRefs: T0.1, GATE-DP')).toEqual([]);
+    expect(validateCommitMessage('build(deps): bump vite (#12)\n\nRefs: DEPS')).toEqual([]);
   });
 
   it('accepts the co-author trailer and the maintainer noreply address', () => {

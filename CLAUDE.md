@@ -69,21 +69,24 @@ Ambiguity or a conflict with the docs means stop and ask, never guess. Changing 
 
 Prerequisites: Node.js 26, pnpm 12.23.0, and gitleaks 8.30.1 on `PATH` (see README).
 
-| Command                          | What it does                                                                                                                                                  |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm install --frozen-lockfile` | Installs dependencies under the supply-chain rules in `pnpm-workspace.yaml`, and installs the git hooks                                                       |
-| `pnpm check`                     | **The single project-wide check.** It runs, in order and stopping at the first failure: lint, typecheck, test with coverage, build, budgets, hygiene, secrets |
-| `pnpm lint`                      | `biome ci .`: lint and format check, read-only                                                                                                                |
-| `pnpm fix`                       | Applies Biome's safe fixes and formatting                                                                                                                     |
-| `pnpm typecheck`                 | `tsc -b` over every workspace project                                                                                                                         |
-| `pnpm test`                      | Vitest, all projects                                                                                                                                          |
-| `pnpm test:coverage`             | Vitest with the coverage thresholds (D-048)                                                                                                                   |
-| `pnpm build`                     | Builds every package that has a `build` script                                                                                                                |
-| `pnpm budgets`                   | Checks each web entry's initial JS against `budgets.json`; run it after `pnpm build`                                                                          |
-| `pnpm hygiene`                   | Rejects per-file `@ts-nocheck`, and any commit identity other than the maintainer's noreply address (D-051)                                                   |
-| `pnpm secrets`                   | gitleaks over the full git history and the working folder, with the personal-data rules (D-046)                                                               |
+| Command                          | What it does                                                                                                                                                                |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile` | Installs dependencies under the supply-chain rules in `pnpm-workspace.yaml`, and installs the git hooks                                                                     |
+| `pnpm check`                     | **The single project-wide check.** It runs, in order and stopping at the first failure: lint, typecheck, test with coverage, build, budgets, hygiene, supply-chain, secrets |
+| `pnpm lint`                      | `biome ci .`: lint and format check, read-only                                                                                                                              |
+| `pnpm fix`                       | Applies Biome's safe fixes and formatting                                                                                                                                   |
+| `pnpm typecheck`                 | `tsc -b` over every workspace project                                                                                                                                       |
+| `pnpm test`                      | Vitest, all projects                                                                                                                                                        |
+| `pnpm test:coverage`             | Vitest with the coverage thresholds (D-048)                                                                                                                                 |
+| `pnpm build`                     | Builds every package that has a `build` script                                                                                                                              |
+| `pnpm budgets`                   | Checks each web entry's initial JS against `budgets.json`; run it after `pnpm build`                                                                                        |
+| `pnpm hygiene`                   | Rejects per-file `@ts-nocheck`, disallowed commit identities (D-051, D-052), and lockfile entries that are not registry resolutions (D-054)                                 |
+| `pnpm supply-chain`              | Proves pnpm's supply-chain refusals against a local mock registry, offline (D-054)                                                                                          |
+| `pnpm secrets`                   | gitleaks over the full git history and the working folder, with the personal-data rules (D-046)                                                                             |
 
 **Git hooks** (installed by `pnpm install`):
 
 - `pre-commit` checks the commit identity and runs gitleaks on staged changes. It fails closed if gitleaks is missing.
-- `commit-msg` enforces `type(scope): subject`, a `Refs:` footer (D-049), and no personal data.
+- `commit-msg` enforces `type(scope): subject`, a `Refs:` footer (D-049, D-055), and no personal data.
+
+**CI** (`.github/workflows`, D-053): `ci.yml` runs `pnpm check`, dependency review, actionlint and zizmor; `pr-message.yml` validates the pull request title and body as the squash commit message. Changes reach `main` only through pull requests.

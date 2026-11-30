@@ -46,7 +46,7 @@ jobs:
         run: |
           dir="$RUNNER_TEMP/gitleaks"
           mkdir -p "$dir"
-          curl --fail --silent --show-error --location --output "$dir/gitleaks.tar.gz" "$GITLEAKS_URL"
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$dir/gitleaks.tar.gz" "$GITLEAKS_URL"
           echo "$GITLEAKS_SHA256  $dir/gitleaks.tar.gz" | sha256sum --check --strict
           tar -xzf "$dir/gitleaks.tar.gz" -C "$dir" gitleaks
           echo "$dir" >> "$GITHUB_PATH"
@@ -107,8 +107,8 @@ jobs:
         run: |
           dir="$RUNNER_TEMP/workflow-tools"
           mkdir -p "$dir"
-          curl --fail --silent --show-error --location --output "$dir/actionlint.tar.gz" "$ACTIONLINT_URL"
-          curl --fail --silent --show-error --location --output "$dir/zizmor.tar.gz" "$ZIZMOR_URL"
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$dir/actionlint.tar.gz" "$ACTIONLINT_URL"
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$dir/zizmor.tar.gz" "$ZIZMOR_URL"
           echo "$ACTIONLINT_SHA256  $dir/actionlint.tar.gz" | sha256sum --check --strict
           echo "$ZIZMOR_SHA256  $dir/zizmor.tar.gz" | sha256sum --check --strict
           tar -xzf "$dir/actionlint.tar.gz" -C "$dir" actionlint

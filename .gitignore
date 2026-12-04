@@ -8,8 +8,10 @@ coverage/
 # Cloudflare / local secrets (never committed)
 .wrangler/
 .dev.vars*
+!.dev.vars.example
 .env
 .env.*
+.claude/settings.local.json
 
 # Security reports never leave this machine (D-037)
 security-reports/

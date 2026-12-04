@@ -6,7 +6,13 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/pnpm-lock.yaml"]
+    "includes": [
+      "**",
+      "!**/pnpm-lock.yaml",
+      "!apps/api/openapi.json",
+      "!apps/api/worker-configuration.d.ts",
+      "!packages/api-client/src/schema.gen.ts"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -42,6 +48,12 @@
       }
     }
   },
+  "overrides": [
+    {
+      "includes": ["apps/api/src/platform/observability/logger.ts"],
+      "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
+    }
+  ],
   "assist": {
     "actions": {
       "source": {

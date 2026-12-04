@@ -30,14 +30,14 @@ Each entry in the stack table below carries its reason. Pricing and platform lim
 
 ## Stack
 
-Use the latest stable versions at the time of scaffolding, and pin them exactly. Exceptions are recorded in DECISIONS.md (currently D-030, Vitest).
+Use the latest stable versions at the time of scaffolding, and pin them exactly. Exceptions are recorded in DECISIONS.md (currently D-057: a prerelease miniflare in dev tooling; D-059: TypeScript 6 for the client generator only).
 
 | Concern            | Choice                                                                                                                                                   | Why                                                                                                                                                                                          |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Platform           | Cloudflare Workers Paid, one account per environment (~$5/month each)                                                                                    | No server to harden; DDoS protection and WAF built in; one flat price covers everything at our scale. Paid is needed in both accounts for the per-request CPU time password hashing requires |
 | Tooling runtime    | Node.js 26 LTS (D-032)                                                                                                                                   | Runs Wrangler, Vite and the tests; never production                                                                                                                                          |
 | Language           | TypeScript 7 (strict), end to end (D-045)                                                                                                                | One language and shared types across web and API; the native compiler type-checks fast                                                                                                       |
-| Repo               | pnpm workspaces: `apps/web`, `apps/api`, `packages/shared`                                                                                               | Shared schemas and types without publishing packages                                                                                                                                         |
+| Repo               | pnpm workspaces: `apps/web`, `apps/api`, `packages/shared`, `packages/api-client` (generated client, D-059)                                              | Shared schemas and types without publishing packages                                                                                                                                         |
 | API                | Hono, with zod-based validation that produces an OpenAPI contract; the web app uses a typed client generated from it                                     | Native to Workers, tiny and fast; a single source of truth for the contract                                                                                                                  |
 | Database           | Cloudflare D1 + Drizzle ORM, versioned migrations                                                                                                        | Included in the plan; 30-day point-in-time recovery (Time Travel); no database server to run                                                                                                 |
 | Jobs and schedules | Cloudflare Queues + Cron Triggers                                                                                                                        | Included; guaranteed delivery with retries; no extra infrastructure                                                                                                                          |
@@ -46,7 +46,7 @@ Use the latest stable versions at the time of scaffolding, and pin them exactly.
 | PWA and push       | Service worker; Web Push (VAPID), sent from the Worker with a WebCrypto-based library (the Node `web-push` package does not run on Workers)              | Free; no third-party push service                                                                                                                                                            |
 | PDFs               | Cloudflare Browser Rendering (HTML → PDF)                                                                                                                | Chromium renders Arabic correctly; the free daily allowance covers certificate volume                                                                                                        |
 | Files              | Cloudflare R2 (private), streamed through the Worker after an authorization check (D-031)                                                                | No egress fees; same platform; no forwardable links                                                                                                                                          |
-| Quality tooling    | Biome, Vitest 4.1.x (with the Workers runtime pool, D-030), Playwright, Sentry                                                                           | Tests run in the real Workers runtime; fast lint and format                                                                                                                                  |
+| Quality tooling    | Biome, Vitest 5 with `@cloudflare/vitest-plugin` and Istanbul coverage (D-057), Playwright, Sentry                                                       | Tests run in the real Workers runtime; fast lint and format                                                                                                                                  |
 | Repository hygiene | gitleaks (a pinned binary) with personal-data rules, simple-git-hooks, and project scripts for commit messages and commit identity (D-046, D-049, D-051) | Secrets and personal data never reach the public repository; no commitlint dependency tree                                                                                                   |
 | CI                 | GitHub Actions on `ubuntu-24.04`, Dependabot, CodeQL default setup, dependency review, actionlint and zizmor (D-053)                                     | Free for a public repository; native to the host; no secrets in CI                                                                                                                           |
 
@@ -60,10 +60,36 @@ Adding to or replacing anything in this table requires a decision entry.
 - **One source of truth for contracts.** Validation schemas define the API contract and the client types. There are no hand-written duplicates.
 - **Side effects run through jobs.** Notifications and PDFs are triggered reliably by the change that causes them (via Queues) and processed asynchronously, with retries and idempotent handlers.
 - **Platform-aware data access.** D1 has no interactive transactions. Multi-statement writes use atomic batches, and the invariants in DOMAIN.md are enforced by database constraints wherever possible. All persistence stays behind the repository layer, so moving to another SQL database remains a contained change.
-- **Few round trips.** Each request reaches the database in as few round trips as possible: one batch per screen is the goal. The Worker runs next to the D1 primary (D-026), so a round trip costs milliseconds, not an Amman–Europe crossing. Read replicas are used only if measurements show the need.
+- **Few round trips.** Each request reaches the database in as few round trips as possible: one batch per screen is the goal. The Worker runs next to the D1 primary (D-026), so a round trip costs milliseconds, not a crossing out of Jordan. The region is set by the data-protection gate (D-038). Read replicas are used only if measurements show the need.
 - **Reliable side effects.** A change and its side effect are written together through a transactional outbox in one D1 batch, then dispatched to Queues (D-027).
 - **Bulk writes** are split into statements of at most 100 bound parameters (D1's limit) inside one batch.
 - **Simplicity.** Choose the simplest design that keeps every non-negotiable. Add no abstraction, dependency or infrastructure before there is a need for it.
+
+## Code structure
+
+Every step follows this structure (D-062). Placement and dependency rules are enforced by `pnpm architecture`, part of `pnpm check`. A new pattern or a new kind of place needs a DECISIONS.md entry before its first use.
+
+```
+apps/api/src/
+  index.ts              Worker entry: validates config at global scope (D-058) and exports the handler
+  app.ts                composition root: platform middleware and the module registry
+  platform/             cross-cutting infrastructure, no business rules (config, http, observability; db from T0.4)
+  modules/<domain>/
+    index.ts            the module's only public entry point
+    routes.ts           HTTP layer: thin handlers, declared with defineRoute (contract and access)
+    service.ts          business rules
+    repository.ts       persistence
+    model.ts            the module's schemas, types and config slice (usable by every layer of the module)
+  testing/              test-only helpers, imported only by tests
+```
+
+A layer may become a folder of the same name when it grows. `packages/*` have a free layout. `apps/web` follows the import rules only, until T0.7 records its structure. The rules are an allowlist: any import that is not allowed is denied, including type-only imports and re-exports (D-062).
+
+- **Dependency direction:** `routes → service → repository → platform/db`. No reverse imports and no skipped layers. Every layer may use its module's `model` and the rest of `platform`. Only `index.ts` may import `cloudflare:*`.
+- **Between modules:** only through the other module's `index.ts`, only from a service, and with no cycles between modules.
+- **Platform** never imports modules. Packages never import apps.
+- **Requests** carry a `TraceContext` (`requestId`, `correlationId`, `origin`) that propagates to the outbox, queues, logs and Sentry (D-060).
+- **Tests** sit next to the code they test.
 
 ## Security requirements
 
@@ -83,10 +109,12 @@ The target is OWASP ASVS Level 2. For every ticket, the plan must state how each
 3. **Injection:** SQL, command and template injection, including in PDF generation.
 4. **Cross-site attacks:** XSS, CSRF and clickjacking. This includes a strict Content Security Policy and the full set of security headers.
 5. **Sensitive data:** collect as little as possible about minors. Nothing sensitive goes into logs or error responses.
+   - **Logs and errors (D-060):** errors are RFC 9457 problem responses with fixed titles and stable codes. Logs are allowlisted typed events, with no bodies, queries, headers, IPs or error messages, and Workers Logs' automatic invocation logs are off.
    - **Which fields:** the data-protection gate sets the data inventory. The sensitive fields are then listed in DOMAIN.md, and each is visible only to the roles that need it.
    - **How (proposed; decided in the first ticket that stores such a field):** application-level AES-256-GCM. The key is a per-environment Worker secret. Each value stores its key ID, so keys can be rotated.
    - **What it protects:** data in exports, backups, Time Travel and the dashboard's data browser. It does **not** protect against a compromised Worker, which holds the key; the other controls in this section address that.
 6. **Abuse:** rate limits and request size limits, and no endpoint that can be used to exhaust server resources.
+   - Request bodies are capped at 100 KB API-wide; a route may only lower the cap.
    - Login protection is keyed primarily per account, using durable counters in D1. Per-IP limits are generous, because users share IPs behind carrier NAT (D-025). The Workers rate-limit binding is per location and eventually consistent, so it is used only for per-IP limits.
    - Spend controls guard against denial-of-wallet (D-033).
 7. **Supply chain:** few dependencies, pinned versions, and automated update and vulnerability checks. pnpm `minimumReleaseAge` is 7 days, with a documented exception for urgent security patches (D-024).
@@ -132,13 +160,19 @@ Every assessment follows these rules:
 
 Fail findings of high or critical severity block the milestone until they are fixed and retested.
 
+## Accessibility
+
+Every screen meets WCAG 2.2 AA, including Arabic RTL screen-reader behaviour. Touch targets are at least 44×44 CSS px: that is deliberately stricter than AA's 24×24 (it is the AAA level), and it is not to be lowered (D-063).
+
 ## Performance budgets
 
 These are outcomes. How they are met is up to the implementation. They are verified in CI where measurable, and with real-user monitoring otherwise.
 
-- **Initial JavaScript:** small enough for the login, parent and student screens to be interactive quickly on a mid-range Android phone over 4G. Target ≤ 100 KB gzip. Admin code is never loaded for other roles.
-- **Core Web Vitals:** LCP < 2.0 s, INP < 200 ms, CLS < 0.1 (field data).
-- **API:** p95 < 150 ms for reads and < 250 ms for writes, measured at the server as Worker wall time (D-023). Field Web Vitals cover the end-to-end experience. Each main screen loads in one request.
+Values and reasons are in D-064.
+
+- **Initial JavaScript:** small enough for the login, parent and student screens to be interactive quickly on a mid-range Android phone over 4G. All caps are gzip-compressed sizes: at most 100 KB for each role's first load (the entry plus its layout chunk), 150 KB for the admin path, and 50 KB per lazily loaded route chunk. Admin code is never loaded for other roles.
+- **Core Web Vitals:** LCP goal < 2.0 s, failing threshold 2.5 s; INP < 200 ms; CLS < 0.1 (field data, 75th percentile, mid-range Android over 4G).
+- **API:** p95 < 150 ms for reads and < 250 ms for writes, measured at the server as Worker wall time (D-023). Password-hashing endpoints are exempt; T0.5 sets their target. Field Web Vitals cover the end-to-end experience. Each main screen loads in one request. The Worker bundle has a gzip cap of its measured T0.3 size plus 25%, and never more than 150 KB.
 - **Database:** no N+1 query patterns, indexed access paths, and paginated lists.
 
 ## Operations

@@ -15,12 +15,11 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     versioning-strategy: increase
-    # Vitest stays on 4.1.x until the Workers pool supports a newer line (D-030).
+    # packages/api-client pins TypeScript 6 for its generator (D-045, D-059); TypeScript majors are
+    # deliberate manual updates, so Dependabot never bumps that pin to 7.
     ignore:
-      - dependency-name: vitest
-        update-types: [version-update:semver-major, version-update:semver-minor]
-      - dependency-name: "@vitest/*"
-        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
     commit-message:
       prefix: build(deps)
     groups:

@@ -338,3 +338,163 @@ Besides a ticket ID, `DOCS` and `GATE-DP`, a commit's `Refs:` footer may name `D
 ## D-056: Dependabot's commit identity in pull request checks (amends D-052)
 
 Dependabot's first pull request showed its commits are authored by `49699333+dependabot[bot]@users.noreply.github.com` and committed by `noreply@github.com` (signed by GitHub). The CI identity check accepts exactly that author-and-committer pair, and only for a pull request's own commits (`base..head`). It is never accepted on `main` or in the local check. Squash merges replace the author with the merging maintainer's noreply address, so `main` keeps to D-051. Commit metadata can be forged on any branch, so this pair is trusted only as non-personal data, never as proof of origin.
+
+## D-057: Workers tests use `@cloudflare/vitest-plugin`, Istanbul coverage and Vitest 5 (supersedes D-030, amends D-048)
+
+- **Harness.** API integration tests run in the real Workers runtime through `@cloudflare/vitest-plugin` (`cloudflareTest`). Cloudflare now recommends it, and `@cloudflare/vitest-pool-workers` has had no release since 0.23.0 (2026-10-07).
+- **Vitest 5.** The plugin supports `vitest ^4.1.0 || ^5.0.0`, so D-030's exit condition is met. Vitest moves to the latest 5.x that satisfies the 7-day rule (5.1.2 at T0.3), pinned exactly. The Dependabot hold on Vitest is removed.
+- **Coverage.** workerd does not support V8 coverage, and Vitest allows one coverage provider per run, so the whole repository uses `@vitest/coverage-istanbul`.
+  - D-048's thresholds are unchanged. They also apply to `apps/api/scripts/lib` (the tested script logic, as for the root `scripts/lib`) and `packages/api-client` (generated files excluded).
+  - The Worker entry shim is covered by the startup test instead.
+- **Accepted risk: prerelease tooling.**
+  - Current wrangler and the plugin depend on a prerelease miniflare (`5.x-beta`). miniflare's `latest` tag is still 4.x.
+  - It is development tooling only, because production runs on Cloudflare's workerd.
+  - It still satisfies the 7-day rule. We do not pin it directly, because it is transitive: it is held exactly by wrangler's exact dependency and by the lockfile.
+  - **Exit condition:** once wrangler depends on a non-prerelease miniflare, the next wrangler update moves to it and this risk entry is closed. Until then, each wrangler update is checked for it.
+
+## D-058: "Refuses to start" means configuration validated at global scope
+
+- **Mechanism.** Workers has no startup hook. The Worker entry validates its environment (vars and secrets) with zod at global scope, through `cloudflare:workers` `env`, and throws on failure. workerd then never loads the script, so no request is served with invalid configuration. The deploy upload runs the global scope too.
+- **No values in errors.** Errors name the failing keys and issue codes only, never values.
+- **Who checks what:**
+  - `pnpm check` validates every Wrangler environment's `vars` against the same schema;
+  - required secrets are checked by the deploy job (T0.8), because CI holds no secrets (D-053).
+- **Fallback.** If deploy-time validation proves unworkable in T0.8, validation moves to the first request and fails closed with a 503. That move needs a new entry.
+
+## D-059: The contract is generated, and so is the client
+
+- **The contract.** `apps/api/openapi.json` (OpenAPI 3.1) is generated from the route definitions (`@hono/zod-openapi`), committed, and drift-checked in `pnpm check`. It is not served at runtime.
+- **The client.** `packages/api-client` generates its types from the contract with `openapi-typescript` (types only, no runtime code), and calls the API through `openapi-fetch` (about 6 KB minified).
+  - The generated file is committed and drift-checked.
+  - The only hand-written code is a factory.
+- **Why not Hono RPC types with shared schemas.**
+  - With RPC, the web project would type-check against the API's source, its Workers ambient types (which clash with the web's DOM lib), and the hono and zod types. With the generated client, the web depends only on the contract.
+  - That committed contract is the one reviewable artifact both sides must honour, and a breaking API change shows up in its diff.
+  - ARCHITECTURE and D-003 already chose a generated client.
+  - The RPC alternative is viable, and would remove the cost below, so this is a reasoned preference, not a necessity.
+- **TypeScript 6 pin (applies D-045).** `openapi-typescript` needs the TypeScript JavaScript API, which TypeScript 7 exports only under `unstable/*`. `packages/api-client` therefore pins `typescript@6.0.x` as a dev dependency, used by the generator only. The workspace type-check stays on TypeScript 7.
+  - Dependabot ignores `typescript` major updates, so the pin is not bumped to 7. Root TypeScript majors are deliberate manual updates in any case.
+  - The pin is removed once a generator works with TypeScript 7.
+
+## D-060: API error model, logging policy and correlation
+
+- **Errors.** Every non-2xx API response is `application/problem+json` (RFC 9457), with `type`, `title` (fixed per code), `status`, a stable `code` from `packages/shared`, and `requestId`.
+  - Validation errors list issue paths and codes only, never received values or validator messages.
+  - Unknown errors return a generic 500.
+  - A wrong method on a known path returns 404. There is no separate 405.
+- **Logs.** Each log line is a JSON object, built from a typed, allowlisted event. Never logged:
+  - bodies, query strings or headers;
+  - IP addresses, user agents, or the request's `cf` object;
+  - error messages (500s log the class name and stack frames only).
+- **No invocation logs.** Workers Logs' automatic invocation logs are disabled in every environment (`observability.logs.invocation_logs: false`), because they record full URLs and request metadata.
+- **Cost.** Since 2026-12-01, Workers Logs costs come under Cloudflare Observability pricing: 50 GB ingestion and 10 GB-month storage are included per billing cycle on Workers Paid. Our expected volume is well under 1 GB a month.
+- **Correlation.** Every unit of work carries a `TraceContext`, whose type lives in `packages/shared`. Its fields:
+  - `requestId`: a server-generated ID for this unit of work;
+  - `correlationId`: the `requestId` of the HTTP request, cron run, queue message or maintenance run that started the chain;
+  - `causationId`: the `requestId` of the unit of work that directly caused this one, or `null` at the start of a chain;
+  - `origin`: one of `http`, `queue`, `cron` or `maintenance`. A new origin needs an entry.
+
+  How each case works:
+  - **ID format:** 32 lowercase hex characters (128 random bits), so an ID can later serve as a W3C or Sentry trace ID.
+  - **HTTP:** a fresh `requestId` is used, with `correlationId` equal to it and `causationId` set to `null`. An incoming `X-Request-Id` is ignored. The `requestId` is returned as `X-Request-Id` and in problem bodies.
+  - **Outbox and queues (D-027):** rows and messages store `correlationId` and `causationId`, the `requestId` that wrote them. A consumer starts a new `requestId` and keeps both stored values. The outbox sweeper re-dispatches rows with their stored IDs, never its own.
+  - **Cron and maintenance runs** start a chain, like HTTP.
+  - **Logs and Sentry:** every log line, and later every Sentry event as tags, carries `requestId`, `correlationId` and `causationId`.
+  - **How it travels:** the context is passed explicitly through a per-request scope (`{ trace, logger }`). That keeps it visible in signatures, trivial to test, and free of any compatibility flag.
+  - **Later:** Sentry's Workers SDK needs the `nodejs_als` flag. Its ticket records that change.
+
+## D-061: Dependency install scripts for workerd and esbuild stay disabled
+
+`workerd` and `esbuild` (pulled in by wrangler and the test plugin) declare `postinstall` scripts. Under `strictDepBuilds` (D-024), both are set to `allowBuilds: false`, because their platform binaries arrive as optional dependencies.
+
+This holds only while `wrangler dev`, the build and the tests are shown to work without the scripts. The T0.3 pull request records the proof. If they stop working, an entry is needed before any script is allowed.
+
+## D-062: Agreed structure, enforced mechanically
+
+- **Principle.** Every step follows an agreed structure: no ad-hoc file placement and no one-off patterns, so expansion stays easy and failures are easy to diagnose. A new pattern, or a new kind of place, needs an entry here before its first use. The conventions are summarised in ARCHITECTURE.md §Code structure.
+- **Scope, per workspace project:**
+  - `apps/api` has the full structure below;
+  - `packages/*` have a free layout, with only the import rules;
+  - `apps/web` gets the import rules only, until T0.7 records its structure here before its first use.
+  - Under `src`, only `.ts` files are allowed (and `.tsx` in `apps/web`). Any other source extension fails.
+- **`apps/api` structure:**
+  - **Entry:** `index.ts`, the Worker entry, and `app.ts`, the composition root.
+  - **`platform/<area>`:** cross-cutting infrastructure.
+  - **`modules/<domain>/`:**
+    - `index.ts` is the only public entry point;
+    - `routes`, `service` and `repository` are layers, each a file or a folder of that name;
+    - `model` holds the module's schemas, types and config slice.
+  - **`testing/`:** test-only helpers.
+  - **Tests** (`*.test.ts`) sit next to their code.
+  - Any file outside these places fails.
+- **Import rules.** They are enforced by `pnpm architecture`, which is part of `pnpm check`, so CI fails. The rules form an allowlist matrix: an edge that is not listed is denied.
+  - `index.ts` may import `app.ts`, platform, packages, and `cloudflare:workers`. It is the only file allowed to import `cloudflare:workers`, which keeps the core pure.
+  - `app.ts` may import module `index.ts` files, platform and packages.
+  - A module's `index.ts` may import only its own `routes`, `service` and `model`.
+  - Within a module the direction is `routes → service → repository → platform/db`, with no reverse imports and no skipped layers. Every layer may import its own `model`, platform (except `db`, which is for repositories only) and packages. `model` imports packages only.
+  - A module reaches another module only through that module's `index.ts`, only from its `service`, and the module graph has no cycles. Nothing inside a module imports `index.ts` or `app.ts` at the top level.
+  - Platform never imports modules or the entry files.
+  - `testing/` is imported only by tests. Tests may import their own module, `testing/`, `app.ts`, platform and packages. Tests may also import `cloudflare:workers` and `cloudflare:test`, which are needed to drive the Worker in workerd.
+  - Packages never import apps.
+- **What counts as an import.** Type-only imports, re-exports (`export * from`, `export {…} from`) and `import('…')` in type positions count exactly like imports.
+  - **Allowed specifiers:**
+    - relative paths that resolve inside the same project;
+    - bare names of packages declared in the project's `package.json`, and only subpaths listed in the target package's `exports`;
+    - `node:` built-ins, in scripts and Node-run tests (`*.node.test.ts`) only;
+    - `cloudflare:workers`, as above.
+  - **Rejected:** path aliases (`#…`, `~/…`, `@/…`), absolute paths, `require(` and non-literal dynamic imports. tsconfig `paths` and package.json `imports` are not used.
+  - The parser strips comments and string contents first. It fails closed on any import-like token it cannot parse.
+  - Each violation prints the file, the specifier, the rule and D-062.
+- **Why a project script.** The rule set is small and specific, so a project script with its own tests (`scripts/check-architecture.ts`) enforces it without adding a dependency tree. That is consistent with the hygiene scripts (D-046). If the rules outgrow it, a general tool such as dependency-cruiser is the alternative.
+- **Places a future entry will define:** queue consumers, cron handlers, and maintenance commands.
+
+## D-063: Accessibility standard: WCAG 2.2 AA
+
+From the first UI ticket (T0.7), every screen meets **WCAG 2.2 AA**, including:
+
+- **Arabic and RTL:**
+  - `lang="ar"` and `dir="rtl"`, with logical CSS properties;
+  - a correct reading order, and correct announcement by TalkBack (Android) and VoiceOver (iOS) in Arabic, Western digits included.
+- **Touch targets:** at least 44×44 CSS px for interactive controls. This is a **deliberate choice, stricter than WCAG 2.2 AA**: 2.5.8 (AA) requires 24×24, and 44×44 is 2.5.5 (AAA). The users are on phones, so it must not be lowered to the AA minimum without a new entry.
+- **Focus, motion and errors:** visible focus, respect for reduced motion, and form errors announced and linked to their fields.
+- **Verification:**
+  - an automated axe check on every screen in the end-to-end tests;
+  - a Playwright assertion that every interactive control is at least 44×44 (axe checks only 24×24);
+  - a manual TalkBack and VoiceOver checklist for each UI ticket.
+
+  A failure of either automated check fails the check.
+
+## D-064: Performance budgets, made concrete
+
+These are field targets at the 75th percentile, on a mid-range Android phone over 4G, from the first UI ticket onward.
+
+- **Core Web Vitals:**
+  - **LCP:** 2.0 s is the goal and 2.5 s is the failing threshold. The 2.0 s in ARCHITECTURE becomes the goal.
+  - INP < 200 ms.
+  - CLS < 0.1.
+
+  **Why two LCP values:** the API and the database sit outside Jordan, and a first visit loads the whole app. That makes 2.0 s tight over 4G, and a target that is routinely missed gets ignored.
+- **How field data is collected:** not decided yet. T0.7 or T0.8 chooses a real-user monitoring source and records it in an entry. The chosen tool must pass the data-protection gate: no personal data and no third-party tracking.
+- **`apps/web` JavaScript (gated by `pnpm budgets`; every cap is a gzip-compressed size):**
+  - **Each role's first load:** the entry plus that role's layout chunk, at most 100 KB. The login, parent, student and teacher paths are each gated. The admin path gets its own cap of 150 KB, because admins work on better connections and the admin code never loads for other roles.
+  - **Each lazily loaded route chunk:** at most 50 KB, so a navigation stays under about 150 ms of main-thread work and one short transfer on the same phone.
+  - **Why these numbers:**
+    - a mid-range phone spends roughly 1 ms of main-thread time per KB of uncompressed JS, and 100 KB gzip is about 300–350 KB uncompressed;
+    - over 4G from Jordan, the transfer plus a few round trips costs a few hundred ms;
+    - together that leaves room within the LCP target for the HTML, the Arabic font and one API call.
+- **API (Worker wall time, D-023):**
+  - p95 < 150 ms for reads, and < 250 ms for writes. These are kept from ARCHITECTURE.
+  - **Why:** the Worker runs next to the database (D-026), so one batched query per screen costs a few ms. The region itself is open and is set by the data-protection gate (D-038). The API and the database sit outside Jordan in every candidate region, so the server budget is kept small, leaving most of the LCP budget for the network.
+  - Password-hashing endpoints are exempt, and T0.5 sets their target.
+- **API bundle:** the gzip-compressed size of the Worker bundle, including any wasm, is capped at its measured size at T0.3 plus 25%. The cap protects cold-start time.
+  - A ticket that legitimately grows the bundle (for example, password-hashing wasm in T0.5, or the Sentry SDK) re-baselines the cap in its approved plan, with the reason.
+  - The cap never exceeds 150 KB without a new entry.
+
+## D-065: Overrides for vulnerable transitive dependencies
+
+When a dependency pins a vulnerable transitive package exactly, a pnpm `overrides` entry in `pnpm-workspace.yaml` replaces it with the first fixed version.
+
+- **Version rules.** The fixed version is pinned exactly and must satisfy the 7-day rule (D-024). If it is too new, the D-024 exception process applies.
+- **Each entry** names the advisory and the parent that pins the vulnerable version. It is removed once the parent ships a fixed version.
+- **Checks.** The override must keep `pnpm check` green.
+- **First use:** `ws` 8.23.0 for GHSA-37g9-w4hg-h9qr (high). miniflare 5.20261127.0-beta pins `ws` 8.21.0, and miniflare is used only in dev tooling, through wrangler and the test plugin.

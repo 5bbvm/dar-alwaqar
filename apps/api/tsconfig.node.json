@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": ".tsbuild/node"
+  },
+  "include": [
+    "scripts",
+    "src/**/*.node.test.ts",
+    "src/app.ts",
+    "src/modules",
+    "src/platform",
+    "src/testing"
+  ],
+  "exclude": ["src/modules/**/*.test.ts", "src/platform/**/*.test.ts", "src/testing/**/*.test.ts"]
+}

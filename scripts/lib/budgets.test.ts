@@ -1,6 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { evaluateEntry, formatResult, gzipSize, initialJsFiles, type Manifest } from './budgets.ts';
+import {
+  evaluateEntry,
+  evaluateWorkerBundle,
+  formatResult,
+  gzipSize,
+  initialJsFiles,
+  type Manifest,
+  workerBundleFiles,
+} from './budgets.ts';
 
 const manifest: Manifest = {
   'index.html': {
@@ -64,12 +72,40 @@ describe('evaluateEntry', () => {
     const result = evaluateEntry(manifest, 'index.html', 100_000, readFile);
     expect(result.ok).toBe(true);
     expect(result.gzipBytes).toBeGreaterThan(5_000);
-    expect(formatResult(result)).toMatch(/^OK {3}index\.html: initial JS \d+\.\d KB gzip/);
+    expect(formatResult(result)).toMatch(/^OK {3}index\.html: \d+\.\d KB gzip/);
   });
 
   it('fails when the gzip total exceeds the budget', () => {
     const result = evaluateEntry(manifest, 'index.html', 1_000, readFile);
     expect(result.ok).toBe(false);
     expect(formatResult(result)).toMatch(/^FAIL index\.html/);
+  });
+});
+
+describe('evaluateWorkerBundle', () => {
+  const content: Record<string, Uint8Array> = {
+    'index.js': new TextEncoder().encode('x'.repeat(5000)),
+    'argon2.wasm': new Uint8Array(2000).map((_, index) => (index * 7919) % 251),
+    'index.js.map': new Uint8Array(100_000),
+    'README.md': new Uint8Array(10),
+  };
+  const read = (file: string): Uint8Array => content[file] ?? new Uint8Array();
+
+  it('counts code and wasm, never source maps or other files', () => {
+    expect(workerBundleFiles(Object.keys(content))).toEqual(['argon2.wasm', 'index.js']);
+  });
+
+  it('passes within the cap and fails above it', () => {
+    const files = Object.keys(content);
+    const result = evaluateWorkerBundle('api', files, 100_000, read);
+    expect(result.ok).toBe(true);
+    expect(result.gzipBytes).toBe(gzipSize(read('index.js')) + gzipSize(read('argon2.wasm')));
+    expect(evaluateWorkerBundle('api', files, 10, read).ok).toBe(false);
+  });
+
+  it('fails when the bundle has no code', () => {
+    expect(() => evaluateWorkerBundle('api', ['README.md'], 1, read)).toThrow(
+      'api: the bundle has no code files.',
+    );
   });
 });

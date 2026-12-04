@@ -107,6 +107,8 @@ Prerequisites: Node.js 26, pnpm 12.23.0, and gitleaks 8.30.1 on `PATH` (see READ
 
 Database: write a migration in `apps/api/migrations/`, then lock it with `pnpm --filter @dar-alwaqar/api migrations:lock`; apply locally with `pnpm --filter @dar-alwaqar/api db:migrate:local` (D-072).
 
+First admin (local database): `pnpm --filter @dar-alwaqar/api bootstrap:admin` prompts for the admin's name and gender, prints a login code and a temporary password once, and does nothing if an admin exists. Breached-password list: `pnpm --filter @dar-alwaqar/api blocklist -- <wordlist> --sha256 <hex> --source <name> --out migrations/NNNN_password_blocklist_data.sql` (D-076, D-085). Admin login stays refused until T0.5b.
+
 Run the API locally with `pnpm --filter @dar-alwaqar/api dev` (`wrangler dev`; optional overrides in `apps/api/.dev.vars`, see `.dev.vars.example`).
 
 **Git hooks** (installed by `pnpm install`):

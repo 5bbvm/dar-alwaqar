@@ -73,15 +73,16 @@ Every step follows this structure (D-062). Placement and dependency rules are en
 apps/api/src/
   index.ts              Worker entry: validates config at global scope (D-058) and exports the handler
   app.ts                composition root: platform middleware and the module registry
-  platform/             cross-cutting infrastructure, no business rules (config, db, http, observability)
+  platform/             cross-cutting infrastructure, no business rules (config, crypto, db, http, observability, ratelimit)
   modules/<domain>/
     index.ts            the module's only public entry point
     routes.ts           HTTP layer: thin handlers, declared with defineRoute (contract and access)
     service.ts          business rules
     repository.ts       persistence
     model.ts            the module's schemas, types and config slice (usable by every layer of the module)
-  testing/              test-only helpers, imported only by tests (*.setup.ts: Vitest setup files)
+  testing/              test-only helpers, imported only by tests (*.setup.ts: Vitest setup files; *.workerd.ts: helpers that need workerd, D-084)
 apps/api/migrations/    forward-only SQL migrations, migrations.lock.json and a README (D-072)
+apps/api/scripts/       build-time checks, generators and maintenance commands (scripts/maintenance is not checked by pnpm architecture; it may import only platform/crypto, platform/db/sql and Node built-ins, D-084)
 ```
 
 A layer may become a folder of the same name when it grows. `packages/*` have a free layout. `apps/web` follows the import rules only, until T0.7 records its structure. The rules are an allowlist: any import that is not allowed is denied, including type-only imports and re-exports (D-062).
@@ -92,6 +93,7 @@ A layer may become a folder of the same name when it grows. `packages/*` have a 
 - **Platform services** reach modules through `register(app, deps)`; the composition root builds `deps` once (D-072). Services pass `deps.db` to their repositories.
 - **SQL** is written only with the `sql` tag: every value is a bound parameter, and there is no raw-SQL API (D-072).
 - **Requests** carry a `TraceContext` (`requestId`, `correlationId`, `origin`) that propagates to the outbox, queues, logs and Sentry (D-060).
+- **GET and HEAD write nothing**, except the session touch (at most one `UPDATE sessions` per 5 minutes). This is enforced by `get-no-write.test.ts`, not at runtime (D-080).
 - **Tests** sit next to the code they test.
 
 ## Security requirements
@@ -105,7 +107,7 @@ The target is OWASP ASVS Level 2. For every ticket, the plan must state how each
      - Non-admin sessions expire after 30 days of inactivity (sliding), with a 90-day absolute maximum.
      - Sessions holding the admin role have a 12-hour idle timeout and a 7-day absolute maximum.
      - The password is re-entered before sensitive actions: password or MFA changes, exports, and backup download.
-   - Password policy: at least 8 characters, and common or breached passwords are rejected.
+   - Password policy (D-074): at least 8 and at most 128 code points, NFKC-normalised, no composition rules; passwords on the breached list (D-076) or containing the login code, the name or the center name are rejected.
    - Brute-force and credential-stuffing protection. Rate limiting and lockout checks run **before** any password hashing, because Argon2 is memory-heavy and must not be usable to exhaust the server.
    - Forced password change on first login, and mandatory MFA for admins with a safe recovery path. Recovery does not depend on a second admin (D-039): two registered factors, offline single-use recovery codes, and an audited break-glass reset by the account holder.
 2. **Authorization:** deny by default. Every endpoint enforces role **and** ownership. A teacher reaches only their own sections, a parent only their own children, a student only themselves. Insecure direct object reference (IDOR) is tested on every endpoint.

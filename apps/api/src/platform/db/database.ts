@@ -32,8 +32,11 @@ export interface Database {
   first<T>(statement: SqlStatement, row: z.ZodType<T>): Promise<T | null>;
   /** Runs a statement and returns the number of changed rows. */
   run(statement: SqlStatement): Promise<number>;
-  /** Runs the statements in order as one transaction: all of them apply, or none (D1 `batch`). */
-  commit(statements: readonly SqlStatement[]): Promise<void>;
+  /**
+   * Runs the statements in order as one transaction: all of them apply, or none (D1 `batch`).
+   * Returns the number of rows each statement changed, in order.
+   */
+  commit(statements: readonly SqlStatement[]): Promise<readonly number[]>;
 }
 
 function parseRow<T>(value: unknown, row: z.ZodType<T>): T {
@@ -47,6 +50,12 @@ function parseRow<T>(value: unknown, row: z.ZodType<T>): T {
     );
   }
   return result.data;
+}
+
+/** `meta.changes` of one D1 batch result; 0 when the result has no such number. */
+function changesOf(result: unknown): number {
+  const meta = (result as { meta?: { changes?: unknown } } | null)?.meta;
+  return typeof meta?.changes === 'number' ? meta.changes : 0;
 }
 
 export function createDatabase(d1: D1Like): Database {
@@ -69,8 +78,9 @@ export function createDatabase(d1: D1Like): Database {
       return result.meta.changes;
     },
     async commit(statements) {
-      if (statements.length === 0) return;
-      await d1.batch(statements.map(prepare));
+      if (statements.length === 0) return [];
+      const results = await d1.batch(statements.map(prepare));
+      return results.map(changesOf);
     },
   };
 }

@@ -1,0 +1,69 @@
+// Changing the password (D-040, D-074): it needs a re-authentication within the last five minutes,
+// so the request itself carries no current password and runs one hash. Every session of the account
+// is ended and a fresh one is issued; the forced-change flag is cleared.
+import { normalisePassword } from '../../../platform/crypto/password-hasher.ts';
+import type { Principal } from '../../../platform/http/principal.ts';
+import { AppError } from '../../../platform/http/problem.ts';
+import type { RequestScope } from '../../../platform/http/types.ts';
+import { getPersonSummary } from '../../people/index.ts';
+import type { AccountsContext } from './context.ts';
+import { enforceIpLimit } from './ip-limit.ts';
+import { checkPassword } from './password-policy.ts';
+import { type IssuedSession, issued, lifetimesFor, mintSession } from './sessions.ts';
+import { remainingDelay } from './throttle.ts';
+
+export async function changePassword(
+  context: AccountsContext,
+  scope: RequestScope,
+  principal: Principal,
+  rawNewPassword: string,
+  ip: string | null,
+  now: number = Date.now(),
+): Promise<IssuedSession> {
+  const newPassword = normalisePassword(rawNewPassword);
+  if (newPassword === null) {
+    throw new AppError(422, 'validation_failed', {
+      issues: [{ path: 'newPassword', code: 'invalid_format' }],
+    });
+  }
+  const account = await context.repo.findByPersonId(principal.personId);
+  if (account === null) throw new AppError(401, 'unauthenticated');
+  await enforceIpLimit(context, scope, ip);
+
+  // The account's throttle applies here too (B2): a delayed account hashes nothing. Nothing is
+  // charged, because no secret is being guessed.
+  const retryAfterSeconds = await remainingDelay(context, account.loginCode, now);
+  if (retryAfterSeconds !== null)
+    throw new AppError(429, 'too_many_attempts', { retryAfterSeconds });
+
+  const person = await getPersonSummary(context.deps, principal.personId);
+  const issues = await checkPassword(
+    newPassword,
+    { loginCode: account.loginCode, fullName: person?.fullName ?? null },
+    context.repo.isBlocked,
+  );
+  if (issues.length > 0) {
+    throw new AppError(422, 'password_rejected', {
+      issues: issues.map((code) => ({ path: 'newPassword', code })),
+    });
+  }
+
+  const passwordHash = await context.hashing.withSlot(() => context.hashing.hash(newPassword));
+  // A password change grants a fresh lifetime; the proof of identity it relied on is carried over.
+  const minted = await mintSession(principal.personId, principal.activeRole, principal.roles, {
+    now,
+    absoluteExpiresAt: now + lifetimesFor(principal.roles).absoluteMs,
+    reauthAt: principal.reauthAt,
+  });
+  const change = context.repo.changePassword(principal.personId, passwordHash, now, minted.row);
+  // No row inserted means the account was disabled meanwhile: the change did not apply.
+  if (!(await context.repo.commitGuarded(change.statements, change.guarded))) {
+    throw new AppError(401, 'unauthenticated');
+  }
+  scope.logger.info({
+    event: 'auth.session_rotated',
+    personId: principal.personId,
+    cause: 'password_change',
+  });
+  return issued(context, minted, { roles: principal.roles, mustChangePassword: false }, now);
+}

@@ -46,6 +46,12 @@ describe('scanImports', () => {
     ]);
   });
 
+  it('treats a slash after a number as division, so a later dynamic import is still found', () => {
+    const source = "const a = 4 / 2; const m = import('../../modules/x/repository.ts');";
+    expect(specs(source)).toEqual(['../../modules/x/repository.ts']);
+    expect(scanImports("const b = 1.5e3 / 3 / 2;\nimport c from './c.ts';").errors).toEqual([]);
+  });
+
   it('ignores imports inside comments, strings, templates and regexes', () => {
     const source = [
       "// import x from './comment.ts';",

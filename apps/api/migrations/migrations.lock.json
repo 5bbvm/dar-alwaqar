@@ -1,4 +1,17 @@
 {
   "version": 1,
-  "migrations": []
+  "migrations": [
+    {
+      "name": "0001_people.sql",
+      "sha256": "b8cc4457205b4d64f026e4030b960f9779094b6e07ade796cd9b330b155c418e"
+    },
+    {
+      "name": "0002_accounts.sql",
+      "sha256": "552c37630799dcb1db51b44e277be6f3d9aa88d7fb49403442956b0b16f61814"
+    },
+    {
+      "name": "0003_password_blocklist.sql",
+      "sha256": "8bafadc0dce7a6d553e69d46109b983b7320ecae18bf19618ec33511531ffd34"
+    }
+  ]
 }

@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { createLogger } from '../observability/logger.ts';
 import { loadConfig } from './load.ts';
-import { ConfigError, parseConfig } from './schema.ts';
+import { ConfigError, parseConfig, parseVars } from './schema.ts';
 
 const SECRET = 'S3CRET-value-never-logged';
+/** 32 bytes of a fixed pattern: a test value, not a key (real keys are generated per run). */
+const KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index + 65)));
+const GOOD = {
+  ENVIRONMENT: 'production',
+  APP_ORIGIN: 'https://app.example.com',
+  AUTH_THROTTLE_KEY: KEY,
+};
 
 function configErrorOf(env: unknown): ConfigError {
   try {
@@ -17,27 +24,70 @@ function configErrorOf(env: unknown): ConfigError {
 
 describe('parseConfig', () => {
   it.each(['development', 'staging', 'production'] as const)('accepts %s', (environment) => {
-    expect(parseConfig({ ENVIRONMENT: environment })).toEqual({ environment });
-  });
-
-  it('ignores other keys (bindings and unrelated vars)', () => {
-    expect(parseConfig({ ENVIRONMENT: 'staging', DB: {}, OTHER: 'x' })).toEqual({
-      environment: 'staging',
+    const appOrigin =
+      environment === 'development' ? 'http://localhost:8787' : 'https://a.example.com';
+    expect(parseConfig({ ...GOOD, ENVIRONMENT: environment, APP_ORIGIN: appOrigin })).toEqual({
+      environment,
+      appOrigin,
+      authThrottleKey: KEY,
     });
   });
 
-  it('names a missing key without any value', () => {
-    expect(configErrorOf({}).issues).toEqual([{ path: 'ENVIRONMENT', code: 'invalid_value' }]);
+  it('ignores other keys (bindings and unrelated vars)', () => {
+    expect(parseConfig({ ...GOOD, DB: {}, OTHER: 'x' }).environment).toBe('production');
+  });
+
+  it('names every missing key without any value', () => {
+    expect(configErrorOf({}).issues).toEqual([
+      { path: 'ENVIRONMENT', code: 'invalid_value' },
+      { path: 'APP_ORIGIN', code: 'invalid_type' },
+      { path: 'AUTH_THROTTLE_KEY', code: 'invalid_type' },
+    ]);
   });
 
   it('never includes a malformed value in the error', () => {
-    const error = configErrorOf({ ENVIRONMENT: SECRET });
+    const error = configErrorOf({ ...GOOD, ENVIRONMENT: SECRET });
     expect(error.message).toBe('Invalid configuration: ENVIRONMENT (invalid_value)');
     expect(JSON.stringify(error.issues)).not.toContain(SECRET);
   });
 
   it('reports a non-object environment at the root', () => {
-    expect(configErrorOf(undefined).message).toBe('Invalid configuration: (root) (invalid_type)');
+    expect(configErrorOf(undefined).message).toContain('(root) (invalid_type)');
+  });
+
+  it.each([
+    ['a path', 'https://app.example.com/x'],
+    ['a trailing slash', 'https://app.example.com/'],
+    ['a wrong scheme', 'ftp://app.example.com'],
+    ['text', SECRET],
+    ['plain http outside development', 'http://app.example.com'],
+  ])('rejects an APP_ORIGIN with %s', (_label, origin) => {
+    const error = configErrorOf({ ...GOOD, APP_ORIGIN: origin });
+    expect(error.issues.map((issue) => issue.path)).toEqual(['APP_ORIGIN']);
+    expect(JSON.stringify(error.issues)).not.toContain(SECRET);
+  });
+
+  it.each([
+    ['too short', btoa('short')],
+    ['not base64', `${SECRET}!`],
+    ['bad length', `${KEY}A`],
+    ['bad padding alphabet', `${KEY.slice(0, -1)}=!==`],
+  ])('rejects an AUTH_THROTTLE_KEY that is %s', (_label, key) => {
+    const error = configErrorOf({ ...GOOD, AUTH_THROTTLE_KEY: key });
+    expect(error.issues).toEqual([{ path: 'AUTH_THROTTLE_KEY', code: 'custom' }]);
+  });
+});
+
+describe('parseVars', () => {
+  it('validates the plain vars without the secrets', () => {
+    expect(parseVars({ ENVIRONMENT: 'staging', APP_ORIGIN: 'https://s.example.com' })).toEqual({
+      environment: 'staging',
+      appOrigin: 'https://s.example.com',
+    });
+  });
+
+  it('rejects invalid vars with paths only', () => {
+    expect(() => parseVars({ ENVIRONMENT: 'staging', APP_ORIGIN: SECRET })).toThrow(ConfigError);
   });
 });
 
@@ -45,7 +95,7 @@ describe('loadConfig', () => {
   it('logs config_invalid with paths only, then rethrows', () => {
     const lines: string[] = [];
     const logger = createLogger({ minLevel: 'info', sink: (_level, line) => lines.push(line) });
-    expect(() => loadConfig({ ENVIRONMENT: SECRET }, logger)).toThrow(ConfigError);
+    expect(() => loadConfig({ ...GOOD, ENVIRONMENT: SECRET }, logger)).toThrow(ConfigError);
     expect(lines).toHaveLength(1);
     expect(JSON.parse(lines[0] ?? '')).toEqual({
       level: 'error',
@@ -57,9 +107,7 @@ describe('loadConfig', () => {
 
   it('returns the configuration when it is valid', () => {
     const logger = createLogger({ minLevel: 'info', sink: () => {} });
-    expect(loadConfig({ ENVIRONMENT: 'production' }, logger)).toEqual({
-      environment: 'production',
-    });
+    expect(loadConfig(GOOD, logger).environment).toBe('production');
   });
 
   it('rethrows unexpected errors without logging them as configuration errors', () => {

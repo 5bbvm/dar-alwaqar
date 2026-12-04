@@ -22,7 +22,15 @@ describe('buildContract', () => {
 
   it('is OpenAPI 3.1 with the real routes only, never the test routes', () => {
     expect(contract.openapi).toBe('3.1.0');
-    expect(Object.keys(contract.paths)).toEqual(['/api/health']);
+    expect(Object.keys(contract.paths).sort()).toEqual([
+      '/api/auth/login',
+      '/api/auth/logout',
+      '/api/auth/me',
+      '/api/auth/password',
+      '/api/auth/reauth',
+      '/api/auth/role',
+      '/api/health',
+    ]);
   });
 
   it('declares the problem schema used by every error response', () => {

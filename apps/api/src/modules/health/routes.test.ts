@@ -4,7 +4,7 @@ import { createApp } from '../../app.ts';
 import { declaredRoutes, routeKey } from '../../platform/http/define-route.ts';
 import { NO_DB_DEPS } from '../../testing/deps.ts';
 
-const app = createApp({ environment: 'production' }, NO_DB_DEPS, { logSink: () => {} });
+const app = createApp(NO_DB_DEPS, { logSink: () => {} });
 
 describe('GET /api/health', () => {
   it('is declared public', () => {

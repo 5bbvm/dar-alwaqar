@@ -1,7 +1,11 @@
 import type { TraceContext } from '@dar-alwaqar/shared';
 import type { OpenAPIHono } from '@hono/zod-openapi';
+import type { AppConfig } from '../config/schema.ts';
+import type { PasswordHasher } from '../crypto/password-hasher.ts';
 import type { Database } from '../db/database.ts';
 import type { Logger } from '../observability/logger.ts';
+import type { RateLimiter } from '../ratelimit/binding.ts';
+import type { AuthState, Principal } from './principal.ts';
 
 /** Per-request scope, passed explicitly (D-060): the trace and a logger bound to it. */
 export interface RequestScope {
@@ -10,14 +14,25 @@ export interface RequestScope {
 }
 
 export interface AppEnv {
-  Variables: { scope: RequestScope };
+  Variables: {
+    scope: RequestScope;
+    auth: AuthState;
+    /** Set by the access guard on every `authenticated` route, never on a public one. */
+    principal: Principal | undefined;
+  };
 }
 
 export type ApiApp = OpenAPIHono<AppEnv>;
 
-/** Platform services built once by the composition root and handed to every module (D-072). */
+/**
+ * Platform services built once by the composition root and handed to every module (D-072, D-080):
+ * the validated configuration, the database, the password hasher and the per-IP login limiter.
+ */
 export interface AppDeps {
+  readonly config: AppConfig;
   readonly db: Database;
+  readonly passwordHasher: PasswordHasher;
+  readonly loginIpLimiter: RateLimiter;
 }
 
 /** A domain module's public registration hook (D-062). */

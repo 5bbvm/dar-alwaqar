@@ -1,0 +1,91 @@
+// The accounts module's schemas, policy constants and thresholds (D-040, D-073 to D-077). All the
+// numbers that shape authentication live here, so a change is one reviewed diff.
+import { ROLES, type Role } from '@dar-alwaqar/shared';
+import { z } from '@hono/zod-openapi';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** Session lifetimes (D-040). Admin lifetimes are applied by the resolver from T0.5b on. */
+export const LIFETIMES = {
+  standard: { idleMs: 30 * DAY, absoluteMs: 90 * DAY },
+  admin: { idleMs: 12 * HOUR, absoluteMs: 7 * DAY },
+} as const;
+
+/** Sliding expiry writes at most once in this interval. */
+export const TOUCH_INTERVAL_MS = 5 * MINUTE;
+/** The password must have been proven this recently before a sensitive action (D-040). */
+export const REAUTH_WINDOW_MS = 5 * MINUTE;
+
+/**
+ * Brute-force throttling (D-025, D-075). The first `freeAttempts` attempts carry no delay; after the
+ * n-th the next attempt waits `min(maxDelayMs, firstDelayMs * 2^(n - freeAttempts))`. That allows
+ * about 96 guesses a day against a random 8-digit code. There is no hard lock.
+ */
+export const THROTTLE = {
+  freeAttempts: 5,
+  firstDelayMs: MINUTE,
+  maxDelayMs: 15 * MINUTE,
+  /** With no failure for this long, the counters start again. */
+  decayMs: DAY,
+  /** The failure-pattern alert: this many failures within one window (T2 threshold). */
+  alertThreshold: 20,
+  windowMs: DAY,
+} as const;
+
+/** At most this many expired rows are deleted per write batch (S9). */
+export const HOUSEKEEPING_LIMIT = 50;
+
+/** Logins, re-authentications and password changes in flight per isolate (S17, D-034). */
+export const MAX_HASHES_IN_FLIGHT = 4;
+/** Retry-After for a request refused because the isolate is busy. */
+export const BUSY_RETRY_AFTER_SECONDS = 1;
+/** Retry-After for a request refused by the per-IP limit, whose window is one minute (D-025). */
+export const IP_LIMIT_RETRY_AFTER_SECONDS = 60;
+
+/** The role a session starts in when the account holds several: the first of these it holds. */
+export const DEFAULT_ROLE_ORDER: readonly Role[] = ['teacher', 'parent', 'student'];
+
+export const LOGIN_CODE_LENGTH = 8;
+
+export const PASSWORD_LIMITS = { minCodePoints: 8, maxCodePoints: 128 } as const;
+
+/** A password may not contain these, in any case or spacing (D-074). Name parts come from the person. */
+export const CENTER_NAME_TERMS: readonly string[] = ['دار الوقار', 'dar alwaqar', 'dar al-waqar'];
+/** Name parts shorter than this many letters are ignored by the context check. */
+export const NAME_PART_MIN_LETTERS = 3;
+/** A run of this many identical or sequential digits is refused. */
+export const DIGIT_RUN_LENGTH = 6;
+
+const RoleSchema = z.enum(ROLES);
+
+export const LoginRequestSchema = z
+  .object({
+    code: z.string().min(1).max(64),
+    password: z.string().min(1).max(512),
+  })
+  .openapi('LoginRequest');
+
+export const ReauthRequestSchema = z
+  .object({ password: z.string().min(1).max(512) })
+  .openapi('ReauthRequest');
+
+export const ChangePasswordRequestSchema = z
+  .object({ newPassword: z.string().min(1).max(512) })
+  .openapi('ChangePasswordRequest');
+
+export const SwitchRoleRequestSchema = z.object({ role: RoleSchema }).openapi('SwitchRoleRequest');
+
+/** The signed-in user, as the web app needs it (never a secret). */
+export const CurrentUserSchema = z
+  .object({
+    personId: z.string(),
+    fullName: z.string().nullable(),
+    gender: z.enum(['male', 'female']).nullable(),
+    activeRole: RoleSchema,
+    roles: z.array(RoleSchema),
+    mustChangePassword: z.boolean(),
+  })
+  .openapi('CurrentUser');
+export type CurrentUser = z.infer<typeof CurrentUserSchema>;

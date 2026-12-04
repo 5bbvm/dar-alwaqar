@@ -70,10 +70,19 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - **When the maintainer sends the database IDs (D-071):** add the staging and production D1 bindings with `jurisdiction: "eu"`, remove them from `PARKED_D1_ENVIRONMENTS`, and verify the trigger migration on the remote staging database.
   - **T0.8:** apply remote migrations only from CI; measure Worker placement, Smart Placement against targeted placement (D-079).
 
-### ☐ T0.5a Password authentication and sessions (D-079)
+### ☑ T0.5a Password authentication and sessions (D-079)
 
 - **Goal:** implement login, logout, the current-user endpoint, password change (forced on first login), role switching and brute-force protection. Include a way to create the first admin. Admin login stays refused until T0.5b.
 - **Acceptance:** every requirement in ARCHITECTURE.md §Security item 1 except MFA is demonstrated by tests, including the failure paths.
+- **Follow-ups:**
+  - The breached-password list is not loaded: the maintainer must approve its source and download (D-085). This blocks T0.8.
+  - T0.6: granting or revoking a role must delete or rotate that account's sessions (batch plan section 9, item 11: tokens are rotated on any privilege change). The test "reads the current roles on every request, so a role granted later shows at once" (`sessions.test.ts`) documents today's behaviour and is to be revisited then.
+  - T0.8: set `workers_dev: false` and `preview_urls: false`.
+  - T0.8: replace the placeholder `APP_ORIGIN` values (`*.app.invalid`) in staging and production, and add the deploy check that rejects any `.invalid` origin, as `wrangler.jsonc` promises.
+  - T0.8: re-measure login CPU on a deployed Worker (D-082) and decide the remote bootstrap path for the first admin.
+  - T0.8: throttle rows for unknown login codes are never removed by the failure path (it stays write-light on purpose). Decide between a scheduled cleanup and cleanup on the failure path.
+  - T3: device cookies for the installed PWA.
+  - T0.5b: lift the admin-login refusal and re-baseline the bundle cap (D-078).
 
 ### ☐ T0.5b Admin MFA and recovery (D-079, after T0.6)
 

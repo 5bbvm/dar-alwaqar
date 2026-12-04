@@ -1,0 +1,313 @@
+// Persistence for the accounts module: accounts, roles, sessions and the login throttle. Statements
+// that belong in a larger atomic batch are returned, not run (`commit` runs them in order).
+import { ROLES, type Role } from '@dar-alwaqar/shared';
+import { z } from 'zod';
+import type { Database } from '../../platform/db/database.ts';
+import { type SqlStatement, sql } from '../../platform/db/sql.ts';
+import { HOUSEKEEPING_LIMIT, THROTTLE } from './model.ts';
+
+const RoleSchema = z.enum(ROLES);
+const Flag = z.number().int().min(0).max(1);
+
+/** A batch whose `guarded` statement inserts the new session only while its conditions still hold. */
+export interface GuardedBatch {
+  readonly statements: SqlStatement[];
+  readonly guarded: SqlStatement;
+}
+
+/** A session row to insert; times are epoch milliseconds. */
+export interface SessionRow {
+  readonly idHash: string;
+  readonly personId: string;
+  readonly activeRole: Role;
+  readonly createdAt: number;
+  readonly lastSeenAt: number;
+  readonly idleExpiresAt: number;
+  readonly absoluteExpiresAt: number;
+  readonly reauthAt: number | null;
+}
+
+const StoredSessionSchema = z
+  .object({
+    idHash: z.string(),
+    personId: z.string(),
+    activeRole: RoleSchema,
+    createdAt: z.number().int(),
+    lastSeenAt: z.number().int(),
+    idleExpiresAt: z.number().int(),
+    absoluteExpiresAt: z.number().int(),
+    reauthAt: z.number().int().nullable(),
+    mustChangePassword: Flag,
+    accountStatus: z.enum(['active', 'disabled']),
+    roles: z.string().nullable(),
+  })
+  .transform((row) => ({
+    ...row,
+    mustChangePassword: row.mustChangePassword === 1,
+    roles: (row.roles ?? '')
+      .split(',')
+      .filter((role): role is Role => RoleSchema.safeParse(role).success)
+      .sort(),
+  }));
+export type StoredSession = z.output<typeof StoredSessionSchema>;
+
+const AccountRowSchema = z.object({
+  personId: z.string(),
+  loginCode: z.string(),
+  passwordHash: z.string(),
+  mustChangePassword: Flag,
+  role: RoleSchema,
+});
+
+/** An active account with every role it holds. */
+export interface StoredAccount {
+  readonly personId: string;
+  readonly loginCode: string;
+  readonly passwordHash: string;
+  readonly mustChangePassword: boolean;
+  readonly roles: readonly Role[];
+}
+
+/** The outcome of charging an attempt against the throttle (see `chargeAttempt`). */
+export interface Charge {
+  readonly consecutiveFailures: number;
+  readonly windowFailures: number;
+  readonly alertedAt: number | null;
+}
+
+const ChargeSchema = z.object({
+  consecutiveFailures: z.number().int(),
+  windowFailures: z.number().int(),
+  alertedAt: z.number().int().nullable(),
+});
+
+const DelaySchema = z.object({ delayUntil: z.number().int() });
+const PersonOnly = z.object({ personId: z.string() });
+const Present = z.object({ present: z.literal(1) });
+
+const SESSION_COLUMNS = sql`id_hash, person_id, active_role, created_at, last_seen_at, idle_expires_at, absolute_expires_at, reauth_at`;
+
+function sessionValues(row: SessionRow): SqlStatement {
+  return sql`${row.idHash}, ${row.personId}, ${row.activeRole}, ${row.createdAt}, ${row.lastSeenAt}, ${row.idleExpiresAt}, ${row.absoluteExpiresAt}, ${row.reauthAt}`;
+}
+
+export function createAccountsRepository(db: Database) {
+  const accountWhere = async (where: SqlStatement): Promise<StoredAccount | null> => {
+    const rows = await db.all(
+      sql`SELECT a.person_id AS personId, a.login_code AS loginCode, a.password_hash AS passwordHash,
+                 a.must_change_password AS mustChangePassword, r.role AS role
+          FROM accounts a JOIN account_roles r ON r.person_id = a.person_id
+          WHERE a.status = 'active' AND ${where}`,
+      AccountRowSchema,
+    );
+    const first = rows[0];
+    if (first === undefined) return null;
+    return {
+      personId: first.personId,
+      loginCode: first.loginCode,
+      passwordHash: first.passwordHash,
+      mustChangePassword: first.mustChangePassword === 1,
+      roles: rows.map((row) => row.role).sort(),
+    };
+  };
+
+  return {
+    commit: (statements: readonly SqlStatement[]): Promise<readonly number[]> =>
+      db.commit(statements),
+
+    /** Runs the batch and says whether `guarded`, one of its statements, changed a row. */
+    async commitGuarded(
+      statements: readonly SqlStatement[],
+      guarded: SqlStatement,
+    ): Promise<boolean> {
+      const changes = await db.commit(statements);
+      return (changes[statements.indexOf(guarded)] ?? 0) > 0;
+    },
+
+    /** The active account with this login code and its roles; an account with no role is unknown. */
+    findByLoginCode: (code: string) => accountWhere(sql`a.login_code = ${code}`),
+
+    findByPersonId: (personId: string) => accountWhere(sql`a.person_id = ${personId}`),
+
+    async isLoginCodeTaken(code: string): Promise<boolean> {
+      const row = await db.first(
+        sql`SELECT 1 AS present FROM accounts WHERE login_code = ${code}
+            UNION ALL SELECT 1 FROM retired_login_codes WHERE code = ${code} LIMIT 1`,
+        Present,
+      );
+      return row !== null;
+    },
+
+    async isBlocked(key: string): Promise<boolean> {
+      const row = await db.first(
+        sql`SELECT 1 AS present FROM password_blocklist WHERE hash = ${key}`,
+        Present,
+      );
+      return row !== null;
+    },
+
+    // ---- The login throttle (D-075) ----
+
+    /**
+     * Charges one attempt against the account's throttle row, atomically, before any hashing (B1).
+     * A single statement inserts the row or, when the current delay has passed, advances it; D1
+     * serialises writes, so concurrent requests cannot all slip through one delay. The row is
+     * `null` when the account is delayed: the attempt was not charged and must not hash. After
+     * the n-th charged failure the delay is none for n < freeAttempts, then
+     * `min(maxDelay, firstDelay * 2^(n - freeAttempts))`. A day without a failure restarts the
+     * counters; the alert window (alertThreshold failures per windowMs) rolls independently.
+     */
+    async chargeAttempt(codeHmac: string, now: number): Promise<Charge | null> {
+      const { freeAttempts, firstDelayMs, maxDelayMs, decayMs, alertThreshold, windowMs } =
+        THROTTLE;
+      const decayed = sql`(${now} - updated_at > ${decayMs})`;
+      const windowOver = sql`(${now} - window_started_at > ${windowMs})`;
+      const failures = sql`(CASE WHEN ${decayed} THEN 1 ELSE consecutive_failures + 1 END)`;
+      const delay = sql`(CASE WHEN ${failures} < ${freeAttempts} THEN 0
+        ELSE min(${maxDelayMs}, ${firstDelayMs} * (1 << (min(${failures}, ${freeAttempts + 4}) - ${freeAttempts}))) END)`;
+      return db.first(
+        sql`INSERT INTO login_throttle
+              (code_hmac, consecutive_failures, delay_until, window_started_at, window_failures, alerted_at, updated_at)
+            VALUES (${codeHmac}, 1, 0, ${now}, 1, NULL, ${now})
+            ON CONFLICT (code_hmac) DO UPDATE SET
+              consecutive_failures = ${failures},
+              delay_until = ${now} + ${delay},
+              window_started_at = CASE WHEN ${windowOver} THEN ${now} ELSE window_started_at END,
+              window_failures = CASE WHEN ${windowOver} THEN 1 ELSE window_failures + 1 END,
+              alerted_at = CASE WHEN ${windowOver} THEN NULL
+                WHEN window_failures + 1 >= ${alertThreshold} AND alerted_at IS NULL THEN ${now}
+                ELSE alerted_at END,
+              updated_at = ${now}
+            WHERE login_throttle.delay_until <= ${now}
+            RETURNING consecutive_failures AS consecutiveFailures,
+                      window_failures AS windowFailures, alerted_at AS alertedAt`,
+        ChargeSchema,
+      );
+    },
+
+    /** When the account may try again, or null when there is no row. */
+    async delayUntil(codeHmac: string): Promise<number | null> {
+      const row = await db.first(
+        sql`SELECT delay_until AS delayUntil FROM login_throttle WHERE code_hmac = ${codeHmac}`,
+        DelaySchema,
+      );
+      return row === null ? null : row.delayUntil;
+    },
+
+    /**
+     * After a verified password: no delay, no consecutive failures, and this attempt's window charge
+     * is undone, including an alert that same charge raised (a success must not suppress the next real
+     * alert). `window_failures` and an earlier `alerted_at` otherwise stay, so the evidence survives.
+     */
+    resetThrottle: (codeHmac: string, now: number): SqlStatement =>
+      sql`UPDATE login_throttle
+          SET consecutive_failures = 0, delay_until = 0,
+              window_failures = max(window_failures - 1, 0),
+              alerted_at = CASE WHEN alerted_at = ${now} THEN NULL ELSE alerted_at END,
+              updated_at = ${now}
+          WHERE code_hmac = ${codeHmac}`,
+
+    // ---- Sessions ----
+
+    insertSession: (row: SessionRow): SqlStatement =>
+      sql`INSERT INTO sessions (${SESSION_COLUMNS}) VALUES (${sessionValues(row)})`,
+
+    findSession: (idHash: string) =>
+      db.first(
+        sql`SELECT s.id_hash AS idHash, s.person_id AS personId, s.active_role AS activeRole,
+                   s.created_at AS createdAt, s.last_seen_at AS lastSeenAt,
+                   s.idle_expires_at AS idleExpiresAt, s.absolute_expires_at AS absoluteExpiresAt,
+                   s.reauth_at AS reauthAt, a.must_change_password AS mustChangePassword,
+                   a.status AS accountStatus,
+                   (SELECT group_concat(r.role, ',') FROM account_roles r
+                     WHERE r.person_id = s.person_id) AS roles
+            FROM sessions s JOIN accounts a ON a.person_id = s.person_id
+            WHERE s.id_hash = ${idHash}`,
+        StoredSessionSchema,
+      ),
+
+    /** Sliding expiry: the only write a GET may cause, at most once per touch interval. */
+    async touchSession(idHash: string, now: number, idleExpiresAt: number): Promise<void> {
+      await db.run(
+        sql`UPDATE sessions SET last_seen_at = ${now}, idle_expires_at = ${idleExpiresAt}
+            WHERE id_hash = ${idHash}`,
+      );
+    },
+
+    /** Deletes a session and tells whose it was; null when there was none. */
+    async deleteSession(idHash: string): Promise<string | null> {
+      const row = await db.first(
+        sql`DELETE FROM sessions WHERE id_hash = ${idHash} RETURNING person_id AS personId`,
+        PersonOnly,
+      );
+      return row === null ? null : row.personId;
+    },
+
+    deleteSessionStatement: (idHash: string): SqlStatement =>
+      sql`DELETE FROM sessions WHERE id_hash = ${idHash}`,
+
+    /**
+     * Rotation: the new row is inserted only while the old session still exists (and, for a role
+     * switch, while the account still holds the role), then the old row is deleted. In one batch,
+     * so a concurrent logout is never resurrected.
+     */
+    rotateSession: (oldIdHash: string, next: SessionRow, requireRole?: Role): GuardedBatch => {
+      const guarded = sql`INSERT INTO sessions (${SESSION_COLUMNS})
+          SELECT ${sessionValues(next)}
+          WHERE EXISTS (SELECT 1 FROM sessions WHERE id_hash = ${oldIdHash})
+            AND ${
+              requireRole === undefined
+                ? sql`1 = 1`
+                : sql`EXISTS (SELECT 1 FROM account_roles
+                              WHERE person_id = ${next.personId} AND role = ${requireRole})`
+            }`;
+      return {
+        statements: [guarded, sql`DELETE FROM sessions WHERE id_hash = ${oldIdHash}`],
+        guarded,
+      };
+    },
+
+    /**
+     * A password change: the new hash, no forced change, every session of the account deleted, and
+     * a fresh session inserted (only while the account is still active).
+     */
+    changePassword: (
+      personId: string,
+      passwordHash: string,
+      now: number,
+      next: SessionRow,
+    ): GuardedBatch => {
+      const guarded = sql`INSERT INTO sessions (${SESSION_COLUMNS})
+          SELECT ${sessionValues(next)}
+          WHERE EXISTS (SELECT 1 FROM accounts WHERE person_id = ${personId} AND status = 'active')`;
+      return {
+        statements: [
+          sql`UPDATE accounts SET password_hash = ${passwordHash}, must_change_password = 0,
+                              updated_at = ${now}
+          WHERE person_id = ${personId} AND status = 'active'`,
+          sql`DELETE FROM sessions WHERE person_id = ${personId}`,
+          guarded,
+        ],
+        guarded,
+      };
+    },
+
+    /**
+     * Opportunistic cleanup inside a write batch (S9): at most `HOUSEKEEPING_LIMIT` expired sessions
+     * and idle throttle rows. A throttle row with a future delay or an open alert window is never
+     * removed: its last update is within a day, so it is not idle.
+     */
+    housekeeping: (now: number): SqlStatement[] => [
+      sql`DELETE FROM sessions WHERE rowid IN (
+            SELECT rowid FROM sessions
+            WHERE absolute_expires_at < ${now} OR idle_expires_at < ${now} LIMIT ${HOUSEKEEPING_LIMIT})`,
+      sql`DELETE FROM login_throttle WHERE rowid IN (
+            SELECT rowid FROM login_throttle
+            WHERE updated_at < ${now - THROTTLE.decayMs} AND delay_until <= ${now}
+              AND (alerted_at IS NULL OR window_started_at < ${now - THROTTLE.windowMs})
+            LIMIT ${HOUSEKEEPING_LIMIT})`,
+    ],
+  };
+}
+
+export type AccountsRepository = ReturnType<typeof createAccountsRepository>;

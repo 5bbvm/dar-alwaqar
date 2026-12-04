@@ -1,0 +1,171 @@
+// The authentication endpoints (T0.5a). Handlers stay thin: they validate, call the service and set
+// the cookie. Every response that carries a cookie is a session being installed or cleared.
+import type { z } from '@hono/zod-openapi';
+import { clearedSessionCookie, requirePrincipal, sessionCookie } from '../../platform/http/auth.ts';
+import { defineRoute } from '../../platform/http/define-route.ts';
+import { AppError } from '../../platform/http/problem.ts';
+import type { ApiApp, ApiModule } from '../../platform/http/types.ts';
+import {
+  ChangePasswordRequestSchema,
+  CurrentUserSchema,
+  LoginRequestSchema,
+  REAUTH_WINDOW_MS,
+  ReauthRequestSchema,
+  SwitchRoleRequestSchema,
+} from './model.ts';
+import {
+  type AccountsContext,
+  type AccountsOptions,
+  createAccountsContext,
+} from './service/context.ts';
+import { login, reauthenticate } from './service/login.ts';
+import { changePassword } from './service/password.ts';
+import { currentUser, type IssuedSession, logout, switchRole } from './service/sessions.ts';
+
+const signedIn = {
+  200: {
+    description: 'The signed-in user. A new session cookie is set.',
+    content: { 'application/json': { schema: CurrentUserSchema } },
+  },
+} as const;
+
+const body = <T extends z.ZodType>(schema: T) =>
+  ({ required: true, content: { 'application/json': { schema } } }) as const;
+
+export const loginRoute = defineRoute({
+  method: 'post',
+  path: '/api/auth/login',
+  access: 'public',
+  summary: 'Sign in with a login code and password',
+  request: { body: body(LoginRequestSchema) },
+  responses: signedIn,
+});
+
+export const logoutRoute = defineRoute({
+  method: 'post',
+  path: '/api/auth/logout',
+  access: 'public',
+  summary: 'End the current session (idempotent; always clears the cookie)',
+  responses: { 204: { description: 'Signed out' } },
+});
+
+export const meRoute = defineRoute({
+  method: 'get',
+  path: '/api/auth/me',
+  access: 'authenticated',
+  duringPasswordChange: true,
+  summary: 'The signed-in user',
+  responses: {
+    200: {
+      description: 'The signed-in user',
+      content: { 'application/json': { schema: CurrentUserSchema } },
+    },
+  },
+});
+
+export const passwordRoute = defineRoute({
+  method: 'post',
+  path: '/api/auth/password',
+  access: 'authenticated',
+  duringPasswordChange: true,
+  reauthWithinMs: REAUTH_WINDOW_MS,
+  summary: 'Change the password (needs a recent re-authentication)',
+  request: { body: body(ChangePasswordRequestSchema) },
+  responses: signedIn,
+});
+
+export const roleRoute = defineRoute({
+  method: 'post',
+  path: '/api/auth/role',
+  access: 'authenticated',
+  summary: 'Switch the active role, rotating the session',
+  request: { body: body(SwitchRoleRequestSchema) },
+  responses: signedIn,
+});
+
+export const reauthRoute = defineRoute({
+  method: 'post',
+  path: '/api/auth/reauth',
+  access: 'authenticated',
+  duringPasswordChange: true,
+  summary: 'Prove the password again before a sensitive action',
+  request: { body: body(ReauthRequestSchema) },
+  responses: signedIn,
+});
+
+/** The client address Cloudflare sets; null when absent (local development only). */
+const clientIp = (c: RouteContext): string | null => c.req.header('cf-connecting-ip') ?? null;
+
+type RouteContext = Parameters<Parameters<ApiApp['openapi']>[1]>[0];
+
+/** A 401 from a session-changing call means the session is gone: clear the cookie with it. */
+async function clearingOn401<T>(c: RouteContext, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof AppError && error.status === 401) {
+      c.header('Set-Cookie', clearedSessionCookie());
+    }
+    throw error;
+  }
+}
+
+export function registerAccountsRoutes(app: ApiApp, context: AccountsContext): void {
+  const install = (c: RouteContext, session: IssuedSession) => {
+    c.header('Set-Cookie', sessionCookie(session.token, session.maxAgeSeconds));
+    return session.user;
+  };
+
+  app.openapi(loginRoute, async (c) => {
+    const { code, password } = c.req.valid('json');
+    const session = await login(context, c.var.scope, {
+      code,
+      password,
+      ip: clientIp(c),
+      presentedToken: c.var.auth.token,
+    });
+    return c.json(install(c, session), 200);
+  });
+
+  app.openapi(logoutRoute, async (c) => {
+    await logout(context, c.var.scope, c.var.auth.token);
+    c.header('Set-Cookie', clearedSessionCookie());
+    return c.body(null, 204);
+  });
+
+  app.openapi(meRoute, async (c) => c.json(await currentUser(context, requirePrincipal(c)), 200));
+
+  app.openapi(passwordRoute, async (c) => {
+    const { newPassword } = c.req.valid('json');
+    const session = await clearingOn401(c, () =>
+      changePassword(context, c.var.scope, requirePrincipal(c), newPassword, clientIp(c)),
+    );
+    return c.json(install(c, session), 200);
+  });
+
+  app.openapi(roleRoute, async (c) => {
+    const { role } = c.req.valid('json');
+    const session = await clearingOn401(c, () =>
+      switchRole(context, c.var.scope, requirePrincipal(c), role),
+    );
+    return c.json(install(c, session), 200);
+  });
+
+  app.openapi(reauthRoute, async (c) => {
+    const { password } = c.req.valid('json');
+    const session = await clearingOn401(c, () =>
+      reauthenticate(context, c.var.scope, requirePrincipal(c), password, clientIp(c)),
+    );
+    return c.json(install(c, session), 200);
+  });
+}
+
+/** The accounts module. Tests build one with other limits; the Worker registers the default. */
+export function createAccountsModule(options: AccountsOptions = {}): ApiModule {
+  return {
+    name: 'accounts',
+    register: (app, deps) => registerAccountsRoutes(app, createAccountsContext(deps, options)),
+  };
+}
+
+export const accountsModule: ApiModule = createAccountsModule();

@@ -1,6 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
+
+// The plugin looks for the Worker's required secrets in the environment (or .dev.vars / .env). A key
+// generated for this run satisfies it without writing a secret anywhere (D-058).
+process.env['AUTH_THROTTLE_KEY'] ??= randomBytes(32).toString('base64');
 
 // Coverage thresholds (D-048), measured with Istanbul (D-057). Web thresholds are set in T0.7.
 const backendThresholds = { lines: 90, functions: 90, statements: 90, branches: 85 };
@@ -20,7 +25,12 @@ export default defineConfig({
         plugins: [
           cloudflareTest({
             wrangler: { configPath: apiWrangler },
-            miniflare: { bindings: { TEST_MIGRATIONS: apiMigrations } },
+            miniflare: {
+              // The throttle key is generated for every run: no secret is ever committed (D-058).
+              bindings: {
+                TEST_MIGRATIONS: apiMigrations,
+              },
+            },
           }),
         ],
         test: {

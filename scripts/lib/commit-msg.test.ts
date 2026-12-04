@@ -17,6 +17,13 @@ describe('validateCommitMessage', () => {
     expect(validateCommitMessage('build(deps): bump vite (#12)\n\nRefs: DEPS')).toEqual([]);
   });
 
+  it('accepts a split ticket part and rejects a malformed suffix (D-079)', () => {
+    expect(validateCommitMessage('feat(api): add login\n\nRefs: T0.5a')).toEqual([]);
+    expect(validateCommitMessage('feat(api): add login\n\nRefs: T0.5b, T0.6')).toEqual([]);
+    expect(validateCommitMessage('feat(api): add login\n\nRefs: T0.5ab')).not.toEqual([]);
+    expect(validateCommitMessage('feat(api): add login\n\nRefs: T0.5A')).not.toEqual([]);
+  });
+
   it('accepts the co-author trailer and the maintainer noreply address', () => {
     const message = `${valid}\nCo-Authored-By: Claude <noreply${'@'}anthropic.com>\nby 1+u${'@'}users.noreply.github.com`;
     expect(validateCommitMessage(message)).toEqual([]);

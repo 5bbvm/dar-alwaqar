@@ -7,6 +7,28 @@ export const PROBLEM_CODES = [
   'payload_too_large',
   'unsupported_media_type',
   'internal_error',
+  // Authentication (T0.5a, D-080).
+  'unauthenticated',
+  'forbidden',
+  'invalid_credentials',
+  'too_many_attempts',
+  'password_change_required',
+  'reauth_required',
+  'cross_origin_request',
+  'password_rejected',
+  'service_busy',
+  // Deprecated by T0.5b, never removed (a code is never reused).
+  'admin_login_unavailable',
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];
+
+/** Why a new password was refused (the `issues[].code` of a `password_rejected` response). */
+export const PASSWORD_ISSUE_CODES = [
+  'too_short',
+  'too_long',
+  'common',
+  'contains_context',
+] as const;
+
+export type PasswordIssueCode = (typeof PASSWORD_ISSUE_CODES)[number];

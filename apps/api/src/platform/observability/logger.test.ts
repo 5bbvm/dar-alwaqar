@@ -40,6 +40,26 @@ describe('createLogger', () => {
     const smuggled = { ...event, password: 'hunter2', body: { name: 'x' } } as LogEvent;
     expect(pickEventFields(smuggled)).toEqual(event);
   });
+
+  it.each([
+    [{ event: 'auth.login_succeeded', personId: 'p1' }, ['event', 'personId']],
+    [{ event: 'auth.login_failed', reason: 'bad_password' }, ['event', 'reason']],
+    [{ event: 'auth.failure_pattern', personId: 'p1' }, ['event', 'personId']],
+    [
+      { event: 'auth.session_rotated', personId: 'p1', cause: 'reauth' },
+      ['event', 'personId', 'cause'],
+    ],
+    [{ event: 'auth.logged_out', personId: null }, ['event', 'personId']],
+  ] as const)('keeps only the fields of %j, never a code, password or token', (base, keys) => {
+    const smuggled = {
+      ...base,
+      loginCode: '12345678',
+      password: 'x',
+      token: 't',
+      codeHmac: 'h',
+    } as unknown as LogEvent;
+    expect(Object.keys(pickEventFields(smuggled)).sort()).toEqual([...keys].sort());
+  });
 });
 
 describe('consoleSink', () => {

@@ -218,6 +218,9 @@ importers:
       '@hono/zod-openapi':
         specifier: 1.6.3
         version: 1.6.3(hono@4.13.23)(zod@4.6.7)
+      '@phi-ag/argon2':
+        specifier: 0.6.4
+        version: 0.6.4
       hono:
         specifier: 4.13.23
         version: 4.13.23
@@ -788,6 +791,9 @@ packages:
 
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
+
+  '@phi-ag/argon2@0.6.4':
+    resolution: {integrity: sha512-Ph0cdoL9R63jJRqnilxSc/FD7KOlWGAIzkmV0jpMJ1a+HGKjEOrfLxHj6u1hrkqw0S7yBJERx9S3wEzXfE3EDA==}
 
   '@poppinss/colors@4.1.6':
     resolution: {integrity: sha512-H9xkIdFswbS8n1d6vmRd8+c10t2Qe+rZITbbDHHkQixH5+2x1FDGmi/0K+WgWiqQFKPSlIYB7jlH6Kpfn6Fleg==}
@@ -2100,6 +2106,8 @@ snapshots:
     optional: true
 
   '@oxc-project/types@0.156.0': {}
+
+  '@phi-ag/argon2@0.6.4': {}
 
   '@poppinss/colors@4.1.6':
     dependencies:

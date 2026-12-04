@@ -17,15 +17,37 @@ describe('defineRoute', () => {
     expect('access' in route).toBe(false);
   });
 
-  it('rejects non-public access until T0.6', () => {
+  it('registers authenticated routes and gives them a guard', () => {
+    defineRoute({
+      method: 'get',
+      path: '/api/y-test',
+      access: 'authenticated',
+      responses: ok,
+    });
+    expect(declaredRoutes().get(routeKey('get', '/api/y-test'))).toBe('authenticated');
+  });
+
+  it('refuses password-change and re-authentication guards on a public route', () => {
     expect(() =>
       defineRoute({
         method: 'get',
-        path: '/api/y-test',
-        access: { roles: ['admin'] },
+        path: '/api/w-test',
+        access: 'public',
+        duringPasswordChange: true,
         responses: ok,
       }),
-    ).toThrow('GET /api/y-test: only public routes exist until T0.6 builds authorization');
+    ).toThrow(
+      'GET /api/w-test: password-change and re-authentication guards need an authenticated route',
+    );
+    expect(() =>
+      defineRoute({
+        method: 'get',
+        path: '/api/v-test',
+        access: 'public',
+        reauthWithinMs: 1000,
+        responses: ok,
+      }),
+    ).toThrow('need an authenticated route');
   });
 
   it.each([

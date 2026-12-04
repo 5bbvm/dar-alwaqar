@@ -451,6 +451,7 @@ This holds only while `wrangler dev`, the build and the tests are shown to work 
 ## D-063: Accessibility standard: WCAG 2.2 AA
 
 From the first UI ticket (T0.7), every screen meets **WCAG 2.2 AA**, including:
+
 - **Arabic and RTL:**
   - `lang="ar"` and `dir="rtl"`, with logical CSS properties;
   - a correct reading order, and correct announcement by TalkBack (Android) and VoiceOver (iOS) in Arabic, Western digits included.

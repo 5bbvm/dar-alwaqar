@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createApp } from '../../app.ts';
+import { NO_DB_DEPS } from '../../testing/deps.ts';
 import { SECRET_MARKER } from '../../testing/test-modules.ts';
 import type { ApiModule } from '../http/types.ts';
 import { requireD1 } from './binding.ts';
@@ -98,8 +99,7 @@ describe('database failures inside a request (D-060)', () => {
     },
   };
   const app = createApp(
-    { environment: 'production' },
-    { db },
+    { ...NO_DB_DEPS, db },
     { extraModules: [failing], logSink: (_level, line) => lines.push(line) },
   );
 

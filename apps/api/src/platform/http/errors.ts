@@ -15,7 +15,10 @@ const HTTP_EXCEPTION_CODES: Readonly<Partial<Record<number, ProblemCode>>> = {
 };
 
 export const onError: ErrorHandler<AppEnv> = (error, c) => {
-  if (error instanceof AppError) return problem(c, error.status, error.code);
+  if (error instanceof AppError) {
+    const { issues, retryAfterSeconds } = error.options;
+    return problem(c, error.status, error.code, issues, retryAfterSeconds);
+  }
   if (error instanceof HTTPException) {
     const code = HTTP_EXCEPTION_CODES[error.status];
     if (code !== undefined) return problem(c, error.status, code);

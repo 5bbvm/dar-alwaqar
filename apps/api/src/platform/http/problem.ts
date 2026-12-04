@@ -14,6 +14,16 @@ export const PROBLEM_TITLES: { readonly [K in ProblemCode]: string } = {
   payload_too_large: 'Payload too large',
   unsupported_media_type: 'Unsupported media type',
   internal_error: 'Internal error',
+  unauthenticated: 'Authentication required',
+  forbidden: 'Forbidden',
+  invalid_credentials: 'Invalid credentials',
+  too_many_attempts: 'Too many attempts',
+  password_change_required: 'Password change required',
+  reauth_required: 'Re-authentication required',
+  cross_origin_request: 'Cross-origin request refused',
+  password_rejected: 'Password rejected',
+  service_busy: 'Service busy',
+  admin_login_unavailable: 'Administrator sign-in is not available yet',
 };
 
 export interface ProblemIssue {
@@ -32,16 +42,25 @@ export const ProblemSchema = z
   })
   .openapi('Problem');
 
+export interface AppErrorOptions {
+  /** Sent as `Retry-After` (whole seconds), for 429 and 503. */
+  readonly retryAfterSeconds?: number;
+  /** Issue paths and codes only, never values. */
+  readonly issues?: readonly ProblemIssue[];
+}
+
 /** An expected failure with a stable code; anything else becomes a 500. */
 export class AppError extends Error {
   readonly status: ContentfulStatusCode;
   readonly code: ProblemCode;
+  readonly options: AppErrorOptions;
 
-  constructor(status: ContentfulStatusCode, code: ProblemCode) {
+  constructor(status: ContentfulStatusCode, code: ProblemCode, options: AppErrorOptions = {}) {
     super(code);
     this.name = 'AppError';
     this.status = status;
     this.code = code;
+    this.options = options;
   }
 }
 
@@ -50,7 +69,9 @@ export function problem(
   status: ContentfulStatusCode,
   code: ProblemCode,
   issues?: readonly ProblemIssue[],
+  retryAfterSeconds?: number,
 ): Response {
+  if (retryAfterSeconds !== undefined) c.header('Retry-After', String(retryAfterSeconds));
   const body = {
     type: 'about:blank',
     title: PROBLEM_TITLES[code],

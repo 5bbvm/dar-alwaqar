@@ -23,6 +23,8 @@ type Token =
 
 const WORD_START = /[A-Za-z_$]/;
 const WORD_PART = /[A-Za-z0-9_$]/;
+const NUMBER_START = /[0-9]/;
+const NUMBER_PART = /[0-9A-Za-z_.]/;
 
 /** Keywords after which a `/` starts a regular expression rather than a division. */
 const REGEX_AFTER_WORDS = new Set([
@@ -150,6 +152,11 @@ export function tokenize(source: string): Token[] | undefined {
       i += 1;
       while (i < source.length && WORD_PART.test(source[i] as string)) i += 1;
       tokens.push({ type: 'punct', value: 'regex', line });
+    } else if (NUMBER_START.test(char)) {
+      // A number literal is an operand, so a `/` after it is a division, not a regex.
+      const start = i;
+      while (i < source.length && NUMBER_PART.test(source[i] as string)) i += 1;
+      tokens.push({ type: 'word', value: source.slice(start, i), line });
     } else if (WORD_START.test(char)) {
       const start = i;
       while (i < source.length && WORD_PART.test(source[i] as string)) i += 1;

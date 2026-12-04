@@ -1,5 +1,11 @@
 export { assertNever } from './assert-never.ts';
-export { PROBLEM_CODES, type ProblemCode } from './problem-codes.ts';
+export {
+  PASSWORD_ISSUE_CODES,
+  type PasswordIssueCode,
+  PROBLEM_CODES,
+  type ProblemCode,
+} from './problem-codes.ts';
+export { ROLES, type Role } from './roles.ts';
 export {
   continueTrace,
   isTraceId,

@@ -346,6 +346,38 @@ describe('helpers', () => {
     ]);
   });
 
+  it('lets testing/*.workerd.ts import cloudflare:workers and the app, and no other testing file (D-084)', () => {
+    const source =
+      "import { env } from 'cloudflare:workers';\nimport { createApp } from '../app.ts';";
+    expect(check({ 'apps/api/src/testing/fixture.workerd.ts': source })).toEqual([]);
+    expect(check({ 'apps/api/src/testing/fixture.ts': source })).toEqual([
+      'apps/api/src/testing/fixture.ts → cloudflare:workers: only the Worker entry (and tests) may import cloudflare:* (D-062)',
+      'apps/api/src/testing/fixture.ts → ../app.ts: import not allowed: testing → entry-app (D-062)',
+    ]);
+    expect(classifyApi('testing/fixture.workerd.ts')).toEqual({ kind: 'testing', workerd: true });
+    expect(classifyApi('testing/fixture.ts')).toEqual({ kind: 'testing' });
+    expect(
+      apiEdgeAllowed({ kind: 'testing', workerd: true }, { kind: 'platform', area: 'db' }),
+    ).toBe(true);
+  });
+
+  it('lets a testing helper import another testing helper, but nothing else outside tests', () => {
+    expect(
+      check({
+        'apps/api/src/testing/a.ts': "import { x } from './b.ts';",
+        'apps/api/src/testing/b.ts': 'export const x = 1;',
+      }),
+    ).toEqual([]);
+    expect(
+      check({
+        'apps/api/src/platform/http/a.ts': "import { x } from '../../testing/b.ts';",
+        'apps/api/src/testing/b.ts': 'export const x = 1;',
+      }),
+    ).toEqual([
+      'apps/api/src/platform/http/a.ts → ../../testing/b.ts: testing/ is imported only by tests (D-062)',
+    ]);
+  });
+
   it('lets platform/db use itself, and testing use module entries', () => {
     expect(apiEdgeAllowed({ kind: 'platform', area: 'db' }, { kind: 'platform', area: 'db' })).toBe(
       true,

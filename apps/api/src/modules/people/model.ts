@@ -1,0 +1,31 @@
+// The people module's schemas (D-069, D-070): a person's name and gender live here and nowhere else.
+import { z } from 'zod';
+
+export const GENDERS = ['male', 'female'] as const;
+export type Gender = (typeof GENDERS)[number];
+
+export const PERSON_STATUSES = ['active', 'anonymised', 'deleted'] as const;
+export type PersonStatus = (typeof PERSON_STATUSES)[number];
+
+export const FULL_NAME_MAX_LENGTH = 200;
+
+/** Name and gender are required for every person (DOMAIN). No control characters. */
+export const NewPersonSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(FULL_NAME_MAX_LENGTH)
+    .refine((name) => !/\p{Cc}/u.test(name)),
+  gender: z.enum(GENDERS),
+});
+export type NewPerson = z.infer<typeof NewPersonSchema>;
+
+/** The display summary other modules may read. The name and gender are null once erased. */
+export const PersonSummarySchema = z.object({
+  id: z.string(),
+  fullName: z.string().nullable(),
+  gender: z.enum(GENDERS).nullable(),
+  status: z.enum(PERSON_STATUSES),
+});
+export type PersonSummary = z.infer<typeof PersonSummarySchema>;

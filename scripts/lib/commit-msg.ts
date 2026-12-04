@@ -15,8 +15,9 @@ const TYPES = [
   'revert',
 ];
 const HEADER = new RegExp(`^(?:${TYPES.join('|')})(?:\\([a-z0-9][a-z0-9-]*\\))?!?: \\S`);
-// DEPS marks dependency updates (Dependabot), amended into D-049.
-const REF = '(?:T\\d+\\.\\d+|DOCS|GATE-DP|DEPS)';
+// DEPS marks dependency updates (Dependabot), amended into D-049. A ticket split into parts
+// carries one letter (T0.5a, D-079).
+const REF = '(?:T\\d+\\.\\d+[a-z]?|DOCS|GATE-DP|DEPS)';
 const REFS_FOOTER = new RegExp(`^Refs: ${REF}(?:, ${REF})*$`, 'm');
 const MAX_HEADER_LENGTH = 100;
 const SCISSORS = '# ------------------------ >8 ------------------------';

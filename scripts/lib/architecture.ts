@@ -40,11 +40,14 @@ export type ApiPlace =
   | { readonly kind: 'platform'; readonly area: string }
   | { readonly kind: 'module-index'; readonly module: string }
   | { readonly kind: 'layer'; readonly module: string; readonly layer: Layer }
-  | { readonly kind: 'testing' };
+  // `workerd`: a `*.workerd.ts` helper, which builds on the Workers runtime (D-084).
+  | { readonly kind: 'testing'; readonly workerd?: true };
 
 const TEST_FILE = /\.test\.ts$/;
 /** Vitest setup files under `testing/`, which may import `cloudflare:*` like tests (D-072). */
 const SETUP_FILE = /^testing\/[a-z0-9-]+\.setup\.ts$/;
+/** Workers-runtime test helpers under `testing/`: `cloudflare:*` and the app, like tests (D-084). */
+const WORKERD_FILE = /^testing\/[a-z0-9-]+\.workerd\.ts$/;
 /** What `apps/api/migrations/` may hold (D-072): migrations, the lock and a README, no folders. */
 const MIGRATIONS_DIR = 'apps/api/migrations/';
 const MIGRATION_ENTRY = /^(?:\d{4}_[a-z0-9_]+\.sql|migrations\.lock\.json|README\.md)$/;
@@ -59,7 +62,9 @@ export function classifyApi(relative: string): ApiPlace | undefined {
   if (top === 'platform' && second !== undefined && parts.length >= 3) {
     return { kind: 'platform', area: second };
   }
-  if (top === 'testing' && parts.length >= 2) return { kind: 'testing' };
+  if (top === 'testing' && parts.length >= 2) {
+    return WORKERD_FILE.test(relative) ? { kind: 'testing', workerd: true } : { kind: 'testing' };
+  }
   if (top === 'modules' && second !== undefined && /^[a-z][a-z0-9-]*$/.test(second)) {
     if (parts.length === 3 && third === 'index.ts') return { kind: 'module-index', module: second };
     const layerName = parts.length === 3 ? third?.replace(/\.ts$/, '') : third;
@@ -119,7 +124,12 @@ export function apiEdgeAllowed(from: ApiPlace, to: ApiPlace): boolean {
         to.kind === 'platform' && (to.area !== 'db' || from.area === 'db' || from.area === 'http')
       );
     case 'testing':
-      return to.kind === 'testing' || to.kind === 'platform' || to.kind === 'module-index';
+      return (
+        to.kind === 'testing' ||
+        to.kind === 'platform' ||
+        to.kind === 'module-index' ||
+        (to.kind === 'entry-app' && from.workerd === true)
+      );
   }
 }
 
@@ -227,7 +237,7 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
         }
         const to = classifyApi(targetRelative);
         if (to === undefined) continue; // reported on the target file itself
-        if (to.kind === 'testing' && !isTest) {
+        if (to.kind === 'testing' && !isTest && place?.kind !== 'testing') {
           add(specifier, 'testing/ is imported only by tests');
           continue;
         }
@@ -257,7 +267,7 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
           specifier === 'cloudflare:workers';
         const testUse =
           project.structure === 'api' &&
-          (isTest || SETUP_FILE.test(relative)) &&
+          (isTest || SETUP_FILE.test(relative) || WORKERD_FILE.test(relative)) &&
           (specifier === 'cloudflare:workers' || specifier === 'cloudflare:test');
         if (!entryUse && !testUse)
           add(specifier, 'only the Worker entry (and tests) may import cloudflare:*');

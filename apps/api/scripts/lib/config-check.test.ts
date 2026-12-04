@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CPU_MS_MAX,
   configProblems,
   d1Check,
   LOCAL_D1_ID,
@@ -8,9 +9,13 @@ import {
 } from './config-check.ts';
 
 const valid: ResolvedWorkerConfig = {
-  vars: { ENVIRONMENT: 'staging' },
+  vars: { ENVIRONMENT: 'staging', APP_ORIGIN: 'https://staging.example.com' },
   send_metrics: false,
-  limits: { cpu_ms: 50 },
+  limits: { cpu_ms: 80 },
+  secrets: { required: ['AUTH_THROTTLE_KEY'] },
+  ratelimits: [
+    { name: 'LOGIN_IP_LIMITER', namespace_id: '1001', simple: { limit: 60, period: 60 } },
+  ],
   observability: { enabled: true, logs: { invocation_logs: false } },
 };
 
@@ -22,13 +27,22 @@ describe('configProblems', () => {
   it('reports every missing setting and invalid var, without values', () => {
     const problems = configProblems({ vars: { ENVIRONMENT: 'S3CRET' } });
     expect(problems).toEqual([
-      'vars: Invalid configuration: ENVIRONMENT (invalid_value)',
+      'vars: Invalid configuration: ENVIRONMENT (invalid_value), APP_ORIGIN (invalid_type)',
       'send_metrics must be false',
       'limits.cpu_ms must be set (D-033)',
+      'secrets.required must list AUTH_THROTTLE_KEY',
+      'the LOGIN_IP_LIMITER rate limit is missing (S16)',
       'observability.enabled must be true',
       'observability.logs.invocation_logs must be false (D-060)',
     ]);
     expect(problems.join()).not.toContain('S3CRET');
+  });
+
+  it('rejects a CPU limit above the D-077 ceiling', () => {
+    expect(configProblems({ ...valid, limits: { cpu_ms: CPU_MS_MAX + 1 } })).toEqual([
+      'limits.cpu_ms must not exceed 300 (D-077)',
+    ]);
+    expect(configProblems({ ...valid, limits: { cpu_ms: CPU_MS_MAX } })).toEqual([]);
   });
 
   it('rejects invocation logs left on', () => {

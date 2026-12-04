@@ -22,7 +22,29 @@ export type LogEvent =
   | {
       readonly event: 'config_invalid';
       readonly issues: readonly { readonly path: string; readonly code: string }[];
-    };
+    }
+  // Authentication (T0.5a). Never a login code, a password or a token: the opaque person ID only.
+  | { readonly event: 'auth.login_succeeded'; readonly personId: string }
+  | { readonly event: 'auth.login_failed'; readonly reason: LoginFailureReason }
+  | { readonly event: 'auth.failure_pattern'; readonly personId: string }
+  | {
+      readonly event: 'auth.session_rotated';
+      readonly personId: string;
+      readonly cause: SessionRotationCause;
+    }
+  | { readonly event: 'auth.logged_out'; readonly personId: string | null };
+
+/** Why a login did not succeed. The response to the client is the same for the credential reasons. */
+export type LoginFailureReason =
+  | 'malformed'
+  | 'ip_limited'
+  | 'throttled'
+  | 'busy'
+  | 'unknown_account'
+  | 'bad_password'
+  | 'admin_refused';
+
+export type SessionRotationCause = 'role_switch' | 'reauth' | 'password_change';
 
 type EventName = LogEvent['event'];
 
@@ -30,6 +52,11 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   request_completed: ['method', 'route', 'status', 'durationMs', 'ray'],
   request_failed: ['errorName', 'frames'],
   config_invalid: ['issues'],
+  'auth.login_succeeded': ['personId'],
+  'auth.login_failed': ['reason'],
+  'auth.failure_pattern': ['personId'],
+  'auth.session_rotated': ['personId', 'cause'],
+  'auth.logged_out': ['personId'],
 };
 
 const LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error'];

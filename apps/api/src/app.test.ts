@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
-import { NO_DB_DEPS } from './testing/deps.ts';
+import { NO_DB_DEPS, TEST_APP_ORIGIN } from './testing/deps.ts';
 import { SECRET_MARKER, testModule } from './testing/test-modules.ts';
 
 const lines: string[] = [];
-const app = createApp({ environment: 'production' }, NO_DB_DEPS, {
+const app = createApp(NO_DB_DEPS, {
   extraModules: [testModule],
   logSink: (_level, line) => lines.push(line),
 });
 
+// Every request is same-origin unless a test says otherwise (the CSRF check, D-080).
 async function call(path: string, init?: RequestInit): Promise<Response> {
-  return app.request(`https://api.test${path}`, init);
+  return app.request(`https://api.test${path}`, {
+    ...init,
+    headers: { Origin: TEST_APP_ORIGIN, ...(init?.headers as Record<string, string> | undefined) },
+  });
 }
 
 function lastLog(): Record<string, unknown> {
@@ -124,7 +128,7 @@ describe('problem responses', () => {
     });
     const req = new Request('https://api.test/api/test/echo', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: TEST_APP_ORIGIN },
       body: stream,
     });
     expect(req.headers.get('content-length')).toBeNull();

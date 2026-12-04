@@ -622,7 +622,47 @@ Argon2id wasm (T0.5a) and the MFA libraries (T0.5b) do not fit under 150 KB gzip
 ## D-079: Batch 1 split and order, and the placement measurement moves to T0.8
 
 - T0.5 is split into T0.5a (password authentication and sessions) and T0.5b (admin MFA and recovery). The order is T0.4 → T0.5a → T0.6 → T0.5b.
+- **Amends D-049 (T1):** a `Refs:` ticket ID may carry one lowercase letter for a split ticket's part, for example `Refs: T0.5a`. The commit-message check enforces it.
 - Admin login is refused in every environment until T0.5b merges. A user holding the admin role gets the admin lifetimes and mandatory MFA, whatever their active role.
 - The T0.5b MFA design and the T0.7 UI design go to the maintainer before they are built.
 - **Deviation from D-026:** D-026 chose the Worker's placement by measurement in T0.4. Measuring needs a deployed Worker, so it moves to T0.8. A D1 jurisdiction overrides D1 location hints, while Worker placement is a separate setting.
 - **Placement options in wrangler 4.169.0** (a documentation check of the pinned config schema): `placement.mode` `smart` (optionally with a `hint`), or `targeted` with a `region`, `host` or `hostname`. Targeted placement needs no traffic to learn, so it is the first candidate for T0.8's measurement against Smart Placement.
+
+## D-080: Authentication request pipeline, configuration and the session port (T0.5a)
+
+- **CSRF (T1, pattern):** every non-GET/HEAD/OPTIONS request must carry `Origin` equal to `APP_ORIGIN` exactly; a present `Sec-Fetch-Site` must be `same-origin`; with no `Origin`, `Sec-Fetch-Site: same-origin` is required. It runs before the session lookup and before the body is read. `SameSite=Lax` stays as the second layer.
+- **Config pattern (T1):** `AppDeps = { config, db, passwordHasher, loginIpLimiter }`. Non-secret settings (including `APP_ORIGIN`) are Wrangler `vars`; secrets (`AUTH_THROTTLE_KEY`) are declared in `secrets.required` and validated with the vars at startup. `parseVars` (vars only) serves the config check; `parseConfig` adds the secrets.
+- **Session port (T1, pattern):** `platform/http` declares `SessionResolver`; the composition root wires the accounts module's `createSessionResolver`. Platform never imports a module. Resolution is lazy and memoised per request, so a route with `access: 'public'` never reads the session table. The guard is attached through `defineRoute`'s `middleware`.
+- **Access kinds:** `public` or `authenticated`, plus `duringPasswordChange` and `reauthWithinMs` (D-040's 5-minute window). Admin sessions are refused until T0.5b.
+- **Problem codes added:** `unauthenticated`, `forbidden`, `invalid_credentials`, `too_many_attempts`, `password_change_required`, `reauth_required`, `cross_origin_request`, `password_rejected`, `service_busy`, `admin_login_unavailable`.
+- **GET writes nothing:** the session touch (at most one `UPDATE sessions` per 5 minutes) is the single platform-owned exception. `get-no-write.test.ts` drives every GET and HEAD route through a recording database and fails on any other write.
+- **Revert:** replace the origin check with a token scheme (needs a new entry).
+
+## D-081: Argon2 library (T2) and the RFC 9106 test-vector substitution (T2)
+
+- **Library:** `@phi-ag/argon2@0.6.4` (reference C implementation as wasm, MIT, no dependencies, no install scripts, SLSA provenance). Verification recomputes the hash from a strictly parsed PHC string and compares bytes in constant time; only m=7168, t=5, p=1, argon2id v=19 is accepted, so a tampered stored hash cannot become a resource lever.
+- **Substitution:** RFC 9106 section 5.3 needs a secret key and associated data, which this API does not expose. The tests use the reference implementation's published argon2id vector and a bit-for-bit cross-check against Node 26's OpenSSL `crypto.argon2` at D-034's parameters (`password-hasher.node.test.ts`).
+- **Instance:** one per isolate, created at global scope, discarded and rebuilt after any throw. A per-instance cap (default 4) on hashes in flight returns `503 service_busy`.
+- **Revert:** swap the implementation behind `PasswordHasher`; stored hashes keep verifying if the parameters match.
+
+## D-082: D-077 applied: `cpu_ms` = 80 (T2), D-078 bundle note
+
+- Measured in Node V8 with the same wasm (workerd's clock does not advance during CPU work): warm p50 16.4 ms, maximum 18.9 ms over 30 runs; a cold first hash in a fresh process 24.1 to 31.8 ms, with instantiation 1.5 to 8.3 ms. D-077 gives 2 x (32 + overhead), about 70 ms, rounded to **80 ms** in every environment (below the 300 ms maximum). T0.8 re-measures on a deployed Worker.
+- **Revert:** set `limits.cpu_ms` back; `pnpm contract` checks every environment.
+- The API bundle size after T0.5a is recorded in the batch report; the cap moves under D-078 only after T0.5b.
+
+## D-083: Residual risk of the failure-pattern alert and the throttle (note on D-075)
+
+- The alert is logged once per 24-hour window and only for an existing account, so it cannot be used to probe which codes exist. The throttle is keyed by an HMAC of the login code under `AUTH_THROTTLE_KEY`, so the table holds no login codes.
+- **Order of work (review of T0.5a):** the hash slot is taken before the throttle is charged, so a `503 service_busy` costs the user no attempt. B1 still holds: at most five attempts reach the hash. A request that is then throttled holds a slot only for the charge's database round trip, and the per-IP limit bounds how often an address can do that.
+- **Same limits everywhere:** `/reauth` and `/password` apply the per-IP limit like login (skipped without `CF-Connecting-IP`), and the verifier runs one derive at the current parameters even for a corrupt stored hash, so every credential check costs one derive.
+- Residual: an attacker can keep one code permanently delayed (the deliberate trade against a hard lock, D-075), and unknown codes create throttle rows. Rows older than 24 hours are removed by housekeeping on login.
+
+## D-084: Two new places: `testing/*.workerd.ts` and `scripts/maintenance` (T1, pattern; amends D-062)
+
+- `apps/api/src/testing/*.workerd.ts` are test helpers that may import `cloudflare:workers`, `cloudflare:test` and the entry app. They are excluded from the Node typecheck and imported only by tests that run in workerd.
+- `apps/api/scripts/maintenance/*.ts` are operator commands (the first is `bootstrap-admin.ts`). They are not part of the Worker and are not checked by `pnpm architecture`; they may import `platform/crypto`, `platform/db/sql` and Node built-ins only, and keep their logic in `scripts/lib/` with tests. They run against the local database; remote use is a T0.8 decision.
+
+## D-085: Breached-password data load is a T0.8 blocker (note on D-076)
+
+- The checker, the table (empty, migration 0003) and the generator (`apps/api/scripts/blocklist.ts`, pinned `--sha256`, output `NNNN_password_blocklist_data.sql`) ship in T0.5a. The list itself needs the maintainer's approval of its source and a download, so it is not loaded. Until it is, only the context rules apply. The load must happen before the first deploy that accepts real users.

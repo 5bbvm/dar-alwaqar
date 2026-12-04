@@ -1,6 +1,7 @@
 // Startup refusal (D-058): the real Worker entry, bundled and run by wrangler in workerd. With
 // invalid configuration or a missing D1 binding the runtime refuses to load it, so no request is
 // ever served.
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +11,7 @@ import { unstable_startWorker } from 'wrangler';
 
 const entry = fileURLToPath(new URL('./index.ts', import.meta.url));
 // Configs live in a temporary folder, so wrangler's local state stays out of the repository.
+const NL = String.fromCharCode(10);
 const configDir = mkdtempSync(join(tmpdir(), 'dar-alwaqar-startup-'));
 
 type Worker = Awaited<ReturnType<typeof unstable_startWorker>>;
@@ -20,7 +22,24 @@ const LOCAL_DB = {
   database_id: '00000000-0000-0000-0000-000000000000',
 };
 
-function writeConfig(name: string, vars: Record<string, string>, withDb = true): string {
+const LIMITER = {
+  name: 'LOGIN_IP_LIMITER',
+  namespace_id: '1001',
+  simple: { limit: 60, period: 60 },
+};
+
+/** Valid vars and a throttle key generated for this run (as a var: the test config has no secrets store). */
+const validVars = (): Record<string, string> => ({
+  ENVIRONMENT: 'production',
+  APP_ORIGIN: 'https://app.example.com',
+  AUTH_THROTTLE_KEY: randomBytes(32).toString('base64'),
+});
+
+function writeConfig(
+  name: string,
+  vars: Record<string, string>,
+  bindings: { readonly db?: boolean; readonly limiter?: boolean } = {},
+): string {
   const path = join(configDir, `${name}.json`);
   const config = {
     name: `startup-${name}`,
@@ -28,7 +47,8 @@ function writeConfig(name: string, vars: Record<string, string>, withDb = true):
     compatibility_date: '2026-11-27',
     send_metrics: false,
     vars,
-    ...(withDb ? { d1_databases: [LOCAL_DB] } : {}),
+    ...(bindings.db === false ? {} : { d1_databases: [LOCAL_DB] }),
+    ...(bindings.limiter === false ? {} : { ratelimits: [LIMITER] }),
   };
   writeFileSync(path, JSON.stringify(config));
   return path;
@@ -95,7 +115,7 @@ afterAll(() => {
 
 describe('Worker startup (D-058)', () => {
   it('serves requests with valid configuration', async () => {
-    worker = await start(writeConfig('valid', { ENVIRONMENT: 'production' }));
+    worker = await start(writeConfig('valid', validVars()));
     const res = await worker.fetch('http://startup.test/api/health');
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: 'ok' });
@@ -104,7 +124,7 @@ describe('Worker startup (D-058)', () => {
   it('refuses to load with invalid configuration, and never prints the value', async () => {
     const secret = 'S3CRET-startup-value';
     const output = captureOutput();
-    worker = await start(writeConfig('invalid', { ENVIRONMENT: secret }));
+    worker = await start(writeConfig('invalid', { ...validVars(), ENVIRONMENT: secret }));
     expect(await outcome(worker)).toBe('refused');
 
     const text = output.join('\n');
@@ -115,11 +135,32 @@ describe('Worker startup (D-058)', () => {
 
   it('refuses to load without the D1 binding (D-072)', async () => {
     const output = captureOutput();
-    worker = await start(writeConfig('no-db', { ENVIRONMENT: 'production' }, false));
+    worker = await start(writeConfig('no-db', validVars(), { db: false }));
     expect(await outcome(worker)).toBe('refused');
 
     const text = output.join('\n');
     expect(text).toContain('"event":"config_invalid"');
     expect(text).toContain('"code":"binding_missing"');
+  });
+
+  it('refuses to load without the login rate limit binding (D-025)', async () => {
+    const output = captureOutput();
+    worker = await start(writeConfig('no-limiter', validVars(), { limiter: false }));
+    expect(await outcome(worker)).toBe('refused');
+
+    const text = output.join(NL);
+    expect(text).toContain('"path":"LOGIN_IP_LIMITER"');
+    expect(text).toContain('"code":"binding_missing"');
+  });
+
+  it('refuses to load with a throttle key that is too short, and never prints it', async () => {
+    const weak = btoa('too-short-key');
+    const output = captureOutput();
+    worker = await start(writeConfig('weak-key', { ...validVars(), AUTH_THROTTLE_KEY: weak }));
+    expect(await outcome(worker)).toBe('refused');
+
+    const text = output.join(NL);
+    expect(text).toContain('AUTH_THROTTLE_KEY (custom)');
+    expect(text).not.toContain(weak);
   });
 });

@@ -3,11 +3,12 @@
 import { describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
 import { declaredRoutes, routeKey } from './platform/http/define-route.ts';
+import { NO_DB_DEPS } from './testing/deps.ts';
 
 /** Routes anyone may call without signing in. Adding one is a reviewed change. */
 const PUBLIC_ROUTES = ['GET /api/health'];
 
-const app = createApp({ environment: 'production' }, { logSink: () => {} });
+const app = createApp({ environment: 'production' }, NO_DB_DEPS, { logSink: () => {} });
 const contract = app.getOpenAPI31Document({ openapi: '3.1.0', info: { title: 't', version: '0' } });
 
 const toOpenApiPath = (path: string): string => path.replaceAll(/:(\w+)/g, '{$1}');

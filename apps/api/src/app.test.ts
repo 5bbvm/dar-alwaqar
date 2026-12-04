@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
+import { NO_DB_DEPS } from './testing/deps.ts';
 import { SECRET_MARKER, testModule } from './testing/test-modules.ts';
 
 const lines: string[] = [];
-const app = createApp(
-  { environment: 'production' },
-  { extraModules: [testModule], logSink: (_level, line) => lines.push(line) },
-);
+const app = createApp({ environment: 'production' }, NO_DB_DEPS, {
+  extraModules: [testModule],
+  logSink: (_level, line) => lines.push(line),
+});
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
   return app.request(`https://api.test${path}`, init);

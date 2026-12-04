@@ -1,11 +1,15 @@
 import { fileURLToPath } from 'node:url';
-import { cloudflareTest } from '@cloudflare/vitest-plugin';
+import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
 
 // Coverage thresholds (D-048), measured with Istanbul (D-057). Web thresholds are set in T0.7.
 const backendThresholds = { lines: 90, functions: 90, statements: 90, branches: 85 };
 
 const apiWrangler = fileURLToPath(new URL('./apps/api/wrangler.jsonc', import.meta.url));
+// Applied to each test file's isolated D1 by the setup file (D-072).
+const apiMigrations = await readD1Migrations(
+  fileURLToPath(new URL('./apps/api/migrations', import.meta.url)),
+);
 
 export default defineConfig({
   test: {
@@ -13,11 +17,20 @@ export default defineConfig({
       { test: { name: 'shared', include: ['packages/shared/src/**/*.test.ts'] } },
       {
         // The API in the real Workers runtime (D-057).
-        plugins: [cloudflareTest({ wrangler: { configPath: apiWrangler } })],
+        plugins: [
+          cloudflareTest({
+            wrangler: { configPath: apiWrangler },
+            miniflare: { bindings: { TEST_MIGRATIONS: apiMigrations } },
+          }),
+        ],
         test: {
           name: 'api',
           include: ['apps/api/src/**/*.test.ts'],
           exclude: ['apps/api/src/**/*.node.test.ts'],
+          setupFiles: ['apps/api/src/testing/apply-migrations.setup.ts'],
+          // Random order on every run proves the tests do not depend on each other; a failure
+          // prints its seed for replay with --sequence.seed.
+          sequence: { shuffle: true },
         },
       },
       {
@@ -57,6 +70,8 @@ export default defineConfig({
         'apps/api/src/index.ts',
         // Generated (D-059).
         'packages/api-client/src/schema.gen.ts',
+        // Vitest setup files run before every test file; they hold no logic of their own.
+        'apps/api/src/testing/*.setup.ts',
       ],
       reporter: ['text-summary', 'text'],
       thresholds: {

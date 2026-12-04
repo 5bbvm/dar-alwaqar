@@ -1,4 +1,4 @@
-// Worker configuration (T0.3). Deploy settings, accounts and secrets arrive in T0.8.
+// Worker configuration (T0.3, D1 from T0.4). Deploy settings, accounts and secrets arrive in T0.8.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "dar-alwaqar-api",
@@ -18,6 +18,17 @@
     "logs": { "invocation_logs": false }
   },
   "vars": { "ENVIRONMENT": "development" },
+  // D-072: local development and tests only. The all-zero ID can never match a real database, and
+  // an explicit ID stops wrangler from provisioning one automatically (without the EU jurisdiction,
+  // D-068). Staging and production get their own entries with the real IDs (parked until T0.8).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dar-alwaqar-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
   // Settings that do not inherit are repeated in each environment (checked by `pnpm check`).
   "env": {
     "staging": {

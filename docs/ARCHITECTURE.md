@@ -73,21 +73,24 @@ Every step follows this structure (D-062). Placement and dependency rules are en
 apps/api/src/
   index.ts              Worker entry: validates config at global scope (D-058) and exports the handler
   app.ts                composition root: platform middleware and the module registry
-  platform/             cross-cutting infrastructure, no business rules (config, http, observability; db from T0.4)
+  platform/             cross-cutting infrastructure, no business rules (config, db, http, observability)
   modules/<domain>/
     index.ts            the module's only public entry point
     routes.ts           HTTP layer: thin handlers, declared with defineRoute (contract and access)
     service.ts          business rules
     repository.ts       persistence
     model.ts            the module's schemas, types and config slice (usable by every layer of the module)
-  testing/              test-only helpers, imported only by tests
+  testing/              test-only helpers, imported only by tests (*.setup.ts: Vitest setup files)
+apps/api/migrations/    forward-only SQL migrations, migrations.lock.json and a README (D-072)
 ```
 
 A layer may become a folder of the same name when it grows. `packages/*` have a free layout. `apps/web` follows the import rules only, until T0.7 records its structure. The rules are an allowlist: any import that is not allowed is denied, including type-only imports and re-exports (D-062).
 
-- **Dependency direction:** `routes → service → repository → platform/db`. No reverse imports and no skipped layers. Every layer may use its module's `model` and the rest of `platform`. Only `index.ts` may import `cloudflare:*`.
+- **Dependency direction:** `routes → service → repository → platform/db`. No reverse imports and no skipped layers. Every layer may use its module's `model` and the rest of `platform`. Only `index.ts`, tests and Vitest setup files (`testing/*.setup.ts`) may import `cloudflare:*`.
 - **Between modules:** only through the other module's `index.ts`, only from a service, and with no cycles between modules.
-- **Platform** never imports modules. Packages never import apps.
+- **Platform** never imports modules. Packages never import apps. Only `platform/db` itself, `platform/http` (which names the `Database` type in `AppDeps`), `testing/` and repositories may import `platform/db`.
+- **Platform services** reach modules through `register(app, deps)`; the composition root builds `deps` once (D-072). Services pass `deps.db` to their repositories.
+- **SQL** is written only with the `sql` tag: every value is a bound parameter, and there is no raw-SQL API (D-072).
 - **Requests** carry a `TraceContext` (`requestId`, `correlationId`, `origin`) that propagates to the outbox, queues, logs and Sentry (D-060).
 - **Tests** sit next to the code they test.
 

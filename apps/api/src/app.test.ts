@@ -128,6 +128,7 @@ describe('problem responses', () => {
     });
     expect(req.headers.get('content-length')).toBeNull();
     await expectProblem(await app.request(req), 413, 'payload_too_large');
+    expect(lastLog()).toMatchObject({ route: null, status: 413 });
   });
 
   it('accepts a valid body', async () => {

@@ -1,0 +1,305 @@
+// The agreed structure, enforced (D-062, ARCHITECTURE §Code structure). Pure: the CLI supplies the
+// files and package manifests. Rules are an allowlist: any edge not explicitly allowed is denied.
+import { posix } from 'node:path';
+import { scanImports } from './import-scan.ts';
+
+export interface Project {
+  /** Repository-relative directory, e.g. `apps/api`. */
+  readonly dir: string;
+  readonly name: string;
+  /** Names declared in the project's dependencies, devDependencies and peerDependencies. */
+  readonly dependencies: ReadonlySet<string>;
+  /** Subpaths the project exports (`.`, `./x`), for workspace packages. */
+  readonly exports: ReadonlySet<string>;
+  /** `api`: the full structure; `imports`: the import rules only (D-062). */
+  readonly structure: 'api' | 'imports';
+}
+
+export interface Violation {
+  readonly file: string;
+  readonly specifier: string;
+  readonly rule: string;
+}
+
+export interface ArchitectureInput {
+  readonly projects: readonly Project[];
+  /** Repository-relative POSIX paths of every file under a project's `src`, with contents. */
+  readonly files: ReadonlyMap<string, string>;
+  /** Root devDependencies, which test files may also use (Vitest lives at the root). */
+  readonly rootDevDependencies: ReadonlySet<string>;
+}
+
+type Layer = 'routes' | 'service' | 'repository' | 'model';
+const LAYERS: readonly Layer[] = ['routes', 'service', 'repository', 'model'];
+
+/** Where a file under `apps/api/src` sits. */
+export type ApiPlace =
+  | { readonly kind: 'entry-index' }
+  | { readonly kind: 'entry-app' }
+  | { readonly kind: 'platform'; readonly area: string }
+  | { readonly kind: 'module-index'; readonly module: string }
+  | { readonly kind: 'layer'; readonly module: string; readonly layer: Layer }
+  | { readonly kind: 'testing' };
+
+const TEST_FILE = /\.test\.ts$/;
+const CODE_EXTENSIONS = /\.(?:[cm]?[jt]sx?)$/;
+
+/** Classifies a non-test path relative to `apps/api/src`; undefined means "not a known place". */
+export function classifyApi(relative: string): ApiPlace | undefined {
+  if (relative === 'index.ts') return { kind: 'entry-index' };
+  if (relative === 'app.ts') return { kind: 'entry-app' };
+  const parts = relative.split('/');
+  const [top, second, third] = parts;
+  if (top === 'platform' && second !== undefined && parts.length >= 3) {
+    return { kind: 'platform', area: second };
+  }
+  if (top === 'testing' && parts.length >= 2) return { kind: 'testing' };
+  if (top === 'modules' && second !== undefined && /^[a-z][a-z0-9-]*$/.test(second)) {
+    if (parts.length === 3 && third === 'index.ts') return { kind: 'module-index', module: second };
+    const layerName = parts.length === 3 ? third?.replace(/\.ts$/, '') : third;
+    const layer = LAYERS.find((candidate) => candidate === layerName);
+    if (layer !== undefined) {
+      return { kind: 'layer', module: second, layer };
+    }
+  }
+  return undefined;
+}
+
+/** For a test file, the module whose internals it may import (if any), or why it is misplaced. */
+function classifyApiTest(relative: string): { module: string | null } | undefined {
+  const parts = relative.split('/');
+  if (parts.length === 1) return { module: null };
+  const [top, second] = parts;
+  if (top === 'modules' && second !== undefined && parts.length >= 3) return { module: second };
+  if (top === 'platform' && parts.length >= 3) return { module: null };
+  if (top === 'testing' && parts.length >= 2) return { module: null };
+  return undefined;
+}
+
+const LAYER_TARGETS: { readonly [K in Layer]: readonly Layer[] } = {
+  routes: ['routes', 'service', 'model'],
+  service: ['service', 'repository', 'model'],
+  repository: ['repository', 'model'],
+  model: ['model'],
+};
+
+/** Whether a non-test API file at `from` may import the API file at `to` (D-062 matrix). */
+export function apiEdgeAllowed(from: ApiPlace, to: ApiPlace): boolean {
+  const platformNonDb = to.kind === 'platform' && to.area !== 'db';
+  switch (from.kind) {
+    case 'entry-index':
+      return to.kind === 'entry-app' || to.kind === 'platform';
+    case 'entry-app':
+      return to.kind === 'module-index' || to.kind === 'platform';
+    case 'module-index':
+      return (
+        platformNonDb ||
+        (to.kind === 'layer' &&
+          to.module === from.module &&
+          (to.layer === 'routes' || to.layer === 'service' || to.layer === 'model'))
+      );
+    case 'layer': {
+      if (from.layer === 'model')
+        return to.kind === 'layer' && to.module === from.module && to.layer === 'model';
+      if (to.kind === 'platform') return to.area !== 'db' || from.layer === 'repository';
+      if (to.kind === 'module-index') return from.layer === 'service' && to.module !== from.module;
+      return (
+        to.kind === 'layer' &&
+        to.module === from.module &&
+        LAYER_TARGETS[from.layer].includes(to.layer)
+      );
+    }
+    case 'platform':
+      return to.kind === 'platform' && (to.area !== 'db' || from.area === 'db');
+    case 'testing':
+      return to.kind === 'testing' || platformNonDb || to.kind === 'module-index';
+  }
+}
+
+/** A test may import its own module, any module's entry, testing, the app, and platform. */
+function apiTestEdgeAllowed(owner: string | null, to: ApiPlace): boolean {
+  if (to.kind === 'layer') return to.module === owner;
+  return to.kind !== 'entry-index';
+}
+
+const packageName = (specifier: string): string => {
+  const parts = specifier.split('/');
+  return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : (parts[0] ?? '');
+};
+
+/** Detects cycles in the module graph; returns each cycle once, as `a → b → a`. */
+export function moduleCycles(edges: ReadonlyMap<string, ReadonlySet<string>>): string[] {
+  const cycles: string[] = [];
+  const seen = new Set<string>();
+  const visit = (node: string, path: readonly string[]): void => {
+    const at = path.indexOf(node);
+    if (at !== -1) {
+      const cycle = [...path.slice(at), node];
+      const key = [...cycle.slice(0, -1)].sort().join(',');
+      if (!seen.has(key)) {
+        seen.add(key);
+        cycles.push(cycle.join(' → '));
+      }
+      return;
+    }
+    for (const next of edges.get(node) ?? []) visit(next, [...path, node]);
+  };
+  for (const node of [...edges.keys()].sort()) visit(node, []);
+  return cycles;
+}
+
+export function checkArchitecture(input: ArchitectureInput): Violation[] {
+  const violations: Violation[] = [];
+  const moduleEdges = new Map<string, Set<string>>();
+  const workspace = new Map(input.projects.map((project) => [project.name, project]));
+
+  for (const [file, source] of [...input.files].sort(([a], [b]) => a.localeCompare(b))) {
+    const project = input.projects.find((candidate) => file.startsWith(`${candidate.dir}/src/`));
+    if (project === undefined) continue;
+    const add = (specifier: string, rule: string): void => {
+      violations.push({ file, specifier, rule });
+    };
+
+    const isTsx = file.endsWith('.tsx');
+    if (!CODE_EXTENSIONS.test(file)) continue; // assets are not code
+    if (!(file.endsWith('.ts') || (isTsx && project.dir === 'apps/web'))) {
+      add('', 'only .ts source files are allowed under src (and .tsx in apps/web)');
+      continue;
+    }
+
+    const relative = file.slice(`${project.dir}/src/`.length);
+    const isTest = TEST_FILE.test(file);
+    let place: ApiPlace | undefined;
+    let testOwner: string | null = null;
+    if (project.structure === 'api') {
+      if (isTest) {
+        const owner = classifyApiTest(relative);
+        if (owner === undefined) {
+          add('', 'test file outside a known place');
+          continue;
+        }
+        testOwner = owner.module;
+      } else {
+        place = classifyApi(relative);
+        if (place === undefined) {
+          add('', 'file outside a known place (ARCHITECTURE §Code structure)');
+          continue;
+        }
+      }
+    }
+
+    const scan = scanImports(source);
+    for (const error of scan.errors) add(`line ${error.line}`, error.message);
+
+    for (const { specifier } of scan.imports) {
+      if (specifier.startsWith('./') || specifier.startsWith('../')) {
+        const target = posix.normalize(posix.join(posix.dirname(file), specifier));
+        if (!target.startsWith(`${project.dir}/src/`)) {
+          add(specifier, 'relative import leaves the project (import packages by name)');
+          continue;
+        }
+        if (!input.files.has(target)) {
+          add(specifier, 'relative import does not name an existing file (with its extension)');
+          continue;
+        }
+        if (project.structure !== 'api') continue;
+        const targetRelative = target.slice(`${project.dir}/src/`.length);
+        if (TEST_FILE.test(target)) {
+          add(specifier, 'test files are never imported');
+          continue;
+        }
+        const to = classifyApi(targetRelative);
+        if (to === undefined) continue; // reported on the target file itself
+        if (to.kind === 'testing' && !isTest) {
+          add(specifier, 'testing/ is imported only by tests');
+          continue;
+        }
+        const allowed =
+          isTest || place === undefined
+            ? apiTestEdgeAllowed(testOwner, to)
+            : apiEdgeAllowed(place, to);
+        if (!allowed) {
+          add(
+            specifier,
+            `import not allowed: ${describe(place, testOwner)} → ${describe(to, null)}`,
+          );
+          continue;
+        }
+        if (!isTest && place?.kind === 'layer' && to.kind === 'module-index') {
+          const set = moduleEdges.get(place.module) ?? new Set<string>();
+          set.add(to.module);
+          moduleEdges.set(place.module, set);
+        }
+        continue;
+      }
+
+      if (specifier.startsWith('cloudflare:')) {
+        const entryUse =
+          project.structure === 'api' &&
+          place?.kind === 'entry-index' &&
+          specifier === 'cloudflare:workers';
+        const testUse =
+          project.structure === 'api' &&
+          isTest &&
+          (specifier === 'cloudflare:workers' || specifier === 'cloudflare:test');
+        if (!entryUse && !testUse)
+          add(specifier, 'only the Worker entry (and tests) may import cloudflare:*');
+        continue;
+      }
+      if (specifier.startsWith('node:')) {
+        if (file.endsWith('.node.test.ts')) continue; // tests that run in Node
+        add(specifier, 'Node built-ins are not allowed in runtime source');
+        continue;
+      }
+      if (/^(?:[#~/]|@\/|[A-Za-z]:)/.test(specifier)) {
+        add(specifier, 'path aliases and absolute paths are not allowed');
+        continue;
+      }
+
+      const name = packageName(specifier);
+      const declared =
+        project.dependencies.has(name) || (isTest && input.rootDevDependencies.has(name));
+      if (!declared) {
+        add(specifier, `package ${name} is not declared in ${project.dir}/package.json`);
+        continue;
+      }
+      const target = workspace.get(name);
+      if (target !== undefined) {
+        if (target.dir.startsWith('apps/')) {
+          add(specifier, 'apps are never imported by other projects');
+          continue;
+        }
+        const subpath = specifier === name ? '.' : `.${specifier.slice(name.length)}`;
+        if (!target.exports.has(subpath)) add(specifier, `${name} does not export ${subpath}`);
+      }
+    }
+  }
+
+  for (const cycle of moduleCycles(moduleEdges)) {
+    violations.push({
+      file: 'apps/api/src/modules',
+      specifier: '',
+      rule: `module cycle: ${cycle}`,
+    });
+  }
+  return violations;
+}
+
+function describe(place: ApiPlace | undefined, testOwner: string | null): string {
+  if (place === undefined) return `test${testOwner === null ? '' : ` of ${testOwner}`}`;
+  switch (place.kind) {
+    case 'layer':
+      return `${place.module}/${place.layer}`;
+    case 'module-index':
+      return `${place.module}/index`;
+    case 'platform':
+      return `platform/${place.area}`;
+    default:
+      return place.kind;
+  }
+}
+
+export function formatViolation(violation: Violation): string {
+  const target = violation.specifier === '' ? '' : ` → ${violation.specifier}`;
+  return `${violation.file}${target}: ${violation.rule} (D-062)`;
+}

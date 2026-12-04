@@ -1,8 +1,15 @@
-// Fails when an entry's initial JavaScript exceeds its gzip budget (ARCHITECTURE §Performance budgets).
+// Fails when a bundle exceeds its gzip budget (ARCHITECTURE §Performance budgets, D-064): each web
+// entry's initial JavaScript, and the API Worker bundle (wasm included).
 // Usage: node scripts/check-budgets.ts   (run after `pnpm build`)
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { evaluateEntry, formatResult, type Manifest } from './lib/budgets.ts';
+import {
+  type BudgetResult,
+  evaluateEntry,
+  evaluateWorkerBundle,
+  formatResult,
+  type Manifest,
+} from './lib/budgets.ts';
 
 interface BudgetsConfig {
   web: {
@@ -10,23 +17,35 @@ interface BudgetsConfig {
     distDir: string;
     entries: Record<string, { initialJsGzipMaxBytes: number }>;
   };
+  api: { distDir: string; bundleGzipMaxBytes: number };
 }
 
 const config = JSON.parse(readFileSync('budgets.json', 'utf8')) as BudgetsConfig;
-const { manifest: manifestPath, distDir, entries } = config.web;
-
-if (!existsSync(manifestPath)) {
-  process.stderr.write(`Budget check: ${manifestPath} not found. Run \`pnpm build\` first.\n`);
+const missing = [config.web.manifest, config.api.distDir].filter((path) => !existsSync(path));
+if (missing.length > 0) {
+  process.stderr.write(
+    `Budget check: ${missing.join(', ')} not found. Run \`pnpm build\` first.\n`,
+  );
   process.exit(1);
 }
 
-const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Manifest;
-let failed = false;
-for (const [entry, budget] of Object.entries(entries)) {
-  const result = evaluateEntry(manifest, entry, budget.initialJsGzipMaxBytes, (file) =>
-    readFileSync(join(distDir, file)),
+const results: BudgetResult[] = [];
+const manifest = JSON.parse(readFileSync(config.web.manifest, 'utf8')) as Manifest;
+for (const [entry, budget] of Object.entries(config.web.entries)) {
+  results.push(
+    evaluateEntry(manifest, entry, budget.initialJsGzipMaxBytes, (file) =>
+      readFileSync(join(config.web.distDir, file)),
+    ),
   );
-  process.stdout.write(`${formatResult(result)}\n`);
-  if (!result.ok) failed = true;
 }
-process.exitCode = failed ? 1 : 0;
+results.push(
+  evaluateWorkerBundle(
+    'api worker bundle',
+    readdirSync(config.api.distDir),
+    config.api.bundleGzipMaxBytes,
+    (file) => readFileSync(join(config.api.distDir, file)),
+  ),
+);
+
+for (const result of results) process.stdout.write(`${formatResult(result)}\n`);
+process.exitCode = results.every((result) => result.ok) ? 0 : 1;

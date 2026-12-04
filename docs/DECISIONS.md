@@ -440,7 +440,7 @@ This holds only while `wrangler dev`, the build and the tests are shown to work 
   - **Allowed specifiers:**
     - relative paths that resolve inside the same project;
     - bare names of packages declared in the project's `package.json`, and only subpaths listed in the target package's `exports`;
-    - `node:` built-ins, in scripts only;
+    - `node:` built-ins, in scripts and Node-run tests (`*.node.test.ts`) only;
     - `cloudflare:workers`, as above.
   - **Rejected:** path aliases (`#…`, `~/…`, `@/…`), absolute paths, `require(` and non-literal dynamic imports. tsconfig `paths` and package.json `imports` are not used.
   - The parser strips comments and string contents first. It fails closed on any import-like token it cannot parse.

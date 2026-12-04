@@ -36,7 +36,8 @@ export function requestContext(options: RequestContextOptions): MiddlewareHandle
     logger.info({
       event: 'request_completed',
       method: c.req.method,
-      route: c.res.status === 404 ? null : c.req.routePath,
+      // The matched route pattern; null when no route matched or middleware ended the request.
+      route: c.res.status === 404 || c.req.routePath === '/*' ? null : c.req.routePath,
       status: c.res.status,
       durationMs: Date.now() - started,
       ray: ray !== undefined && RAY.test(ray) ? ray : null,

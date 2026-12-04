@@ -22,7 +22,7 @@ The product and engineering rules live in [`docs/`](docs/):
 
 ```sh
 pnpm install --frozen-lockfile   # also installs the git hooks
-pnpm check                       # lint, types, tests with coverage, build, budgets, hygiene, supply chain, secrets
+pnpm check                       # lint, architecture, types, generated files, tests with coverage, build, budgets, hygiene, supply chain, secrets
 ```
 
 The full list of commands is in [CLAUDE.md](CLAUDE.md#commands).

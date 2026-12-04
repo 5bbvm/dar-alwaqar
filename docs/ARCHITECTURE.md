@@ -109,10 +109,12 @@ The target is OWASP ASVS Level 2. For every ticket, the plan must state how each
 3. **Injection:** SQL, command and template injection, including in PDF generation.
 4. **Cross-site attacks:** XSS, CSRF and clickjacking. This includes a strict Content Security Policy and the full set of security headers.
 5. **Sensitive data:** collect as little as possible about minors. Nothing sensitive goes into logs or error responses.
+   - **Logs and errors (D-060):** errors are RFC 9457 problem responses with fixed titles and stable codes. Logs are allowlisted typed events, with no bodies, queries, headers, IPs or error messages, and Workers Logs' automatic invocation logs are off.
    - **Which fields:** the data-protection gate sets the data inventory. The sensitive fields are then listed in DOMAIN.md, and each is visible only to the roles that need it.
    - **How (proposed; decided in the first ticket that stores such a field):** application-level AES-256-GCM. The key is a per-environment Worker secret. Each value stores its key ID, so keys can be rotated.
    - **What it protects:** data in exports, backups, Time Travel and the dashboard's data browser. It does **not** protect against a compromised Worker, which holds the key; the other controls in this section address that.
 6. **Abuse:** rate limits and request size limits, and no endpoint that can be used to exhaust server resources.
+   - Request bodies are capped at 100 KB API-wide; a route may only lower the cap.
    - Login protection is keyed primarily per account, using durable counters in D1. Per-IP limits are generous, because users share IPs behind carrier NAT (D-025). The Workers rate-limit binding is per location and eventually consistent, so it is used only for per-IP limits.
    - Spend controls guard against denial-of-wallet (D-033).
 7. **Supply chain:** few dependencies, pinned versions, and automated update and vulnerability checks. pnpm `minimumReleaseAge` is 7 days, with a documented exception for urgent security patches (D-024).

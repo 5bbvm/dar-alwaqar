@@ -39,13 +39,25 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - CI stays within the free tier of GitHub Actions.
 - **Stated deviation (D-053):** the fork criterion is verified by the repository settings, actionlint and zizmor, not by a live pull request from a fork, because no second account is available.
 
-### ☐ T0.3 API foundation
+### ☑ T0.3 API foundation
 
 - **Goal:** set up the API skeleton with validated configuration, structured logging, a consistent error model, security headers, a health endpoint and contract generation.
 - **Acceptance:**
   - The API refuses to start with invalid configuration.
   - Errors never expose internals.
   - The contract and the client are generated, not hand-written.
+- **Verification note (D-058):** refusal at startup is proven locally in workerd. Rejection of a deploy with invalid configuration is verified in T0.8, when deploys exist.
+- **Follow-ups:**
+  - **T0.4:** decide whether health checks D1.
+  - **T0.5:** raise `cpu_ms` for password hashing, set the hashing endpoints' latency target, and re-baseline the API bundle cap (D-064).
+  - **T0.6:** enforce the routes' `access` declarations.
+  - **T0.7 or T0.8:** choose the real-user monitoring source (D-064).
+  - **T0.8:**
+    - verify that a deploy with invalid configuration is rejected;
+    - supply secrets before the first deploy;
+    - have the deploy job check required secrets;
+    - add HSTS `preload` once the domain exists.
+  - **Sentry ticket:** enable `nodejs_als` (D-060).
 
 ### ☐ T0.4 Database foundation
 

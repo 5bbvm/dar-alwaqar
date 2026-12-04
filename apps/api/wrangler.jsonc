@@ -7,6 +7,8 @@
   "compatibility_date": "2026-11-27",
   // No wrangler usage telemetry.
   "send_metrics": false,
+  // Smaller bundle, faster cold starts.
+  "minify": true,
   // D-033: a tight CPU ceiling per request; T0.5 revisits it for password hashing.
   "limits": { "cpu_ms": 50 },
   // D-060: only our own structured logs; automatic invocation logs record full URLs.

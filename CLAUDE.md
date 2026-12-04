@@ -77,20 +77,25 @@ Ambiguity or a conflict with the docs means stop and ask, never guess. Changing 
 
 Prerequisites: Node.js 26, pnpm 12.23.0, and gitleaks 8.30.1 on `PATH` (see README).
 
-| Command                          | What it does                                                                                                                                                                |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm install --frozen-lockfile` | Installs dependencies under the supply-chain rules in `pnpm-workspace.yaml`, and installs the git hooks                                                                     |
-| `pnpm check`                     | **The single project-wide check.** It runs, in order and stopping at the first failure: lint, typecheck, test with coverage, build, budgets, hygiene, supply-chain, secrets |
-| `pnpm lint`                      | `biome ci .`: lint and format check, read-only                                                                                                                              |
-| `pnpm fix`                       | Applies Biome's safe fixes and formatting                                                                                                                                   |
-| `pnpm typecheck`                 | `tsc -b` over every workspace project                                                                                                                                       |
-| `pnpm test`                      | Vitest, all projects                                                                                                                                                        |
-| `pnpm test:coverage`             | Vitest with the coverage thresholds (D-048)                                                                                                                                 |
-| `pnpm build`                     | Builds every package that has a `build` script                                                                                                                              |
-| `pnpm budgets`                   | Checks each web entry's initial JS against `budgets.json`; run it after `pnpm build`                                                                                        |
-| `pnpm hygiene`                   | Rejects per-file `@ts-nocheck`, disallowed commit identities (D-051, D-052, D-056), and lockfile entries that are not registry resolutions (D-054)                          |
-| `pnpm supply-chain`              | Proves pnpm's supply-chain refusals against a local mock registry, offline (D-054)                                                                                          |
-| `pnpm secrets`                   | gitleaks over the full git history and the working folder, with the personal-data rules (D-046)                                                                             |
+| Command                          | What it does                                                                                                                                                                                        |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile` | Installs dependencies under the supply-chain rules in `pnpm-workspace.yaml`, and installs the git hooks                                                                                             |
+| `pnpm check`                     | **The single project-wide check.** It runs, in order and stopping at the first failure: lint, architecture, typecheck, contract, test with coverage, build, budgets, hygiene, supply-chain, secrets |
+| `pnpm lint`                      | `biome ci .`: lint and format check, read-only                                                                                                                                                      |
+| `pnpm fix`                       | Applies Biome's safe fixes and formatting                                                                                                                                                           |
+| `pnpm architecture`              | Enforces the agreed structure: file placement and the import allowlist (D-062)                                                                                                                      |
+| `pnpm typecheck`                 | `tsc -b` over every workspace project                                                                                                                                                               |
+| `pnpm contract`                  | Fails if the generated files are stale (contract, client schema, Worker types), and checks every Wrangler environment's config (D-058, D-059, D-060)                                                |
+| `pnpm generate`                  | Regenerates `apps/api/openapi.json`, `apps/api/worker-configuration.d.ts` and `packages/api-client/src/schema.gen.ts`                                                                               |
+| `pnpm test`                      | Vitest, all projects; the API runs in workerd (D-057)                                                                                                                                               |
+| `pnpm test:coverage`             | Vitest with Istanbul and the coverage thresholds (D-048, D-057)                                                                                                                                     |
+| `pnpm build`                     | Builds every package that has a `build` script; the API's is `wrangler deploy --dry-run`, which uploads nothing                                                                                     |
+| `pnpm budgets`                   | Checks each web entry's initial JS and the API Worker bundle against `budgets.json` (gzip); run it after `pnpm build`                                                                               |
+| `pnpm hygiene`                   | Rejects per-file `@ts-nocheck`, disallowed commit identities (D-051, D-052, D-056), and lockfile entries that are not registry resolutions (D-054)                                                  |
+| `pnpm supply-chain`              | Proves pnpm's supply-chain refusals against a local mock registry, offline (D-054)                                                                                                                  |
+| `pnpm secrets`                   | gitleaks over the full git history and the working folder, with the personal-data rules (D-046)                                                                                                     |
+
+Run the API locally with `pnpm --filter @dar-alwaqar/api dev` (`wrangler dev`; optional overrides in `apps/api/.dev.vars`, see `.dev.vars.example`).
 
 **Git hooks** (installed by `pnpm install`):
 

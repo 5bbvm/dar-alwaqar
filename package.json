@@ -11,6 +11,7 @@
   "scripts": {
     "prepare": "simple-git-hooks",
     "lint": "biome ci .",
+    "architecture": "node scripts/check-architecture.ts",
     "fix": "biome check --write .",
     "typecheck": "tsc -b",
     "test": "vitest run",
@@ -20,7 +21,7 @@
     "hygiene": "node scripts/check-ts-nocheck.ts && node scripts/check-authors.ts && node scripts/check-lockfile.ts",
     "supply-chain": "node scripts/verify-supply-chain.ts",
     "secrets": "node scripts/run-gitleaks.ts history && node scripts/run-gitleaks.ts dir",
-    "check": "pnpm lint && pnpm typecheck && pnpm contract && pnpm test:coverage && pnpm build && pnpm budgets && pnpm hygiene && pnpm supply-chain && pnpm secrets",
+    "check": "pnpm lint && pnpm architecture && pnpm typecheck && pnpm contract && pnpm test:coverage && pnpm build && pnpm budgets && pnpm hygiene && pnpm supply-chain && pnpm secrets",
     "generate": "pnpm --filter @dar-alwaqar/api generate && pnpm --filter @dar-alwaqar/api-client generate",
     "contract": "pnpm --filter @dar-alwaqar/api generated:check && pnpm --filter @dar-alwaqar/api config:check && pnpm --filter @dar-alwaqar/api-client generated:check"
   },

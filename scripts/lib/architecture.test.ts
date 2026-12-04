@@ -1,0 +1,319 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type ArchitectureInput,
+  apiEdgeAllowed,
+  checkArchitecture,
+  classifyApi,
+  formatViolation,
+  moduleCycles,
+  type Project,
+} from './architecture.ts';
+
+const api: Project = {
+  dir: 'apps/api',
+  name: '@dar-alwaqar/api',
+  dependencies: new Set(['hono', '@dar-alwaqar/shared', 'wrangler']),
+  exports: new Set(),
+  structure: 'api',
+};
+const shared: Project = {
+  dir: 'packages/shared',
+  name: '@dar-alwaqar/shared',
+  dependencies: new Set(),
+  exports: new Set(['.']),
+  structure: 'imports',
+};
+const web: Project = {
+  dir: 'apps/web',
+  name: '@dar-alwaqar/web',
+  dependencies: new Set(['@dar-alwaqar/api']),
+  exports: new Set(),
+  structure: 'imports',
+};
+
+/** A well-formed API tree; each test adds or overrides files. */
+const BASE: Record<string, string> = {
+  'apps/api/src/index.ts':
+    "import { env } from 'cloudflare:workers';\nimport { createApp } from './app.ts';",
+  'apps/api/src/app.ts':
+    "import { a } from './modules/alpha/index.ts';\nimport { b } from './modules/beta/index.ts';\nimport { h } from './platform/http/types.ts';",
+  'apps/api/src/platform/http/types.ts': "import { Hono } from 'hono';",
+  'apps/api/src/platform/db/client.ts': '',
+  'apps/api/src/modules/alpha/index.ts':
+    "import { r } from './routes.ts';\nimport type { M } from './model.ts';\nimport type { T } from '../../platform/http/types.ts';",
+  'apps/api/src/modules/alpha/routes.ts': "import { s } from './service.ts';",
+  'apps/api/src/modules/alpha/service.ts':
+    "import { q } from './repository.ts';\nimport { b } from '../beta/index.ts';",
+  'apps/api/src/modules/alpha/repository.ts': "import { db } from '../../platform/db/client.ts';",
+  'apps/api/src/modules/alpha/model.ts': "import { x } from '@dar-alwaqar/shared';",
+  'apps/api/src/modules/beta/index.ts': "import { s } from './service/index.ts';",
+  'apps/api/src/modules/beta/service/index.ts': "import { t } from './helpers.ts';",
+  'apps/api/src/modules/beta/service/helpers.ts': '',
+  'apps/api/src/testing/fixtures.ts': "import { h } from '../platform/http/types.ts';",
+  'apps/api/src/app.test.ts':
+    "import { it } from 'vitest';\nimport { createApp } from './app.ts';\nimport { f } from './testing/fixtures.ts';\nimport { env } from 'cloudflare:workers';",
+  'apps/api/src/modules/alpha/service.test.ts': "import { q } from './repository.ts';",
+  'apps/api/src/startup.node.test.ts': "import { join } from 'node:path';",
+  'packages/shared/src/index.ts': "export { x } from './x.ts';",
+  'packages/shared/src/x.ts': '',
+  'apps/web/src/main.ts': '',
+  'apps/web/src/logo.svg': '<svg/>',
+};
+
+function check(overrides: Record<string, string | undefined> = {}): string[] {
+  const files = new Map<string, string>();
+  for (const [path, source] of Object.entries({ ...BASE, ...overrides })) {
+    if (source !== undefined) files.set(path, source);
+  }
+  const input: ArchitectureInput = {
+    projects: [api, shared, web],
+    files,
+    rootDevDependencies: new Set(['vitest']),
+  };
+  return checkArchitecture(input).map(formatViolation);
+}
+
+describe('checkArchitecture: the agreed tree', () => {
+  it('accepts the base tree', () => {
+    expect(check()).toEqual([]);
+  });
+});
+
+describe('placement', () => {
+  it.each([
+    'apps/api/src/utils.ts',
+    'apps/api/src/helpers/format.ts',
+    'apps/api/src/modules/alpha/helpers.ts',
+    'apps/api/src/modules/Alpha/index.ts',
+    'apps/api/src/platform/loose.ts',
+  ])('rejects %s', (path) => {
+    expect(check({ [path]: '' })).toEqual([
+      `${path}: file outside a known place (ARCHITECTURE §Code structure) (D-062)`,
+    ]);
+  });
+
+  it('rejects a test file outside a known place', () => {
+    expect(check({ 'apps/api/src/misc/thing.test.ts': '' })).toEqual([
+      'apps/api/src/misc/thing.test.ts: test file outside a known place (D-062)',
+    ]);
+  });
+
+  it.each(['apps/api/src/a.js', 'packages/shared/src/b.mts', 'apps/api/src/c.tsx'])(
+    'rejects the source extension of %s',
+    (path) => {
+      expect(check({ [path]: '' })).toEqual([
+        `${path}: only .ts source files are allowed under src (and .tsx in apps/web) (D-062)`,
+      ]);
+    },
+  );
+
+  it('allows .tsx in apps/web and ignores assets', () => {
+    expect(check({ 'apps/web/src/app.tsx': '' })).toEqual([]);
+  });
+});
+
+describe('import rules (allowlist)', () => {
+  const holes: [string, string, string, string][] = [
+    [
+      'the entry reaching into module internals',
+      'apps/api/src/app.ts',
+      "import { r } from './modules/alpha/routes.ts';",
+      'entry-app → alpha/routes',
+    ],
+    [
+      'a module importing the composition root',
+      'apps/api/src/modules/alpha/service.ts',
+      "import { createApp } from '../../app.ts';",
+      'alpha/service → entry-app',
+    ],
+    [
+      'a module index re-exporting its repository',
+      'apps/api/src/modules/alpha/index.ts',
+      "export * from './repository.ts';",
+      'alpha/index → alpha/repository',
+    ],
+    [
+      'a type-only import that skips a layer',
+      'apps/api/src/modules/alpha/routes.ts',
+      "import type { Row } from './repository.ts';",
+      'alpha/routes → alpha/repository',
+    ],
+    [
+      'a reverse import',
+      'apps/api/src/modules/alpha/repository.ts',
+      "import { s } from './service.ts';",
+      'alpha/repository → alpha/service',
+    ],
+    [
+      'a deep import into another module',
+      'apps/api/src/modules/alpha/service.ts',
+      "import { s } from '../beta/service/index.ts';",
+      'alpha/service → beta/service',
+    ],
+    [
+      'routes using another module',
+      'apps/api/src/modules/alpha/routes.ts',
+      "import { b } from '../beta/index.ts';",
+      'alpha/routes → beta/index',
+    ],
+    [
+      'a service using the database directly',
+      'apps/api/src/modules/alpha/service.ts',
+      "import { db } from '../../platform/db/client.ts';",
+      'alpha/service → platform/db',
+    ],
+    [
+      'platform importing a module',
+      'apps/api/src/platform/http/types.ts',
+      "import { a } from '../../modules/alpha/index.ts';",
+      'platform/http → alpha/index',
+    ],
+    [
+      'a model importing platform',
+      'apps/api/src/modules/alpha/model.ts',
+      "import type { T } from '../../platform/http/types.ts';",
+      'alpha/model → platform/http',
+    ],
+    [
+      'a test reaching into another module',
+      'apps/api/src/modules/alpha/service.test.ts',
+      "import { s } from '../beta/service/index.ts';",
+      'test of alpha → beta/service',
+    ],
+    [
+      'a test importing the Worker entry',
+      'apps/api/src/app.test.ts',
+      "import w from './index.ts';",
+      'test → entry-index',
+    ],
+  ];
+
+  it.each(holes)('rejects %s', (_label, file, source, edge) => {
+    expect(check({ [file]: source })).toEqual([
+      `${file} → ${source.match(/'([^']+)'/)?.[1]}: import not allowed: ${edge} (D-062)`,
+    ]);
+  });
+
+  it('rejects testing/ from runtime code and test files as import targets', () => {
+    expect(
+      check({
+        'apps/api/src/modules/alpha/routes.ts': "import { f } from '../../testing/fixtures.ts';",
+        'apps/api/src/modules/alpha/service.ts': "import { x } from './service.test.ts';",
+      }),
+    ).toEqual([
+      'apps/api/src/modules/alpha/routes.ts → ../../testing/fixtures.ts: testing/ is imported only by tests (D-062)',
+      'apps/api/src/modules/alpha/service.ts → ./service.test.ts: test files are never imported (D-062)',
+    ]);
+  });
+
+  it('detects cycles between modules', () => {
+    expect(
+      check({
+        'apps/api/src/modules/beta/service/helpers.ts': "import { a } from '../../alpha/index.ts';",
+      }),
+    ).toEqual(['apps/api/src/modules: module cycle: alpha → beta → alpha (D-062)']);
+  });
+});
+
+describe('specifiers', () => {
+  it.each([
+    [
+      'a relative path into another project',
+      "import { x } from '../../../packages/shared/src/x.ts';",
+      'relative import leaves the project (import packages by name)',
+    ],
+    [
+      'a missing file',
+      "import { x } from './missing.ts';",
+      'relative import does not name an existing file (with its extension)',
+    ],
+    ['a path alias', "import { x } from '@/x';", 'path aliases and absolute paths are not allowed'],
+    ['a hash import', "import { x } from '#x';", 'path aliases and absolute paths are not allowed'],
+    [
+      'a tilde import',
+      "import { x } from '~/x';",
+      'path aliases and absolute paths are not allowed',
+    ],
+    [
+      'an absolute path',
+      "import { x } from '/x.ts';",
+      'path aliases and absolute paths are not allowed',
+    ],
+    [
+      'a drive path',
+      "import { x } from 'C:/x.ts';",
+      'path aliases and absolute paths are not allowed',
+    ],
+    [
+      'a Node built-in',
+      "import { x } from 'node:fs';",
+      'Node built-ins are not allowed in runtime source',
+    ],
+    [
+      'cloudflare:workers outside the entry',
+      "import { env } from 'cloudflare:workers';",
+      'only the Worker entry (and tests) may import cloudflare:*',
+    ],
+    [
+      'an undeclared package',
+      "import { z } from 'zod/mini';",
+      'package zod is not declared in apps/api/package.json',
+    ],
+    [
+      'a root dev dependency outside tests',
+      "import { it } from 'vitest';",
+      'package vitest is not declared in apps/api/package.json',
+    ],
+    [
+      'an unexported workspace subpath',
+      "import { x } from '@dar-alwaqar/shared/src/x.ts';",
+      '@dar-alwaqar/shared does not export ./src/x.ts',
+    ],
+  ])('rejects %s', (_label, source, rule) => {
+    const file = 'apps/api/src/platform/http/types.ts';
+    expect(check({ [file]: source })).toEqual([
+      `${file} → ${source.match(/'([^']+)'/)?.[1]}: ${rule} (D-062)`,
+    ]);
+  });
+
+  it('rejects a project importing an app, even when declared', () => {
+    expect(check({ 'apps/web/src/main.ts': "import x from '@dar-alwaqar/api';" })).toEqual([
+      'apps/web/src/main.ts → @dar-alwaqar/api: apps are never imported by other projects (D-062)',
+    ]);
+  });
+
+  it('reports scanner errors with their line', () => {
+    expect(check({ 'packages/shared/src/x.ts': "\nconst m = require('x');" })).toEqual([
+      'packages/shared/src/x.ts → line 2: require() is not allowed (D-062)',
+    ]);
+  });
+});
+
+describe('helpers', () => {
+  it('classifies layer folders and rejects unknown module files', () => {
+    expect(classifyApi('modules/a/service/x/y.ts')).toEqual({
+      kind: 'layer',
+      module: 'a',
+      layer: 'service',
+    });
+    expect(classifyApi('modules/a/other/x.ts')).toBeUndefined();
+    expect(classifyApi('testing')).toBeUndefined();
+  });
+
+  it('lets platform/db use itself, and testing use module entries', () => {
+    expect(apiEdgeAllowed({ kind: 'platform', area: 'db' }, { kind: 'platform', area: 'db' })).toBe(
+      true,
+    );
+    expect(apiEdgeAllowed({ kind: 'testing' }, { kind: 'module-index', module: 'a' })).toBe(true);
+    expect(apiEdgeAllowed({ kind: 'testing' }, { kind: 'entry-app' })).toBe(false);
+  });
+
+  it('reports each cycle once', () => {
+    const edges = new Map([
+      ['a', new Set(['b'])],
+      ['b', new Set(['c', 'a'])],
+      ['c', new Set(['a'])],
+    ]);
+    expect(moduleCycles(edges)).toEqual(['a → b → c → a', 'a → b → a']);
+  });
+});

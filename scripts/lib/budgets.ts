@@ -61,5 +61,23 @@ export function evaluateEntry(
 export function formatResult(result: BudgetResult): string {
   const status = result.ok ? 'OK  ' : 'FAIL';
   const kb = (bytes: number): string => `${(bytes / 1000).toFixed(1)} KB`;
-  return `${status} ${result.entry}: initial JS ${kb(result.gzipBytes)} gzip (budget ${kb(result.maxBytes)}, ${result.files.length} file(s))`;
+  return `${status} ${result.entry}: ${kb(result.gzipBytes)} gzip (budget ${kb(result.maxBytes)}, ${result.files.length} file(s))`;
+}
+
+/** Files in a Worker bundle that count toward its size cap: code and wasm, never source maps. */
+export function workerBundleFiles(files: readonly string[]): string[] {
+  return files.filter((file) => /\.(?:m?js|wasm)$/.test(file)).sort();
+}
+
+/** The Worker bundle's gzip size against its cap (D-064); wasm counts. */
+export function evaluateWorkerBundle(
+  label: string,
+  files: readonly string[],
+  maxBytes: number,
+  readFile: (file: string) => Uint8Array,
+): BudgetResult {
+  const counted = workerBundleFiles(files);
+  if (counted.length === 0) throw new Error(`${label}: the bundle has no code files.`);
+  const gzipBytes = counted.reduce((total, file) => total + gzipSize(readFile(file)), 0);
+  return { entry: label, files: counted, gzipBytes, maxBytes, ok: gzipBytes <= maxBytes };
 }

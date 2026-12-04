@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { scanImports, tokenize } from './import-scan.ts';
+
+/** The two characters that open a template substitution, kept out of string literals. */
+const SUB = ['$', '{'].join('');
+
+const specs = (source: string): string[] => scanImports(source).imports.map((ref) => ref.specifier);
+
+describe('scanImports', () => {
+  it('finds static, type-only, side-effect and multi-line imports', () => {
+    const source = [
+      "import a from './a.ts';",
+      "import type { B } from './b.ts';",
+      "import './c.ts';",
+      'import {',
+      '  d,',
+      '  type E,',
+      "} from './d.ts';",
+      "import * as f from './f.ts';",
+    ].join('\n');
+    expect(specs(source)).toEqual(['./a.ts', './b.ts', './c.ts', './d.ts', './f.ts']);
+  });
+
+  it('finds re-exports, including export * and type re-exports', () => {
+    const source = [
+      "export * from './a.ts';",
+      "export * as b from './b.ts';",
+      "export { c } from './c.ts';",
+      "export type { D } from './d.ts';",
+      'export const e = 1;',
+      'export { e as f };',
+    ].join('\n');
+    expect(scanImports(source).imports).toEqual([
+      { specifier: './a.ts', line: 1, kind: 'export' },
+      { specifier: './b.ts', line: 2, kind: 'export' },
+      { specifier: './c.ts', line: 3, kind: 'export' },
+      { specifier: './d.ts', line: 4, kind: 'export' },
+    ]);
+  });
+
+  it('finds dynamic and type-position imports with literal specifiers', () => {
+    const source = "const m = await import('./m.ts');\ntype T = typeof import('./t.ts', {});";
+    expect(scanImports(source).imports.map((ref) => [ref.specifier, ref.kind])).toEqual([
+      ['./m.ts', 'dynamic'],
+      ['./t.ts', 'dynamic'],
+    ]);
+  });
+
+  it('ignores imports inside comments, strings, templates and regexes', () => {
+    const source = [
+      "// import x from './comment.ts';",
+      "/* import y from './block.ts'; */",
+      'const s = "import z from \'./string.ts\'";',
+      "const t = `import w from './template.ts' " + SUB + "'x'} done`;",
+      "const r = /import v from '.\\/regex.ts'/;",
+      'const q = x.import;',
+      'const meta = import.meta.url;',
+      "import real from './real.ts';",
+    ].join('\n');
+    expect(scanImports(source)).toEqual({
+      imports: [{ specifier: './real.ts', line: 8, kind: 'import' }],
+      errors: [],
+    });
+  });
+
+  it('keeps scanning after template substitutions with braces and nested templates', () => {
+    const source = `const a = \`x ${SUB} { k: \`y ${SUB}1}\` }.k } z\`;\nimport b from './b.ts';`;
+    expect(specs(source)).toEqual(['./b.ts']);
+  });
+
+  it('fails closed on non-literal dynamic imports, require and unparseable imports', () => {
+    const source = "await import(name);\nconst x = require('./x.js');\nimport { a };";
+    expect(scanImports(source).errors).toEqual([
+      { line: 1, message: 'dynamic import() needs a literal specifier' },
+      { line: 2, message: 'require() is not allowed' },
+      { line: 3, message: 'unparseable import' },
+    ]);
+  });
+
+  it('fails closed on an export * without a source', () => {
+    expect(scanImports('export * ;').errors).toEqual([{ line: 1, message: 'unparseable export' }]);
+  });
+
+  it.each([
+    ['an unterminated string', "const s = 'abc"],
+    ['an unterminated comment', '/* abc'],
+    ['an unterminated template', '`abc'],
+    ['an unterminated regex', 'const r = /abc\n'],
+    ['an unterminated substitution', `\`${SUB} a`],
+    ['an unterminated template after a substitution', `\`${SUB}a} b`],
+  ])('reports %s as untokenizable', (_label, source) => {
+    expect(tokenize(source)).toBeUndefined();
+    expect(scanImports(source).errors).toEqual([
+      { line: 0, message: 'could not tokenize the file' },
+    ]);
+  });
+
+  it('treats a slash after a value as division, and handles escapes and regex classes', () => {
+    const source =
+      "const a = b / c / d;\nconst r = /[/'\"]\\//g;\nconst e = 'it\\'s';\nimport x from './x.ts';";
+    expect(specs(source)).toEqual(['./x.ts']);
+  });
+
+  it('starts a regex after keywords such as return', () => {
+    const source = "function f() { return /'/.test(s); }\nimport x from './x.ts';";
+    expect(specs(source)).toEqual(['./x.ts']);
+  });
+});

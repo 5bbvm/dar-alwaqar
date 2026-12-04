@@ -30,6 +30,7 @@ If a requirement in a ticket conflicts with these, stop and raise it.
   - why, measured against the non-negotiables;
   - the trade-offs and the cost of switching.
 - We decide together, and accepted changes are recorded in DECISIONS.md. Never deviate silently, and never adopt a change before it is approved.
+- **Agreed structure (D-062):** every step follows the agreed structure (ARCHITECTURE.md §Code structure): no ad-hoc file placement and no one-off patterns, so expansion stays easy and failures are easy to diagnose. The structure rules are enforced mechanically in `pnpm check`. A new pattern or a new kind of place needs a DECISIONS.md entry before its first use.
 
 ## How we work
 

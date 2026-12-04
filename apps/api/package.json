@@ -8,7 +8,10 @@
     "dev": "wrangler dev",
     "generate": "node scripts/generated.ts write",
     "generated:check": "node scripts/generated.ts check",
-    "config:check": "node scripts/check-config.ts"
+    "config:check": "node scripts/check-config.ts",
+    "migrations:check": "node scripts/migrations.ts check",
+    "migrations:lock": "node scripts/migrations.ts lock",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local"
   },
   "dependencies": {
     "@dar-alwaqar/shared": "workspace:*",

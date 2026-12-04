@@ -57,6 +57,11 @@ for (const group of ['apps', 'packages']) {
   }
 }
 
+// The API's migrations folder has its own placement rule (D-072); only names matter there.
+const migrations: string[] = [];
+walk('apps/api/migrations', migrations);
+for (const file of migrations) files.set(file, '');
+
 const root = readManifest('.');
 const violations = checkArchitecture({
   projects,

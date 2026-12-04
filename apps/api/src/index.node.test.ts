@@ -1,5 +1,6 @@
 // Startup refusal (D-058): the real Worker entry, bundled and run by wrangler in workerd. With
-// invalid configuration the runtime refuses to load it, so no request is ever served.
+// invalid configuration or a missing D1 binding the runtime refuses to load it, so no request is
+// ever served.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,11 +9,18 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { unstable_startWorker } from 'wrangler';
 
 const entry = fileURLToPath(new URL('./index.ts', import.meta.url));
+// Configs live in a temporary folder, so wrangler's local state stays out of the repository.
 const configDir = mkdtempSync(join(tmpdir(), 'dar-alwaqar-startup-'));
 
 type Worker = Awaited<ReturnType<typeof unstable_startWorker>>;
 
-function writeConfig(name: string, vars: Record<string, string>): string {
+const LOCAL_DB = {
+  binding: 'DB',
+  database_name: 'startup',
+  database_id: '00000000-0000-0000-0000-000000000000',
+};
+
+function writeConfig(name: string, vars: Record<string, string>, withDb = true): string {
   const path = join(configDir, `${name}.json`);
   const config = {
     name: `startup-${name}`,
@@ -20,6 +28,7 @@ function writeConfig(name: string, vars: Record<string, string>): string {
     compatibility_date: '2026-11-27',
     send_metrics: false,
     vars,
+    ...(withDb ? { d1_databases: [LOCAL_DB] } : {}),
   };
   writeFileSync(path, JSON.stringify(config));
   return path;
@@ -39,6 +48,37 @@ async function dispose(worker: Worker | undefined): Promise<void> {
   if (worker === undefined) return;
   const timeout = new Promise<void>((resolve) => setTimeout(resolve, 5_000));
   await Promise.race([worker.dispose().catch(() => undefined), timeout]);
+}
+
+/** Collects everything wrangler and the runtime print. */
+function captureOutput(): string[] {
+  const output: string[] = [];
+  const capture = (chunk: unknown): boolean => {
+    output.push(String(chunk));
+    return true;
+  };
+  vi.spyOn(process.stderr, 'write').mockImplementation(capture);
+  vi.spyOn(process.stdout, 'write').mockImplementation(capture);
+  for (const method of ['log', 'warn', 'error'] as const) {
+    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+      output.push(args.map(String).join(' '));
+    });
+  }
+  return output;
+}
+
+/**
+ * The runtime never loads a refused script, so no response is ever produced: wrangler's dev proxy
+ * either fails the request or holds it until the window below ends.
+ */
+async function outcome(started: Worker): Promise<string> {
+  return Promise.race([
+    started.fetch('http://startup.test/api/health').then(
+      (res) => `served ${res.status}`,
+      () => 'refused',
+    ),
+    new Promise<string>((resolve) => setTimeout(() => resolve('refused'), 5_000)),
+  ]);
 }
 
 let worker: Worker | undefined;
@@ -63,34 +103,23 @@ describe('Worker startup (D-058)', () => {
 
   it('refuses to load with invalid configuration, and never prints the value', async () => {
     const secret = 'S3CRET-startup-value';
-    const output: string[] = [];
-    const capture = (chunk: unknown): boolean => {
-      output.push(String(chunk));
-      return true;
-    };
-    vi.spyOn(process.stderr, 'write').mockImplementation(capture);
-    vi.spyOn(process.stdout, 'write').mockImplementation(capture);
-    for (const method of ['log', 'warn', 'error'] as const) {
-      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
-        output.push(args.map(String).join(' '));
-      });
-    }
-
+    const output = captureOutput();
     worker = await start(writeConfig('invalid', { ENVIRONMENT: secret }));
-    // The runtime never loads the script, so no response is ever produced: wrangler's dev proxy
-    // either fails the request or holds it until the window below ends.
-    const outcome = await Promise.race([
-      worker.fetch('http://startup.test/api/health').then(
-        (res) => `served ${res.status}`,
-        () => 'refused',
-      ),
-      new Promise<string>((resolve) => setTimeout(() => resolve('refused'), 5_000)),
-    ]);
-    expect(outcome).toBe('refused');
+    expect(await outcome(worker)).toBe('refused');
 
     const text = output.join('\n');
     expect(text).toContain('"event":"config_invalid"');
     expect(text).toContain('Invalid configuration: ENVIRONMENT (invalid_value)');
     expect(text).not.toContain(secret);
+  });
+
+  it('refuses to load without the D1 binding (D-072)', async () => {
+    const output = captureOutput();
+    worker = await start(writeConfig('no-db', { ENVIRONMENT: 'production' }, false));
+    expect(await outcome(worker)).toBe('refused');
+
+    const text = output.join('\n');
+    expect(text).toContain('"event":"config_invalid"');
+    expect(text).toContain('"code":"binding_missing"');
   });
 });

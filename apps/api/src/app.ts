@@ -6,7 +6,7 @@ import { normalizeThrown, notFound, onError, validationHook } from './platform/h
 import { apiBodyLimit } from './platform/http/limits.ts';
 import { requestContext } from './platform/http/request-context.ts';
 import { securityHeaders } from './platform/http/security-headers.ts';
-import type { ApiApp, ApiModule, AppEnv } from './platform/http/types.ts';
+import type { ApiApp, ApiModule, AppDeps, AppEnv } from './platform/http/types.ts';
 import type { LogSink } from './platform/observability/logger.ts';
 
 /** The registry: a new module is added here, and nowhere else. */
@@ -19,7 +19,7 @@ export interface AppOptions {
   readonly logSink?: LogSink;
 }
 
-export function createApp(config: AppConfig, options: AppOptions = {}): ApiApp {
+export function createApp(config: AppConfig, deps: AppDeps, options: AppOptions = {}): ApiApp {
   const app = new OpenAPIHono<AppEnv>({ strict: true, defaultHook: validationHook });
   app.use(
     '*',
@@ -31,7 +31,7 @@ export function createApp(config: AppConfig, options: AppOptions = {}): ApiApp {
   app.use('*', securityHeaders);
   app.use('*', apiBodyLimit);
   app.use('*', normalizeThrown);
-  for (const module of [...MODULES, ...(options.extraModules ?? [])]) module.register(app);
+  for (const module of [...MODULES, ...(options.extraModules ?? [])]) module.register(app, deps);
   app.notFound(notFound);
   app.onError(onError);
   return app;

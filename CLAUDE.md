@@ -95,7 +95,7 @@ Prerequisites: Node.js 26, pnpm 12.23.0, and gitleaks 8.30.1 on `PATH` (see READ
 | `pnpm fix`                       | Applies Biome's safe fixes and formatting                                                                                                                                                           |
 | `pnpm architecture`              | Enforces the agreed structure: file placement and the import allowlist (D-062)                                                                                                                      |
 | `pnpm typecheck`                 | `tsc -b` over every workspace project                                                                                                                                                               |
-| `pnpm contract`                  | Fails if the generated files are stale (contract, client schema, Worker types), and checks every Wrangler environment's config (D-058, D-059, D-060)                                                |
+| `pnpm contract`                  | Fails if the generated files are stale (contract, client schema, Worker types), checks every Wrangler environment's config, and checks the migrations lock (D-058, D-059, D-060, D-072)             |
 | `pnpm generate`                  | Regenerates `apps/api/openapi.json`, `apps/api/worker-configuration.d.ts` and `packages/api-client/src/schema.gen.ts`                                                                               |
 | `pnpm test`                      | Vitest, all projects; the API runs in workerd (D-057)                                                                                                                                               |
 | `pnpm test:coverage`             | Vitest with Istanbul and the coverage thresholds (D-048, D-057)                                                                                                                                     |
@@ -104,6 +104,8 @@ Prerequisites: Node.js 26, pnpm 12.23.0, and gitleaks 8.30.1 on `PATH` (see READ
 | `pnpm hygiene`                   | Rejects per-file `@ts-nocheck`, disallowed commit identities (D-051, D-052, D-056), and lockfile entries that are not registry resolutions (D-054)                                                  |
 | `pnpm supply-chain`              | Proves pnpm's supply-chain refusals against a local mock registry, offline (D-054)                                                                                                                  |
 | `pnpm secrets`                   | gitleaks over the full git history and the working folder, with the personal-data rules (D-046)                                                                                                     |
+
+Database: write a migration in `apps/api/migrations/`, then lock it with `pnpm --filter @dar-alwaqar/api migrations:lock`; apply locally with `pnpm --filter @dar-alwaqar/api db:migrate:local` (D-072).
 
 Run the API locally with `pnpm --filter @dar-alwaqar/api dev` (`wrangler dev`; optional overrides in `apps/api/.dev.vars`, see `.dev.vars.example`).
 

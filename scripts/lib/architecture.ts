@@ -23,7 +23,8 @@ export interface Violation {
 
 export interface ArchitectureInput {
   readonly projects: readonly Project[];
-  /** Repository-relative POSIX paths of every file under a project's `src`, with contents. */
+  /** Repository-relative POSIX paths of every file under a project's `src` (and under
+   * `apps/api/migrations`), with contents. */
   readonly files: ReadonlyMap<string, string>;
   /** Root devDependencies, which test files may also use (Vitest lives at the root). */
   readonly rootDevDependencies: ReadonlySet<string>;
@@ -42,6 +43,11 @@ export type ApiPlace =
   | { readonly kind: 'testing' };
 
 const TEST_FILE = /\.test\.ts$/;
+/** Vitest setup files under `testing/`, which may import `cloudflare:*` like tests (D-072). */
+const SETUP_FILE = /^testing\/[a-z0-9-]+\.setup\.ts$/;
+/** What `apps/api/migrations/` may hold (D-072): migrations, the lock and a README, no folders. */
+const MIGRATIONS_DIR = 'apps/api/migrations/';
+const MIGRATION_ENTRY = /^(?:\d{4}_[a-z0-9_]+\.sql|migrations\.lock\.json|README\.md)$/;
 const CODE_EXTENSIONS = /\.(?:[cm]?[jt]sx?)$/;
 
 /** Classifies a non-test path relative to `apps/api/src`; undefined means "not a known place". */
@@ -85,7 +91,6 @@ const LAYER_TARGETS: { readonly [K in Layer]: readonly Layer[] } = {
 
 /** Whether a non-test API file at `from` may import the API file at `to` (D-062 matrix). */
 export function apiEdgeAllowed(from: ApiPlace, to: ApiPlace): boolean {
-  const platformNonDb = to.kind === 'platform' && to.area !== 'db';
   switch (from.kind) {
     case 'entry-index':
       return to.kind === 'entry-app' || to.kind === 'platform';
@@ -109,9 +114,12 @@ export function apiEdgeAllowed(from: ApiPlace, to: ApiPlace): boolean {
       );
     }
     case 'platform':
-      return to.kind === 'platform' && (to.area !== 'db' || from.area === 'db');
+      // platform/http names the Database type in AppDeps, the services handed to modules (D-072).
+      return (
+        to.kind === 'platform' && (to.area !== 'db' || from.area === 'db' || from.area === 'http')
+      );
     case 'testing':
-      return to.kind === 'testing' || platformNonDb || to.kind === 'module-index';
+      return to.kind === 'testing' || to.kind === 'platform' || to.kind === 'module-index';
   }
 }
 
@@ -153,6 +161,16 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
   const workspace = new Map(input.projects.map((project) => [project.name, project]));
 
   for (const [file, source] of [...input.files].sort(([a], [b]) => a.localeCompare(b))) {
+    if (file.startsWith(MIGRATIONS_DIR)) {
+      if (!MIGRATION_ENTRY.test(file.slice(MIGRATIONS_DIR.length))) {
+        violations.push({
+          file,
+          specifier: '',
+          rule: 'migrations/ holds only NNNN_name.sql files, migrations.lock.json and README.md',
+        });
+      }
+      continue;
+    }
     const project = input.projects.find((candidate) => file.startsWith(`${candidate.dir}/src/`));
     if (project === undefined) continue;
     const add = (specifier: string, rule: string): void => {
@@ -239,7 +257,7 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
           specifier === 'cloudflare:workers';
         const testUse =
           project.structure === 'api' &&
-          isTest &&
+          (isTest || SETUP_FILE.test(relative)) &&
           (specifier === 'cloudflare:workers' || specifier === 'cloudflare:test');
         if (!entryUse && !testUse)
           add(specifier, 'only the Worker entry (and tests) may import cloudflare:*');

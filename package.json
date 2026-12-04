@@ -23,7 +23,7 @@
     "secrets": "node scripts/run-gitleaks.ts history && node scripts/run-gitleaks.ts dir",
     "check": "pnpm lint && pnpm architecture && pnpm typecheck && pnpm contract && pnpm test:coverage && pnpm build && pnpm budgets && pnpm hygiene && pnpm supply-chain && pnpm secrets",
     "generate": "pnpm --filter @dar-alwaqar/api generate && pnpm --filter @dar-alwaqar/api-client generate",
-    "contract": "pnpm --filter @dar-alwaqar/api generated:check && pnpm --filter @dar-alwaqar/api config:check && pnpm --filter @dar-alwaqar/api-client generated:check"
+    "contract": "pnpm --filter @dar-alwaqar/api generated:check && pnpm --filter @dar-alwaqar/api config:check && pnpm --filter @dar-alwaqar/api migrations:check && pnpm --filter @dar-alwaqar/api-client generated:check"
   },
   "simple-git-hooks": {
     "pre-commit": "node scripts/check-authors.ts --identity && node scripts/run-gitleaks.ts staged",

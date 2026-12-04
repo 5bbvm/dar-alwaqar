@@ -112,6 +112,31 @@ describe('placement', () => {
   });
 });
 
+describe('migrations placement (D-072)', () => {
+  it('accepts migrations, the lock and the README', () => {
+    expect(
+      check({
+        'apps/api/migrations/0001_accounts.sql': '',
+        'apps/api/migrations/0002_audit_log.sql': '',
+        'apps/api/migrations/migrations.lock.json': '',
+        'apps/api/migrations/README.md': '',
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    'apps/api/migrations/seed.ts',
+    'apps/api/migrations/other.json',
+    'apps/api/migrations/1_short.sql',
+    'apps/api/migrations/0001_Upper.sql',
+    'apps/api/migrations/nested/0001_x.sql',
+  ])('rejects %s', (path) => {
+    expect(check({ [path]: '' })).toEqual([
+      `${path}: migrations/ holds only NNNN_name.sql files, migrations.lock.json and README.md (D-062)`,
+    ]);
+  });
+});
+
 describe('import rules (allowlist)', () => {
   const holes: [string, string, string, string][] = [
     [
@@ -304,6 +329,21 @@ describe('helpers', () => {
     });
     expect(classifyApi('modules/a/other/x.ts')).toBeUndefined();
     expect(classifyApi('testing')).toBeUndefined();
+  });
+
+  it('lets platform/http and testing name platform/db, but no other platform area (D-072)', () => {
+    const db = { kind: 'platform', area: 'db' } as const;
+    expect(apiEdgeAllowed({ kind: 'platform', area: 'http' }, db)).toBe(true);
+    expect(apiEdgeAllowed({ kind: 'testing' }, db)).toBe(true);
+    expect(apiEdgeAllowed({ kind: 'platform', area: 'config' }, db)).toBe(false);
+  });
+
+  it('lets testing/*.setup.ts import cloudflare:test, and no other testing file', () => {
+    const source = "import { applyD1Migrations } from 'cloudflare:test';";
+    expect(check({ 'apps/api/src/testing/apply-migrations.setup.ts': source })).toEqual([]);
+    expect(check({ 'apps/api/src/testing/helpers.ts': source })).toEqual([
+      'apps/api/src/testing/helpers.ts → cloudflare:test: only the Worker entry (and tests) may import cloudflare:* (D-062)',
+    ]);
   });
 
   it('lets platform/db use itself, and testing use module entries', () => {

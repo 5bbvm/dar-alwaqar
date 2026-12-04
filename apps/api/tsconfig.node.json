@@ -15,5 +15,10 @@
     "src/platform",
     "src/testing"
   ],
-  "exclude": ["src/modules/**/*.test.ts", "src/platform/**/*.test.ts", "src/testing/**/*.test.ts"]
+  "exclude": [
+    "src/modules/**/*.test.ts",
+    "src/platform/**/*.test.ts",
+    "src/testing/**/*.test.ts",
+    "src/testing/**/*.setup.ts"
+  ]
 }

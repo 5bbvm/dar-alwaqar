@@ -48,8 +48,8 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - The contract and the client are generated, not hand-written.
 - **Verification note (D-058):** refusal at startup is proven locally in workerd. Rejection of a deploy with invalid configuration is verified in T0.8, when deploys exist.
 - **Follow-ups:**
-  - **T0.4:** decide whether health checks D1.
-  - **T0.5:** raise `cpu_ms` for password hashing, set the hashing endpoints' latency target, and re-baseline the API bundle cap (D-064).
+  - **T0.4:** decide whether health checks D1. Decided: it does not; health stays a liveness probe.
+  - **T0.5a:** raise `cpu_ms` for password hashing (D-077), set the hashing endpoints' latency target, and re-baseline the API bundle cap (D-078).
   - **T0.6:** enforce the routes' `access` declarations.
   - **T0.7 or T0.8:** choose the real-user monitoring source (D-064).
   - **T0.8:**
@@ -59,17 +59,26 @@ Status: ☐ todo · ◐ in progress · ☑ done
     - add HSTS `preload` once the domain exists.
   - **Sentry ticket:** enable `nodejs_als` (D-060).
 
-### ☐ T0.4 Database foundation
+### ☑ T0.4 Database foundation
 
 - **Goal:** set up D1 for local development, staging and production, the migration workflow, and integration tests that run in the real Workers runtime against D1.
 - **Acceptance:**
   - Migrations are repeatable and applied the same way in every environment.
   - Integration tests run isolated and deterministic.
+- **Delivered (D-072):** wrangler D1 migrations with a lock, the `sql` statement layer, the typed `Database`, startup refusal without the binding, and per-file isolated D1 in tests. FK, CHECK and append-only triggers are proven in workerd and through `wrangler d1 migrations apply`.
+- **Follow-ups:**
+  - **When the maintainer sends the database IDs (D-071):** add the staging and production D1 bindings with `jurisdiction: "eu"`, remove them from `PARKED_D1_ENVIRONMENTS`, and verify the trigger migration on the remote staging database.
+  - **T0.8:** apply remote migrations only from CI; measure Worker placement, Smart Placement against targeted placement (D-079).
 
-### ☐ T0.5 Authentication
+### ☐ T0.5a Password authentication and sessions (D-079)
 
-- **Goal:** implement login, logout, the current-user endpoint, password change (forced on first login), role switching, brute-force protection, and admin MFA with recovery. Include a way to create the first admin.
-- **Acceptance:** every requirement in ARCHITECTURE.md §Security item 1 is demonstrated by tests, including the failure paths.
+- **Goal:** implement login, logout, the current-user endpoint, password change (forced on first login), role switching and brute-force protection. Include a way to create the first admin. Admin login stays refused until T0.5b.
+- **Acceptance:** every requirement in ARCHITECTURE.md §Security item 1 except MFA is demonstrated by tests, including the failure paths.
+
+### ☐ T0.5b Admin MFA and recovery (D-079, after T0.6)
+
+- **Goal:** admin MFA with recovery (D-039). The MFA design goes to the maintainer before it is built.
+- **Acceptance:** the MFA and recovery requirements in ARCHITECTURE.md §Security item 1 and D-039 are demonstrated by tests, including the failure paths.
 
 ### ☐ T0.6 Authorization and audit
 

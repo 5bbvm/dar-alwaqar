@@ -1,4 +1,2 @@
-import type { ApiModule } from '../../platform/http/types.ts';
-import { registerHealthRoutes } from './routes.ts';
-
-export const healthModule: ApiModule = { name: 'health', register: registerHealthRoutes };
+// The health module's public entry point (D-062).
+export { healthModule } from './routes.ts';

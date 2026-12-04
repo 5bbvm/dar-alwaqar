@@ -93,10 +93,9 @@ export function apiEdgeAllowed(from: ApiPlace, to: ApiPlace): boolean {
       return to.kind === 'module-index' || to.kind === 'platform';
     case 'module-index':
       return (
-        platformNonDb ||
-        (to.kind === 'layer' &&
-          to.module === from.module &&
-          (to.layer === 'routes' || to.layer === 'service' || to.layer === 'model'))
+        to.kind === 'layer' &&
+        to.module === from.module &&
+        (to.layer === 'routes' || to.layer === 'service' || to.layer === 'model')
       );
     case 'layer': {
       if (from.layer === 'model')

@@ -40,7 +40,7 @@ const BASE: Record<string, string> = {
   'apps/api/src/platform/http/types.ts': "import { Hono } from 'hono';",
   'apps/api/src/platform/db/client.ts': '',
   'apps/api/src/modules/alpha/index.ts':
-    "import { r } from './routes.ts';\nimport type { M } from './model.ts';\nimport type { T } from '../../platform/http/types.ts';",
+    "import { r } from './routes.ts';\nimport type { M } from './model.ts';",
   'apps/api/src/modules/alpha/routes.ts': "import { s } from './service.ts';",
   'apps/api/src/modules/alpha/service.ts':
     "import { q } from './repository.ts';\nimport { b } from '../beta/index.ts';",
@@ -137,6 +137,12 @@ describe('import rules (allowlist)', () => {
       'apps/api/src/modules/alpha/routes.ts',
       "import type { Row } from './repository.ts';",
       'alpha/routes → alpha/repository',
+    ],
+    [
+      'a module index importing platform',
+      'apps/api/src/modules/alpha/index.ts',
+      "import type { T } from '../../platform/http/types.ts';",
+      'alpha/index → platform/http',
     ],
     [
       'a reverse import',

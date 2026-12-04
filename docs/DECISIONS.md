@@ -344,7 +344,7 @@ Dependabot's first pull request showed its commits are authored by `49699333+dep
 - **Harness.** API integration tests run in the real Workers runtime through `@cloudflare/vitest-plugin` (`cloudflareTest`). Cloudflare now recommends it, and `@cloudflare/vitest-pool-workers` has had no release since 0.23.0 (2026-10-07).
 - **Vitest 5.** The plugin supports `vitest ^4.1.0 || ^5.0.0`, so D-030's exit condition is met. Vitest moves to the latest 5.x that satisfies the 7-day rule (5.1.2 at T0.3), pinned exactly. The Dependabot hold on Vitest is removed.
 - **Coverage.** workerd does not support V8 coverage, and Vitest allows one coverage provider per run, so the whole repository uses `@vitest/coverage-istanbul`.
-  - D-048's thresholds are unchanged. They also apply to `apps/api/scripts` and `packages/api-client` (generated files excluded).
+  - D-048's thresholds are unchanged. They also apply to `apps/api/scripts/lib` (the tested script logic, as for the root `scripts/lib`) and `packages/api-client` (generated files excluded).
   - The Worker entry shim is covered by the startup test instead.
 - **Accepted risk: prerelease tooling.**
   - Current wrangler and the plugin depend on a prerelease miniflare (`5.x-beta`). miniflare's `latest` tag is still 4.x.
@@ -434,7 +434,7 @@ This holds only while `wrangler dev`, the build and the tests are shown to work 
   - Within a module the direction is `routes → service → repository → platform/db`, with no reverse imports and no skipped layers. Every layer may import its own `model`, platform (except `db`, which is for repositories only) and packages. `model` imports packages only.
   - A module reaches another module only through that module's `index.ts`, only from its `service`, and the module graph has no cycles. Nothing inside a module imports `index.ts` or `app.ts` at the top level.
   - Platform never imports modules or the entry files.
-  - `testing/` is imported only by tests. Tests may import their own module, `testing/`, `app.ts`, platform and packages.
+  - `testing/` is imported only by tests. Tests may import their own module, `testing/`, `app.ts`, platform and packages. Tests may also import `cloudflare:workers` and `cloudflare:test`, which are needed to drive the Worker in workerd.
   - Packages never import apps.
 - **What counts as an import.** Type-only imports, re-exports (`export * from`, `export {…} from`) and `import('…')` in type positions count exactly like imports.
   - **Allowed specifiers:**
@@ -489,3 +489,12 @@ These are field targets at the 75th percentile, on a mid-range Android phone ove
 - **API bundle:** the gzip-compressed size of the Worker bundle, including any wasm, is capped at its measured size at T0.3 plus 25%. The cap protects cold-start time.
   - A ticket that legitimately grows the bundle (for example, password-hashing wasm in T0.5, or the Sentry SDK) re-baselines the cap in its approved plan, with the reason.
   - The cap never exceeds 150 KB without a new entry.
+
+## D-065: Overrides for vulnerable transitive dependencies
+
+When a dependency pins a vulnerable transitive package exactly, a pnpm `overrides` entry in `pnpm-workspace.yaml` replaces it with the first fixed version.
+
+- **Version rules.** The fixed version is pinned exactly and must satisfy the 7-day rule (D-024). If it is too new, the D-024 exception process applies.
+- **Each entry** names the advisory and the parent that pins the vulnerable version. It is removed once the parent ships a fixed version.
+- **Checks.** The override must keep `pnpm check` green.
+- **First use:** `ws` 8.23.0 for GHSA-37g9-w4hg-h9qr (high). miniflare 5.20261127.0-beta pins `ws` 8.21.0, and miniflare is used only in dev tooling, through wrangler and the test plugin.

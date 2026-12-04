@@ -9,6 +9,11 @@ minimumReleaseAge: 10080
 # The only exception route, for urgent security patches (D-024). Each entry needs a comment naming
 # the advisory, a commit explaining why, and is removed once the release is 7 days old.
 minimumReleaseAgeExclude: []
+# Security patches for transitive dependencies that their parent pins exactly (D-065). Each entry
+# names the advisory and is removed once the parent ships a fixed version.
+overrides:
+  # GHSA-37g9-w4hg-h9qr (high): miniflare 5.20261127.0-beta (wrangler, dev tooling) pins ws 8.21.0.
+  ws: 8.23.0
 # Fail if a package version loses provenance or trust evidence an earlier version had.
 trustPolicy: no-downgrade
 # Transitive dependencies may not come from git or tarball URLs (default, stated explicitly).

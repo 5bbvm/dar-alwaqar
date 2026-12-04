@@ -22,6 +22,6 @@ This document defines the core entities, their relationships and the rules that 
 - Attendance and evaluation exist only for students enrolled in the session's section on that date.
 - A teacher acts only on sections assigned to them. A parent sees only linked students. A student sees only themselves.
 - A record can be corrected by its teacher only within the correction window. After that, only an admin can correct it. Every correction is audited.
-- People, sections and historical records are never hard-deleted. They are archived or deactivated instead.
+- Sections are archived, never deleted. A person's data can be anonymised or hard-deleted under the retention policy (D-070). Audit and history records reference people by ID only, never by copied personal data, so neither operation breaks audit integrity or leaves personal data in the history.
 - A certificate exists only for a published, passing exam result, and cannot be changed after it is issued.
 - Every user and every section has a gender. Version 1 does not enforce gender rules, so girls' sections can be added later as a rule rather than a redesign.

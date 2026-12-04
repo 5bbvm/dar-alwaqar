@@ -4,9 +4,9 @@ Phases are delivered in order and tickets one at a time. Each ticket states its 
 
 Status: ☐ todo · ◐ in progress · ☑ done
 
-## Gate: before Phase 0
+## Gate: before any real personal data (D-067)
 
-☐ **Data protection decision.** See PRD §Pre-start gate. The outcome is recorded in DECISIONS.md.
+☐ **Data protection decision.** See PRD §Data-protection gate. The outcome is recorded in DECISIONS.md. Since D-067 this gate no longer blocks Phase 0 work: it blocks loading any real personal data (the pilot, production use, any import of real records). Until it closes, every environment holds synthetic data only.
 
 ---
 

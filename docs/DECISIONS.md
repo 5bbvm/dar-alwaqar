@@ -93,7 +93,7 @@ Claude Code is expected to challenge any decision (stack, platform, architecture
 
 Full WSTG assessments run at defined milestones (before the pilot and before launch), under the rules in ARCHITECTURE.md §Security testing. Testing every ticket against the full guide would cost too much for too little; at milestones it is required.
 
-## D-018: Order of work around the data-protection gate
+## D-018: Order of work around the data-protection gate (amended by D-067)
 
 T0.1–T0.3 (tooling, CI and the API skeleton, with no personal data) may proceed in parallel with the data-protection gate. T0.4 onward waits for the gate, because it creates the D1 and R2 resources whose jurisdiction cannot be changed afterwards.
 
@@ -101,7 +101,7 @@ T0.1–T0.3 (tooling, CI and the API skeleton, with no personal data) may procee
 
 A technical brief is prepared for counsel as input to the data-protection gate. It covers the data flows, the services involved, transfers abroad and retention.
 
-## D-020: Retention set by the gate overrides "never hard-delete"
+## D-020: Retention set by the gate overrides "never hard-delete" (refined by D-070)
 
 The retention periods set by the data-protection gate take precedence over DOMAIN.md's "never hard-deleted" rule. Records past retention are anonymized or deleted by a defined procedure that covers every copy (database, backups, logs, third-party services, files). DOMAIN.md is updated after the gate.
 
@@ -193,7 +193,7 @@ The code belongs to the maintainer, and the center agreed. Conditions:
 
 WSTG assessments, findings, and anything else that describes an unfixed weakness live only in a git-ignored local folder. They are never committed, because the repository is public.
 
-## D-038: The data region is a question for the gate
+## D-038: The data region is a question for the gate (amended by D-068)
 
 Whether D1 and R2 use the `eu` jurisdiction is decided by the data-protection gate. Counsel receives the trade-offs in the D-019 brief. The choice is permanent once T0.4 creates the resources.
 
@@ -498,3 +498,65 @@ When a dependency pins a vulnerable transitive package exactly, a pnpm `override
 - **Each entry** names the advisory and the parent that pins the vulnerable version. It is removed once the parent ships a fixed version.
 - **Checks.** The override must keep `pnpm check` green.
 - **First use:** `ws` 8.23.0 for GHSA-37g9-w4hg-h9qr (high). miniflare 5.20261127.0-beta pins `ws` 8.21.0, and miniflare is used only in dev tooling, through wrangler and the test plugin.
+
+## D-066: Batch autonomy with decision tiers (replaces per-ticket approval)
+
+**Goal:** fewer stops and less waiting on the maintainer, with no drop in planning or review quality. An independent reviewer replaces the maintainer as the per-ticket gate. The maintainer gates batches and one-way decisions. Applies from the first batch after T0.3.
+
+- **Batches.** Work is planned in batches of tickets. One batch-plan document gives, for each ticket: the scope, the acceptance criteria, and the threat, performance and test notes, plus the order and the dependencies. An Opus reviewer reviews it, then the maintainer approves it once.
+  - The batch plan lists every T3 decision it needs. The maintainer's approval of the plan approves those decisions as written; any deviation from them is T3 again.
+- **Per ticket.** Each ticket gets a short plan and an independent review before coding: Opus for security-relevant or non-trivial tickets, Sonnet for small ones. The reviewer's approval means go.
+- **Decision tiers.** When unsure of the tier, use the higher one.
+  - **T1, decide and log:** reversible choices inside existing decisions and standards. Recorded in DECISIONS.md when they set a pattern.
+  - **T2, decide with reviewer concurrence:** reversible changes to a recorded decision, a new dependency or pattern, a budget or limit change. Flagged in the batch report for the maintainer's retroactive veto.
+  - **T3, stop that ticket and ask:** one-way or high-stakes. Data model, migrations and retention; authentication, sessions or cryptography; anything that weakens a security control; data region or data protection; product scope or behavior; cost increases; install scripts; destructive or irreversible GitHub or Cloudflare actions; anything touching production. A UI design approval is always T3.
+- **Questions never idle the session.**
+  - A T3 question is queued, its ticket is parked on its branch, and work continues on the next unblocked ticket.
+  - For T1 or T2 uncertainty, take the most reversible option and mark it "provisional" in DECISIONS.md.
+  - The maintainer is notified only when a T3 question blocks all remaining work, or when the batch is done.
+- **Merging.** Each ticket is its own squash-merged pull request. It may be merged without the maintainer when CI is green, the independent review approved, the evidence is attached to the pull request, and the ticket contains no unapproved T3 item. Until T0.8 nothing deploys, so a bad merge is a revert.
+- **Stop conditions** (stop and report):
+  - a security finding of medium severity or higher;
+  - the same CI failure three times;
+  - the reviewer and the implementer disagreeing twice on the same point;
+  - scope growing beyond the approved batch plan;
+  - evidence that an earlier decision was wrong.
+- **Batch report:**
+  - the done items, each with its pull request and evidence;
+  - the decisions taken, one line each, with the tier and how to revert;
+  - the provisional choices;
+  - the questions as one numbered list, with options and a recommendation;
+  - the next proposed batch.
+- **Unchanged:** every existing standard and gate, the agreed structure (D-062), the WSTG gates, the credential rules, and UI designs presented for approval before any UI ticket is built.
+
+## D-067: The data-protection gate blocks real personal data, not T0.4 (amends D-018)
+
+The data-protection gate no longer blocks T0.4 onward. It now blocks loading any real personal data: the pilot, production use, and any import of real records.
+
+- Until the gate closes, every environment holds synthetic data only. Seeds and fixtures never contain real names.
+- The gate's outcome is still recorded in DECISIONS.md, and it may override the provisional entries D-068 to D-070.
+- Changing this entry is T3 (D-066).
+
+## D-068: D1 created with `jurisdiction=eu`, provisional (amends D-038)
+
+The staging and production D1 databases are created with `jurisdiction=eu`.
+
+- **Provisional until the gate closes.** A jurisdiction can only be set when a database is created.
+- If the gate requires a different region, deleting and recreating a database is a destructive Cloudflare action. It goes to the maintainer as T3, even when the database is empty.
+- The R2 jurisdiction (D-038) stays open. It is decided when the first ticket that needs R2 is planned.
+- Changing this entry is T3 (D-066).
+
+## D-069: Data minimisation, provisional schema
+
+- **A student record** holds only the name, the section and the link to the guardian account. No date of birth, national ID, address or phone number.
+- **Gender** stays modelled as already decided (DOMAIN.md).
+- **Accounts** hold only what authentication needs.
+- Adding any personal field later is T3. Changing this entry is T3 (D-066).
+
+## D-070: Deletion model: anonymisation and hard deletion (replaces "never hard-delete", refines D-020)
+
+- The schema supports both anonymising and hard-deleting a person's data. The retention period is set later, as configuration.
+- Audit and history records reference people by ID, never by copied personal data. Anonymising or deleting a person never breaks audit integrity and never leaves personal data behind in the history.
+- Sections are not personal data and are still archived rather than deleted.
+- This replaces the DOMAIN.md invariant that people and historical records are never hard-deleted. The mechanics are designed in the T0.4 plan.
+- Changing this entry is T3 (D-066).

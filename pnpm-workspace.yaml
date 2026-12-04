@@ -18,6 +18,10 @@ strictDepBuilds: true
 allowBuilds:
   # Its postinstall only installs git hooks; the root `prepare` script does that instead.
   simple-git-hooks: false
+  # workerd and esbuild (via wrangler and the Workers test plugin): their platform binaries arrive as
+  # optional dependencies, so their postinstall scripts are not needed (D-061).
+  workerd: false
+  esbuild: false
 saveExact: true
 engineStrict: true
 # Fail `pnpm run` if node_modules does not match the lockfile, instead of silently reinstalling.

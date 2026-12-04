@@ -1,5 +1,10 @@
-/**
- * Placeholder for the API Worker. Hono, Wrangler and the Workers test pool arrive in T0.3.
- * The API is served under this path prefix on the app's single origin (ARCHITECTURE §System shape).
- */
-export const API_BASE_PATH = '/api';
+// Worker entry. The configuration is validated at global scope: with invalid configuration the
+// Worker never loads, so no request is served (D-058).
+import { env } from 'cloudflare:workers';
+import { createApp } from './app.ts';
+import { loadConfig } from './platform/config/load.ts';
+import { createLogger } from './platform/observability/logger.ts';
+
+const config = loadConfig(env, createLogger({ minLevel: 'info' }));
+
+export default createApp(config);

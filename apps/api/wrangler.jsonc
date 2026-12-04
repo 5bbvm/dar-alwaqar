@@ -1,0 +1,42 @@
+// Worker configuration (T0.3). Deploy settings, accounts and secrets arrive in T0.8.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "dar-alwaqar-api",
+  "main": "src/index.ts",
+  // The newest date the pinned workerd supports; updated deliberately with wrangler.
+  "compatibility_date": "2026-11-27",
+  // No wrangler usage telemetry.
+  "send_metrics": false,
+  // D-033: a tight CPU ceiling per request; T0.5 revisits it for password hashing.
+  "limits": { "cpu_ms": 50 },
+  // D-060: only our own structured logs; automatic invocation logs record full URLs.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "invocation_logs": false }
+  },
+  "vars": { "ENVIRONMENT": "development" },
+  // Settings that do not inherit are repeated in each environment (checked by `pnpm check`).
+  "env": {
+    "staging": {
+      "name": "dar-alwaqar-api-staging",
+      "limits": { "cpu_ms": 50 },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+        "logs": { "invocation_logs": false }
+      },
+      "vars": { "ENVIRONMENT": "staging" }
+    },
+    "production": {
+      "name": "dar-alwaqar-api-production",
+      "limits": { "cpu_ms": 50 },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+        "logs": { "invocation_logs": false }
+      },
+      "vars": { "ENVIRONMENT": "production" }
+    }
+  }
+}

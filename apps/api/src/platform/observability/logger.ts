@@ -1,0 +1,97 @@
+// Structured logging (D-060). The only module allowed to write to the console. Events are a closed,
+// typed set, and each event's fields are allowlisted at runtime too, so an object carrying extra data
+// can never leak it into the logs. One JSON object per line, which Workers Logs indexes as fields.
+import type { TraceContext } from '@dar-alwaqar/shared';
+
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+
+export type LogEvent =
+  | {
+      readonly event: 'request_completed';
+      readonly method: string;
+      readonly route: string | null;
+      readonly status: number;
+      readonly durationMs: number;
+      readonly ray: string | null;
+    }
+  | {
+      readonly event: 'request_failed';
+      readonly errorName: string;
+      readonly frames: readonly string[];
+    }
+  | {
+      readonly event: 'config_invalid';
+      readonly issues: readonly { readonly path: string; readonly code: string }[];
+    };
+
+type EventName = LogEvent['event'];
+
+const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
+  request_completed: ['method', 'route', 'status', 'durationMs', 'ray'],
+  request_failed: ['errorName', 'frames'],
+  config_invalid: ['issues'],
+};
+
+const LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error'];
+
+export type LogSink = (level: LogLevel, line: string) => void;
+
+export interface Logger {
+  debug(event: LogEvent): void;
+  info(event: LogEvent): void;
+  warn(event: LogEvent): void;
+  error(event: LogEvent): void;
+}
+
+export interface LoggerOptions {
+  readonly minLevel: LogLevel;
+  readonly trace?: TraceContext;
+  readonly sink?: LogSink;
+}
+
+export const consoleSink: LogSink = (level, line) => {
+  if (level === 'error') console.error(line);
+  else if (level === 'warn') console.warn(line);
+  else console.log(line);
+};
+
+/** Keeps only the allowlisted fields of an event. */
+export function pickEventFields(event: LogEvent): Record<string, unknown> {
+  const source = event as unknown as Readonly<Record<string, unknown>>;
+  const picked: Record<string, unknown> = { event: event.event };
+  for (const field of EVENT_FIELDS[event.event]) picked[field] = source[field];
+  return picked;
+}
+
+export function createLogger(options: LoggerOptions): Logger {
+  const sink = options.sink ?? consoleSink;
+  const threshold = LEVELS.indexOf(options.minLevel);
+  const trace = options.trace;
+  const write = (level: LogLevel, event: LogEvent): void => {
+    if (LEVELS.indexOf(level) < threshold) return;
+    const line: Record<string, unknown> = { level };
+    if (trace !== undefined) {
+      line['requestId'] = trace.requestId;
+      line['correlationId'] = trace.correlationId;
+      line['causationId'] = trace.causationId;
+      line['origin'] = trace.origin;
+    }
+    sink(level, JSON.stringify({ ...line, ...pickEventFields(event) }));
+  };
+  return {
+    debug: (event) => write('debug', event),
+    info: (event) => write('info', event),
+    warn: (event) => write('warn', event),
+    error: (event) => write('error', event),
+  };
+}
+
+/** The stack frames of an error, without its message (messages can carry data). */
+export function stackFrames(error: unknown, limit = 20): string[] {
+  if (!(error instanceof Error) || typeof error.stack !== 'string') return [];
+  return error.stack
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('at '))
+    .slice(0, limit);
+}

@@ -3,6 +3,9 @@
   "references": [
     { "path": "./packages/shared" },
     { "path": "./apps/api" },
+    { "path": "./apps/api/tsconfig.node.json" },
+    { "path": "./packages/api-client" },
+    { "path": "./packages/api-client/tsconfig.scripts.json" },
     { "path": "./apps/web" },
     { "path": "./tsconfig.tooling.json" }
   ]

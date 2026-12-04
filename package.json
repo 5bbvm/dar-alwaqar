@@ -20,7 +20,9 @@
     "hygiene": "node scripts/check-ts-nocheck.ts && node scripts/check-authors.ts && node scripts/check-lockfile.ts",
     "supply-chain": "node scripts/verify-supply-chain.ts",
     "secrets": "node scripts/run-gitleaks.ts history && node scripts/run-gitleaks.ts dir",
-    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build && pnpm budgets && pnpm hygiene && pnpm supply-chain && pnpm secrets"
+    "check": "pnpm lint && pnpm typecheck && pnpm contract && pnpm test:coverage && pnpm build && pnpm budgets && pnpm hygiene && pnpm supply-chain && pnpm secrets",
+    "generate": "pnpm --filter @dar-alwaqar/api generate && pnpm --filter @dar-alwaqar/api-client generate",
+    "contract": "pnpm --filter @dar-alwaqar/api generated:check && pnpm --filter @dar-alwaqar/api config:check && pnpm --filter @dar-alwaqar/api-client generated:check"
   },
   "simple-git-hooks": {
     "pre-commit": "node scripts/check-authors.ts --identity && node scripts/run-gitleaks.ts staged",
@@ -28,10 +30,11 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
+    "@cloudflare/vitest-plugin": "1.10.0",
     "@types/node": "26.6.6",
-    "@vitest/coverage-v8": "4.1.12",
+    "@vitest/coverage-istanbul": "5.1.2",
     "simple-git-hooks": "2.14.0",
     "typescript": "7.0.2",
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   }
 }

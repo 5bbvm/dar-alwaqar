@@ -1,0 +1,3 @@
+# Local overrides for `wrangler dev`. Copy to .dev.vars (git-ignored). Never put real secrets here.
+# Every key is validated at startup (D-058); the Worker refuses to start if one is invalid.
+ENVIRONMENT=development

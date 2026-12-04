@@ -6,7 +6,7 @@ A single, relatively small Quran memorization center (~100 students and teachers
 
 Version 1 is a **management system**: attendance, daily evaluation, communication with parents, exams and certificates. Detailed memorization tracking is deliberately left for later (see the Later list below).
 
-## Pre-start gate (before Phase 0)
+## Data-protection gate (before any real personal data, D-067)
 
 - **Data protection:** the system stores minors' personal data in Jordan. Research the applicable law (the Jordanian Personal Data Protection Law) and decide with the center:
   - the privacy notice;

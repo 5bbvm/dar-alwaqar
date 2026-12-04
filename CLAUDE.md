@@ -34,19 +34,29 @@ If a requirement in a ticket conflicts with these, stop and raise it.
 
 ## How we work
 
-1. **One ticket at a time,** from ROADMAP.md, and only that ticket. Record follow-ups instead of widening the scope.
-2. **Plan first.** Before coding, present a short plan covering:
+Work runs in **batches with decision tiers** (D-066). An independent reviewer gates each ticket; the maintainer gates batches and one-way decisions.
+
+1. **Batch plan.** One document per batch: for each ticket, the scope, the acceptance criteria, and the threat, performance and test notes, plus the order and the dependencies, and every T3 decision the batch needs. An Opus reviewer reviews it, then the maintainer approves it once.
+2. **One ticket at a time** within the batch, and only that ticket's scope. Record follow-ups instead of widening the scope.
+3. **Ticket plan.** Before coding, write a short plan covering:
    - the approach and the files and modules it touches;
    - any schema changes;
    - how the ticket meets the security requirements (ARCHITECTURE.md §Security), threat by threat where relevant;
    - how it stays within the performance budgets;
    - how it will be tested.
-     Wait for approval on non-trivial tickets.
-3. **Implement,** then verify that the configuration and the behavior actually work. Do not assume they do.
-4. **Report** what changed, how each requirement was verified, any deviations, and any follow-ups.
-5. **At security gates,** run the OWASP WSTG assessment exactly as defined in ARCHITECTURE.md §Security testing. Never mark a test as passed unless it was actually performed.
+     An independent reviewer reviews it: Opus for security-relevant or non-trivial tickets, Sonnet for small ones. The reviewer's approval means go.
+4. **Decision tiers.** When unsure of the tier, use the higher one.
+   - **T1, decide and log:** reversible choices inside existing decisions and standards. Record in DECISIONS.md when they set a pattern.
+   - **T2, decide with reviewer concurrence,** flagged in the batch report for the maintainer's retroactive veto: reversible changes to a recorded decision, a new dependency or pattern, a budget or limit change.
+   - **T3, stop that ticket and ask:** one-way or high-stakes. Data model, migrations and retention; authentication, sessions or cryptography; anything weakening a security control; data region or data protection; product scope or behavior; cost increases; install scripts; destructive or irreversible GitHub or Cloudflare actions; anything touching production. A UI design approval is always T3.
+5. **Questions never idle the session.** Queue a T3 question, park its ticket on its branch, and continue with the next unblocked ticket. For T1 or T2 uncertainty, take the most reversible option and mark it "provisional" in DECISIONS.md. Notify the maintainer only when a T3 question blocks all remaining work, or when the batch is done.
+6. **Implement,** then verify that the configuration and the behavior actually work. Do not assume they do.
+7. **Merge.** Each ticket is its own squash-merged pull request, merged once CI is green, the independent review approved, the evidence is attached to the pull request, and the ticket has no unapproved T3 item.
+8. **Stop and report** on: a security finding of medium severity or higher; the same CI failure three times; the reviewer and the implementer disagreeing twice on the same point; scope growing beyond the approved batch plan; evidence that an earlier decision was wrong.
+9. **Batch report:** the done items with their pull requests and evidence; the decisions taken, one line each, with the tier and how to revert; the provisional choices; the questions as one numbered list, with options and a recommendation; the next proposed batch.
+10. **At security gates,** run the OWASP WSTG assessment exactly as defined in ARCHITECTURE.md §Security testing. Never mark a test as passed unless it was actually performed.
 
-Ambiguity or a conflict with the docs means stop and ask, never guess. Changing a decision requires a new entry in DECISIONS.md first.
+Ambiguity or a conflict with the docs means stop and ask (T3), never guess. Changing a decision requires a new entry in DECISIONS.md first.
 
 **The maintainer's machine:** never change anything system-wide on it (global runtimes, PATH, global packages, system settings) without asking first and explaining the impact on other projects. Project-local changes inside this repository are not covered by this rule.
 

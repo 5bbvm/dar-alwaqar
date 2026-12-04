@@ -1,38 +1,40 @@
 // The migrations lock (D-072): applied migrations are immutable. The lock records the SHA-256 of
 // every migration; the check fails on an edited, removed, renamed, misnamed or unlocked migration.
 import { createHash } from 'node:crypto';
+import { z } from 'zod';
 
 export const LOCK_FILE = 'migrations.lock.json';
 const NAME = /^(\d{4})_[a-z0-9_]+\.sql$/;
 
-export interface MigrationLock {
-  readonly version: 1;
-  readonly migrations: readonly { readonly name: string; readonly sha256: string }[];
-}
+const LockSchema = z
+  .object({
+    version: z.literal(1),
+    migrations: z.array(
+      z.object({ name: z.string().regex(NAME), sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
+    ),
+  })
+  .refine(
+    (lock) => new Set(lock.migrations.map((entry) => entry.name)).size === lock.migrations.length,
+  );
+
+export type MigrationLock = z.infer<typeof LockSchema>;
 
 /** SHA-256 of the file with line endings normalised to LF, so a checkout's CRLF never matters. */
 export function migrationHash(content: string): string {
   return createHash('sha256').update(content.replaceAll('\r\n', '\n')).digest('hex');
 }
 
+/** Parses the lock; malformed JSON, entries, names or duplicates are refused. */
 export function parseLock(text: string): MigrationLock {
-  const value: unknown = JSON.parse(text);
-  const lock = value as Partial<MigrationLock>;
-  const valid =
-    typeof value === 'object' &&
-    value !== null &&
-    lock.version === 1 &&
-    Array.isArray(lock.migrations) &&
-    lock.migrations.every(
-      (entry) =>
-        typeof entry === 'object' &&
-        entry !== null &&
-        typeof entry.name === 'string' &&
-        typeof entry.sha256 === 'string' &&
-        /^[0-9a-f]{64}$/.test(entry.sha256),
-    );
-  if (!valid) throw new Error(`${LOCK_FILE} is malformed.`);
-  return value as MigrationLock;
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new Error(`${LOCK_FILE} is malformed.`);
+  }
+  const result = LockSchema.safeParse(value);
+  if (!result.success) throw new Error(`${LOCK_FILE} is malformed.`);
+  return result.data;
 }
 
 export function formatLock(lock: MigrationLock): string {

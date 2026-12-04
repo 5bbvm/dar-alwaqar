@@ -57,6 +57,9 @@ export function sql(
 
 /** Joins fragments with a separator, e.g. `sql.join(ids.map((id) => sql`${id}`), sql`, `)`. */
 sql.join = (fragments: readonly SqlStatement[], separator: SqlStatement): SqlStatement => {
+  if (!isSqlStatement(separator) || !fragments.every(isSqlStatement)) {
+    throw new TypeError('Not a sql statement.');
+  }
   let text = '';
   const params: SqlValue[] = [];
   fragments.forEach((fragment, index) => {

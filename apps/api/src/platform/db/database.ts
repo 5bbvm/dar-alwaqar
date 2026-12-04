@@ -1,7 +1,7 @@
 // The typed database that repositories receive (D-072). Only `SqlStatement`s reach D1, and every
 // row is parsed with the repository's zod schema at this boundary.
 import type { z } from 'zod';
-import type { SqlStatement, SqlValue } from './sql.ts';
+import { isSqlStatement, type SqlStatement, type SqlValue } from './sql.ts';
 
 /** The parts of a D1 prepared statement this layer uses (structural, so Node code can type-check). */
 export interface D1PreparedLike {
@@ -50,8 +50,11 @@ function parseRow<T>(value: unknown, row: z.ZodType<T>): T {
 }
 
 export function createDatabase(d1: D1Like): Database {
-  const prepare = (statement: SqlStatement): D1PreparedLike =>
-    d1.prepare(statement.text).bind(...statement.params);
+  const prepare = (statement: SqlStatement): D1PreparedLike => {
+    // The type already forbids raw SQL; this also refuses a forged object at runtime.
+    if (!isSqlStatement(statement)) throw new TypeError('Not a sql statement.');
+    return d1.prepare(statement.text).bind(...statement.params);
+  };
   return {
     async all(statement, row) {
       const { results } = await prepare(statement).all();

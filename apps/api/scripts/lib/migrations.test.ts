@@ -127,6 +127,15 @@ describe('the lock file', () => {
     ['a wrong version', '{"version":2,"migrations":[]}'],
     ['a bad entry', '{"version":1,"migrations":[{"name":"0001_a.sql","sha256":"xyz"}]}'],
     ['a null entry', '{"version":1,"migrations":[null]}'],
+    ['invalid JSON', '{'],
+    [
+      'a misnamed entry',
+      `{"version":1,"migrations":[{"name":"a.sql","sha256":"${'0'.repeat(64)}"}]}`,
+    ],
+    [
+      'a duplicate entry',
+      `{"version":1,"migrations":[${['0001_a.sql', '0001_a.sql'].map((name) => `{"name":"${name}","sha256":"${'0'.repeat(64)}"}`).join(',')}]}`,
+    ],
   ])('rejects %s', (_label, text) => {
     expect(() => parseLock(text)).toThrow('migrations.lock.json is malformed.');
   });

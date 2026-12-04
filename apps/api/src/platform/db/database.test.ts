@@ -6,7 +6,7 @@ import { SECRET_MARKER } from '../../testing/test-modules.ts';
 import type { ApiModule } from '../http/types.ts';
 import { requireD1 } from './binding.ts';
 import { createDatabase, RowShapeError } from './database.ts';
-import { sql } from './sql.ts';
+import { type SqlStatement, sql } from './sql.ts';
 
 const db = createDatabase(requireD1(env, 'DB'));
 const Row = z.object({ id: z.string(), qty: z.number().int() });
@@ -36,6 +36,13 @@ describe('createDatabase', () => {
       qty: 2,
     });
     expect(await db.first(sql`SELECT id, qty FROM items WHERE id = ${'none'}`, Row)).toBeNull();
+  });
+
+  it('refuses a forged statement at runtime, so raw SQL never reaches D1', async () => {
+    const forged = { text: 'DROP TABLE items', params: [] } as unknown as SqlStatement;
+    await expect(db.run(forged)).rejects.toThrow('Not a sql statement.');
+    await expect(db.commit([forged])).rejects.toThrow('Not a sql statement.');
+    expect(await db.all(sql`SELECT id, qty FROM items WHERE id = ${'none'}`, Row)).toEqual([]);
   });
 
   it('stores injection attempts as data', async () => {

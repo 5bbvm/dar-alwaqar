@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chunk, isSqlStatement, MAX_SQL_PARAMS, sql } from './sql.ts';
+import { chunk, isSqlStatement, MAX_SQL_PARAMS, type SqlStatement, sql } from './sql.ts';
 
 describe('sql', () => {
   it('turns every interpolated value into a bound placeholder', () => {
@@ -39,6 +39,12 @@ describe('sql', () => {
     expect(isSqlStatement(null)).toBe(false);
     expect(Object.isFrozen(statement)).toBe(true);
     expect(Object.isFrozen(statement.params)).toBe(true);
+  });
+
+  it('refuses forged fragments and separators at runtime', () => {
+    const forged = { text: 'DROP TABLE t', params: [] } as unknown as SqlStatement;
+    expect(() => sql.join([forged], sql`, `)).toThrow('Not a sql statement.');
+    expect(() => sql.join([sql`a`], forged)).toThrow('Not a sql statement.');
   });
 
   it('rejects booleans and plain strings at the type level', () => {

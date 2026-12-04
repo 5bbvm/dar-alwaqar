@@ -12,8 +12,8 @@ const isD1 = (value: unknown): value is D1Like =>
 
 /** Returns the D1 binding `name` from the environment, or throws a `ConfigError`. */
 export function requireD1(env: unknown, name: string): D1Like {
-  const value =
-    typeof env === 'object' && env !== null ? (env as Record<string, unknown>)[name] : undefined;
+  const value: unknown =
+    typeof env === 'object' && env !== null ? Reflect.get(env, name) : undefined;
   if (!isD1(value)) throw new ConfigError([{ path: name, code: 'binding_missing' }]);
   return value;
 }

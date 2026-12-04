@@ -86,9 +86,9 @@ apps/api/migrations/    forward-only SQL migrations, migrations.lock.json and a 
 
 A layer may become a folder of the same name when it grows. `packages/*` have a free layout. `apps/web` follows the import rules only, until T0.7 records its structure. The rules are an allowlist: any import that is not allowed is denied, including type-only imports and re-exports (D-062).
 
-- **Dependency direction:** `routes → service → repository → platform/db`. No reverse imports and no skipped layers. Every layer may use its module's `model` and the rest of `platform`. Only `index.ts` may import `cloudflare:*`.
+- **Dependency direction:** `routes → service → repository → platform/db`. No reverse imports and no skipped layers. Every layer may use its module's `model` and the rest of `platform`. Only `index.ts`, tests and Vitest setup files (`testing/*.setup.ts`) may import `cloudflare:*`.
 - **Between modules:** only through the other module's `index.ts`, only from a service, and with no cycles between modules.
-- **Platform** never imports modules. Packages never import apps. Only `platform/db` itself, `platform/http` (which names the `Database` type in `AppDeps`) and repositories may import `platform/db`.
+- **Platform** never imports modules. Packages never import apps. Only `platform/db` itself, `platform/http` (which names the `Database` type in `AppDeps`), `testing/` and repositories may import `platform/db`.
 - **Platform services** reach modules through `register(app, deps)`; the composition root builds `deps` once (D-072). Services pass `deps.db` to their repositories.
 - **SQL** is written only with the `sql` tag: every value is a bound parameter, and there is no raw-SQL API (D-072).
 - **Requests** carry a `TraceContext` (`requestId`, `correlationId`, `origin`) that propagates to the outbox, queues, logs and Sentry (D-060).

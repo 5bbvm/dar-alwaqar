@@ -8,7 +8,8 @@ const isMigration = (value: unknown): value is D1Migration =>
   typeof value === 'object' &&
   value !== null &&
   typeof (value as { name?: unknown }).name === 'string' &&
-  Array.isArray((value as { queries?: unknown }).queries);
+  Array.isArray((value as { queries?: unknown }).queries) &&
+  (value as { queries: unknown[] }).queries.every((query) => typeof query === 'string');
 
 const migrations: unknown = Reflect.get(env, 'TEST_MIGRATIONS');
 if (env.DB === undefined || !Array.isArray(migrations) || !migrations.every(isMigration)) {

@@ -45,6 +45,7 @@ Work runs in **batches with decision tiers** (D-066). An independent reviewer ga
    - how it stays within the performance budgets;
    - how it will be tested.
      An independent reviewer reviews it: Opus for security-relevant or non-trivial tickets, Sonnet for small ones. The reviewer's approval means go.
+   - **Who drafts and builds (D-090):** security-critical plans and implementation are drafted by the main model, never delegated to Sonnet. Sonnet only gets low-risk, well-specified execution.
 4. **Decision tiers.** When unsure of the tier, use the higher one.
    - **T1, decide and log:** reversible choices inside existing decisions and standards. Record in DECISIONS.md when they set a pattern.
    - **T2, decide with reviewer concurrence,** flagged in the batch report for the maintainer's retroactive veto: reversible changes to a recorded decision, a new dependency or pattern, a budget or limit change.

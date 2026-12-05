@@ -506,6 +506,7 @@ When a dependency pins a vulnerable transitive package exactly, a pnpm `override
 - **Batches.** Work is planned in batches of tickets. One batch-plan document gives, for each ticket: the scope, the acceptance criteria, and the threat, performance and test notes, plus the order and the dependencies. An Opus reviewer reviews it, then the maintainer approves it once.
   - The batch plan lists every T3 decision it needs. The maintainer's approval of the plan approves those decisions as written; any deviation from them is T3 again.
 - **Per ticket.** Each ticket gets a short plan and an independent review before coding: Opus for security-relevant or non-trivial tickets, Sonnet for small ones. The reviewer's approval means go.
+  - Who drafts and builds is set by D-090.
 - **Decision tiers.** When unsure of the tier, use the higher one.
   - **T1, decide and log:** reversible choices inside existing decisions and standards. Recorded in DECISIONS.md when they set a pattern.
   - **T2, decide with reviewer concurrence:** reversible changes to a recorded decision, a new dependency or pattern, a budget or limit change. Flagged in the batch report for the maintainer's retroactive veto.
@@ -700,3 +701,47 @@ Argon2id wasm (T0.5a) and the MFA libraries (T0.5b) do not fit under 150 KB gzip
 - **Places (T2, flagged):** `platform/erasure` (may import `platform/db`); a `test-support` place kind inside each module (`modules/<m>/`), holding exactly two file names: `access.cases.ts` (D-086) and `erasure.fixture.workerd.ts`, imported only by tests and `testing/`; `testing/` helpers may import the root devDependencies (Vitest lives there), like test files.
 - **D-084 amendment (T2, flagged):** `apps/api/scripts/lib/bootstrap.test.ts` may import the audit module's `model.ts`, to validate the `account.created` entry the bootstrap writes against its registered `details` schema.
 - **Revert:** new participants and transitions are additions; narrowing needs a new entry.
+
+## D-090: Security-critical work is drafted and built by the main model (amends D-066)
+
+In Batch 1, Sonnet implemented T0.5a and T0.6 and drafted the T0.6 plan and the T0.5b design. Opus reviewed all of it and every finding was fixed, but that broke the maintainer's standing rule, and a note kept outside the repository does not carry across sessions. The rule is now written into CLAUDE.md:
+
+- Security-critical or architectural plans and their implementation are drafted and written by the main model, never delegated to Sonnet.
+- Sonnet only gets low-risk, well-specified execution.
+- The reviewer is never the author. D-066's reviewer models are unchanged.
+- **Revert:** a new entry.
+
+## D-091: The maintainer's answers to the Batch 1 report
+
+Recorded once here; the tickets that apply them cite this entry.
+
+- **T0.6:** the third audit trigger and the `audit_log` columns are approved (D-087). `anonymised → deleted` stays refused; a later ticket adds it with its own audit action (D-089). No veto on the T2 items of D-080 to D-089.
+- **Logout:** ends the current session only. "Sign out everywhere" is a later ticket.
+- **Environments:**
+  - Staging stays on its `workers.dev` subdomain behind Cloudflare Access.
+  - The production domain, and with it the production WebAuthn RP ID, stay open for the T0.8 plan.
+  - Remote use of the first-admin bootstrap is decided in T0.8.
+  - Device-recognition cookies come later, only if users hit the throttle.
+- **Breached-password list:** the download is approved at the exact SecLists commit offered, with its hash pinned in the generator (D-076, D-085).
+- **T0.5b design approved,** with these conditions:
+  - **Our own WebAuthn verifier** (ES256 and RS256 on WebCrypto), not a library. It needs:
+    - real-browser registration and assertion vectors from at least Apple (iCloud Keychain), Android (Google Password Manager) and Windows Hello (RS256);
+    - a checklist that maps every verification step of WebAuthn Level 3 §7.1 (registration) and §7.2 (authentication) to the code line and the test that covers it, with a stated reason for each step skipped;
+    - fuzz or property tests showing that the CBOR, COSE and authenticatorData parsers reject malformed, truncated, oversized and trailing-byte input without an unhandled error;
+    - strict checks of type, challenge (single use), origin, rpIdHash, the UP and UV flags and the algorithm allowlist;
+    - implementation by the main model, then an Opus review, then the WSTG ATHN gate.
+  - **Synced passkeys** are accepted; the residual risk is recorded with T0.5b.
+  - **Either factor at login.** Every login completed with TOTP writes its own audit action and raises a notice the admins can see. TOTP's live-relay phishing risk is recorded.
+  - Every other design question and every T2 item of the design is approved as recommended. An API bundle over 200 KB gzip stops the ticket.
+- **T0.7 design approved,** with one change:
+  - **Icons:** every emoji is replaced by one consistent, licence-clean SVG icon set that matches the visual direction (the choice is recorded with T0.7). Directional icons are mirrored for right-to-left, and a check fails the build when an emoji appears in UI strings or components. The mockup is updated and the batch report shows it before and after. No new approval round.
+  - **Also approved:**
+    - the font plan: IBM Plex Sans Arabic, subset, falling back to system fonts if too large; the download itself is stated before it happens;
+    - light mode only;
+    - the install guidance in T0.7, shown collapsed on the iOS login screen;
+    - real-user monitoring deferred to T0.8;
+    - an `apps/web` structure entry;
+    - `ar-JO` dates with Western digits;
+    - neutral address;
+    - the navigation: a bell-only inbox, «النتائج» for parents and students, «الإعلانات» for the admin.
+  - **Logo:** the centre has one, to come later. Until then the typographic mark is used, in a slot designed so the logo replaces it without layout changes.

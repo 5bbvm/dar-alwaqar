@@ -143,7 +143,7 @@ D1 and Queues cannot be written atomically. A change that causes a side effect w
 - The importer is part of T0.8. Restore drills run on staging only, because Time Travel restores in place.
 - Recovery point: minutes inside the account (Time Travel); 24 hours from the nightly export; up to 7 days after account loss (the off-platform copy).
 
-## D-029: Separate Cloudflare accounts for staging and production
+## D-029: Separate Cloudflare accounts for staging and production (superseded by D-092)
 
 Workers and D1 API token permissions are account-wide, so isolation requires two accounts. Each account is on Workers Paid; staging cannot run on Free, because Argon2 does not fit in 10 ms of CPU.
 
@@ -162,9 +162,9 @@ Certificates and exports are streamed by the Worker after an authorization check
 
 Node.js runs only the tooling (Wrangler, Vite, tests), never production. Node 26 is the current LTS line.
 
-## D-033: Spend controls
+## D-033: Spend controls (amended by D-092)
 
-Both accounts have:
+The account has (one account since D-092):
 
 - a Workers spending limit, set well above expected cost, because reaching it blocks Workers;
 - billing email alerts at a low threshold;
@@ -233,7 +233,7 @@ Whether D1 and R2 use the `eu` jurisdiction is decided by the data-protection ga
 
 ## D-042: Cloudflare Access in front of staging
 
-Staging's `workers.dev` hostname (and preview URLs) sit behind Cloudflare Access (Zero Trust free tier), so only named people can reach it. This complements D-029: staging never holds real personal data.
+Staging's `workers.dev` hostname (and preview URLs) sit behind Cloudflare Access (Zero Trust free tier), so only named people can reach it. Staging never holds real personal data (D-092).
 
 ## D-043: No identifying personal data in the repository
 
@@ -745,3 +745,63 @@ Recorded once here; the tickets that apply them cite this entry.
     - neutral address;
     - the navigation: a bell-only inbox, «النتائج» for parents and students, «الإعلانات» for the admin.
   - **Logo:** the centre has one, to come later. Until then the typographic mark is used, in a slot designed so the logo replaces it without layout changes.
+
+## D-092: One Cloudflare account for staging and production (T3, decided by the maintainer; supersedes D-029, amends D-033 and D-042)
+
+**Choice:** staging and production share one Cloudflare account, on one Workers Paid plan (about $5/month). Each environment keeps its own Worker, D1 database, R2 buckets and API tokens.
+
+**Why:** cost.
+
+- A second Workers Paid plan is not justified at this scale.
+- Staging cannot use the Free plan, because login does not fit Free's 10 ms CPU limit (Argon2 takes about 32 ms, D-077).
+
+**Residual risk, accepted explicitly:**
+
+- Workers and D1 API token permissions are account-wide, and no token can be scoped to one Worker or one database.
+- So a stolen staging token could technically reach production's Worker and database.
+- The mitigations below reduce the likelihood; they do not remove the impact.
+- R2 tokens can be scoped to single buckets, and the backup bucket's token is scoped that way (D-028).
+- The weekly off-platform backup copy (D-028) remains the only copy that survives a compromise of the account.
+
+**Mitigations (T0.8 acceptance criteria):**
+
+1. **Deploy control** (the most important):
+   - Production deploys only through the GitHub Environment `production`. It requires the maintainer's manual approval and runs only from `main`.
+   - The production token is stored only in that environment.
+   - Staging deploys only from `main`, through its own environment and with a separate token.
+   - No workflow deploys from a pull request, and no workflow that holds a token runs on pull requests.
+2. **Human-error guards:**
+   - The top-level Wrangler configuration never targets a deployed environment. A command without an explicit `--env` runs locally only, and a check proves that.
+   - Every production data operation (migrations, deletes, data fixes) goes through a guarded script. The script requires typing the environment name to confirm.
+   - The guarded migration script records a D1 Time Travel bookmark before every production migration (`wrangler d1 time-travel info`), and the bookmark is kept with the deploy record.
+3. **Resource separation:**
+   - Each environment has its own Worker, D1 database and R2 buckets, named unambiguously (below).
+   - Staging sits behind Cloudflare Access and holds synthetic data only (D-042).
+   - Rate-limit namespaces are account-wide: two bindings with the same `namespace_id` in one account share counters, even across Workers (Cloudflare's rate-limit binding documentation). So each environment gets its own `namespace_id`.
+   - Production's `workers.dev` route and preview URLs are off. Production is served only from its custom domain.
+4. **Account hygiene:**
+   - API tokens are least privilege and per environment. Each has an expiry where practical, and they are rotated on a schedule (`docs/operations/cloudflare-account.md`).
+   - The Cloudflare login has two-factor authentication, and the account has no other members.
+   - Usage and billing alerts are set (D-033).
+
+**Resource names:**
+
+| Resource            | Staging                       | Production                       |
+| ------------------- | ----------------------------- | -------------------------------- |
+| Worker              | `dar-alwaqar-api-staging`     | `dar-alwaqar-api-production`     |
+| D1                  | `dar-alwaqar-staging`         | `dar-alwaqar-production`         |
+| R2, files           | `dar-alwaqar-staging-files`   | `dar-alwaqar-production-files`   |
+| R2, backups (D-028) | `dar-alwaqar-staging-backups` | `dar-alwaqar-production-backups` |
+
+- Every D1 database and R2 bucket uses `jurisdiction=eu` (D-068, D-071).
+- The account ID is not committed. Commands and CI read it from `CLOUDFLARE_ACCOUNT_ID`.
+- Staging's D1 database and files bucket exist. The production resources and both backup buckets are created by the maintainer.
+
+**Changes to other entries:**
+
+- **D-029** is superseded.
+- **D-033:** its controls apply to the one account.
+- **D-042** no longer depends on D-029. Staging still sits behind Access.
+- **Cost:** about $5/month for the stack, plus a domain later (ARCHITECTURE).
+
+**Revert:** moving staging to its own account later is a new entry, and its cost is a second Workers Paid plan.

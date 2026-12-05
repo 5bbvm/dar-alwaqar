@@ -1,6 +1,7 @@
 // The Worker's configuration (D-058): string vars and secrets only. Bindings (D1, rate limits) never
 // pass through this schema. Errors name the failing keys and issue codes, never the values.
 import { z } from 'zod';
+import { isKeyring } from '../crypto/keyring.ts';
 
 // Workers forbids code generation; zod's JIT is never needed (it would fall back anyway).
 z.config({ jitless: true });
@@ -9,7 +10,11 @@ export const ENVIRONMENTS = ['development', 'staging', 'production'] as const;
 export type Environment = (typeof ENVIRONMENTS)[number];
 
 /** The secrets every environment must declare in `wrangler.jsonc` (`secrets.required`, S14). */
-export const REQUIRED_SECRETS = ['AUTH_THROTTLE_KEY'] as const;
+export const REQUIRED_SECRETS = [
+  'AUTH_THROTTLE_KEY',
+  'MFA_TOTP_KEYS',
+  'MFA_RECOVERY_KEYS',
+] as const;
 
 /** The smallest throttle key: 32 bytes once decoded. */
 const THROTTLE_KEY_MIN_BYTES = 32;
@@ -33,6 +38,22 @@ const isThrottleKey = (value: string): boolean => {
   }
 };
 
+/**
+ * Whether the origin's host can be a deployed WebAuthn RP ID: a registrable domain name, never
+ * `localhost` or an IP literal (WebAuthn L3 §5.1.3 refuses IPs; `localhost` is development only).
+ */
+const isDeployableRpId = (value: string): boolean => {
+  try {
+    const host = new URL(value).hostname;
+    if (host === 'localhost' || host.endsWith('.localhost')) return false;
+    if (host.startsWith('[')) return false;
+    if (/^[0-9.]+$/.test(host)) return false;
+    return host.includes('.');
+  } catch {
+    return false;
+  }
+};
+
 /** Plain variables: checked in `wrangler.jsonc` for every environment by `pnpm contract`. */
 const varsSchema = z
   .object({
@@ -42,11 +63,18 @@ const varsSchema = z
   })
   .refine((vars) => vars.ENVIRONMENT === 'development' || vars.APP_ORIGIN.startsWith('https://'), {
     path: ['APP_ORIGIN'],
+  })
+  // The RP ID derives from APP_ORIGIN; a passkey bound to a wrong RP ID is unusable later.
+  .refine((vars) => vars.ENVIRONMENT === 'development' || isDeployableRpId(vars.APP_ORIGIN), {
+    path: ['APP_ORIGIN'],
   });
 
 /** Secrets: never in `wrangler.jsonc`, so only the Worker's startup validates their values. */
 const secretsSchema = z.object({
   AUTH_THROTTLE_KEY: z.string().refine(isThrottleKey),
+  // Keyrings, `id:base64,...`, first entry current (design §3.6). Separate secrets, never shared.
+  MFA_TOTP_KEYS: z.string().refine((value) => isKeyring(value, 'aes-gcm')),
+  MFA_RECOVERY_KEYS: z.string().refine((value) => isKeyring(value, 'hmac')),
 });
 
 export interface AppConfig {
@@ -55,7 +83,14 @@ export interface AppConfig {
   readonly appOrigin: string;
   /** Base64 key for the per-account throttle's HMAC (rotating it resets every counter). */
   readonly authThrottleKey: string;
+  /** The AES-256-GCM keyring that seals TOTP secrets. */
+  readonly mfaTotpKeys: string;
+  /** The HMAC-SHA-256 keyring for recovery and enrolment codes. */
+  readonly mfaRecoveryKeys: string;
 }
+
+/** The WebAuthn RP ID: the exact host of the app's origin (design §3.4). */
+export const rpIdOf = (appOrigin: string): string => new URL(appOrigin).hostname;
 
 export interface ConfigIssue {
   readonly path: string;
@@ -106,5 +141,7 @@ export function parseConfig(env: unknown): AppConfig {
     environment: vars.data.ENVIRONMENT,
     appOrigin: vars.data.APP_ORIGIN,
     authThrottleKey: secrets.data.AUTH_THROTTLE_KEY,
+    mfaTotpKeys: secrets.data.MFA_TOTP_KEYS,
+    mfaRecoveryKeys: secrets.data.MFA_RECOVERY_KEYS,
   };
 }

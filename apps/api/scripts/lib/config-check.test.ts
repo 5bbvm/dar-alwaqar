@@ -12,7 +12,7 @@ const valid: ResolvedWorkerConfig = {
   vars: { ENVIRONMENT: 'staging', APP_ORIGIN: 'https://staging.example.com' },
   send_metrics: false,
   limits: { cpu_ms: 80 },
-  secrets: { required: ['AUTH_THROTTLE_KEY'] },
+  secrets: { required: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS'] },
   ratelimits: [
     { name: 'LOGIN_IP_LIMITER', namespace_id: '1001', simple: { limit: 60, period: 60 } },
   ],
@@ -31,6 +31,8 @@ describe('configProblems', () => {
       'send_metrics must be false',
       'limits.cpu_ms must be set (D-033)',
       'secrets.required must list AUTH_THROTTLE_KEY',
+      'secrets.required must list MFA_TOTP_KEYS',
+      'secrets.required must list MFA_RECOVERY_KEYS',
       'the LOGIN_IP_LIMITER rate limit is missing (S16)',
       'observability.enabled must be true',
       'observability.logs.invocation_logs must be false (D-060)',

@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config';
 // The plugin looks for the Worker's required secrets in the environment (or .dev.vars / .env). A key
 // generated for this run satisfies it without writing a secret anywhere (D-058).
 process.env['AUTH_THROTTLE_KEY'] ??= randomBytes(32).toString('base64');
+process.env['MFA_TOTP_KEYS'] ??= `t1:${randomBytes(32).toString('base64')}`;
+process.env['MFA_RECOVERY_KEYS'] ??= `r1:${randomBytes(32).toString('base64')}`;
 
 // Coverage thresholds (D-048), measured with Istanbul (D-057). Web thresholds are set in T0.7.
 const backendThresholds = { lines: 90, functions: 90, statements: 90, branches: 85 };

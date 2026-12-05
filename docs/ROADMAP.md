@@ -89,12 +89,24 @@ Status: ☐ todo · ◐ in progress · ☑ done
 - **Goal:** admin MFA with recovery (D-039). The MFA design goes to the maintainer before it is built.
 - **Acceptance:** the MFA and recovery requirements in ARCHITECTURE.md §Security item 1 and D-039 are demonstrated by tests, including the failure paths.
 
-### ☐ T0.6 Authorization and audit
+### ☐ T0.6 Authorization and audit (built; merges once the maintainer approves Q3 and Q4)
 
 - **Goal:** build the authorization layer (role plus ownership) and the audit trail, both reusable by every module, with a reusable test helper for the access matrix.
 - **Acceptance:**
   - A sample endpoint proves allowed, denied and foreign-resource cases.
   - Audit entries cannot be altered by the application.
+- **Done:** D-086 to D-089. Erasure (`active → anonymised`, `active → deleted`) is implemented as a service; no endpoint yet.
+- **Follow-ups:**
+  - The admin erasure endpoint and screen, with the last-admin rule (an erasure must not remove the last admin).
+  - Q6: the transitions beyond the two implemented (for example `anonymised → deleted`) are open and refused.
+  - An index on `audit_log (subject_id, action)` when the admin view needs it.
+  - **T0.8 blocker:** a way to re-apply erasures after a restore in production. Today it cannot be done there: there is no endpoint, and maintenance scripts may not import modules (`docs/operations/erasure.md`).
+  - T0.8: the audit digest.
+  - The first caller of `grantRole`/`revokeRole` registers `account.role_granted` and `account.role_revoked`.
+  - T0.5b updates the admin expectations in the access matrix (401 today).
+  - Q3 and Q4 (D-087) await the maintainer's approval (T3); the pull request merges only after that.
+  - Two erasures of the same person in the same millisecond and mode would record two audit entries (no data survives, no transition is bypassed; no route can trigger it). Fix it together with Q6, inside the audit module so `people` never reads `audit_log`.
+  - The `(subject_id, action)` index above also serves the failure-pattern dedup query, which scans `audit_log` today (at most once per account per day).
 
 ### ☐ T0.7 Web foundation
 

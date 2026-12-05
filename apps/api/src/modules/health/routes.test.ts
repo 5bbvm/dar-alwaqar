@@ -8,7 +8,7 @@ const app = createApp(NO_DB_DEPS, { logSink: () => {} });
 
 describe('GET /api/health', () => {
   it('is declared public', () => {
-    expect(declaredRoutes().get(routeKey('get', '/api/health'))).toBe('public');
+    expect(declaredRoutes().get(routeKey('get', '/api/health'))).toEqual({ access: 'public' });
   });
 
   it('allows an anonymous caller and reveals nothing beyond liveness', async () => {

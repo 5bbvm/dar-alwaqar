@@ -606,6 +606,7 @@ Login codes are printed on paper, so a hard lock would let anyone deliberately l
 - **Throttling:** 5 free attempts, then delays that double from 1 minute to a 15-minute cap. That limits guessing to about 96 attempts a day per account. The counter resets on a successful login or after 24 hours without a failure.
 - **Alert (T2 threshold):** when an existing account reaches 20 failures within a rolling 24 hours, one `account.failure_pattern` audit entry is written per 24 hours. The admin view shows it once it exists. Unknown codes are only logged.
 - Supersedes the hard-lock-at-100 option in the batch-1 plan draft.
+- **Note (T0.6, D-087):** `account.locked` and `account.unlocked` are not written, because nothing locks; `account.failure_pattern` is the alert.
 
 ## D-076: Breached passwords: offline top-100k list only
 
@@ -666,3 +667,36 @@ Argon2id wasm (T0.5a) and the MFA libraries (T0.5b) do not fit under 150 KB gzip
 ## D-085: Breached-password data load is a T0.8 blocker (note on D-076)
 
 - The checker, the table (empty, migration 0003) and the generator (`apps/api/scripts/blocklist.ts`, pinned `--sha256`, output `NNNN_password_blocklist_data.sql`) ship in T0.5a. The list itself needs the maintainer's approval of its source and a download, so it is not loaded. Until it is, only the context rules apply. The load must happen before the first deploy that accepts real users.
+
+## D-086: Deny-by-default access declaration and ownership policies (T0.6)
+
+- **Declaration:** every route declares `access: 'public'` or `{ roles, ownership, duringPasswordChange?, reauthWithinMs? }`. A route with path parameters must name an ownership policy; `ownership: { none: reason }` is allowed only without path parameters and with a non-empty reason. Empty, duplicate or unknown roles, and a missing ownership, fail at load time. The guard order is 401, forced password change, role (403), re-authentication.
+- **Ownership:** `ownershipPolicy` and `requireOwned` live in `platform/http/ownership.ts`. A resource the caller may not reach answers 404, the same as a missing one, so IDs cannot be probed.
+- **Matrix:** access cases are data in a module's `access.cases.ts`, run by one runner (`access-matrix.test.ts`); `route-inventory.test.ts` fails when a route has no cases. Cases for admin expect 401 until T0.5b lifts the admin-login refusal.
+- **Roles and sessions:** `grantRole`, `revokeRole` and `eraseAccount` each delete the account's sessions in the same batch. A source scan (`roles-guard.node.test.ts`) fails on any other writer of `account_roles`.
+- **Revert:** relax the declaration type; the load-time checks and the matrix are the safety net and go with it.
+
+## D-087: The audit module (T0.6; Q3 and Q4 provisional, pending maintainer approval, T3)
+
+- `modules/audit` owns `audit_log` (migration 0004): STRICT, append-only. `details` is valid JSON of at most 1024 characters (SQLite `length()` counts characters), built only from typed `detail` builders (ids, enums, ints, booleans, times), so free text and personal data cannot enter. `actor_id` is null (maintenance) or a 32-character hex ID.
+- **Append-only in the database:** triggers abort `UPDATE` and `DELETE`. **Provisional (Q3):** a third trigger aborts `INSERT OR REPLACE` over an existing ID, which would otherwise bypass the other two. **Provisional (Q4):** the exact columns, CHECK constraints and the 1024-character cap.
+- **Actions (Q9; T2, flagged for veto):** `account.created`, `account.password_changed`, `account.failure_pattern`, `session.role_switched`, `person.anonymised`, `person.deleted`. `account.locked` and `account.unlocked` are dropped (D-075 has no lock); `account.failure_pattern` is the alert. `account.role_granted` and `account.role_revoked` are registered by the first caller of `grantRole`/`revokeRole`.
+- **Failure pattern (Q8; T2, flagged for veto):** written as a second guarded write from login and reauth, at most once per 24 hours (`FAILURE_PATTERN_DEDUP_MS`). It records an observed outcome, not a change. If the write fails, the 401 still goes out and an `audit.write_failed` event is logged, so a database fault never turns a wrong password into a 500 that only existing accounts can produce.
+- In the Worker, the only code that writes `audit_log` is one `INSERT` in the audit repository, enforced by `sql-scan.node.test.ts`. The one other writer is the first-admin bootstrap maintenance command (`scripts/lib/bootstrap.ts`), which records `account.created`; scripts are outside the scan and are reviewed. `auditEntry` also refuses a subject, actor or request ID that is not a 128-bit hex ID, so no name can reach the ID columns. Application SQL never contains DROP, ALTER, PRAGMA or REPLACE (R3), so the triggers cannot be removed by a code path.
+- **Revert:** a new migration is required (forward-only); the module can be left in place unused.
+
+## D-088: Batch contributions and `auditEntry` (T0.6)
+
+- A service that changes data and must audit it builds its statements and an `auditEntry(scope, entry, { onlyIf, subject })` statement, and commits both in one `Database.commit` (one D1 `batch()`), so the change and its audit row stand or fall together.
+- `onlyIf` is a guard in the INSERT's `WHERE` (for example `sessionExists`), not `changes()`, so an earlier statement that matched nothing writes no audit row (R2). `subject` may be a scalar subselect whose NOT NULL abort rolls the batch back when a race changed the row (R1).
+- **Revert:** services may call the audit repository's input type directly; the pattern is a convention enforced by tests, not by types.
+
+## D-089: The erasure contract (T0.6; T2 items flagged)
+
+- **Transitions:** only `active → anonymised` and `active → deleted` are implemented (D-070). Every other transition, including repeats and `anonymised → deleted` (Q6, open), is refused with `ErasureRefusedError('transition_not_allowed')`, fail closed, with no write and no audit row.
+- **One batch:** `people` (`markErased`, guarded `status = 'active'`), every participant's statements, and the audit entry commit in one `batch()`; any failure rolls back all of it. This was proven first (gate test in `d1-behaviour.test.ts`) and again on the real schema (`erasure.test.ts`).
+- **Participants:** `platform/erasure/participant.ts` is the port: a name, the person-linked columns it owns (kinds `subject`, `actor`, `reference`), and `anonymise`/`hardDelete` statement builders. `accounts` and `audit` are the participants today. Names must be unique machine names (`NAME_PATTERN`: lowercase letters, digits and hyphens), checked by character set rather than against a list, so a new participant needs no edit to the audit module (T2, flagged; changed after the implementation review).
+- **Coverage check:** `erasure-coverage.test.ts` reads `pragma_foreign_key_list` over the migrated schema and fails when a column that references `people` is not claimed by a participant. `erasure-scan.test.ts` plants a marker in every claimed column and proves erasure removes or detaches it.
+- **Places (T2, flagged):** `platform/erasure` (may import `platform/db`); a `test-support` place kind inside each module (`modules/<m>/`), holding exactly two file names: `access.cases.ts` (D-086) and `erasure.fixture.workerd.ts`, imported only by tests and `testing/`; `testing/` helpers may import the root devDependencies (Vitest lives there), like test files.
+- **D-084 amendment (T2, flagged):** `apps/api/scripts/lib/bootstrap.test.ts` may import the audit module's `model.ts`, to validate the `account.created` entry the bootstrap writes against its registered `details` schema.
+- **Revert:** new participants and transitions are additions; narrowing needs a new entry.

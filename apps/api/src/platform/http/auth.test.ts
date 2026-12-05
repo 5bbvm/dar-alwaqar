@@ -89,7 +89,7 @@ describe('the access guard', () => {
         passwordHasher: probe.spy,
         loginIpLimiter: probe.limiter,
       },
-      { logSink: () => {} },
+      { logSink: () => {}, extraModules: [testModule] },
     );
     recorder.reads.length = 0;
     await send(app, '/api/auth/me', { token });
@@ -97,6 +97,23 @@ describe('the access guard', () => {
       text.includes('FROM sessions s JOIN accounts'),
     );
     expect(sessionReads).toHaveLength(1);
+    // A role-checked route with an ownership policy adds no read for authorization: the session
+    // read, plus the resource's own read (the policy is its predicate), and nothing else.
+    recorder.reads.length = 0;
+    const own = await send(app, `/api/test/records/${account.personId}`, { token });
+    expect(own.status).toBe(200);
+    expect(
+      recorder.reads.filter((text) => text.includes('FROM sessions s JOIN accounts')),
+    ).toHaveLength(1);
+    expect(recorder.reads).toHaveLength(2);
+    // A role the route refuses is answered from the session read alone.
+    const parent = await probe.account({ roles: ['parent'] });
+    const parentToken = await seedSession(sharedDb, { personId: parent.personId, role: 'parent' });
+    recorder.reads.length = 0;
+    expect(
+      (await send(app, `/api/test/records/${parent.personId}`, { token: parentToken })).status,
+    ).toBe(403);
+    expect(recorder.reads).toHaveLength(1);
     recorder.reads.length = 0;
     await send(app, '/api/auth/me', { headers: { Cookie: '__Host-session=malformed' } });
     expect(recorder.reads).toEqual([]);

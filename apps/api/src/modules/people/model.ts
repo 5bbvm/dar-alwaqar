@@ -7,6 +7,13 @@ export type Gender = (typeof GENDERS)[number];
 export const PERSON_STATUSES = ['active', 'anonymised', 'deleted'] as const;
 export type PersonStatus = (typeof PERSON_STATUSES)[number];
 
+/**
+ * How a person is erased (D-070). `anonymise` keeps the subject history linked with its free text
+ * cleared; `hard_delete` also removes the rows where the person is the data subject.
+ */
+export const ERASURE_MODES = ['anonymise', 'hard_delete'] as const;
+export type ErasureMode = (typeof ERASURE_MODES)[number];
+
 export const FULL_NAME_MAX_LENGTH = 200;
 
 /** Name and gender are required for every person (DOMAIN). No control characters. */

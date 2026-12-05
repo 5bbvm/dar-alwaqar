@@ -71,16 +71,22 @@ export interface Fixture {
   events(): Record<string, unknown>[];
 }
 
+export interface FixtureOptions {
+  /** The database the app uses (for example a recording wrapper). Seeding and reads use the real one. */
+  readonly appDb?: Database;
+}
+
 export function createFixture(
   accounts: AccountsOptions = { maxHashesInFlight: 16 },
   extraModules: readonly ApiModule[] = [],
+  options: FixtureOptions = {},
 ): Fixture {
   const config = testConfig();
   const spy = spyHasher();
   const limiter = fakeLimiter();
   const lines: string[] = [];
   const app = createApp(
-    { config, db: sharedDb, passwordHasher: spy, loginIpLimiter: limiter },
+    { config, db: options.appDb ?? sharedDb, passwordHasher: spy, loginIpLimiter: limiter },
     {
       logSink: (_level, line) => lines.push(line),
       moduleOverrides: { accounts: createAccountsModule(accounts) },

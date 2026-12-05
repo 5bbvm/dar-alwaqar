@@ -386,6 +386,110 @@ describe('helpers', () => {
     expect(apiEdgeAllowed({ kind: 'testing' }, { kind: 'entry-app' })).toBe(false);
   });
 
+  it('lets platform/erasure name platform/db, and no other platform area gains it (D-089)', () => {
+    const db = { kind: 'platform', area: 'db' } as const;
+    expect(apiEdgeAllowed({ kind: 'platform', area: 'erasure' }, db)).toBe(true);
+    for (const area of ['config', 'crypto', 'observability', 'ratelimit', 'audit']) {
+      expect(apiEdgeAllowed({ kind: 'platform', area }, db), area).toBe(false);
+    }
+    expect(
+      check({
+        'apps/api/src/platform/erasure/participant.ts': "import type { S } from '../db/client.ts';",
+      }),
+    ).toEqual([]);
+  });
+
+  it('knows the two test-support files of a module, by exact name (D-089)', () => {
+    expect(classifyApi('modules/a/access.cases.ts')).toEqual({
+      kind: 'test-support',
+      module: 'a',
+    });
+    expect(classifyApi('modules/a/erasure.fixture.workerd.ts')).toEqual({
+      kind: 'test-support',
+      module: 'a',
+      workerd: true,
+    });
+    expect(classifyApi('modules/a/other.cases.ts')).toBeUndefined();
+    expect(classifyApi('modules/a/erasure.fixture.ts')).toBeUndefined();
+    expect(classifyApi('modules/a/sub/access.cases.ts')).toBeUndefined();
+  });
+
+  it('lets only tests and testing/ import a test-support file (D-089)', () => {
+    const cases = 'apps/api/src/modules/alpha/access.cases.ts';
+    expect(
+      check({
+        [cases]: 'export const x = 1;',
+        'apps/api/src/route-inventory.test.ts':
+          "import { x } from './modules/alpha/access.cases.ts';",
+        'apps/api/src/testing/runner.ts': "import { x } from '../modules/alpha/access.cases.ts';",
+      }),
+    ).toEqual([]);
+    for (const [importer, specifier] of [
+      ['apps/api/src/modules/alpha/service.ts', './access.cases.ts'],
+      ['apps/api/src/modules/alpha/routes.ts', './access.cases.ts'],
+      ['apps/api/src/modules/alpha/index.ts', './access.cases.ts'],
+      ['apps/api/src/modules/beta/service/helpers.ts', '../../alpha/access.cases.ts'],
+      ['apps/api/src/platform/http/types.ts', '../../modules/alpha/access.cases.ts'],
+      ['apps/api/src/app.ts', './modules/alpha/access.cases.ts'],
+    ] as const) {
+      const violations = check({
+        [cases]: 'export const x = 1;',
+        [importer]: `import { x } from '${specifier}';`,
+      });
+      expect(
+        violations.some((line) => line.includes(`${specifier}: import not allowed`)),
+        importer,
+      ).toBe(true);
+    }
+  });
+
+  it('gives a test-support file the same reach as a test helper, and the workerd one cloudflare:*', () => {
+    const fixture = 'apps/api/src/modules/alpha/erasure.fixture.workerd.ts';
+    const source = [
+      "import { env } from 'cloudflare:workers';",
+      "import { m } from './model.ts';",
+      "import { s } from './index.ts';",
+      "import { t } from '../../testing/fixtures.ts';",
+      "import { d } from '../../platform/db/client.ts';",
+      "import { b } from '../beta/index.ts';",
+    ].join('\n');
+    // A fixture may use its own layers, any module's entry, testing/ and platform.
+    expect(check({ [fixture]: source })).toEqual([]);
+    expect(
+      check({
+        'apps/api/src/modules/alpha/access.cases.ts': "import { env } from 'cloudflare:workers';",
+      }),
+    ).toEqual([
+      'apps/api/src/modules/alpha/access.cases.ts → cloudflare:workers: only the Worker entry (and tests) may import cloudflare:* (D-062)',
+    ]);
+    expect(
+      apiEdgeAllowed(
+        { kind: 'test-support', module: 'a', workerd: true },
+        { kind: 'layer', module: 'b', layer: 'model' },
+      ),
+    ).toBe(false);
+    expect(apiEdgeAllowed({ kind: 'test-support', module: 'a' }, { kind: 'entry-app' })).toBe(
+      false,
+    );
+    expect(
+      apiEdgeAllowed({ kind: 'test-support', module: 'a', workerd: true }, { kind: 'entry-app' }),
+    ).toBe(true);
+  });
+
+  it('lets a testing/ helper (the access-matrix runner) use Vitest, and nothing else outside tests (D-089)', () => {
+    const source = "import { it } from 'vitest';";
+    expect(check({ 'apps/api/src/testing/runner.workerd.ts': source })).toEqual([]);
+    for (const file of [
+      'apps/api/src/modules/alpha/access.cases.ts',
+      'apps/api/src/modules/alpha/service.ts',
+      'apps/api/src/platform/http/types.ts',
+    ]) {
+      expect(check({ [file]: source }), file).toEqual([
+        `${file} → vitest: package vitest is not declared in apps/api/package.json (D-062)`,
+      ]);
+    }
+  });
+
   it('reports each cycle once', () => {
     const edges = new Map([
       ['a', new Set(['b'])],

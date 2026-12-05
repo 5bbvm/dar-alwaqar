@@ -2,6 +2,7 @@
 // `__Host-` prefixed (Secure, Path=/, no Domain), HttpOnly and SameSite=Lax. Resolution reads the
 // database at most once per request and only when a route asks for it, so public routes such as
 // health never touch D1.
+import type { Role } from '@dar-alwaqar/shared';
 import type { MiddlewareHandler } from 'hono';
 import { getCookie } from 'hono/cookie';
 import type { AuthState, Principal, SessionResolver } from './principal.ts';
@@ -48,13 +49,19 @@ export function sessionContext(resolver: SessionResolver): MiddlewareHandler<App
 }
 
 export interface GuardOptions {
+  /** The roles allowed: the session's active role must be one of them (D-086). */
+  readonly roles: readonly Role[];
   /** Let a caller who must still change their password through (logout, me, the change itself). */
   readonly duringPasswordChange: boolean;
   /** Require the password to have been proven within this many milliseconds. */
   readonly reauthWithinMs?: number | undefined;
 }
 
-/** Guard for `authenticated` routes: 401 without a session, 403 while a password change is owed. */
+/**
+ * Guard for `authenticated` routes. The order is fixed: 401 without a session, 403 while a password
+ * change is owed, 403 for a role the route does not allow, 403 for a stale re-authentication. The
+ * role comes from the session lookup, so the check costs no extra read.
+ */
 export function accessGuard(options: GuardOptions): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const principal = await c.var.auth.principal();
@@ -65,6 +72,7 @@ export function accessGuard(options: GuardOptions): MiddlewareHandler<AppEnv> {
     if (principal.mustChangePassword && !options.duringPasswordChange) {
       throw new AppError(403, 'password_change_required');
     }
+    if (!options.roles.includes(principal.activeRole)) throw new AppError(403, 'forbidden');
     if (options.reauthWithinMs !== undefined)
       requireRecentReauth(principal, options.reauthWithinMs);
     c.set('principal', principal);

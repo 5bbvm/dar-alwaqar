@@ -1,0 +1,34 @@
+// Every access-case table in one list (D-086): each module's `access.cases.ts`, plus the reference
+// endpoint's, which lives in the test module. The route inventory requires a table for every route
+// the app serves, and `access-matrix.test.ts` runs exactly these tables, so nothing else can create
+// matrix tests.
+import { accountsAccessCases } from '../modules/accounts/access.cases.ts';
+import { healthAccessCases } from '../modules/health/access.cases.ts';
+import type { RouteAccessCases } from './access-matrix.ts';
+
+/** The reference endpoint of the matrix: teacher and student, policy `test-records.self`. */
+export const testRecordAccessCases: readonly RouteAccessCases[] = [
+  {
+    route: 'GET /api/test/records/{ownerId}',
+    cases: (['teacher', 'student'] as const).flatMap((role) => [
+      {
+        kind: 'own' as const,
+        role,
+        request: { path: '/api/test/records/{self}' },
+        status: 200,
+      },
+      { kind: 'foreign' as const, role, request: { path: '/api/test/records/{other}' } },
+    ]),
+  },
+];
+
+/** The tables of the routes the production app serves. */
+export const PRODUCTION_ACCESS_CASES: readonly RouteAccessCases[] = [
+  ...healthAccessCases,
+  ...accountsAccessCases,
+];
+
+export const ALL_ACCESS_CASES: readonly RouteAccessCases[] = [
+  ...PRODUCTION_ACCESS_CASES,
+  ...testRecordAccessCases,
+];

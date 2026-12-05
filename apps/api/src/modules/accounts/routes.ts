@@ -1,5 +1,6 @@
 // The authentication endpoints (T0.5a). Handlers stay thin: they validate, call the service and set
 // the cookie. Every response that carries a cookie is a session being installed or cleared.
+import { ROLES } from '@dar-alwaqar/shared';
 import type { z } from '@hono/zod-openapi';
 import { clearedSessionCookie, requirePrincipal, sessionCookie } from '../../platform/http/auth.ts';
 import { defineRoute } from '../../platform/http/define-route.ts';
@@ -52,8 +53,11 @@ export const logoutRoute = defineRoute({
 export const meRoute = defineRoute({
   method: 'get',
   path: '/api/auth/me',
-  access: 'authenticated',
-  duringPasswordChange: true,
+  access: {
+    roles: ROLES,
+    ownership: { none: "reads only the caller's own account, taken from the session" },
+    duringPasswordChange: true,
+  },
   summary: 'The signed-in user',
   responses: {
     200: {
@@ -66,9 +70,12 @@ export const meRoute = defineRoute({
 export const passwordRoute = defineRoute({
   method: 'post',
   path: '/api/auth/password',
-  access: 'authenticated',
-  duringPasswordChange: true,
-  reauthWithinMs: REAUTH_WINDOW_MS,
+  access: {
+    roles: ROLES,
+    ownership: { none: "changes only the caller's own password, taken from the session" },
+    duringPasswordChange: true,
+    reauthWithinMs: REAUTH_WINDOW_MS,
+  },
   summary: 'Change the password (needs a recent re-authentication)',
   request: { body: body(ChangePasswordRequestSchema) },
   responses: signedIn,
@@ -77,7 +84,10 @@ export const passwordRoute = defineRoute({
 export const roleRoute = defineRoute({
   method: 'post',
   path: '/api/auth/role',
-  access: 'authenticated',
+  access: {
+    roles: ROLES,
+    ownership: { none: "switches only the caller's own session, to a role the account holds" },
+  },
   summary: 'Switch the active role, rotating the session',
   request: { body: body(SwitchRoleRequestSchema) },
   responses: signedIn,
@@ -86,8 +96,11 @@ export const roleRoute = defineRoute({
 export const reauthRoute = defineRoute({
   method: 'post',
   path: '/api/auth/reauth',
-  access: 'authenticated',
-  duringPasswordChange: true,
+  access: {
+    roles: ROLES,
+    ownership: { none: "proves only the caller's own password, taken from the session" },
+    duringPasswordChange: true,
+  },
   summary: 'Prove the password again before a sensitive action',
   request: { body: body(ReauthRequestSchema) },
   responses: signedIn,

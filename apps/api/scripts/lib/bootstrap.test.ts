@@ -1,9 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
+import { AUDIT_ACTIONS } from '../../src/modules/audit/model.ts';
 import { createPasswordHasher } from '../../src/platform/crypto/password-hasher.ts';
 import { sql } from '../../src/platform/db/sql.ts';
 import {
@@ -73,19 +75,76 @@ describe('buildBootstrapStatements', () => {
     loginCode: '12345678',
     passwordHash: '$argon2id$synthetic',
     now: 1,
+    requestId: 'b'.repeat(32),
   };
-  it('guards every insert with "no admin exists", and binds every value', () => {
+  it('guards the three creating inserts with "no admin exists", and binds every value', () => {
     const statements = buildBootstrapStatements(input);
-    expect(statements).toHaveLength(3);
-    for (const statement of statements) {
+    expect(statements).toHaveLength(4);
+    for (const statement of statements.slice(0, 3)) {
       expect(statement.text).toContain(
         "NOT EXISTS (SELECT 1 FROM account_roles WHERE role = 'admin')",
       );
-      expect(statement.text).not.toContain('Hostile');
     }
+    for (const statement of statements) expect(statement.text).not.toContain('Hostile');
     // The same "login code never issued" guard sits on the person insert, so no orphan person is left.
-    for (const statement of statements) expect(statement.text).toContain('retired_login_codes');
+    for (const statement of statements.slice(0, 3)) {
+      expect(statement.text).toContain('retired_login_codes');
+    }
+    // The audit entry is guarded by the role and by "no creation entry for this person yet".
+    const audit = statements[3]?.text ?? '';
+    expect(audit).toContain('INSERT INTO audit_log');
+    expect(audit).toContain('account.created');
+    expect(audit).toContain('NOT EXISTS (SELECT 1 FROM audit_log');
+    expect(audit).toContain("role = 'admin'");
     expect(renderBootstrapSql(input)).toContain("'O''Hostile''); DROP TABLE accounts; --'");
+  });
+});
+
+describe('the audit statement against the real schema', () => {
+  const migrations = join(import.meta.dirname, '..', '..', 'migrations');
+  const input = {
+    personId: 'c'.repeat(32),
+    name: 'Test Admin',
+    gender: 'female' as const,
+    loginCode: '87654321',
+    passwordHash: '$argon2id$synthetic',
+    now: 5,
+    requestId: 'd'.repeat(32),
+  };
+
+  function migrated(): DatabaseSync {
+    const db = new DatabaseSync(':memory:');
+    db.exec('PRAGMA foreign_keys = ON');
+    for (const file of readdirSync(migrations)
+      .filter((name) => name.endsWith('.sql'))
+      .sort()) {
+      db.exec(readFileSync(join(migrations, file), 'utf8'));
+    }
+    return db;
+  }
+  const count = (db: DatabaseSync, table: string): unknown =>
+    (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
+
+  it('writes one entry, and a second run of the same file writes none and changes nothing', () => {
+    const db = migrated();
+    const file = renderBootstrapSql(input);
+    db.exec(file);
+    db.exec(file);
+    expect(count(db, 'audit_log')).toBe(1);
+    expect(count(db, 'people')).toBe(1);
+    expect(count(db, 'account_roles')).toBe(1);
+    expect(db.prepare('SELECT actor_id, request_id FROM audit_log').get()).toEqual({
+      actor_id: null,
+      request_id: input.requestId,
+    });
+  });
+
+  it('writes no entry when the creating inserts were refused (an admin exists already)', () => {
+    const db = migrated();
+    db.exec(renderBootstrapSql(input));
+    db.exec(renderBootstrapSql({ ...input, personId: 'e'.repeat(32), loginCode: '11112222' }));
+    expect(count(db, 'people')).toBe(1);
+    expect(count(db, 'audit_log')).toBe(1);
   });
 });
 
@@ -182,6 +241,19 @@ describe('bootstrapAdmin against a local database', () => {
     expect(query('SELECT count(*) AS n FROM people')).toBe(1);
     expect(query('SELECT full_name FROM people')).toBe(HOSTILE_NAME);
     expect(query('SELECT must_change_password FROM accounts')).toBe(1);
+    // One audit entry, written once (the second run changed nothing): no actor, a maintenance
+    // request ID, and details that parse against the audit module's own schema.
+    expect(query('SELECT count(*) AS n FROM audit_log')).toBe(1);
+    expect(query('SELECT action FROM audit_log')).toBe('account.created');
+    expect(query('SELECT actor_id IS NULL AS n FROM audit_log')).toBe(1);
+    expect(query('SELECT subject_id = (SELECT id FROM people) AS n FROM audit_log')).toBe(1);
+    expect(String(query('SELECT request_id FROM audit_log'))).toMatch(/^[0-9a-f]{32}$/);
+    expect(
+      AUDIT_ACTIONS['account.created'].details.safeParse(
+        JSON.parse(String(query('SELECT details FROM audit_log'))),
+      ).success,
+    ).toBe(true);
+    expect(query('SELECT subject_type FROM audit_log')).toBe('person');
     // The stored hash verifies against the printed password, and the password is not stored in the clear.
     const stored = String(query('SELECT password_hash FROM accounts'));
     expect(stored).not.toContain(first.password);

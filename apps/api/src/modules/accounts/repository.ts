@@ -72,17 +72,20 @@ export interface StoredAccount {
 export interface Charge {
   readonly consecutiveFailures: number;
   readonly windowFailures: number;
+  readonly windowStartedAt: number;
   readonly alertedAt: number | null;
 }
 
 const ChargeSchema = z.object({
   consecutiveFailures: z.number().int(),
   windowFailures: z.number().int(),
+  windowStartedAt: z.number().int(),
   alertedAt: z.number().int().nullable(),
 });
 
 const DelaySchema = z.object({ delayUntil: z.number().int() });
 const PersonOnly = z.object({ personId: z.string() });
+const LoginCodeOnly = z.object({ loginCode: z.string() });
 const Present = z.object({ present: z.literal(1) });
 
 const SESSION_COLUMNS = sql`id_hash, person_id, active_role, created_at, last_seen_at, idle_expires_at, absolute_expires_at, reauth_at`;
@@ -146,6 +149,15 @@ export function createAccountsRepository(db: Database) {
       return row !== null;
     },
 
+    /** The account's login code whatever its status (erasure retires it), or null with no account. */
+    async findLoginCode(personId: string): Promise<string | null> {
+      const row = await db.first(
+        sql`SELECT login_code AS loginCode FROM accounts WHERE person_id = ${personId}`,
+        LoginCodeOnly,
+      );
+      return row === null ? null : row.loginCode;
+    },
+
     // ---- The login throttle (D-075) ----
 
     /**
@@ -180,7 +192,8 @@ export function createAccountsRepository(db: Database) {
               updated_at = ${now}
             WHERE login_throttle.delay_until <= ${now}
             RETURNING consecutive_failures AS consecutiveFailures,
-                      window_failures AS windowFailures, alerted_at AS alertedAt`,
+                      window_failures AS windowFailures, window_started_at AS windowStartedAt,
+                      alerted_at AS alertedAt`,
         ChargeSchema,
       );
     },
@@ -243,6 +256,10 @@ export function createAccountsRepository(db: Database) {
       return row === null ? null : row.personId;
     },
 
+    /** A condition: the session row exists (guards an audit entry that records its creation). */
+    sessionExists: (idHash: string): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM sessions WHERE id_hash = ${idHash})`,
+
     deleteSessionStatement: (idHash: string): SqlStatement =>
       sql`DELETE FROM sessions WHERE id_hash = ${idHash}`,
 
@@ -291,6 +308,55 @@ export function createAccountsRepository(db: Database) {
         guarded,
       };
     },
+
+    // ---- Role writers (the only ones outside account creation, T0.6, D-086) ----
+    // A change of roles is a change of privilege, so every one of these deletes the account's
+    // sessions in the same batch (tokens are rotated on any privilege change, batch plan section 9).
+    // `roles-guard.node.test.ts` fails on any other writer of `account_roles`.
+
+    /** Adds a role and ends every session of the account. No service calls it yet (ROADMAP). */
+    grantRole: (personId: string, role: Role): SqlStatement[] => [
+      sql`INSERT INTO account_roles (person_id, role) VALUES (${personId}, ${role})`,
+      sql`DELETE FROM sessions WHERE person_id = ${personId}`,
+    ],
+
+    /**
+     * Removes a role and ends every session of the account. An account's last role is never removed:
+     * a role-less account is unknown to the resolver. The check is made here and again inside the
+     * statement, so a concurrent revoke cannot empty the account.
+     */
+    async revokeRole(personId: string, role: Role): Promise<SqlStatement[]> {
+      const held = await db.all(
+        sql`SELECT role FROM account_roles WHERE person_id = ${personId}`,
+        z.object({ role: RoleSchema }),
+      );
+      if (!held.some((row) => row.role === role)) {
+        throw new Error('The account does not hold that role.');
+      }
+      if (held.length < 2) throw new Error("An account's last role cannot be revoked.");
+      return [
+        sql`DELETE FROM account_roles WHERE person_id = ${personId} AND role = ${role}
+              AND (SELECT count(*) FROM account_roles WHERE person_id = ${personId}) > 1`,
+        sql`DELETE FROM sessions WHERE person_id = ${personId}`,
+      ];
+    },
+
+    /**
+     * Erasure (D-089): moves the login code to `retired_login_codes` (a code is never reused), then
+     * deletes the throttle row (keyed by the code's HMAC), the sessions, the roles and the account.
+     * Anonymising and hard deleting are the same here: an account holds no subject history.
+     */
+    // Always every person-keyed statement, even when no account was found at read time: an account
+    // created between the read and the commit is still erased. Only the throttle row needs the code.
+    eraseAccount: (personId: string, codeHmac: string | null): SqlStatement[] => [
+      sql`INSERT INTO retired_login_codes (code) SELECT login_code FROM accounts WHERE person_id = ${personId}`,
+      ...(codeHmac === null ? [] : [sql`DELETE FROM login_throttle WHERE code_hmac = ${codeHmac}`]),
+      sql`DELETE FROM sessions WHERE person_id = ${personId}`,
+      sql`DELETE FROM account_roles WHERE person_id = ${personId}`,
+      sql`DELETE FROM accounts WHERE person_id = ${personId}`,
+    ],
+
+    // ---- End of the role writers ----
 
     /**
      * Opportunistic cleanup inside a write batch (S9): at most `HOUSEKEEPING_LIMIT` expired sessions

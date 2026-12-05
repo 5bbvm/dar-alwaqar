@@ -41,13 +41,21 @@ export type ApiPlace =
   | { readonly kind: 'module-index'; readonly module: string }
   | { readonly kind: 'layer'; readonly module: string; readonly layer: Layer }
   // `workerd`: a `*.workerd.ts` helper, which builds on the Workers runtime (D-084).
-  | { readonly kind: 'testing'; readonly workerd?: true };
+  | { readonly kind: 'testing'; readonly workerd?: true }
+  // A module's test-support file (D-089): access cases, or an erasure fixture. Imported only by
+  // tests and `testing/`; `workerd` marks the fixture, which builds on the Workers runtime.
+  | { readonly kind: 'test-support'; readonly module: string; readonly workerd?: true };
 
 const TEST_FILE = /\.test\.ts$/;
 /** Vitest setup files under `testing/`, which may import `cloudflare:*` like tests (D-072). */
 const SETUP_FILE = /^testing\/[a-z0-9-]+\.setup\.ts$/;
 /** Workers-runtime test helpers under `testing/`: `cloudflare:*` and the app, like tests (D-084). */
 const WORKERD_FILE = /^testing\/[a-z0-9-]+\.workerd\.ts$/;
+/** The two kinds of test-support file a module may hold, by exact name (D-089). */
+const ACCESS_CASES_FILE = 'access.cases.ts';
+const ERASURE_FIXTURE_FILE = 'erasure.fixture.workerd.ts';
+/** A module's erasure fixture builds on the Workers runtime, like a `testing/*.workerd.ts` helper. */
+const MODULE_WORKERD_FILE = /^modules\/[a-z][a-z0-9-]*\/erasure\.fixture\.workerd\.ts$/;
 /** What `apps/api/migrations/` may hold (D-072): migrations, the lock and a README, no folders. */
 const MIGRATIONS_DIR = 'apps/api/migrations/';
 const MIGRATION_ENTRY = /^(?:\d{4}_[a-z0-9_]+\.sql|migrations\.lock\.json|README\.md)$/;
@@ -67,6 +75,12 @@ export function classifyApi(relative: string): ApiPlace | undefined {
   }
   if (top === 'modules' && second !== undefined && /^[a-z][a-z0-9-]*$/.test(second)) {
     if (parts.length === 3 && third === 'index.ts') return { kind: 'module-index', module: second };
+    if (parts.length === 3 && third === ACCESS_CASES_FILE) {
+      return { kind: 'test-support', module: second };
+    }
+    if (parts.length === 3 && third === ERASURE_FIXTURE_FILE) {
+      return { kind: 'test-support', module: second, workerd: true };
+    }
     const layerName = parts.length === 3 ? third?.replace(/\.ts$/, '') : third;
     const layer = LAYERS.find((candidate) => candidate === layerName);
     if (layer !== undefined) {
@@ -119,15 +133,26 @@ export function apiEdgeAllowed(from: ApiPlace, to: ApiPlace): boolean {
       );
     }
     case 'platform':
-      // platform/http names the Database type in AppDeps, the services handed to modules (D-072).
+      // platform/http names the Database type in AppDeps, the services handed to modules (D-072);
+      // platform/erasure names `SqlStatement` in the participant port (D-089).
       return (
-        to.kind === 'platform' && (to.area !== 'db' || from.area === 'db' || from.area === 'http')
+        to.kind === 'platform' &&
+        (to.area !== 'db' || from.area === 'db' || from.area === 'http' || from.area === 'erasure')
       );
     case 'testing':
       return (
         to.kind === 'testing' ||
+        to.kind === 'test-support' ||
         to.kind === 'platform' ||
         to.kind === 'module-index' ||
+        (to.kind === 'entry-app' && from.workerd === true)
+      );
+    case 'test-support':
+      return (
+        to.kind === 'testing' ||
+        to.kind === 'platform' ||
+        to.kind === 'module-index' ||
+        (to.kind === 'layer' && to.module === from.module) ||
         (to.kind === 'entry-app' && from.workerd === true)
       );
   }
@@ -237,7 +262,12 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
         }
         const to = classifyApi(targetRelative);
         if (to === undefined) continue; // reported on the target file itself
-        if (to.kind === 'testing' && !isTest && place?.kind !== 'testing') {
+        if (
+          to.kind === 'testing' &&
+          !isTest &&
+          place?.kind !== 'testing' &&
+          place?.kind !== 'test-support'
+        ) {
           add(specifier, 'testing/ is imported only by tests');
           continue;
         }
@@ -267,7 +297,10 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
           specifier === 'cloudflare:workers';
         const testUse =
           project.structure === 'api' &&
-          (isTest || SETUP_FILE.test(relative) || WORKERD_FILE.test(relative)) &&
+          (isTest ||
+            SETUP_FILE.test(relative) ||
+            WORKERD_FILE.test(relative) ||
+            MODULE_WORKERD_FILE.test(relative)) &&
           (specifier === 'cloudflare:workers' || specifier === 'cloudflare:test');
         if (!entryUse && !testUse)
           add(specifier, 'only the Worker entry (and tests) may import cloudflare:*');
@@ -284,8 +317,11 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
       }
 
       const name = packageName(specifier);
+      // Tests, and the helpers under testing/ that register tests (the access-matrix runner), may
+      // also use the root devDependencies (Vitest lives at the root).
       const declared =
-        project.dependencies.has(name) || (isTest && input.rootDevDependencies.has(name));
+        project.dependencies.has(name) ||
+        ((isTest || place?.kind === 'testing') && input.rootDevDependencies.has(name));
       if (!declared) {
         add(specifier, `package ${name} is not declared in ${project.dir}/package.json`);
         continue;
@@ -321,6 +357,8 @@ function describe(place: ApiPlace | undefined, testOwner: string | null): string
       return `${place.module}/index`;
     case 'platform':
       return `platform/${place.area}`;
+    case 'test-support':
+      return `${place.module}/test-support`;
     default:
       return place.kind;
   }

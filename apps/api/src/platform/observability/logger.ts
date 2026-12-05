@@ -27,12 +27,25 @@ export type LogEvent =
   | { readonly event: 'auth.login_succeeded'; readonly personId: string }
   | { readonly event: 'auth.login_failed'; readonly reason: LoginFailureReason }
   | { readonly event: 'auth.failure_pattern'; readonly personId: string }
+  // The failure-pattern audit entry could not be written; the 401 still goes out (D-075 note).
+  | {
+      readonly event: 'audit.write_failed';
+      readonly action: 'account.failure_pattern';
+      readonly personId: string;
+    }
   | {
       readonly event: 'auth.session_rotated';
       readonly personId: string;
       readonly cause: SessionRotationCause;
     }
-  | { readonly event: 'auth.logged_out'; readonly personId: string | null };
+  | { readonly event: 'auth.logged_out'; readonly personId: string | null }
+  // Erasure (T0.6). The opaque person ID, the mode and a count: never a name, a code or any detail.
+  | {
+      readonly event: 'person.erased';
+      readonly personId: string;
+      readonly mode: 'anonymise' | 'hard_delete';
+      readonly statements: number;
+    };
 
 /** Why a login did not succeed. The response to the client is the same for the credential reasons. */
 export type LoginFailureReason =
@@ -55,8 +68,10 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'auth.login_succeeded': ['personId'],
   'auth.login_failed': ['reason'],
   'auth.failure_pattern': ['personId'],
+  'audit.write_failed': ['action', 'personId'],
   'auth.session_rotated': ['personId', 'cause'],
   'auth.logged_out': ['personId'],
+  'person.erased': ['personId', 'mode', 'statements'],
 };
 
 const LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error'];

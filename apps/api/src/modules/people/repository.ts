@@ -1,6 +1,6 @@
 // Persistence for the `people` table.
 import type { Database } from '../../platform/db/database.ts';
-import { sql } from '../../platform/db/sql.ts';
+import { type SqlStatement, sql } from '../../platform/db/sql.ts';
 import { type Gender, type PersonSummary, PersonSummarySchema } from './model.ts';
 
 export interface PersonRow {
@@ -18,6 +18,32 @@ export function createPeopleRepository(db: Database) {
             VALUES (${person.id}, ${person.fullName}, ${person.gender}, 'active', ${person.now}, ${person.now})`,
       );
     },
+
+    commit: (statements: readonly SqlStatement[]): Promise<readonly number[]> =>
+      db.commit(statements),
+
+    /**
+     * The person's erasure, guarded: it changes the row only while the status is still the legal
+     * predecessor (`active`). Name and gender are cleared, as the table's CHECK requires.
+     */
+    markErased: (
+      id: string,
+      from: 'active',
+      to: 'anonymised' | 'deleted',
+      now: number,
+    ): SqlStatement =>
+      sql`UPDATE people SET status = ${to}, full_name = NULL, gender = NULL, erased_at = ${now},
+                            updated_at = ${now}
+          WHERE id = ${id} AND status = ${from}`,
+
+    /**
+     * A scalar subselect that yields the person's ID only if the erasure above took effect (the status
+     * is the target and `erased_at` is this batch's time). The erasure's audit entry uses it as its
+     * subject: if the guarded UPDATE changed nothing, the subselect is NULL, NOT NULL aborts the
+     * batch, and D1 rolls every participant's statements back (R1).
+     */
+    erasedPersonId: (id: string, status: 'anonymised' | 'deleted', now: number): SqlStatement =>
+      sql`(SELECT id FROM people WHERE id = ${id} AND status = ${status} AND erased_at = ${now})`,
 
     findSummary(id: string): Promise<PersonSummary | null> {
       return db.first(

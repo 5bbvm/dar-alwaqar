@@ -3,18 +3,31 @@
 import { describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
 import { declaredRoutes, routeKey } from './platform/http/define-route.ts';
+import { tableProblems } from './testing/access-matrix.ts';
+import { PRODUCTION_ACCESS_CASES } from './testing/access-registry.ts';
 import { NO_DB_DEPS } from './testing/deps.ts';
 
 /** Routes anyone may call without signing in. Adding one is a reviewed change. */
 const PUBLIC_ROUTES = ['GET /api/health', 'POST /api/auth/login', 'POST /api/auth/logout'];
 
-/** Routes that need a session. Role and ownership rules arrive with T0.6. */
-const AUTHENTICATED_ROUTES = [
-  'GET /api/auth/me',
-  'POST /api/auth/password',
-  'POST /api/auth/reauth',
-  'POST /api/auth/role',
-];
+/**
+ * Routes that need a session, with their roles and ownership kind. Widening a role list or adding a
+ * `none` is a reviewed change to this list (D-086).
+ */
+const ALL_ROLES = 'admin,teacher,parent,student';
+const AUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
+  'GET /api/auth/me': `${ALL_ROLES} none`,
+  'POST /api/auth/password': `${ALL_ROLES} none`,
+  'POST /api/auth/reauth': `${ALL_ROLES} none`,
+  'POST /api/auth/role': `${ALL_ROLES} none`,
+};
+
+/** The roles and ownership kind of a declared route, in the form the lists above use. */
+function describeAccess(key: string): string {
+  const declaration = declaredRoutes().get(key);
+  if (declaration === undefined || declaration.access === 'public') return 'public';
+  return `${[...declaration.roles].sort((a, b) => ALL_ROLES.indexOf(a) - ALL_ROLES.indexOf(b)).join(',')} ${declaration.ownership.kind}`;
+}
 
 const app = createApp(NO_DB_DEPS, { logSink: () => {} });
 const contract = app.getOpenAPI31Document({ openapi: '3.1.0', info: { title: 't', version: '0' } });
@@ -48,14 +61,35 @@ describe('route inventory', () => {
   });
 
   it('has exactly the reviewed public routes', () => {
-    const publicServed = served.filter((key) => declaredRoutes().get(key) === 'public');
+    const publicServed = served.filter((key) => declaredRoutes().get(key)?.access === 'public');
     expect(publicServed.sort()).toEqual([...PUBLIC_ROUTES].sort());
   });
 
-  it('has exactly the reviewed authenticated routes, and no route with another access kind', () => {
-    const authenticated = served.filter((key) => declaredRoutes().get(key) === 'authenticated');
-    expect(authenticated.sort()).toEqual([...AUTHENTICATED_ROUTES].sort());
-    expect(served.length).toBe(PUBLIC_ROUTES.length + AUTHENTICATED_ROUTES.length);
+  it('has exactly the reviewed authenticated routes, with their roles and ownership kind', () => {
+    const authenticated = served.filter(
+      (key) => declaredRoutes().get(key)?.access === 'authenticated',
+    );
+    expect(Object.fromEntries(authenticated.map((key) => [key, describeAccess(key)]))).toEqual(
+      AUTHENTICATED_ROUTES,
+    );
+    expect(served.length).toBe(PUBLIC_ROUTES.length + Object.keys(AUTHENTICATED_ROUTES).length);
+  });
+
+  it('never gives a route with path parameters the "none" ownership', () => {
+    for (const [key, declaration] of declaredRoutes()) {
+      if (declaration.access === 'authenticated' && declaration.ownership.kind === 'none') {
+        expect(key, key).not.toMatch(/\{\w+\}/);
+      }
+    }
+  });
+
+  it('has exactly one complete access-case table for every route the app serves', () => {
+    const tables = PRODUCTION_ACCESS_CASES.map((table) => table.route);
+    expect(new Set(tables).size).toBe(tables.length);
+    expect([...tables].sort()).toEqual([...served].sort());
+    for (const table of PRODUCTION_ACCESS_CASES) {
+      expect(tableProblems(table, declaredRoutes().get(table.route)), table.route).toEqual([]);
+    }
   });
 
   it('applies middleware to every path, not just /api', () => {

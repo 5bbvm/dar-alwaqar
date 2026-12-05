@@ -111,12 +111,15 @@ const clientIp = (c: RouteContext): string | null => c.req.header('cf-connecting
 
 type RouteContext = Parameters<Parameters<ApiApp['openapi']>[1]>[0];
 
-/** A 401 from a session-changing call means the session is gone: clear the cookie with it. */
-async function clearingOn401<T>(c: RouteContext, work: () => Promise<T>): Promise<T> {
+/**
+ * A 401 `unauthenticated` from a session-changing call means the session is gone: clear the cookie
+ * with it. A wrong password (`invalid_credentials`) leaves the session valid, so the cookie stays.
+ */
+async function clearingWhenUnauthenticated<T>(c: RouteContext, work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
-    if (error instanceof AppError && error.status === 401) {
+    if (error instanceof AppError && error.code === 'unauthenticated') {
       c.header('Set-Cookie', clearedSessionCookie());
     }
     throw error;
@@ -150,7 +153,7 @@ export function registerAccountsRoutes(app: ApiApp, context: AccountsContext): v
 
   app.openapi(passwordRoute, async (c) => {
     const { newPassword } = c.req.valid('json');
-    const session = await clearingOn401(c, () =>
+    const session = await clearingWhenUnauthenticated(c, () =>
       changePassword(context, c.var.scope, requirePrincipal(c), newPassword, clientIp(c)),
     );
     return c.json(install(c, session), 200);
@@ -158,7 +161,7 @@ export function registerAccountsRoutes(app: ApiApp, context: AccountsContext): v
 
   app.openapi(roleRoute, async (c) => {
     const { role } = c.req.valid('json');
-    const session = await clearingOn401(c, () =>
+    const session = await clearingWhenUnauthenticated(c, () =>
       switchRole(context, c.var.scope, requirePrincipal(c), role),
     );
     return c.json(install(c, session), 200);
@@ -166,7 +169,7 @@ export function registerAccountsRoutes(app: ApiApp, context: AccountsContext): v
 
   app.openapi(reauthRoute, async (c) => {
     const { password } = c.req.valid('json');
-    const session = await clearingOn401(c, () =>
+    const session = await clearingWhenUnauthenticated(c, () =>
       reauthenticate(context, c.var.scope, requirePrincipal(c), password, clientIp(c)),
     );
     return c.json(install(c, session), 200);

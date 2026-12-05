@@ -1,9 +1,9 @@
-// Creating a person and reading their display summary. There are no routes in T0.5a: other modules
+// Creating a person and reading their display summary. There are no routes yet: other modules
 // reach people through the module's index.
-import { randomId } from '../../platform/crypto/tokens.ts';
-import type { AppDeps } from '../../platform/http/types.ts';
-import { type NewPerson, NewPersonSchema, type PersonSummary } from './model.ts';
-import { createPeopleRepository } from './repository.ts';
+import { randomId } from '../../../platform/crypto/tokens.ts';
+import type { AppDeps } from '../../../platform/http/types.ts';
+import { type NewPerson, NewPersonSchema, type PersonSummary } from '../model.ts';
+import { createPeopleRepository } from '../repository.ts';
 
 /** Creates an active person and returns their ID. Invalid input throws (callers validate first). */
 export async function createPerson(

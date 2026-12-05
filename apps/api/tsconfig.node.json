@@ -17,6 +17,7 @@
   ],
   "exclude": [
     "src/modules/**/*.test.ts",
+    "src/modules/**/*.workerd.ts",
     "src/platform/**/*.test.ts",
     "src/testing/**/*.test.ts",
     "src/testing/**/*.setup.ts",

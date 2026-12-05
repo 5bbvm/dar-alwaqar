@@ -1,0 +1,114 @@
+// Building audit entries (D-087, D-088). `auditEntry` returns a statement and runs nothing: the
+// caller adds it to the batch that makes the change, so the entry and the change commit together or
+// not at all. An entry whose action is not registered, or whose details do not match the action's
+// strict schema, is a programming error and throws before anything is written.
+import type { ErasureParticipant } from '../../platform/erasure/participant.ts';
+import type { RequestScope } from '../../platform/http/types.ts';
+import {
+  AUDIT_ACTIONS,
+  type AuditEntryInput,
+  FAILURE_PATTERN_DEDUP_MS,
+  ID_PATTERN,
+  NAME_PATTERN,
+} from './model.ts';
+import { type AuditStatement, insertAuditRow, noEntrySince } from './repository.ts';
+
+export type { AuditStatement } from './repository.ts';
+
+export interface AuditOptions {
+  /**
+   * Write the entry only while this condition holds: a deterministic predicate the caller's own
+   * repository builds (for example "the new session row exists"). Services pass it through.
+   */
+  readonly onlyIf?: AuditStatement;
+  /**
+   * A scalar subselect that yields the subject's ID, replacing the plain ID. When it yields NULL the
+   * NOT NULL constraint aborts the whole batch (erasure, R1). The people repository builds it.
+   */
+  readonly subject?: AuditStatement;
+}
+
+/** Validates the entry and returns the INSERT that records it. Never runs anything. */
+export function auditEntry(
+  scope: Pick<RequestScope, 'trace'>,
+  entry: AuditEntryInput,
+  options: AuditOptions = {},
+): AuditStatement {
+  const registered = AUDIT_ACTIONS[entry.action as keyof typeof AUDIT_ACTIONS] as
+    | (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS]
+    | undefined;
+  if (registered === undefined) {
+    throw new Error(`The audit action ${String(entry.action)} is not registered.`);
+  }
+  // The ID columns carry no CHECK of their own format (subject_id) or are filled from the request, so
+  // the format is enforced here: an ID column is the one place free text could otherwise slip in.
+  const ids: [string, string | null][] = [
+    ['actorId', entry.actorId],
+    ['requestId', scope.trace.requestId],
+    ...(options.subject === undefined ? [['subjectId', entry.subjectId] as [string, string]] : []),
+  ];
+  for (const [field, value] of ids) {
+    if (value !== null && !ID_PATTERN.test(value)) {
+      throw new Error(`The audit ${field} is not a 128-bit lowercase hex ID.`);
+    }
+  }
+  const parsed = registered.details.safeParse(entry.details);
+  if (!parsed.success) {
+    throw new Error(
+      `The details of ${entry.action} do not match its schema: ${parsed.error.issues
+        .map((issue) => `${issue.path.join('.') || '(root)'} (${issue.code})`)
+        .join(', ')}`,
+    );
+  }
+  return insertAuditRow(
+    {
+      occurredAt: entry.occurredAt,
+      actorId: entry.actorId,
+      action: entry.action,
+      subjectType: registered.subjectType,
+      subjectId: options.subject ?? entry.subjectId,
+      requestId: scope.trace.requestId,
+      details: JSON.stringify(parsed.data),
+    },
+    options.onlyIf,
+  );
+}
+
+/**
+ * The condition for `account.failure_pattern`: no entry for this person in the last 24 hours. It is
+ * a condition and not a read, so the check and the write are one statement.
+ */
+export function noRecentFailurePattern(personId: string, now: number): AuditStatement {
+  return noEntrySince('account.failure_pattern', personId, now - FAILURE_PATTERN_DEDUP_MS);
+}
+
+/**
+ * The audit log's erasure participant (D-089): it holds IDs only (D-070), so there is nothing to
+ * erase. It declares its two columns as `reference`, so the coverage check knows they were seen.
+ */
+export function createAuditErasure(): ErasureParticipant {
+  return {
+    name: 'audit',
+    columns: [
+      { table: 'audit_log', column: 'actor_id', kind: 'reference' },
+      { table: 'audit_log', column: 'subject_id', kind: 'reference' },
+    ],
+    anonymise: () => Promise.resolve([]),
+    hardDelete: () => Promise.resolve([]),
+  };
+}
+
+/**
+ * The participant names as the erasure entries record them. A name outside NAME_PATTERN throws at
+ * wiring time: it is a programming error, and it could otherwise carry free text into the log.
+ */
+export function erasureParticipantNames(names: readonly string[]): string[] {
+  return names.map((name) => {
+    if (!NAME_PATTERN.test(name)) {
+      throw new Error(
+        `The erasure participant name ${JSON.stringify(name)} is not a machine name.`,
+      );
+    }
+    return name;
+  });
+}

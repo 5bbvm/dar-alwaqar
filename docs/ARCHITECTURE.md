@@ -73,14 +73,15 @@ Every step follows this structure (D-062). Placement and dependency rules are en
 apps/api/src/
   index.ts              Worker entry: validates config at global scope (D-058) and exports the handler
   app.ts                composition root: platform middleware and the module registry
-  platform/             cross-cutting infrastructure, no business rules (config, crypto, db, http, observability, ratelimit)
+  platform/             cross-cutting infrastructure, no business rules (config, crypto, db, erasure, http, observability, ratelimit)
   modules/<domain>/
     index.ts            the module's only public entry point
     routes.ts           HTTP layer: thin handlers, declared with defineRoute (contract and access)
-    service.ts          business rules
+    service.ts          business rules (a folder service/ when it grows)
+    access.cases.ts     the module's access-matrix cases, as data (D-086)
     repository.ts       persistence
     model.ts            the module's schemas, types and config slice (usable by every layer of the module)
-  testing/              test-only helpers, imported only by tests (*.setup.ts: Vitest setup files; *.workerd.ts: helpers that need workerd, D-084)
+  testing/              test-only helpers, imported only by tests (*.setup.ts: Vitest setup files; *.workerd.ts: helpers that need workerd, D-084; may import vitest, D-089). Module fixtures for erasure sit next to the module as *.fixture.workerd.ts (D-089)
 apps/api/migrations/    forward-only SQL migrations, migrations.lock.json and a README (D-072)
 apps/api/scripts/       build-time checks, generators and maintenance commands (scripts/maintenance is not checked by pnpm architecture; it may import only platform/crypto, platform/db/sql and Node built-ins, D-084)
 ```
@@ -89,7 +90,7 @@ A layer may become a folder of the same name when it grows. `packages/*` have a 
 
 - **Dependency direction:** `routes → service → repository → platform/db`. No reverse imports and no skipped layers. Every layer may use its module's `model` and the rest of `platform`. Only `index.ts`, tests and Vitest setup files (`testing/*.setup.ts`) may import `cloudflare:*`.
 - **Between modules:** only through the other module's `index.ts`, only from a service, and with no cycles between modules.
-- **Platform** never imports modules. Packages never import apps. Only `platform/db` itself, `platform/http` (which names the `Database` type in `AppDeps`), `testing/` and repositories may import `platform/db`.
+- **Platform** never imports modules. Packages never import apps. Only `platform/db` itself, `platform/http` (which names the `Database` type in `AppDeps`), `platform/erasure` (D-089), `testing/` and repositories may import `platform/db`.
 - **Platform services** reach modules through `register(app, deps)`; the composition root builds `deps` once (D-072). Services pass `deps.db` to their repositories.
 - **SQL** is written only with the `sql` tag: every value is a bound parameter, and there is no raw-SQL API (D-072).
 - **Requests** carry a `TraceContext` (`requestId`, `correlationId`, `origin`) that propagates to the outbox, queues, logs and Sentry (D-060).
@@ -110,7 +111,7 @@ The target is OWASP ASVS Level 2. For every ticket, the plan must state how each
    - Password policy (D-074): at least 8 and at most 128 code points, NFKC-normalised, no composition rules; passwords on the breached list (D-076) or containing the login code, the name or the center name are rejected.
    - Brute-force and credential-stuffing protection. Rate limiting and lockout checks run **before** any password hashing, because Argon2 is memory-heavy and must not be usable to exhaust the server.
    - Forced password change on first login, and mandatory MFA for admins with a safe recovery path. Recovery does not depend on a second admin (D-039): two registered factors, offline single-use recovery codes, and an audited break-glass reset by the account holder.
-2. **Authorization:** deny by default. Every endpoint enforces role **and** ownership. A teacher reaches only their own sections, a parent only their own children, a student only themselves. Insecure direct object reference (IDOR) is tested on every endpoint.
+2. **Authorization:** deny by default. Every endpoint enforces role **and** ownership, declared with `access` and checked at load time, by the guard and by the access matrix (D-086). A teacher reaches only their own sections, a parent only their own children, a student only themselves. Insecure direct object reference (IDOR) is tested on every endpoint.
 3. **Injection:** SQL, command and template injection, including in PDF generation.
 4. **Cross-site attacks:** XSS, CSRF and clickjacking. This includes a strict Content Security Policy and the full set of security headers.
 5. **Sensitive data:** collect as little as possible about minors. Nothing sensitive goes into logs or error responses.
@@ -135,7 +136,7 @@ The target is OWASP ASVS Level 2. For every ticket, the plan must state how each
    - Cloudflare API tokens are least-privilege and scoped per environment.
    - The Cloudflare account has MFA enabled.
    - Staging and production never share resources: they live in separate Cloudflare accounts (D-029).
-9. **Traceability:** a tamper-resistant audit trail for account actions, record corrections, result publishing and exports. It is append-only, enforced at the database level.
+9. **Traceability:** a tamper-resistant audit trail for account actions, record corrections, result publishing and exports. It is append-only, enforced at the database level by triggers, and the application's SQL cannot drop them (D-087). Erasure (anonymise or delete) is one batch with its audit entry and is checked against every column that references a person (D-089).
 10. **Recovery:** recovery time is 4 hours or less (D-021). The mechanism is set in D-028. The recovery point depends on the scenario:
     - **Data damaged inside the account:** minutes, through Time Travel.
     - **Time Travel unavailable:** 24 hours, from the nightly export.

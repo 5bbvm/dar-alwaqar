@@ -12,6 +12,10 @@
     {
       "name": "0003_password_blocklist.sql",
       "sha256": "8bafadc0dce7a6d553e69d46109b983b7320ecae18bf19618ec33511531ffd34"
+    },
+    {
+      "name": "0004_audit_log.sql",
+      "sha256": "f6c17914a1353bfce3acc4d2a5240757b46dc879299f210bc1e653b257c44b05"
     }
   ]
 }

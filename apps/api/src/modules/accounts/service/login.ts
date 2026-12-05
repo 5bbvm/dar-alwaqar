@@ -16,7 +16,7 @@ import type { AccountsContext } from './context.ts';
 import { enforceIpLimit } from './ip-limit.ts';
 import { normaliseLoginCode } from './login-code.ts';
 import { type IssuedSession, issued, mintSession } from './sessions.ts';
-import { type ChargeOutcome, chargeAttempt } from './throttle.ts';
+import { type ChargeOutcome, chargeAttempt, recordFailurePattern } from './throttle.ts';
 
 export interface LoginInput {
   readonly code: string;
@@ -93,7 +93,7 @@ export async function login(
   if (account === null || !matched) {
     logFailure(scope, account === null ? 'unknown_account' : 'bad_password');
     if (account !== null && charge.alertRaised) {
-      scope.logger.warn({ event: 'auth.failure_pattern', personId: account.personId });
+      await recordFailurePattern(context, scope, account.personId, charge, now);
     }
     throw new AppError(401, 'invalid_credentials');
   }
@@ -162,7 +162,7 @@ export async function reauthenticate(
   if (!matched) {
     logFailure(scope, 'bad_password');
     if (charge.alertRaised) {
-      scope.logger.warn({ event: 'auth.failure_pattern', personId: account.personId });
+      await recordFailurePattern(context, scope, account.personId, charge, now);
     }
     throw new AppError(401, 'invalid_credentials');
   }

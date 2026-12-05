@@ -1,0 +1,115 @@
+// Source scan (R3): the application's SQL never contains DROP, ALTER, PRAGMA or REPLACE, so a
+// compromised code path cannot drop the audit triggers or rewrite an audit row, and the audit
+// repository is exactly one INSERT. Migrations are exempt; `testing/` and scripts are not scanned.
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { extractSqlTemplates, forbiddenSql } from './testing/sql-scan.ts';
+
+const root = fileURLToPath(new URL('./', import.meta.url));
+
+/** Non-test source files under src, except testing/ (which is test code). */
+function sourceFiles(): { path: string; source: string }[] {
+  return readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .map((entry) => entry.replaceAll('\\', '/'))
+    .filter(
+      (path) =>
+        path.endsWith('.ts') &&
+        !path.endsWith('.test.ts') &&
+        !path.endsWith('.workerd.ts') &&
+        !path.endsWith('.cases.ts') &&
+        !path.startsWith('testing/'),
+    )
+    .map((path) => ({ path, source: readFileSync(`${root}${path}`, 'utf8') }));
+}
+
+describe('extractSqlTemplates', () => {
+  it('returns the literal text of each template and drops the expressions', () => {
+    const [first] = extractSqlTemplates(
+      `const q = sql\`SELECT \${a + b} FROM t WHERE x = \${y}\`;`,
+    );
+    expect(first?.text).toBe('SELECT   FROM t WHERE x =  ');
+  });
+
+  it('finds a template nested in an expression as a template of its own', () => {
+    const found = extractSqlTemplates(`sql\`A \${cond ? sql\`B\` : sql\`C \${sql\`D\`}\`} E\``);
+    expect(found.map((template) => template.text.replaceAll(/\s+/g, ' ').trim())).toEqual([
+      'A E',
+      'B',
+      'C',
+      'D',
+    ]);
+  });
+
+  it('ignores code that is not a sql template, such as a comment or another tag', () => {
+    expect(
+      extractSqlTemplates('// sql DROP TABLE x\nconst a = html`DROP`; const b = "DROP";'),
+    ).toEqual([]);
+  });
+
+  it('handles escapes, and refuses an unterminated template', () => {
+    expect(extractSqlTemplates('sql`a \\` b`')[0]?.text).toBe('a \\` b');
+    expect(() => extractSqlTemplates('sql`never closed')).toThrow('unterminated');
+  });
+});
+
+describe('forbiddenSql', () => {
+  it.each([
+    'DROP TRIGGER audit_log_no_update',
+    'drop table x',
+    'ALTER TABLE x ADD COLUMN y',
+    'PRAGMA foreign_keys = OFF',
+    'REPLACE INTO audit_log (id) VALUES (1)',
+    'INSERT OR REPLACE INTO audit_log (id) VALUES (1)',
+    'insert   or\n replace into t',
+  ])('rejects %j', (text) => {
+    expect(forbiddenSql(text)).not.toBeNull();
+  });
+
+  it.each([
+    "SELECT replace(name, 'a', 'b') FROM people",
+    'UPDATE t SET dropped = 1',
+    'SELECT pragmatic FROM t',
+    'INSERT INTO t (altered) VALUES (1)',
+    'INSERT INTO t VALUES (1) ON CONFLICT DO UPDATE SET a = 1',
+  ])('accepts %j: whole words only, and the replace() function is fine', (text) => {
+    expect(forbiddenSql(text)).toBeNull();
+  });
+});
+
+describe('the application source', () => {
+  const files = sourceFiles();
+
+  it('scans real files, so the checks below are not vacuous', () => {
+    const paths = files.map((file) => file.path);
+    expect(paths).toContain('modules/audit/repository.ts');
+    expect(paths).toContain('modules/accounts/repository.ts');
+    const templates = files.flatMap((file) => extractSqlTemplates(file.source));
+    expect(templates.length).toBeGreaterThan(20);
+  });
+
+  it('writes no DROP, ALTER, PRAGMA or REPLACE anywhere', () => {
+    const offences = files.flatMap((file) =>
+      extractSqlTemplates(file.source)
+        .map((template) => ({ file: file.path, keyword: forbiddenSql(template.text) }))
+        .filter((offence) => offence.keyword !== null),
+    );
+    expect(offences).toEqual([]);
+  });
+
+  it('keeps the audit repository to one INSERT, with no UPDATE or DELETE', () => {
+    const repository = files.find((file) => file.path === 'modules/audit/repository.ts');
+    const texts = extractSqlTemplates(repository?.source ?? '').map((template) => template.text);
+    expect(texts.filter((text) => /\bINSERT\s+INTO\s+audit_log\b/i.test(text))).toHaveLength(1);
+    expect(texts.filter((text) => /\b(?:UPDATE|DELETE)\b/i.test(text))).toEqual([]);
+  });
+
+  it('touches audit_log nowhere outside the audit repository', () => {
+    const touching = files
+      .filter((file) =>
+        extractSqlTemplates(file.source).some((template) => /\baudit_log\b/i.test(template.text)),
+      )
+      .map((file) => file.path);
+    expect(touching).toEqual(['modules/audit/repository.ts']);
+  });
+});

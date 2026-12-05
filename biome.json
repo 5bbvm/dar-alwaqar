@@ -33,7 +33,9 @@
       "suspicious": {
         "noExplicitAny": "error",
         "noConsole": "error",
-        "noTsIgnore": "error"
+        "noTsIgnore": "error",
+        "noSkippedTests": "error",
+        "noFocusedTests": "error"
       },
       "style": {
         "noNonNullAssertion": "error",

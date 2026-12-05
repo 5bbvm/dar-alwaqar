@@ -86,9 +86,23 @@ export interface BootstrapInput {
   readonly loginCode: string;
   readonly passwordHash: string;
   readonly now: number;
+  /** The trace ID of this maintenance run, recorded on the audit entry (32 lowercase hex). */
+  readonly requestId: string;
 }
 
-/** The three guarded inserts: a person, their account (password change forced) and the admin role. */
+/**
+ * The account.created audit entry's details, as the audit module's schema defines them. Scripts may
+ * not import modules (D-084), so the JSON is written here; `bootstrap.test.ts` parses the stored row
+ * with the audit module's own schema, so the two cannot drift apart unnoticed.
+ */
+const ACCOUNT_CREATED_DETAILS = '{"roles":["admin"],"mustChangePassword":true}';
+
+/**
+ * The four guarded inserts: a person, their account (password change forced), the admin role and the
+ * audit entry that records the creation (actor NULL: maintenance). The entry commits with the rest
+ * and is guarded by "the admin role exists and no creation entry exists for this person", so running
+ * the file twice, even without one transaction, never writes a second entry.
+ */
 export function buildBootstrapStatements(input: BootstrapInput): SqlStatement[] {
   // One condition shared by all three inserts: no admin yet, and the login code was never issued.
   const allowed = sql`NOT EXISTS (SELECT 1 FROM account_roles WHERE role = 'admin')
@@ -106,6 +120,11 @@ export function buildBootstrapStatements(input: BootstrapInput): SqlStatement[] 
         SELECT ${input.personId}, 'admin'
         WHERE ${allowed}
           AND EXISTS (SELECT 1 FROM accounts WHERE person_id = ${input.personId})`,
+    sql`INSERT INTO audit_log (occurred_at, actor_id, action, subject_type, subject_id, request_id, details)
+        SELECT ${input.now}, NULL, 'account.created', 'person', ${input.personId}, ${input.requestId}, ${ACCOUNT_CREATED_DETAILS}
+        WHERE EXISTS (SELECT 1 FROM account_roles WHERE person_id = ${input.personId} AND role = 'admin')
+          AND NOT EXISTS (SELECT 1 FROM audit_log
+                          WHERE action = 'account.created' AND subject_id = ${input.personId})`,
   ];
 }
 
@@ -184,6 +203,7 @@ export async function bootstrapAdmin(request: BootstrapRequest): Promise<Bootstr
     loginCode,
     passwordHash: await hasher.hash(password),
     now: Date.now(),
+    requestId: randomId(),
   };
 
   const folder = mkdtempSync(join(tmpdir(), 'dar-alwaqar-bootstrap-'));

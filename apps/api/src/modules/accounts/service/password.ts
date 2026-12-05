@@ -5,6 +5,7 @@ import { normalisePassword } from '../../../platform/crypto/password-hasher.ts';
 import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
 import type { RequestScope } from '../../../platform/http/types.ts';
+import { auditEntry } from '../../audit/index.ts';
 import { getPersonSummary } from '../../people/index.ts';
 import type { AccountsContext } from './context.ts';
 import { enforceIpLimit } from './ip-limit.ts';
@@ -56,8 +57,21 @@ export async function changePassword(
     reauthAt: principal.reauthAt,
   });
   const change = context.repo.changePassword(principal.personId, passwordHash, now, minted.row);
+  // One entry records the change and the revocation of every session. It is written only while the
+  // new session exists, so a change that did not apply leaves no entry (D-088).
+  const audit = auditEntry(
+    scope,
+    {
+      action: 'account.password_changed',
+      actorId: principal.personId,
+      subjectId: principal.personId,
+      occurredAt: now,
+      details: { wasForced: account.mustChangePassword },
+    },
+    { onlyIf: context.repo.sessionExists(minted.row.idHash) },
+  );
   // No row inserted means the account was disabled meanwhile: the change did not apply.
-  if (!(await context.repo.commitGuarded(change.statements, change.guarded))) {
+  if (!(await context.repo.commitGuarded([...change.statements, audit], change.guarded))) {
     throw new AppError(401, 'unauthenticated');
   }
   scope.logger.info({

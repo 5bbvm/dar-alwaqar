@@ -6,6 +6,7 @@ import { randomToken } from '../../../platform/crypto/tokens.ts';
 import type { Principal, SessionResolver } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
 import type { AppDeps, RequestScope } from '../../../platform/http/types.ts';
+import { auditEntry } from '../../audit/index.ts';
 import { getPersonSummary } from '../../people/index.ts';
 import { type CurrentUser, LIFETIMES, TOUCH_INTERVAL_MS } from '../model.ts';
 import {
@@ -167,8 +168,20 @@ export async function switchRole(
     reauthAt: principal.reauthAt,
   });
   const rotation = context.repo.rotateSession(principal.sessionKey, minted.row, role);
+  // Written only while the new session exists, so a concurrent logout leaves no entry (D-088).
+  const audit = auditEntry(
+    scope,
+    {
+      action: 'session.role_switched',
+      actorId: principal.personId,
+      subjectId: principal.personId,
+      occurredAt: now,
+      details: { from: principal.activeRole, to: role },
+    },
+    { onlyIf: context.repo.sessionExists(minted.row.idHash) },
+  );
   // No row inserted means the session or the role vanished meanwhile (logout, disable, revoke).
-  if (!(await context.repo.commitGuarded(rotation.statements, rotation.guarded))) {
+  if (!(await context.repo.commitGuarded([...rotation.statements, audit], rotation.guarded))) {
     throw new AppError(401, 'unauthenticated');
   }
   scope.logger.info({

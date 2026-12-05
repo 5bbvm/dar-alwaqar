@@ -1,7 +1,14 @@
 // Composition root: platform middleware, then the domain modules (D-062).
 import { OpenAPIHono } from '@hono/zod-openapi';
-import { accountsModule, createSessionResolver } from './modules/accounts/index.ts';
+import {
+  accountsModule,
+  createAccountsErasure,
+  createSessionResolver,
+} from './modules/accounts/index.ts';
+import { createAuditErasure } from './modules/audit/index.ts';
 import { healthModule } from './modules/health/index.ts';
+import { createErasureService } from './modules/people/index.ts';
+import type { ErasureParticipant } from './platform/erasure/participant.ts';
 import { sessionContext } from './platform/http/auth.ts';
 import { csrf } from './platform/http/csrf.ts';
 import { normalizeThrown, notFound, onError, validationHook } from './platform/http/errors.ts';
@@ -14,6 +21,19 @@ import type { LogSink } from './platform/observability/logger.ts';
 
 /** The registry: a new module is added here, and nowhere else. */
 export const MODULES: readonly ApiModule[] = [healthModule, accountsModule];
+
+/**
+ * The erasure participants (D-089): every module that holds person-linked rows adds its own here, and
+ * nowhere else. The coverage test checks this list against the migrated schema.
+ */
+export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[] {
+  return [createAccountsErasure(deps), createAuditErasure()];
+}
+
+/** The erasure service, wired with every participant. No route calls it yet (ROADMAP). */
+export function createErasure(deps: AppDeps) {
+  return createErasureService(deps, erasureParticipants(deps));
+}
 
 export interface AppOptions {
   /** Test-only modules (never passed by the Worker entry). */

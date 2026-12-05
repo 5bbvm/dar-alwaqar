@@ -50,16 +50,24 @@ describe('createLogger', () => {
       ['event', 'personId', 'cause'],
     ],
     [{ event: 'auth.logged_out', personId: null }, ['event', 'personId']],
-  ] as const)('keeps only the fields of %j, never a code, password or token', (base, keys) => {
-    const smuggled = {
-      ...base,
-      loginCode: '12345678',
-      password: 'x',
-      token: 't',
-      codeHmac: 'h',
-    } as unknown as LogEvent;
-    expect(Object.keys(pickEventFields(smuggled)).sort()).toEqual([...keys].sort());
-  });
+    [
+      { event: 'person.erased', personId: 'p1', mode: 'anonymise', statements: 7 },
+      ['event', 'personId', 'mode', 'statements'],
+    ],
+  ] as const)(
+    'keeps only the fields of %j, never a code, password, token or name',
+    (base, keys) => {
+      const smuggled = {
+        ...base,
+        loginCode: '12345678',
+        password: 'x',
+        token: 't',
+        codeHmac: 'h',
+        fullName: 'Synthetic Person',
+      } as unknown as LogEvent;
+      expect(Object.keys(pickEventFields(smuggled)).sort()).toEqual([...keys].sort());
+    },
+  );
 });
 
 describe('consoleSink', () => {

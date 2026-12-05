@@ -549,6 +549,8 @@ describe('POST /api/auth/reauth', () => {
     const response = await send(fx.app, '/api/auth/reauth', { body: { password: WRONG }, token });
     expect(response.status).toBe(401);
     expect(await json(response)).toMatchObject({ code: 'invalid_credentials' });
+    // The session is still valid, so its cookie must not be cleared.
+    expect(response.headers.get('set-cookie')).toBeNull();
     expect((await fx.throttleRow(account.loginCode))?.consecutive_failures).toBeGreaterThanOrEqual(
       1,
     );

@@ -144,6 +144,13 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
         expect(response.status).toBe(401);
         unchanged('a session cookie');
       });
+      it('answers 401 for a live session token sent in the pending cookie', async () => {
+        const personId = await admin();
+        const token = await seedSession(fixture.db, { personId, role: 'admin' });
+        const { response } = await call(request, null, undefined, token);
+        expect(response.status).toBe(401);
+        unchanged('a session token in the pending cookie');
+      });
       it('answers 401 for a pending cookie that does not resolve, and clears it', async () => {
         const { response } = await call(request, null, undefined, 'E'.repeat(43));
         expect(response.status).toBe(401);
@@ -154,6 +161,7 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
         const expired = await seedPending(fixture.db, {
           personId: await admin(),
           purpose: declaration.purpose,
+          createdAt: Date.now() - 20 * MINUTE,
           expiresAt: Date.now() - 1,
         });
         expect((await call(request, null, undefined, expired)).response.status).toBe(401);
@@ -210,6 +218,17 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
       unchanged('a stale cookie');
     });
 
+    it('answers 401 for a live pending token sent in the session cookie', async () => {
+      const account = await fixture.account({ roles: ['admin'] });
+      const pending = await seedPending(fixture.db, {
+        personId: account.personId,
+        purpose: 'verify',
+      });
+      const { response } = await call(firstAllowed?.request, null, pending);
+      expect(response.status).toBe(401);
+      unchanged('a pending token in the session cookie');
+    });
+
     it('answers 401 for an admin holder whose session never completed the second factor, and clears it', async () => {
       const role = declaration.roles[0] ?? 'admin';
       const account = await fixture.account({
@@ -250,7 +269,11 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
           const asDenied: Caller = {
             role: denied,
             personId: account.personId,
-            token: await seedSession(fixture.db, { personId: account.personId, role: denied }),
+            token: await seedSession(fixture.db, {
+              personId: account.personId,
+              role: denied,
+              mfaAt: Date.now(),
+            }),
           };
           const refused = await call(allowedCase.request, asDenied);
           expect(refused.response.status).toBe(403);
@@ -262,6 +285,7 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
             token: await seedSession(fixture.db, {
               personId: account.personId,
               role: allowedCase.role,
+              mfaAt: Date.now(),
             }),
           };
           expect((await call(allowedCase.request, asAllowed)).response.status).toBe(

@@ -58,8 +58,8 @@ export interface SeedSessionOptions {
   /** `null` means the password was never proven in this session. */
   readonly reauthAt?: number | null;
   /**
-   * When the second factor was completed. Defaults to now, so an admin holder's seeded session
-   * resolves; `null` seeds the half-signed-in admin session the resolver must refuse (T0.5b).
+   * When the second factor was completed. Defaults to now for an admin session and to null for any
+   * other, as sign-in writes them; an admin holder active in another role must pass it (T0.5b).
    */
   readonly mfaAt?: number | null;
 }
@@ -75,7 +75,7 @@ export async function seedSession(db: Database, options: SeedSessionOptions): Pr
         VALUES (${await sha256Hex(token)}, ${options.personId}, ${options.role}, ${options.createdAt ?? now},
                 ${options.lastSeenAt ?? now}, ${options.idleExpiresAt ?? now + 30 * DAY},
                 ${options.absoluteExpiresAt ?? now + 90 * DAY}, ${options.reauthAt === undefined ? now : options.reauthAt},
-                ${options.mfaAt === undefined ? now : options.mfaAt})`,
+                ${options.mfaAt === undefined ? (options.role === 'admin' ? now : null) : options.mfaAt})`,
   );
   return token;
 }

@@ -3,10 +3,11 @@
 // the statements for accounts' login batch; it runs nothing that writes.
 //
 // - `active`: `verify`, with the confirmed factors and, while unused ones remain, a recovery code.
-// - `recovering` (after a recovery or a peer reset): `verify` with a code only.
+// - `recovering` (after a recovery or a peer reset): `verify` with a code only, while one is usable.
 // - `awaiting_first_enrolment` (written by the maintenance commands only) with the forced password
 //   change still owed: `enroll`, both factors to set up.
-// - anything else, including no MFA state at all: refused (`mfa_grant_required`), never `enroll`.
+// - anything else, including no MFA state at all or a step nothing could complete: refused
+//   (`mfa_grant_required`), never `enroll`.
 import { sha256Hex } from '../../../platform/crypto/digest.ts';
 import { randomToken } from '../../../platform/crypto/tokens.ts';
 import type { AppDeps } from '../../../platform/http/types.ts';
@@ -37,10 +38,14 @@ export function decideStep(state: GateState | null, mustChangePassword: boolean)
       if (state.totp > 0) factors.push('totp');
       if (state.passkeys > 0) factors.push('passkey');
       if (state.recoveryCodes > 0) factors.push('code');
+      // A step nothing can complete is not opened: fail closed.
+      if (factors.length === 0) return { kind: 'refused' };
       return { kind: 'open', stage: 'verify', factors, phase: 'active' };
     }
     case 'recovering':
-      return { kind: 'open', stage: 'verify', factors: ['code'], phase: 'recovering' };
+      return state.recoveryCodes + state.enrolmentCodes > 0
+        ? { kind: 'open', stage: 'verify', factors: ['code'], phase: 'recovering' }
+        : { kind: 'refused' };
     case 'awaiting_first_enrolment':
       return mustChangePassword
         ? {

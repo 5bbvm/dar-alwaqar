@@ -21,9 +21,28 @@ import {
   send,
   tokenFrom,
 } from '../../testing/harness.ts';
+import { createSecondFactorGate } from '../mfa/index.ts';
 import { DEFAULT_ROLE_ORDER } from './model.ts';
 
 const fx = createFixture();
+
+/** A gate whose MFA state is moved on by a reset right after it was read: the login races it. */
+const racing = createFixture({
+  maxHashesInFlight: 16,
+  secondFactor: (deps) => {
+    const real = createSecondFactorGate(deps);
+    return {
+      ...real,
+      async begin(input) {
+        const start = await real.begin(input);
+        await deps.db.run(
+          sql`UPDATE mfa_state SET phase = 'recovering' WHERE person_id = ${input.personId}`,
+        );
+        return start;
+      },
+    };
+  },
+});
 const MINUTE = 60_000;
 
 const PendingRow = z.object({
@@ -170,6 +189,57 @@ describe('an admin password opens a second-factor step, never a session', () => 
     },
   );
 
+  it('clears a presented session and step when it refuses, and ends both', async () => {
+    const account = await admin(null);
+    const session = await seedSession(fx.db, {
+      personId: account.personId,
+      role: 'admin',
+    });
+    const pending = await seedPending(fx.db, { personId: account.personId, purpose: 'verify' });
+    const response = await send(fx.app, '/api/auth/login', {
+      body: { code: account.loginCode, password: PASSWORD },
+      token: session,
+      pendingToken: pending,
+    });
+    expect(response.status).toBe(403);
+    expect(response.headers.getSetCookie()).toEqual([
+      '__Host-session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0',
+      '__Host-mfa=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0',
+    ]);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await sessionOfToken(fx.db, session)).toBeNull();
+    expect(await pendingOf(account.personId)).toEqual([]);
+  });
+
+  it('opens nothing and answers 503 when a reset races the login, keeping the live steps', async () => {
+    const account = await racing.account({ roles: ['admin'] });
+    await seedMfaState(racing.db, account.personId, 'active');
+    await seedFactors(account.personId, { totp: true });
+    const now = Date.now();
+    for (const age of [3, 2, 1]) {
+      await seedPending(racing.db, {
+        personId: account.personId,
+        purpose: 'verify',
+        createdAt: now - age * MINUTE,
+      });
+    }
+    const before = (await pendingOf(account.personId)).map((row) => row.id_hash);
+    const session = await seedSession(racing.db, { personId: account.personId, role: 'admin' });
+    const response = await send(racing.app, '/api/auth/login', {
+      body: { code: account.loginCode, password: PASSWORD },
+      token: session,
+    });
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('1');
+    expect(await json(response)).toMatchObject({ code: 'service_busy' });
+    expect(pendingTokenFrom(response)).toBeNull();
+    expect(response.headers.getSetCookie()).toEqual([
+      '__Host-session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0',
+    ]);
+    expect((await pendingOf(account.personId)).map((row) => row.id_hash)).toEqual(before);
+    expect(await sessionOfToken(racing.db, session)).toBeNull();
+  });
+
   it('never answers admin_login_unavailable any more', async () => {
     const account = await admin(null);
     const response = await fx.login(account.loginCode, PASSWORD);
@@ -314,6 +384,22 @@ describe('every rotation carries the second factor (design §1.9)', () => {
     const rotated = tokenFrom(response) ?? '';
     expect((await sessionOfToken(fx.db, rotated))?.mfa_at).toBe(mfaAt);
     expect((await send(fx.app, '/api/auth/me', { token: rotated })).status).toBe(200);
+  });
+
+  it("keeps an admin password change within the second factor's 7 days, row and cookie alike", async () => {
+    const account = await admin('active');
+    const mfaAt = Date.now() - 2 * 24 * 60 * MINUTE;
+    const token = await seedSession(fx.db, { personId: account.personId, role: 'admin', mfaAt });
+    const response = await send(fx.app, '/api/auth/password', {
+      body: { newPassword: 'a long road through the hills' },
+      token,
+    });
+    expect(response.status).toBe(200);
+    const row = await sessionOfToken(fx.db, tokenFrom(response) ?? '');
+    expect(row?.absolute_expires_at).toBe(mfaAt + 7 * 24 * 60 * MINUTE);
+    const maxAge = Number(/Max-Age=(\d+)/.exec(response.headers.get('set-cookie') ?? '')?.[1]);
+    expect(maxAge).toBeLessThanOrEqual(5 * 24 * 3600);
+    expect(maxAge).toBeGreaterThan(5 * 24 * 3600 - 60);
   });
 
   it('gives a non-admin login no mfa_at', async () => {

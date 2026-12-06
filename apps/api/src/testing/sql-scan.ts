@@ -79,3 +79,29 @@ export function enclosingMember(
   const next = starts.find((start) => start.at > current.at);
   return { name: current.name, text: source.slice(current.at, next?.at ?? source.length) };
 }
+
+/**
+ * Writes of `mfa_state` that could set a phase other than `active` or `recovering` (T0.5b R5 S1).
+ * Every UPDATE must set `phase` only to one of those quoted literals, and every INSERT must name one
+ * of them literally; a phase taken from a bound value is an offence. Returns each offending template.
+ */
+export function mfaPhaseWriteOffences(source: string): { text: string; index: number }[] {
+  const allowed = /^'(?:active|recovering)'/;
+  return extractSqlTemplates(source).filter(({ text }) => {
+    const update = /\bUPDATE\s+mfa_state\b/i.test(text);
+    const insert = /\bINSERT\s+INTO\s+mfa_state\b/i.test(text);
+    if (!update && !insert) return false;
+    if (update) {
+      const assignments = [...text.matchAll(/\bphase\s*=\s*/gi)].map((match) =>
+        text.slice((match.index ?? 0) + match[0].length),
+      );
+      // The SET clause is the first assignment; later ones may be WHERE conditions, which read.
+      const set = text.split(/\bWHERE\b/i)[0] ?? '';
+      const sets = [...set.matchAll(/\bphase\s*=\s*/gi)].map((match) =>
+        set.slice((match.index ?? 0) + match[0].length),
+      );
+      return assignments.length > 0 && sets.some((rest) => !allowed.test(rest));
+    }
+    return !/'(?:active|recovering)'/.test(text) || /'awaiting_first_enrolment'/.test(text);
+  });
+}

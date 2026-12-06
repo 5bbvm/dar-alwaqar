@@ -18,7 +18,9 @@ CREATE TABLE mfa_state (
   window_started_at INTEGER NOT NULL,
   window_failures INTEGER NOT NULL,
   alerted_at INTEGER,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  -- Active MFA always has an activation time; the other phases may have none yet.
+  CHECK (phase <> 'active' OR activated_at IS NOT NULL)
 ) STRICT;
 
 -- "Password correct, second factor pending": not a session, never read by the session resolver.
@@ -34,7 +36,10 @@ CREATE TABLE mfa_pending (
   challenge_expires_at INTEGER,
   -- The request that is activating MFA from this row (the activation marker).
   activating_request TEXT,
-  CHECK ((challenge IS NULL) = (challenge_expires_at IS NULL))
+  CHECK ((challenge IS NULL) = (challenge_expires_at IS NULL)),
+  CHECK (expires_at > created_at),
+  -- A challenge never outlives its step.
+  CHECK (challenge_expires_at IS NULL OR challenge_expires_at <= expires_at)
 ) STRICT;
 
 CREATE INDEX mfa_pending_person_id ON mfa_pending (person_id);
@@ -96,7 +101,9 @@ CREATE TABLE mfa_codes (
   -- NULL for recovery codes; the enrolment code expires.
   expires_at INTEGER,
   used_at INTEGER,
-  used_request TEXT
+  used_request TEXT,
+  -- Recovery codes never expire; the enrolment code always does.
+  CHECK ((kind = 'recovery') = (expires_at IS NULL))
 ) STRICT;
 
 CREATE INDEX mfa_codes_person_id ON mfa_codes (person_id);

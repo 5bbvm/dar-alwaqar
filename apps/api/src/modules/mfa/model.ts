@@ -20,3 +20,9 @@ export const PENDING_HOUSEKEEPING_LIMIT = 50;
  */
 export const MFA_PHASES = ['active', 'recovering', 'awaiting_first_enrolment'] as const;
 export type MfaPhase = (typeof MFA_PHASES)[number];
+
+/**
+ * The phases API code may write. Every write of `mfa_state` names one of these as a quoted literal,
+ * never a bound value, which `sql-scan.node.test.ts` enforces.
+ */
+export type WritablePhase = Exclude<MfaPhase, 'awaiting_first_enrolment'>;

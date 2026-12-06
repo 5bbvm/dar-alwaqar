@@ -15,6 +15,7 @@ const GateStateSchema = z.object({
   totp: z.number().int(),
   passkeys: z.number().int(),
   recoveryCodes: z.number().int(),
+  enrolmentCodes: z.number().int(),
 });
 export type GateState = z.output<typeof GateStateSchema>;
 
@@ -38,7 +39,8 @@ export function createMfaRepository(db: Database) {
   return {
     /**
      * The person's MFA phase and the factors a login could use: confirmed factors only (a staged
-     * one belongs to an enrolment in progress, design R3 rule i) and unused recovery codes.
+     * one belongs to an enrolment in progress, design R3 rule i), unused recovery codes and an
+     * unused, unexpired enrolment code.
      */
     readGateState: (personId: string, now: number): Promise<GateState | null> =>
       db.first(
@@ -48,16 +50,19 @@ export function createMfaRepository(db: Database) {
                    (SELECT count(*) FROM mfa_passkeys p
                      WHERE p.person_id = s.person_id AND p.enrol_id_hash IS NULL) AS passkeys,
                    (SELECT count(*) FROM mfa_codes c
-                     WHERE c.person_id = s.person_id AND c.kind = 'recovery' AND c.used_at IS NULL
-                       AND (c.expires_at IS NULL OR c.expires_at > ${now})) AS recoveryCodes
+                     WHERE c.person_id = s.person_id AND c.kind = 'recovery'
+                       AND c.used_at IS NULL) AS recoveryCodes,
+                   (SELECT count(*) FROM mfa_codes c
+                     WHERE c.person_id = s.person_id AND c.kind = 'enrolment' AND c.used_at IS NULL
+                       AND c.expires_at > ${now}) AS enrolmentCodes
             FROM mfa_state s WHERE s.person_id = ${personId}`,
         GateStateSchema,
       ),
 
     /**
      * Opens a pending step: expired rows are cleaned up first, the new row is inserted only while
-     * the person is still in the phase that was read (`guarded`), and then the person's oldest live
-     * rows beyond the cap are deleted (never the new one). Deleting a pending row also deletes the
+     * the person is still in the phase that was read (`guarded`), and then, only if it was, the
+     * person's oldest live rows beyond the cap are deleted (never the new one). Deleting a pending row also deletes the
      * factors it staged (ON DELETE CASCADE).
      */
     openPending(row: PendingRow, phase: MfaPhase) {
@@ -72,6 +77,7 @@ export function createMfaRepository(db: Database) {
           guarded,
           sql`DELETE FROM mfa_pending
               WHERE person_id = ${row.personId} AND id_hash <> ${row.idHash}
+                AND EXISTS (SELECT 1 FROM mfa_pending WHERE id_hash = ${row.idHash})
                 AND id_hash NOT IN (
                   SELECT id_hash FROM mfa_pending
                   WHERE person_id = ${row.personId} AND id_hash <> ${row.idHash}

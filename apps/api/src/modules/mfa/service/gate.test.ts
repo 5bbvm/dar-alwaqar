@@ -17,6 +17,7 @@ const state = (phase: GateState['phase'], counts: Partial<GateState> = {}): Gate
   totp: 0,
   passkeys: 0,
   recoveryCodes: 0,
+  enrolmentCodes: 0,
   ...counts,
 });
 
@@ -41,13 +42,24 @@ describe('decideStep', () => {
 
   it('opens a code-only verify while recovering, never enroll', () => {
     for (const must of [true, false]) {
-      expect(decideStep(state('recovering', { totp: 1 }), must)).toEqual({
+      expect(decideStep(state('recovering', { totp: 1, recoveryCodes: 1 }), must)).toEqual({
         kind: 'open',
         stage: 'verify',
         factors: ['code'],
         phase: 'recovering',
       });
     }
+  });
+
+  it('refuses a step nothing could complete: no factor and no code (fail closed)', () => {
+    expect(decideStep(state('active'), false)).toEqual({ kind: 'refused' });
+    expect(decideStep(state('recovering', { totp: 1, passkeys: 1 }), false)).toEqual({
+      kind: 'refused',
+    });
+    expect(decideStep(state('recovering', { enrolmentCodes: 1 }), false)).toMatchObject({
+      stage: 'verify',
+      factors: ['code'],
+    });
   });
 
   it('opens enroll only for the maintenance grant with the forced password change still owed', () => {
@@ -93,6 +105,8 @@ describe('the gate', () => {
   it('returns a token whose hash is the stored key, and a lifetime in whole seconds', async () => {
     const personId = await admin();
     await seedMfaState(sharedDb, personId, 'recovering');
+    await sharedDb.run(sql`INSERT INTO mfa_codes (id, person_id, kind, code_hmac, key_id, created_at, expires_at)
+        VALUES (${randomId()}, ${personId}, 'enrolment', ${await sha256Hex(randomId())}, 'r1', 1, ${Date.now() + 1e8})`);
     const now = Date.now();
     const start = await gate.begin({
       personId,
@@ -192,6 +206,23 @@ describe('staged factors belong to their pending row (design R3)', () => {
           VALUES (${randomId()}, ${personId}, 'k1', 'iv', 'ciphertext', 0, ${now}, ${now})`);
     await confirmed();
     await expect(confirmed()).rejects.toThrow();
+  });
+
+  it('refuses rows that break the 0005 integrity rules', async () => {
+    const personId = await admin();
+    const now = Date.now();
+    const rejects = (statement: ReturnType<typeof sql>) =>
+      expect(sharedDb.run(statement)).rejects.toThrow();
+    await rejects(sql`INSERT INTO mfa_state (person_id, phase, activated_at, consecutive_failures, delay_until, window_started_at, window_failures, updated_at)
+        VALUES (${personId}, 'active', NULL, 0, 0, ${now}, 0, ${now})`);
+    await rejects(sql`INSERT INTO mfa_codes (id, person_id, kind, code_hmac, key_id, created_at, expires_at)
+        VALUES (${randomId()}, ${personId}, 'recovery', ${'a'.repeat(64)}, 'r1', ${now}, ${now + 1})`);
+    await rejects(sql`INSERT INTO mfa_codes (id, person_id, kind, code_hmac, key_id, created_at)
+        VALUES (${randomId()}, ${personId}, 'enrolment', ${'a'.repeat(64)}, 'r1', ${now})`);
+    await rejects(sql`INSERT INTO mfa_pending (id_hash, person_id, purpose, created_at, expires_at)
+        VALUES (${'b'.repeat(64)}, ${personId}, 'verify', ${now}, ${now})`);
+    await rejects(sql`INSERT INTO mfa_pending (id_hash, person_id, purpose, created_at, expires_at, challenge, challenge_expires_at)
+        VALUES (${'c'.repeat(64)}, ${personId}, 'verify', ${now}, ${now + 10}, ${'A'.repeat(43)}, ${now + 11})`);
   });
 
   it('refuses a TOTP row that is neither staged nor confirmed, and a phase outside the list', async () => {

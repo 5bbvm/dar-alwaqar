@@ -9,6 +9,7 @@ import { clearedPendingCookie, pendingCookie } from '../../platform/http/pending
 import { AppError } from '../../platform/http/problem.ts';
 import type { ApiApp, ApiModule } from '../../platform/http/types.ts';
 import {
+  BUSY_RETRY_AFTER_SECONDS,
   ChangePasswordRequestSchema,
   CurrentUserSchema,
   LoginRequestSchema,
@@ -153,12 +154,21 @@ export function registerAccountsRoutes(app: ApiApp, context: AccountsContext): v
       presentedPendingToken: c.var.pending.token,
     });
     if (outcome.kind === 'session') return c.json(install(c, outcome.session), 200);
-    // A second-factor step: its cookie is set and a presented session cookie is cleared (the login
-    // ended that session). Nothing here may be cached.
+    // An admin's correct password: the login ended any presented session and step, so their cookies
+    // are cleared whatever follows. Nothing here may be cached.
+    c.header('Cache-Control', 'no-store');
+    if (outcome.kind !== 'pending') {
+      if (c.var.auth.hadCookie) c.header('Set-Cookie', clearedSessionCookie(), { append: true });
+      if (c.var.pending.hadCookie) {
+        c.header('Set-Cookie', clearedPendingCookie(), { append: true });
+      }
+      throw outcome.kind === 'refused'
+        ? new AppError(403, 'mfa_grant_required')
+        : new AppError(503, 'service_busy', { retryAfterSeconds: BUSY_RETRY_AFTER_SECONDS });
+    }
     const { pending } = outcome;
     c.header('Set-Cookie', pendingCookie(pending.token, pending.maxAgeSeconds), { append: true });
     if (c.var.auth.hadCookie) c.header('Set-Cookie', clearedSessionCookie(), { append: true });
-    c.header('Cache-Control', 'no-store');
     return c.json({ stage: pending.stage, factors: [...pending.factors] }, 202);
   });
 

@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { extractSqlTemplates, forbiddenSql } from './testing/sql-scan.ts';
+import { extractSqlTemplates, forbiddenSql, mfaPhaseWriteOffences } from './testing/sql-scan.ts';
 
 const root = fileURLToPath(new URL('./', import.meta.url));
 
@@ -24,6 +24,36 @@ function sourceFiles(): { path: string; source: string }[] {
     )
     .map((path) => ({ path, source: readFileSync(`${root}${path}`, 'utf8') }));
 }
+
+describe('mfaPhaseWriteOffences', () => {
+  const offences = (source: string) => mfaPhaseWriteOffences(source).length;
+  it('accepts a literal active or recovering phase, and reads that compare a bound phase', () => {
+    expect(offences("sql`UPDATE mfa_state SET phase = 'recovering' WHERE person_id = ${p}`")).toBe(
+      0,
+    );
+    expect(
+      offences(
+        "sql`UPDATE mfa_state SET phase = 'active', activated_at = ${n} WHERE person_id = ${p} AND phase = ${q}`",
+      ),
+    ).toBe(0);
+    expect(
+      offences("sql`INSERT INTO mfa_state (person_id, phase) VALUES (${p}, 'recovering')`"),
+    ).toBe(0);
+    expect(offences('sql`UPDATE mfa_state SET delay_until = ${d} WHERE person_id = ${p}`')).toBe(0);
+    expect(
+      offences(
+        'sql`INSERT INTO mfa_pending (x) SELECT 1 WHERE EXISTS (SELECT 1 FROM mfa_state WHERE phase = ${q})`',
+      ),
+    ).toBe(0);
+  });
+  it('flags a bound or forbidden phase in a write', () => {
+    expect(offences('sql`UPDATE mfa_state SET phase = ${phase} WHERE person_id = ${p}`')).toBe(1);
+    expect(offences("sql`UPDATE mfa_state SET phase = 'awaiting_first_enrolment'`")).toBe(1);
+    expect(offences('sql`INSERT INTO mfa_state (person_id, phase) VALUES (${p}, ${phase})`')).toBe(
+      1,
+    );
+  });
+});
 
 describe('extractSqlTemplates', () => {
   it('returns the literal text of each template and drops the expressions', () => {
@@ -118,6 +148,13 @@ describe('the application source', () => {
     expect(naming).toEqual(['modules/mfa/model.ts', 'modules/mfa/service/gate.ts']);
     const gate = files.find((file) => file.path === 'modules/mfa/service/gate.ts')?.source ?? '';
     expect(gate).not.toMatch(/\b(?:INSERT|UPDATE)\b/);
+  });
+
+  it('writes mfa_state only with a literal active or recovering phase, never a bound one (R5 S1)', () => {
+    const offences = files.flatMap((file) =>
+      mfaPhaseWriteOffences(file.source).map(() => file.path),
+    );
+    expect(offences).toEqual([]);
   });
 
   it('never emits the deprecated admin_login_unavailable: only its fixed title names it (T0.5b)', () => {

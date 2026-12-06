@@ -51,9 +51,14 @@ export async function changePassword(
 
   const passwordHash = await context.hashing.withSlot(() => context.hashing.hash(newPassword));
   // A password change grants a fresh lifetime; the proof of identity it relied on is carried over.
+  // An admin session never outlives its second factor, so the row and the cookie say so too.
+  const fresh = now + lifetimesFor(principal.roles).absoluteMs;
   const minted = await mintSession(principal.personId, principal.activeRole, principal.roles, {
     now,
-    absoluteExpiresAt: now + lifetimesFor(principal.roles).absoluteMs,
+    absoluteExpiresAt:
+      principal.roles.includes('admin') && principal.mfaAt !== null
+        ? Math.min(fresh, principal.mfaAt + lifetimesFor(principal.roles).absoluteMs)
+        : fresh,
     reauthAt: principal.reauthAt,
     mfaAt: principal.mfaAt,
   });

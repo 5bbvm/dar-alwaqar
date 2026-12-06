@@ -11,7 +11,7 @@ import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
 import type { RequestScope } from '../../../platform/http/types.ts';
 import type { LoginFailureReason } from '../../../platform/observability/logger.ts';
-import { BUSY_RETRY_AFTER_SECONDS, DEFAULT_ROLE_ORDER, LIFETIMES } from '../model.ts';
+import { DEFAULT_ROLE_ORDER, LIFETIMES } from '../model.ts';
 import type { BatchStatement, StoredAccount } from '../repository.ts';
 import type { AccountsContext } from './context.ts';
 import { enforceIpLimit } from './ip-limit.ts';
@@ -39,9 +39,16 @@ export interface PendingIssued {
   readonly maxAgeSeconds: number;
 }
 
+/**
+ * What a sign-in with a correct password produced. `refused` (no MFA grant) and `retry` (the MFA
+ * state changed under the login) carry no step, but the presented session and step were ended all
+ * the same, so the caller clears both cookies before answering with the error.
+ */
 export type LoginOutcome =
   | { readonly kind: 'session'; readonly session: IssuedSession }
-  | { readonly kind: 'pending'; readonly pending: PendingIssued };
+  | { readonly kind: 'pending'; readonly pending: PendingIssued }
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'retry' };
 
 const invalidFormat = (path: 'code' | 'password' | 'newPassword'): AppError =>
   new AppError(422, 'validation_failed', { issues: [{ path, code: 'invalid_format' }] });
@@ -160,16 +167,19 @@ async function beginSecondFactor(
     now,
   });
   if (start.kind === 'refused') {
-    await context.repo.commit(common);
+    // The presented step ends too: a refused login leaves nothing half-open.
+    const presented =
+      input.presentedPendingToken === null
+        ? []
+        : [await context.secondFactor.endPending(input.presentedPendingToken)];
+    await context.repo.commit([...common, ...presented]);
     scope.logger.warn({ event: 'auth.mfa_grant_missing', personId: account.personId });
-    throw new AppError(403, 'mfa_grant_required');
+    return { kind: 'refused' };
   }
   const opened = await context.repo.commitGuarded([...common, ...start.statements], start.guarded);
   // The MFA state changed between the read and the write (a reset racing this login): nothing was
   // opened. Signing in again reads the new state.
-  if (!opened) {
-    throw new AppError(503, 'service_busy', { retryAfterSeconds: BUSY_RETRY_AFTER_SECONDS });
-  }
+  if (!opened) return { kind: 'retry' };
   scope.logger.info({ event: 'auth.mfa_pending', personId: account.personId, stage: start.stage });
   return {
     kind: 'pending',

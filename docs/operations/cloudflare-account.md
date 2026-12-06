@@ -1,0 +1,56 @@
+# The Cloudflare account (D-092)
+
+Staging and production share one Cloudflare account. This document lists what lives there, the tokens, and what the account holder does in the dashboard. It holds no IDs, emails or secrets, and none may be added (D-036, D-043).
+
+## Resources
+
+| Resource           | Staging                       | Production                       |
+| ------------------ | ----------------------------- | -------------------------------- |
+| Worker             | `dar-alwaqar-api-staging`     | `dar-alwaqar-api-production`     |
+| D1 (`eu`)          | `dar-alwaqar-staging`         | `dar-alwaqar-production`         |
+| R2, files (`eu`)   | `dar-alwaqar-staging-files`   | `dar-alwaqar-production-files`   |
+| R2, backups (`eu`) | `dar-alwaqar-staging-backups` | `dar-alwaqar-production-backups` |
+| Served from        | `workers.dev`, behind Access  | the custom domain only           |
+
+- All six resources exist, created and verified as `eu` by the account holder.
+- The account holder creates resources, with every command pinned to the account through `CLOUDFLARE_ACCOUNT_ID` (D-071). The implementer never holds a token.
+- The account ID lives in GitHub environment variables and in the holder's shell, never in the repository.
+
+## Tokens
+
+Every token is a custom API token with the narrowest permissions the job needs. Workers and D1 permissions cannot be narrowed below the account (D-092).
+
+| Token             | Used by                                   | Where it is stored                   | Expiry and rotation |
+| ----------------- | ----------------------------------------- | ------------------------------------ | ------------------- |
+| Staging deploy    | the staging deploy job, from `main` only  | GitHub Environment `staging` only    | set in T0.8         |
+| Production deploy | the production deploy job, after approval | GitHub Environment `production` only | set in T0.8         |
+
+- T0.8 sets each token's exact permissions, expiry and rotation interval. Once the deploy job exists, the table records them.
+- Rotation: create the new token, update the environment secret, run a deploy, then revoke the old token.
+- Creating, rotating or revoking a token is the account holder's action (CLAUDE.md, credentials).
+- No production token exists on a developer machine.
+- Interactive Wrangler logins are for creating resources only, never for production data operations. Afterwards the holder runs `wrangler logout`: the interactive OAuth login carries very broad scopes, including billing write.
+
+## Production data operations
+
+- Migrations, deletes and data fixes on production run only through the guarded script (T0.8). It runs as a manually started (`workflow_dispatch`) job in the `production` GitHub Environment: the operator types `production` as an input, and the environment approval still applies. So remote migrations still run only from CI (D-072). The job runs only a committed, reviewed SQL or script file; its inputs carry only the confirmation and the file path, never data, because run logs of a public repository can show inputs (D-043).
+- Before every production migration, the script records a D1 Time Travel bookmark (`wrangler d1 time-travel info`). The bookmark is kept with the deploy record.
+- Restore drills run on staging only (D-028).
+
+## Dashboard checklist (the account holder)
+
+Do once, then check again at each security gate:
+
+1. **Login:** two-factor authentication on the Cloudflare login, preferably a security key. Store the recovery codes offline.
+2. **Members:** the account has no member other than the holder.
+3. **Billing and usage:**
+   - Workers Paid is active.
+   - Set the spending limit and the low-threshold billing alerts (D-033).
+   - Turn on usage notifications for Workers, D1 and R2.
+4. **Staging behind Access (D-042):**
+   - Create a Zero Trust organisation on the free plan.
+   - On `dar-alwaqar-api-staging`, enable Cloudflare Access for `workers.dev` and for preview URLs.
+   - The policy allows only named people.
+5. **Production exposure:** after the first production deploy, confirm that `workers.dev` and preview URLs are off for `dar-alwaqar-api-production`. The Wrangler configuration also sets them off.
+6. **Tokens:** create the tokens T0.8 defines, with expiry dates. Put each one only in its GitHub Environment, and add a calendar reminder for rotation.
+7. **Audit log:** review the account's audit log for unexpected token or member changes at each security gate.

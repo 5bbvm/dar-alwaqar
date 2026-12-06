@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   CPU_MS_MAX,
   configProblems,
+  crossEnvironmentProblems,
+  type DeployedEnvironment,
   d1Check,
   LOCAL_D1_ID,
-  PARKED_D1_ENVIRONMENTS,
+  productionExposureProblems,
   type ResolvedWorkerConfig,
+  stagingExposureProblems,
 } from './config-check.ts';
 
 const valid: ResolvedWorkerConfig = {
@@ -57,43 +60,186 @@ describe('configProblems', () => {
   });
 });
 
-describe('d1Check (D-072)', () => {
+describe('d1Check (D-072, D-093)', () => {
   const local = { binding: 'DB', database_id: LOCAL_D1_ID, migrations_dir: 'migrations' };
   const real = {
     binding: 'DB',
     database_id: 'a1b2c3d4-0000-4000-8000-000000000001',
     migrations_dir: 'migrations',
+    jurisdiction: 'eu',
   };
 
   it('accepts the local-only binding at the top level', () => {
-    expect(d1Check([local], undefined)).toEqual({ problems: [], notices: [] });
+    expect(d1Check([local], undefined)).toEqual([]);
   });
 
   it('requires the top-level binding to be local-only, with the migrations folder', () => {
-    expect(d1Check([{ ...real, migrations_dir: 'db' }], undefined).problems).toEqual([
+    expect(d1Check([{ ...real, migrations_dir: 'db' }], undefined)).toEqual([
       'DB.migrations_dir must be "migrations"',
       'the top-level DB binding is local-only and must use the all-zero ID',
     ]);
-    expect(d1Check(undefined, undefined).problems).toEqual(['the DB binding is missing (D-072)']);
   });
 
-  it('parks staging and production until their IDs exist, with a notice', () => {
-    for (const env of PARKED_D1_ENVIRONMENTS) {
-      expect(d1Check([], env)).toEqual({
-        problems: [],
-        notices: ['the DB binding is parked until the database IDs exist'],
-      });
+  it('fails when the binding is missing, in every environment', () => {
+    for (const env of [undefined, 'staging', 'production', 'preview']) {
+      expect(d1Check(undefined, env)).toEqual(['the DB binding is missing (D-072)']);
+      expect(d1Check([], env)).toEqual(['the DB binding is missing (D-072)']);
     }
-    expect(d1Check([], 'preview').problems).toEqual(['the DB binding is missing (D-072)']);
   });
 
-  it('requires a real ID in a deployed environment', () => {
-    expect(d1Check([real], 'staging')).toEqual({ problems: [], notices: [] });
-    expect(d1Check([local], 'staging').problems).toEqual([
+  it('requires a real ID and the eu jurisdiction in a deployed environment', () => {
+    expect(d1Check([real], 'staging')).toEqual([]);
+    expect(d1Check([{ ...real, database_id: real.database_id.toUpperCase() }], 'staging')).toEqual(
+      [],
+    );
+    expect(d1Check([{ ...local, jurisdiction: 'eu' }], 'staging')).toEqual([
+      'DB in staging needs its real database ID',
+    ]);
+    expect(d1Check([{ ...real, database_id: 'not-a-uuid' }], 'staging')).toEqual([
       'DB in staging needs its real database ID',
     ]);
     expect(
-      d1Check([{ binding: 'DB', migrations_dir: 'migrations' }], 'production').problems,
+      d1Check([{ binding: 'DB', migrations_dir: 'migrations', jurisdiction: 'eu' }], 'production'),
     ).toEqual(['DB in production needs its real database ID']);
+    expect(d1Check([{ ...real, jurisdiction: 'fedramp' }], 'production')).toEqual([
+      'DB.jurisdiction in production must be "eu" (D-068)',
+    ]);
+    const { jurisdiction: _omitted, ...noJurisdiction } = real;
+    expect(d1Check([noJurisdiction], 'production')).toEqual([
+      'DB.jurisdiction in production must be "eu" (D-068)',
+    ]);
+  });
+});
+
+describe('productionExposureProblems (D-092)', () => {
+  it('accepts workers.dev and preview URLs both off', () => {
+    expect(
+      productionExposureProblems({ ...valid, workers_dev: false, preview_urls: false }),
+    ).toEqual([]);
+  });
+
+  it('fails when either is on or absent: no default is assumed', () => {
+    expect(productionExposureProblems(valid)).toEqual([
+      'production must set workers_dev: false (D-092)',
+      'production must set preview_urls: false (D-092)',
+    ]);
+    expect(
+      productionExposureProblems({ ...valid, workers_dev: true, preview_urls: false }),
+    ).toEqual(['production must set workers_dev: false (D-092)']);
+    expect(
+      productionExposureProblems({ ...valid, workers_dev: false, preview_urls: true }),
+    ).toEqual(['production must set preview_urls: false (D-092)']);
+  });
+});
+
+describe('stagingExposureProblems (D-093)', () => {
+  it('requires preview URLs off; workers.dev stays on behind Access', () => {
+    expect(stagingExposureProblems({ ...valid, workers_dev: true, preview_urls: false })).toEqual(
+      [],
+    );
+    expect(stagingExposureProblems({ ...valid, workers_dev: true })).toEqual([
+      'staging must set preview_urls: false (D-093)',
+    ]);
+    expect(stagingExposureProblems({ ...valid, preview_urls: true })).toEqual([
+      'staging must set preview_urls: false (D-093)',
+    ]);
+  });
+});
+
+describe('crossEnvironmentProblems (D-092, D-093)', () => {
+  const STAGING_ID = 'aaaaaaaa-0000-4000-8000-000000000002';
+  const PRODUCTION_ID = 'aaaaaaaa-0000-4000-8000-000000000003';
+  const env = (
+    name: string,
+    databaseName: string,
+    databaseId: string,
+    namespace: string,
+  ): DeployedEnvironment => ({
+    ...valid,
+    name,
+    d1_databases: [{ binding: 'DB', database_name: databaseName, database_id: databaseId }],
+    ratelimits: [
+      { name: 'LOGIN_IP_LIMITER', namespace_id: namespace, simple: { limit: 60, period: 60 } },
+    ],
+  });
+  const good = {
+    'top level': env('api', 'local', LOCAL_D1_ID, '7000'),
+    staging: env('api-staging', 'staging-db', STAGING_ID, '7002'),
+    production: env('api-production', 'production-db', PRODUCTION_ID, '7001'),
+  };
+
+  it('accepts environments that share nothing', () => {
+    expect(crossEnvironmentProblems(good)).toEqual([]);
+  });
+
+  it('refuses a shared database ID, case-insensitively, without printing it', () => {
+    const problems = crossEnvironmentProblems({
+      ...good,
+      production: env('api-production', 'production-db', STAGING_ID.toUpperCase(), '7001'),
+    });
+    expect(problems).toEqual(['DB.database_id must differ: staging and production share a value']);
+    expect(problems.join()).not.toMatch(/aaaaaaaa/i);
+  });
+
+  it('refuses a shared rate-limit namespace on any binding, without printing it', () => {
+    const production = env('api-production', 'production-db', PRODUCTION_ID, '7001');
+    const problems = crossEnvironmentProblems({
+      ...good,
+      production: {
+        ...production,
+        ratelimits: [
+          ...(production.ratelimits ?? []),
+          { name: 'OTHER_LIMITER', namespace_id: '7000', simple: { limit: 1, period: 60 } },
+        ],
+      },
+    });
+    expect(problems).toEqual([
+      'rate-limit namespace_id must differ (account-wide, D-092): top level and production share a value',
+    ]);
+    expect(problems.join()).not.toContain('7000');
+  });
+
+  it('refuses a namespace repeated inside one environment', () => {
+    const staging = env('api-staging', 'staging-db', STAGING_ID, '7002');
+    expect(
+      crossEnvironmentProblems({
+        ...good,
+        staging: {
+          ...staging,
+          ratelimits: [
+            ...(staging.ratelimits ?? []),
+            { name: 'OTHER_LIMITER', namespace_id: '7002', simple: { limit: 1, period: 60 } },
+          ],
+        },
+      }),
+    ).toEqual([
+      'rate-limit namespace_id must differ (account-wide, D-092): staging repeats a value',
+    ]);
+  });
+
+  it('refuses shared Worker and database names', () => {
+    expect(
+      crossEnvironmentProblems({
+        ...good,
+        staging: env('api-production', 'production-db', STAGING_ID, '7002'),
+      }),
+    ).toEqual([
+      'Worker names must differ: staging and production share a value',
+      'DB.database_name must differ: staging and production share a value',
+    ]);
+  });
+
+  it('fails closed when an environment lacks a name, a DB binding or a rate limit', () => {
+    expect(
+      crossEnvironmentProblems({
+        ...good,
+        staging: { ...valid, d1_databases: [], ratelimits: [] },
+      }),
+    ).toEqual([
+      'Worker names must differ: missing in staging',
+      'DB.database_name must differ: missing in staging',
+      'DB.database_id must differ: missing in staging',
+      'rate-limit namespace_id must differ (account-wide, D-092): missing in staging',
+    ]);
   });
 });

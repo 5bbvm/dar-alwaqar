@@ -1,5 +1,6 @@
 // Checks each Wrangler environment's resolved configuration (D-058, D-060, D-033): its vars pass
-// the runtime schema, and the settings that do not inherit are present in every environment.
+// the runtime schema, the settings that do not inherit are present in every environment, and the
+// environments sharing one account never collide (D-092, D-093).
 import { ConfigError, parseVars, REQUIRED_SECRETS } from '../../src/platform/config/schema.ts';
 
 /** D-077: the absolute ceiling for `limits.cpu_ms`. */
@@ -60,37 +61,99 @@ export const LOCAL_D1_ID = '00000000-0000-0000-0000-000000000000';
 
 export interface D1Entry {
   readonly binding: string;
+  readonly database_name?: string | undefined;
   readonly database_id?: string | undefined;
   readonly migrations_dir?: string | undefined;
+  readonly jurisdiction?: string | undefined;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The `DB` binding rules for one environment (`undefined` is the top level). */
+export function d1Check(
+  entries: readonly D1Entry[] | undefined,
+  env: string | undefined,
+): string[] {
+  const db = (entries ?? []).find((entry) => entry.binding === 'DB');
+  if (db === undefined) return ['the DB binding is missing (D-072)'];
+  const problems: string[] = [];
+  if (db.migrations_dir !== 'migrations') problems.push('DB.migrations_dir must be "migrations"');
+  if (env === undefined) {
+    if (db.database_id !== LOCAL_D1_ID) {
+      problems.push('the top-level DB binding is local-only and must use the all-zero ID');
+    }
+    return problems;
+  }
+  const id = db.database_id ?? '';
+  if (!UUID.test(id) || id === LOCAL_D1_ID) {
+    problems.push(`DB in ${env} needs its real database ID`);
+  }
+  // Only used if wrangler ever provisions the database itself; kept as a fail-safe (D-068, D-093).
+  if (db.jurisdiction !== 'eu') problems.push(`DB.jurisdiction in ${env} must be "eu" (D-068)`);
+  return problems;
+}
+
+/** The parts of a resolved environment the cross-environment rules read. */
+export interface DeployedEnvironment extends ResolvedWorkerConfig {
+  readonly name?: string | undefined;
+  readonly workers_dev?: boolean | undefined;
+  readonly preview_urls?: boolean | undefined;
+  readonly d1_databases?: readonly D1Entry[] | undefined;
+}
+
+/** Production is served only from its custom domain (D-092). Absent keys fail: no default is assumed. */
+export function productionExposureProblems(production: DeployedEnvironment): string[] {
+  const problems: string[] = [];
+  if (production.workers_dev !== false)
+    problems.push('production must set workers_dev: false (D-092)');
+  if (production.preview_urls !== false) {
+    problems.push('production must set preview_urls: false (D-092)');
+  }
+  return problems;
+}
+
+/** Staging serves workers.dev behind Access, without preview URLs (D-042 as amended by D-093). */
+export function stagingExposureProblems(staging: DeployedEnvironment): string[] {
+  return staging.preview_urls === false ? [] : ['staging must set preview_urls: false (D-093)'];
 }
 
 /**
- * Environments whose real D1 binding is parked until the maintainer creates the databases (D-071,
- * D-079). T0.8 empties this list, after which a missing binding fails the check.
+ * Staging, production and the top level share one account (D-092), so nothing may collide: Worker
+ * names, database names and IDs, and rate-limit namespaces (account-wide). Fails closed when a binding
+ * is missing, and names only the rule, never a value.
  */
-export const PARKED_D1_ENVIRONMENTS: readonly string[] = ['staging', 'production'];
-
-export interface D1Check {
-  readonly problems: string[];
-  readonly notices: string[];
-}
-
-/** The `DB` binding rules for one environment (`undefined` is the top level). */
-export function d1Check(entries: readonly D1Entry[] | undefined, env: string | undefined): D1Check {
-  const db = (entries ?? []).find((entry) => entry.binding === 'DB');
-  if (db === undefined) {
-    if (env !== undefined && PARKED_D1_ENVIRONMENTS.includes(env)) {
-      return { problems: [], notices: ['the DB binding is parked until the database IDs exist'] };
-    }
-    return { problems: ['the DB binding is missing (D-072)'], notices: [] };
-  }
+export function crossEnvironmentProblems(
+  environments: Readonly<Record<'top level' | 'staging' | 'production', DeployedEnvironment>>,
+): string[] {
   const problems: string[] = [];
-  if (db.migrations_dir !== 'migrations') problems.push('DB.migrations_dir must be "migrations"');
-  if (env === undefined && db.database_id !== LOCAL_D1_ID) {
-    problems.push('the top-level DB binding is local-only and must use the all-zero ID');
-  }
-  if (env !== undefined && (db.database_id === undefined || db.database_id === LOCAL_D1_ID)) {
-    problems.push(`DB in ${env} needs its real database ID`);
-  }
-  return { problems, notices: [] };
+  const entries = Object.entries(environments);
+  const distinct = (rule: string, pick: (config: DeployedEnvironment) => readonly string[]) => {
+    const seen = new Map<string, string>();
+    for (const [label, config] of entries) {
+      const values = pick(config);
+      if (values.length === 0) problems.push(`${rule}: missing in ${label}`);
+      for (const value of values) {
+        const key = value.toLowerCase();
+        const other = seen.get(key);
+        if (other === label) problems.push(`${rule}: ${label} repeats a value`);
+        else if (other !== undefined) problems.push(`${rule}: ${other} and ${label} share a value`);
+        seen.set(key, label);
+      }
+    }
+  };
+  const db = (config: DeployedEnvironment) =>
+    config.d1_databases?.find((entry) => entry.binding === 'DB');
+  distinct('Worker names must differ', (config) => (config.name ? [config.name] : []));
+  distinct('DB.database_name must differ', (config) => {
+    const name = db(config)?.database_name;
+    return name ? [name] : [];
+  });
+  distinct('DB.database_id must differ', (config) => {
+    const id = db(config)?.database_id;
+    return id ? [id] : [];
+  });
+  distinct('rate-limit namespace_id must differ (account-wide, D-092)', (config) =>
+    (config.ratelimits ?? []).map((entry) => entry.namespace_id),
+  );
+  return problems;
 }

@@ -27,31 +27,31 @@ function sourceFiles(): { path: string; source: string }[] {
 
 describe('mfaPhaseWriteOffences', () => {
   const offences = (source: string) => mfaPhaseWriteOffences(source).length;
+  /** A `${name}` expression as it appears in source code. */
+  const bound = (name: string): string => ['$', '{', name, '}'].join('');
+  /** A sql`...` template as it appears in source code. */
+  const template = (text: string): string => ['sql`', text, '`'].join('');
+
   it('accepts a literal active or recovering phase, and reads that compare a bound phase', () => {
-    expect(offences("sql`UPDATE mfa_state SET phase = 'recovering' WHERE person_id = ${p}`")).toBe(
-      0,
-    );
-    expect(
-      offences(
-        "sql`UPDATE mfa_state SET phase = 'active', activated_at = ${n} WHERE person_id = ${p} AND phase = ${q}`",
-      ),
-    ).toBe(0);
-    expect(
-      offences("sql`INSERT INTO mfa_state (person_id, phase) VALUES (${p}, 'recovering')`"),
-    ).toBe(0);
-    expect(offences('sql`UPDATE mfa_state SET delay_until = ${d} WHERE person_id = ${p}`')).toBe(0);
-    expect(
-      offences(
-        'sql`INSERT INTO mfa_pending (x) SELECT 1 WHERE EXISTS (SELECT 1 FROM mfa_state WHERE phase = ${q})`',
-      ),
-    ).toBe(0);
+    for (const text of [
+      `UPDATE mfa_state SET phase = 'recovering' WHERE person_id = ${bound('p')}`,
+      `UPDATE mfa_state SET phase = 'active', activated_at = ${bound('n')} WHERE person_id = ${bound('p')} AND phase = ${bound('q')}`,
+      `INSERT INTO mfa_state (person_id, phase) VALUES (${bound('p')}, 'recovering')`,
+      `UPDATE mfa_state SET delay_until = ${bound('d')} WHERE person_id = ${bound('p')}`,
+      `INSERT INTO mfa_pending (x) SELECT 1 WHERE EXISTS (SELECT 1 FROM mfa_state WHERE phase = ${bound('q')})`,
+    ]) {
+      expect(offences(template(text)), text).toBe(0);
+    }
   });
+
   it('flags a bound or forbidden phase in a write', () => {
-    expect(offences('sql`UPDATE mfa_state SET phase = ${phase} WHERE person_id = ${p}`')).toBe(1);
-    expect(offences("sql`UPDATE mfa_state SET phase = 'awaiting_first_enrolment'`")).toBe(1);
-    expect(offences('sql`INSERT INTO mfa_state (person_id, phase) VALUES (${p}, ${phase})`')).toBe(
-      1,
-    );
+    for (const text of [
+      `UPDATE mfa_state SET phase = ${bound('phase')} WHERE person_id = ${bound('p')}`,
+      `UPDATE mfa_state SET phase = 'awaiting_first_enrolment'`,
+      `INSERT INTO mfa_state (person_id, phase) VALUES (${bound('p')}, ${bound('phase')})`,
+    ]) {
+      expect(offences(template(text)), text).toBe(1);
+    }
   });
 });
 

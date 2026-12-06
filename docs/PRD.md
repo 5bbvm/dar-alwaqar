@@ -71,7 +71,7 @@ A user may hold more than one role (e.g., a teacher who is also a parent) and sw
 
 ## Quality requirements
 
-These are defined in ARCHITECTURE.md: security, performance budgets, accessibility (WCAG 2.2 AA), and cost (around $10/month at current scale: Workers Paid in separate staging and production accounts, plus about $1/month for a domain once bought).
+These are defined in ARCHITECTURE.md: security, performance budgets, accessibility (WCAG 2.2 AA), and cost (around $5/month at current scale: one Workers Paid plan for staging and production (D-092), plus about $1/month for a domain once bought).
 
 ## Later (designed for, not built)
 

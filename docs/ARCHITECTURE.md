@@ -12,7 +12,7 @@ The whole system runs on Cloudflare's developer platform (D-017). There is no se
 - **D1** is the only relational datastore.
 - **Queues** carries side effects (notifications, PDFs). **Cron Triggers** run scheduled work.
 - **R2** holds certificates and data exports. **Browser Rendering** produces certificate PDFs.
-- **Separate environments in one account:** staging and production share **one Cloudflare account** (D-092). Each has its own Worker, D1, R2 and Queues resources, rate-limit namespaces and API tokens. Production owns the only custom domain and has `workers.dev` off; staging runs on its `workers.dev` subdomain. Token permissions are account-wide, so deploy control is the main safeguard (D-092).
+- **Separate environments in one account:** staging and production share **one Cloudflare account** (D-092). Each has its own Worker, D1, R2 and Queues resources, rate-limit namespaces and API tokens. Production owns the only custom domain and has `workers.dev` off; staging runs on its `workers.dev` subdomain. Workers and D1 token permissions are account-wide, so deploy control is the main safeguard (D-092).
 - **Staging access:** staging is reachable only through Cloudflare Access (D-042).
 - **Placement:** the Worker runs next to the D1 primary, not at the user's edge PoP (D-026). Static assets are still served from the edge.
 

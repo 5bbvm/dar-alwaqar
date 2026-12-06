@@ -206,7 +206,7 @@ Whether D1 and R2 use the `eu` jurisdiction is decided by the data-protection ga
    - They are stored only as HMAC-SHA-256 hashes under a server secret, and kept offline by the admin.
    - Using a code requires the password and is subject to lockout.
    - It writes an audit entry, notifies every admin in-app, revokes the admin's other sessions and forces MFA re-enrollment.
-3. **Break-glass.** The production Cloudflare account holder runs a documented maintenance command after verifying the admin face to face.
+3. **Break-glass.** The Cloudflare account holder runs a documented maintenance command after verifying the admin face to face.
    - The command forces a password change and MFA re-enrollment at the next login.
    - It is audited and notified to all admins.
    - It adds no new attack path, because that account already controls all data.
@@ -564,7 +564,7 @@ The staging and production D1 databases are created with `jurisdiction=eu`.
 
 ## D-071: R2 also created with `jurisdiction=eu`, provisional (amends D-068)
 
-R2 buckets are created with `jurisdiction=eu`, provisionally, on the same terms as D1 in D-068: the gate may change it, and deleting or recreating a bucket goes to the maintainer as T3. The maintainer creates the staging and production resources, each command pinned to its account, and shares the IDs. No token is handed to the implementer.
+R2 buckets are created with `jurisdiction=eu`, provisionally, on the same terms as D1 in D-068: the gate may change it, and deleting or recreating a bucket goes to the maintainer as T3. The maintainer creates the staging and production resources, each command pinned to the account (one account since D-092), and shares the IDs. No token is handed to the implementer.
 
 ## D-072: Data access without an ORM
 
@@ -753,14 +753,14 @@ Recorded once here; the tickets that apply them cite this entry.
 **Why:** cost.
 
 - A second Workers Paid plan is not justified at this scale.
-- Staging cannot use the Free plan, because login does not fit Free's 10 ms CPU limit (Argon2 takes about 32 ms, D-077).
+- Staging cannot use the Free plan, because login does not fit Free's 10 ms CPU limit (a cold Argon2 hash takes up to about 32 ms, D-082).
 
 **Residual risk, accepted explicitly:**
 
 - Workers and D1 API token permissions are account-wide, and no token can be scoped to one Worker or one database.
-- So a stolen staging token could technically reach production's Worker and database.
+- So a stolen staging token could technically reach any production resource: code deployed to production's Worker reaches all its bindings, secrets and buckets, and the D1 database is reachable directly.
 - The mitigations below reduce the likelihood; they do not remove the impact.
-- R2 tokens can be scoped to single buckets, and the backup bucket's token is scoped that way (D-028).
+- R2 tokens can be scoped to single buckets, and the backup bucket's token is scoped that way (D-028). That does not limit a token that can deploy Worker code.
 - The weekly off-platform backup copy (D-028) remains the only copy that survives a compromise of the account.
 
 **Mitigations (T0.8 acceptance criteria):**
@@ -772,7 +772,7 @@ Recorded once here; the tickets that apply them cite this entry.
    - No workflow deploys from a pull request, and no workflow that holds a token runs on pull requests.
 2. **Human-error guards:**
    - The top-level Wrangler configuration never targets a deployed environment. A command without an explicit `--env` runs locally only, and a check proves that.
-   - Every production data operation (migrations, deletes, data fixes) goes through a guarded script. The script requires typing the environment name to confirm.
+   - Every production data operation (migrations, deletes, data fixes) goes through a guarded script that requires typing the environment name to confirm. It runs as a manually started (`workflow_dispatch`) job in the `production` GitHub Environment: the operator types `production` as an input, and the environment approval still applies. So remote migrations still run only from CI (D-072).
    - The guarded migration script records a D1 Time Travel bookmark before every production migration (`wrangler d1 time-travel info`), and the bookmark is kept with the deploy record.
 3. **Resource separation:**
    - Each environment has its own Worker, D1 database and R2 buckets, named unambiguously (below).
@@ -780,6 +780,7 @@ Recorded once here; the tickets that apply them cite this entry.
    - Rate-limit namespaces are account-wide: two bindings with the same `namespace_id` in one account share counters, even across Workers (Cloudflare's rate-limit binding documentation). So each environment gets its own `namespace_id`.
    - Production's `workers.dev` route and preview URLs are off. Production is served only from its custom domain.
 4. **Account hygiene:**
+   - Interactive Wrangler logins are for creating resources only, never for production data operations, and are logged out after use. The maintainer observed that the interactive OAuth login carries very broad scopes, including billing write; that is why CI uses only narrow, expiring API tokens.
    - API tokens are least privilege and per environment. Each has an expiry where practical, and they are rotated on a schedule (`docs/operations/cloudflare-account.md`).
    - The Cloudflare login has two-factor authentication, and the account has no other members.
    - Usage and billing alerts are set (D-033).
@@ -793,13 +794,14 @@ Recorded once here; the tickets that apply them cite this entry.
 | R2, files           | `dar-alwaqar-staging-files`   | `dar-alwaqar-production-files`   |
 | R2, backups (D-028) | `dar-alwaqar-staging-backups` | `dar-alwaqar-production-backups` |
 
-- Every D1 database and R2 bucket uses `jurisdiction=eu` (D-068, D-071).
+- Every D1 database and R2 bucket uses `jurisdiction=eu`, provisionally (D-068, D-071).
 - The account ID is not committed. Commands and CI read it from `CLOUDFLARE_ACCOUNT_ID`.
-- Staging's D1 database and files bucket exist. The production resources and both backup buckets are created by the maintainer.
+- All six resources were created by the maintainer, pinned to the account, and verified as `eu` and empty.
 
 **Changes to other entries:**
 
-- **D-029** is superseded.
+- **D-029** is superseded. The maintainer's instruction cited D-017, but the two-account design was D-029; D-017 is unchanged.
+- **D-029's accepted trade-off carries over:** staging runs on `workers.dev` and has no zone-level settings, such as the edge rate-limit rule, so the edge configuration is verified on production by an external scan (T0.8).
 - **D-033:** its controls apply to the one account.
 - **D-042** no longer depends on D-029. Staging still sits behind Access.
 - **Cost:** about $5/month for the stack, plus a domain later (ARCHITECTURE).

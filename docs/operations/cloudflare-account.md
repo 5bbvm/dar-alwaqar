@@ -12,6 +12,7 @@ Staging and production share one Cloudflare account. This document lists what li
 | R2, backups (`eu`) | `dar-alwaqar-staging-backups` | `dar-alwaqar-production-backups` |
 | Served from        | `workers.dev`, behind Access  | the custom domain only           |
 
+- All six resources exist, created and verified as `eu` by the account holder.
 - The account holder creates resources, with every command pinned to the account through `CLOUDFLARE_ACCOUNT_ID` (D-071). The implementer never holds a token.
 - The account ID lives in GitHub environment variables and in the holder's shell, never in the repository.
 
@@ -28,11 +29,11 @@ Every token is a custom API token with the narrowest permissions the job needs. 
 - Rotation: create the new token, update the environment secret, run a deploy, then revoke the old token.
 - Creating, rotating or revoking a token is the account holder's action (CLAUDE.md, credentials).
 - No production token exists on a developer machine.
-- After running one-off Wrangler commands, the holder runs `wrangler logout`. An interactive Wrangler login carries broad account permissions.
+- Interactive Wrangler logins are for creating resources only, never for production data operations. Afterwards the holder runs `wrangler logout`: the interactive OAuth login carries very broad scopes, including billing write.
 
 ## Production data operations
 
-- Migrations, deletes and data fixes on production run only through the guarded script (T0.8). The script requires typing `production` to confirm.
+- Migrations, deletes and data fixes on production run only through the guarded script (T0.8). It runs as a manually started (`workflow_dispatch`) job in the `production` GitHub Environment: the operator types `production` as an input, and the environment approval still applies. So remote migrations still run only from CI (D-072).
 - Before every production migration, the script records a D1 Time Travel bookmark (`wrangler d1 time-travel info`). The bookmark is kept with the deploy record.
 - Restore drills run on staging only (D-028).
 

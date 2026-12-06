@@ -579,7 +579,7 @@ Approved in the batch-1 plan.
   - Modules receive platform services through `register(app, deps)`, built once in the composition root. Services pass `deps.db` to their repositories.
   - `platform/http` may import `platform/db`, to name the `Database` type in `AppDeps`. `testing/` may import `platform/db`.
   - Vitest setup files, `testing/*.setup.ts`, may import `cloudflare:*` like tests.
-  - The top-level D1 binding is local-only, with the all-zero ID. An explicit ID stops wrangler from provisioning a database automatically, which would happen without the EU jurisdiction. Until the maintainer sends the real IDs, staging and production are listed as parked in the config check, and T0.8 removes that list.
+  - The top-level D1 binding is local-only, with the all-zero ID. An explicit ID stops wrangler from provisioning a database automatically, which would happen without the EU jurisdiction. Until the maintainer sent the real IDs, staging and production were parked in the config check; D-093 removed that list.
 - **T0.4 creates no table.** The first migration arrives with the first table in T0.5a. The migration wiring is proven by applying a fixture migration in workerd, and through `wrangler d1 migrations apply` locally.
 
 ## D-073: Login codes are 8 random digits
@@ -745,3 +745,29 @@ Recorded once here; the tickets that apply them cite this entry.
     - neutral address;
     - the navigation: a bell-only inbox, «النتائج» for parents and students, «الإعلانات» for the admin.
   - **Logo:** the centre has one, to come later. Until then the typographic mark is used, in a slot designed so the logo replaces it without layout changes.
+
+## D-093: The staging and production D1 bindings and the one-account config rules (T0.4 follow-up; T1, amends D-042 and D-072)
+
+The maintainer created both databases (`jurisdiction=eu`, D-071), and the bindings are in `wrangler.jsonc`. The parking list is gone, so a missing `DB` binding fails `pnpm contract` in every environment.
+
+**New config rules (`pnpm contract`):**
+
+- Deployed environments: `DB.database_id` is a real UUID, never the all-zero ID, and `DB.jurisdiction` is `"eu"`. With an explicit ID the key only matters if wrangler ever provisions the database itself, so it is a fail-safe.
+- Production sets `workers_dev: false` and `preview_urls: false`. An absent key fails, because no default is assumed.
+- The top level, staging and production share one account (D-092). They never share:
+  - a Worker name;
+  - a database name or ID (compared case-insensitively);
+  - any rate-limit `namespace_id`, because namespaces are account-wide.
+- A cross-environment rule fails closed when an environment lacks the binding it compares.
+- Messages name the rule and the environments, never a value.
+
+**Choices:**
+
+- Rate-limit namespaces: `1000` for the local top level, `1001` for production and `1002` for staging. The check proves that the three differ, not that nothing else in the account uses them. No other Worker exists in the account.
+- The top level sets `workers_dev` and `preview_urls` off, so a Worker deployed from it by mistake is not reachable on `workers.dev`.
+- **Known gap, closed in T0.8:** a bare remote `wrangler deploy` would still upload a Worker named after the top level. T0.8 adds the check that no deployed target exists without `--env` (D-092).
+- **Amends D-042:** staging serves `workers.dev` with preview URLs off, which is less surface; preview URLs can be turned on later behind Access. The Access policy is set in the dashboard, not in code, and must exist before the first staging deploy (a T0.8 gate).
+
+**Deferred to T0.8:** verifying the trigger migration on the remote staging database. Remote migrations run only from CI (D-072, D-092), and CI gets its token in T0.8.
+
+**Revert:** restore the parking list and remove the rules; `pnpm contract` shows what depends on them.

@@ -67,8 +67,8 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - Integration tests run isolated and deterministic.
 - **Delivered (D-072):** wrangler D1 migrations with a lock, the `sql` statement layer, the typed `Database`, startup refusal without the binding, and per-file isolated D1 in tests. FK, CHECK and append-only triggers are proven in workerd and through `wrangler d1 migrations apply`.
 - **Follow-ups:**
-  - **When the maintainer sends the database IDs (D-071):** add the staging and production D1 bindings with `jurisdiction: "eu"`, remove them from `PARKED_D1_ENVIRONMENTS`, and verify the trigger migration on the remote staging database.
-  - **T0.8:** apply remote migrations only from CI; measure Worker placement, Smart Placement against targeted placement (D-079).
+  - **Done (D-093):** the staging and production D1 bindings with `jurisdiction: "eu"`, without the parking list, plus the one-account config rules.
+  - **T0.8:** apply remote migrations only from CI, then verify the trigger migration on the remote staging database (deferred from the bindings ticket, because remote migrations run only from CI); add the check that no deployed target exists without `--env` (D-093); make sure the staging Access policy exists before the first staging deploy; measure Worker placement, Smart Placement against targeted placement (D-079).
 
 ### ☑ T0.5a Password authentication and sessions (D-079)
 

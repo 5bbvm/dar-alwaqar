@@ -5,13 +5,17 @@ import { ConfigError, parseConfig, parseVars } from './schema.ts';
 
 const SECRET = 'S3CRET-value-never-logged';
 /** 32 bytes of a fixed pattern: a test value, not a key (real keys are generated per run). */
-const KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index + 65)));
+const pattern = (start: number): string =>
+  btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index + start)));
+const KEY = pattern(65);
+const TOTP_KEY = pattern(97);
+const RECOVERY_KEY = pattern(129);
 const GOOD = {
   ENVIRONMENT: 'production',
   APP_ORIGIN: 'https://app.example.com',
   AUTH_THROTTLE_KEY: KEY,
-  MFA_TOTP_KEYS: `t1:${KEY}`,
-  MFA_RECOVERY_KEYS: `r1:${KEY}`,
+  MFA_TOTP_KEYS: `t1:${TOTP_KEY}`,
+  MFA_RECOVERY_KEYS: `r1:${RECOVERY_KEY}`,
 };
 
 function configErrorOf(env: unknown): ConfigError {
@@ -32,8 +36,8 @@ describe('parseConfig', () => {
       environment,
       appOrigin,
       authThrottleKey: KEY,
-      mfaTotpKeys: `t1:${KEY}`,
-      mfaRecoveryKeys: `r1:${KEY}`,
+      mfaTotpKeys: `t1:${TOTP_KEY}`,
+      mfaRecoveryKeys: `r1:${RECOVERY_KEY}`,
     });
   });
 
@@ -98,6 +102,22 @@ describe('parseConfig', () => {
     const error = configErrorOf({ ...GOOD, [path]: value });
     expect(error.issues).toEqual([{ path, code: 'custom' }]);
     expect(error.message).not.toContain(value);
+  });
+});
+
+describe('key separation', () => {
+  it.each([
+    ['a TOTP key reused as a recovery key', { MFA_RECOVERY_KEYS: `r1:${TOTP_KEY}` }],
+    ['the throttle key reused as a TOTP key', { MFA_TOTP_KEYS: `t1:${KEY}` }],
+    [
+      'an older recovery key equal to the throttle key',
+      { MFA_RECOVERY_KEYS: `r2:${RECOVERY_KEY},r1:${KEY}` },
+    ],
+    ['one key twice in a ring under two IDs', { MFA_TOTP_KEYS: `t2:${TOTP_KEY},t1:${TOTP_KEY}` }],
+  ])('refuses %s, naming no value', (_label, override) => {
+    const error = configErrorOf({ ...GOOD, ...override });
+    expect(error.issues).toEqual([{ path: 'MFA_KEYS_SEPARATE', code: 'custom' }]);
+    for (const key of [KEY, TOTP_KEY, RECOVERY_KEY]) expect(error.message).not.toContain(key);
   });
 });
 

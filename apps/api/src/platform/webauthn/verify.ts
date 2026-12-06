@@ -23,6 +23,8 @@ import { derToP1363 } from './der.ts';
 import { WebAuthnError } from './errors.ts';
 
 const encoder = new TextEncoder();
+/** WebAuthn asks for at least 16 random bytes; this server issues 32. */
+export const MIN_CHALLENGE_BYTES = 16;
 
 /** What both ceremonies expect from the Relying Party's side. */
 export interface Expectation {
@@ -86,7 +88,10 @@ function checkClientData(
   const client = parseClientData(bytes);
   // webauthn:L3-7.1-s7 webauthn:L3-7.2-s10
   if (client.type !== expectedType) throw new WebAuthnError('type_mismatch');
-  // webauthn:L3-7.1-s8 webauthn:L3-7.2-s11
+  // webauthn:L3-7.1-s8 webauthn:L3-7.2-s11. A challenge shorter than 16 bytes is a caller bug: refused.
+  if (expectation.challenge.length < MIN_CHALLENGE_BYTES) {
+    throw new WebAuthnError('challenge_mismatch');
+  }
   if (!timingSafeEqualText(client.challenge, toBase64Url(expectation.challenge))) {
     throw new WebAuthnError('challenge_mismatch');
   }

@@ -87,6 +87,17 @@ describe.each([
       );
     });
 
+    it('rejects an expected challenge shorter than 16 bytes, even if the client echoes it (webauthn:L3-7.1-s8)', async () => {
+      const auth = await authenticators[alg];
+      for (const short of [new Uint8Array(0), new Uint8Array(15)]) {
+        const reg = await auth.register({ challenge: short, origin: ORIGIN, rpId: RP_ID });
+        await rejects(
+          verifyRegistration({ ...reg, challenge: short, origin: ORIGIN, rpId: RP_ID }),
+          'challenge_mismatch',
+        );
+      }
+    });
+
     it('rejects another challenge (webauthn:L3-7.1-s8)', async () => {
       const auth = await authenticators[alg];
       const reg = await auth.register({ challenge: challenge(), origin: ORIGIN, rpId: RP_ID });
@@ -466,6 +477,26 @@ describe.each([
           rpId: RP_ID,
         }),
         code,
+      );
+    });
+
+    it('rejects an assertion whose authenticator data carries valid attested credential data', async () => {
+      const { auth, stored } = await registered();
+      const c = challenge();
+      const a = await auth.assert({ challenge: c, origin: ORIGIN, rpId: RP_ID });
+      // Well-formed registration authData (AT set, a full credential), replayed as an assertion.
+      const reg = await auth.register({ challenge: c, origin: ORIGIN, rpId: RP_ID });
+      await rejects(
+        verifyAssertion({
+          ...a,
+          authenticatorData: reg.authData,
+          expectedUserHandle: USER,
+          credential: stored,
+          challenge: c,
+          origin: ORIGIN,
+          rpId: RP_ID,
+        }),
+        'credential_data_unexpected',
       );
     });
 

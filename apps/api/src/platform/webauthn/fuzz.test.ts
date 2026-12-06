@@ -48,7 +48,10 @@ function mutateOnce(random: Random, input: Uint8Array): Uint8Array {
     case 1:
       return input.slice(0, position);
     case 2:
-      return concatBytes(input, crypto.getRandomValues(new Uint8Array(1 + int(random, 8))));
+      return concatBytes(
+        input,
+        Uint8Array.from({ length: 1 + int(random, 8) }, () => int(random, 256)),
+      );
     case 3: {
       // Inflate a byte that may be a CBOR head or a length field.
       const out = Uint8Array.from(input);

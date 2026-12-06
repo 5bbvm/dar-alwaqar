@@ -8,6 +8,7 @@ import {
   LOCAL_D1_ID,
   productionExposureProblems,
   type ResolvedWorkerConfig,
+  stagingExposureProblems,
 } from './config-check.ts';
 
 const valid: ResolvedWorkerConfig = {
@@ -129,6 +130,20 @@ describe('productionExposureProblems (D-092)', () => {
   });
 });
 
+describe('stagingExposureProblems (D-093)', () => {
+  it('requires preview URLs off; workers.dev stays on behind Access', () => {
+    expect(stagingExposureProblems({ ...valid, workers_dev: true, preview_urls: false })).toEqual(
+      [],
+    );
+    expect(stagingExposureProblems({ ...valid, workers_dev: true })).toEqual([
+      'staging must set preview_urls: false (D-093)',
+    ]);
+    expect(stagingExposureProblems({ ...valid, preview_urls: true })).toEqual([
+      'staging must set preview_urls: false (D-093)',
+    ]);
+  });
+});
+
 describe('crossEnvironmentProblems (D-092, D-093)', () => {
   const STAGING_ID = 'aaaaaaaa-0000-4000-8000-000000000002';
   const PRODUCTION_ID = 'aaaaaaaa-0000-4000-8000-000000000003';
@@ -180,6 +195,24 @@ describe('crossEnvironmentProblems (D-092, D-093)', () => {
       'rate-limit namespace_id must differ (account-wide, D-092): top level and production share a value',
     ]);
     expect(problems.join()).not.toContain('7000');
+  });
+
+  it('refuses a namespace repeated inside one environment', () => {
+    const staging = env('api-staging', 'staging-db', STAGING_ID, '7002');
+    expect(
+      crossEnvironmentProblems({
+        ...good,
+        staging: {
+          ...staging,
+          ratelimits: [
+            ...(staging.ratelimits ?? []),
+            { name: 'OTHER_LIMITER', namespace_id: '7002', simple: { limit: 1, period: 60 } },
+          ],
+        },
+      }),
+    ).toEqual([
+      'rate-limit namespace_id must differ (account-wide, D-092): staging repeats a value',
+    ]);
   });
 
   it('refuses shared Worker and database names', () => {

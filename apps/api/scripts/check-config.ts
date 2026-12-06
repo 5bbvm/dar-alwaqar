@@ -6,6 +6,7 @@ import {
   type DeployedEnvironment,
   d1Check,
   productionExposureProblems,
+  stagingExposureProblems,
 } from './lib/config-check.ts';
 
 const ENVIRONMENTS = [undefined, 'staging', 'production'] as const;
@@ -32,6 +33,7 @@ for (const env of ENVIRONMENTS) {
     ...configProblems(config),
     ...d1Check(config.d1_databases, env),
     ...(env === 'production' ? productionExposureProblems(config) : []),
+    ...(env === 'staging' ? stagingExposureProblems(config) : []),
   ]);
 }
 const pick = (label: string): DeployedEnvironment => {

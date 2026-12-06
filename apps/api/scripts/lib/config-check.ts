@@ -112,6 +112,11 @@ export function productionExposureProblems(production: DeployedEnvironment): str
   return problems;
 }
 
+/** Staging serves workers.dev behind Access, without preview URLs (D-042 as amended by D-093). */
+export function stagingExposureProblems(staging: DeployedEnvironment): string[] {
+  return staging.preview_urls === false ? [] : ['staging must set preview_urls: false (D-093)'];
+}
+
 /**
  * Staging, production and the top level share one account (D-092), so nothing may collide: Worker
  * names, database names and IDs, and rate-limit namespaces (account-wide). Fails closed when a binding
@@ -130,9 +135,8 @@ export function crossEnvironmentProblems(
       for (const value of values) {
         const key = value.toLowerCase();
         const other = seen.get(key);
-        if (other !== undefined && other !== label) {
-          problems.push(`${rule}: ${other} and ${label} share a value`);
-        }
+        if (other === label) problems.push(`${rule}: ${label} repeats a value`);
+        else if (other !== undefined) problems.push(`${rule}: ${other} and ${label} share a value`);
         seen.set(key, label);
       }
     }

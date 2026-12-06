@@ -815,11 +815,11 @@ The maintainer created both databases (`jurisdiction=eu`, D-071), and the bindin
 **New config rules (`pnpm contract`):**
 
 - Deployed environments: `DB.database_id` is a real UUID, never the all-zero ID, and `DB.jurisdiction` is `"eu"`. With an explicit ID the key only matters if wrangler ever provisions the database itself, so it is a fail-safe.
-- Production sets `workers_dev: false` and `preview_urls: false`. An absent key fails, because no default is assumed.
+- Production sets `workers_dev: false` and `preview_urls: false`, and staging sets `preview_urls: false`. An absent key fails, because no default is assumed.
 - The top level, staging and production share one account (D-092). They never share:
   - a Worker name;
   - a database name or ID (compared case-insensitively);
-  - any rate-limit `namespace_id`, because namespaces are account-wide.
+  - any rate-limit `namespace_id`, because namespaces are account-wide (a namespace repeated inside one environment fails too).
 - A cross-environment rule fails closed when an environment lacks the binding it compares.
 - Messages name the rule and the environments, never a value.
 

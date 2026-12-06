@@ -1,5 +1,6 @@
-// Worker configuration (T0.3, D1 from T0.4, authentication from T0.5a). Deploy settings, accounts and
-// secrets arrive in T0.8.
+// Worker configuration (T0.3, D1 from T0.4, authentication from T0.5a). Staging and production share
+// one Cloudflare account (D-092), so nothing below may collide across environments (D-093). Deploy
+// settings and secrets arrive in T0.8.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "dar-alwaqar-api",
@@ -10,6 +11,9 @@
   "send_metrics": false,
   // Smaller bundle, faster cold starts.
   "minify": true,
+  // The top level is local only: never reachable on workers.dev, even if deployed by mistake (D-093).
+  "workers_dev": false,
+  "preview_urls": false,
   // D-033, D-077: twice the measured cold login CPU (about 32 ms plus overhead), in every environment.
   "limits": { "cpu_ms": 80 },
   // D-060: only our own structured logs; automatic invocation logs record full URLs.
@@ -24,12 +28,13 @@
   // Declared, not inferred from .dev.vars, so the generated types are deterministic (D-058).
   "secrets": { "required": ["AUTH_THROTTLE_KEY"] },
   // D-025: generous per-IP limit for the login route; the per-account throttle is the real control.
+  // Namespaces are account-wide (D-092): 1000 local, 1001 production, 1002 staging.
   "ratelimits": [
-    { "name": "LOGIN_IP_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }
+    { "name": "LOGIN_IP_LIMITER", "namespace_id": "1000", "simple": { "limit": 60, "period": 60 } }
   ],
   // D-072: local development and tests only. The all-zero ID can never match a real database, and
-  // an explicit ID stops wrangler from provisioning one automatically (without the EU jurisdiction,
-  // D-068). Staging and production get their own entries with the real IDs (parked until T0.8).
+  // an explicit ID stops wrangler from provisioning one automatically. Staging and production have
+  // their own entries with the real IDs; their "jurisdiction" is a fail-safe for provisioning (D-093).
   "d1_databases": [
     {
       "binding": "DB",
@@ -42,6 +47,9 @@
   "env": {
     "staging": {
       "name": "dar-alwaqar-api-staging",
+      // Served on workers.dev behind Cloudflare Access (D-042); no preview URLs (D-093).
+      "workers_dev": true,
+      "preview_urls": false,
       "limits": { "cpu_ms": 80 },
       "observability": {
         "enabled": true,
@@ -50,16 +58,28 @@
       },
       "vars": { "ENVIRONMENT": "staging", "APP_ORIGIN": "https://staging.app.invalid" },
       "secrets": { "required": ["AUTH_THROTTLE_KEY"] },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "dar-alwaqar-staging",
+          "database_id": "fac6584a-2bba-4922-8baf-b858f95ca07e",
+          "migrations_dir": "migrations",
+          "jurisdiction": "eu"
+        }
+      ],
       "ratelimits": [
         {
           "name": "LOGIN_IP_LIMITER",
-          "namespace_id": "1001",
+          "namespace_id": "1002",
           "simple": { "limit": 60, "period": 60 }
         }
       ]
     },
     "production": {
       "name": "dar-alwaqar-api-production",
+      // Served only from its custom domain (D-092).
+      "workers_dev": false,
+      "preview_urls": false,
       "limits": { "cpu_ms": 80 },
       "observability": {
         "enabled": true,
@@ -68,6 +88,15 @@
       },
       "vars": { "ENVIRONMENT": "production", "APP_ORIGIN": "https://app.invalid" },
       "secrets": { "required": ["AUTH_THROTTLE_KEY"] },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "dar-alwaqar-production",
+          "database_id": "308b1b1c-6a93-42c0-ad28-95a096af8dc4",
+          "migrations_dir": "migrations",
+          "jurisdiction": "eu"
+        }
+      ],
       "ratelimits": [
         {
           "name": "LOGIN_IP_LIMITER",

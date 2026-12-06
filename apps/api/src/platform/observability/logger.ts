@@ -39,6 +39,13 @@ export type LogEvent =
       readonly cause: SessionRotationCause;
     }
   | { readonly event: 'auth.logged_out'; readonly personId: string | null }
+  // Admin MFA (T0.5b): the password was right and a second-factor step was opened (or refused).
+  | {
+      readonly event: 'auth.mfa_pending';
+      readonly personId: string;
+      readonly stage: 'verify' | 'enroll';
+    }
+  | { readonly event: 'auth.mfa_grant_missing'; readonly personId: string }
   // Erasure (T0.6). The opaque person ID, the mode and a count: never a name, a code or any detail.
   | {
       readonly event: 'person.erased';
@@ -54,8 +61,7 @@ export type LoginFailureReason =
   | 'throttled'
   | 'busy'
   | 'unknown_account'
-  | 'bad_password'
-  | 'admin_refused';
+  | 'bad_password';
 
 export type SessionRotationCause = 'role_switch' | 'reauth' | 'password_change';
 
@@ -71,6 +77,8 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'audit.write_failed': ['action', 'personId'],
   'auth.session_rotated': ['personId', 'cause'],
   'auth.logged_out': ['personId'],
+  'auth.mfa_pending': ['personId', 'stage'],
+  'auth.mfa_grant_missing': ['personId'],
   'person.erased': ['personId', 'mode', 'statements'],
 };
 

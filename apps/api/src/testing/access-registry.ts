@@ -22,6 +22,14 @@ export const testRecordAccessCases: readonly RouteAccessCases[] = [
   },
 ];
 
+/** The test second-factor route (T0.5b): a live verify step gets through. */
+export const testPendingAccessCases: readonly RouteAccessCases[] = [
+  {
+    route: 'POST /api/test/pending/verify',
+    cases: [{ kind: 'pending', purpose: 'verify', status: 200 }],
+  },
+];
+
 /** The tables of the routes the production app serves. */
 export const PRODUCTION_ACCESS_CASES: readonly RouteAccessCases[] = [
   ...healthAccessCases,
@@ -31,4 +39,5 @@ export const PRODUCTION_ACCESS_CASES: readonly RouteAccessCases[] = [
 export const ALL_ACCESS_CASES: readonly RouteAccessCases[] = [
   ...PRODUCTION_ACCESS_CASES,
   ...testRecordAccessCases,
+  ...testPendingAccessCases,
 ];

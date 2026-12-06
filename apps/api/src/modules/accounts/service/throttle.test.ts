@@ -3,7 +3,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createHmac } from '../../../platform/crypto/digest.ts';
 import { sql } from '../../../platform/db/sql.ts';
-import { createFixture, PASSWORD } from '../../../testing/accounts-fixture.workerd.ts';
+import {
+  createFixture,
+  PASSWORD,
+  TEST_ACCOUNTS,
+} from '../../../testing/accounts-fixture.workerd.ts';
 import { createAccountsContext } from './context.ts';
 import { chargeAttempt, remainingDelay } from './throttle.ts';
 
@@ -80,12 +84,15 @@ describe('login throttle', () => {
 
   it('starts again after 24 hours without a failure, so occasional typos never build up', async () => {
     const account = await fx.account();
-    const context = createAccountsContext({
-      config: fx.config,
-      db: fx.db,
-      passwordHasher: fx.spy,
-      loginIpLimiter: fx.limiter,
-    });
+    const context = createAccountsContext(
+      {
+        config: fx.config,
+        db: fx.db,
+        passwordHasher: fx.spy,
+        loginIpLimiter: fx.limiter,
+      },
+      TEST_ACCOUNTS,
+    );
     const hmac = await createHmac(fx.config.authThrottleKey)(account.loginCode);
     const old = Date.now() - 25 * HOUR;
     await fx.db.run(
@@ -193,12 +200,15 @@ describe('failure-pattern alert (D-075, T2 threshold)', () => {
 describe('chargeAttempt and remainingDelay', () => {
   it('reports a delay in whole seconds, at least one, and none once it has passed', async () => {
     const account = await fx.account();
-    const context = createAccountsContext({
-      config: fx.config,
-      db: fx.db,
-      passwordHasher: fx.spy,
-      loginIpLimiter: fx.limiter,
-    });
+    const context = createAccountsContext(
+      {
+        config: fx.config,
+        db: fx.db,
+        passwordHasher: fx.spy,
+        loginIpLimiter: fx.limiter,
+      },
+      TEST_ACCOUNTS,
+    );
     const now = Date.now();
     for (let attempt = 0; attempt < 5; attempt += 1) {
       expect((await chargeAttempt(context, account.loginCode, now)).kind).toBe('charged');

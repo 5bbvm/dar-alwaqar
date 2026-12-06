@@ -79,7 +79,7 @@ describe('buildBootstrapStatements', () => {
   };
   it('guards the three creating inserts with "no admin exists", and binds every value', () => {
     const statements = buildBootstrapStatements(input);
-    expect(statements).toHaveLength(4);
+    expect(statements).toHaveLength(5);
     for (const statement of statements.slice(0, 3)) {
       expect(statement.text).toContain(
         "NOT EXISTS (SELECT 1 FROM account_roles WHERE role = 'admin')",
@@ -97,6 +97,12 @@ describe('buildBootstrapStatements', () => {
     expect(audit).toContain('NOT EXISTS (SELECT 1 FROM audit_log');
     expect(audit).toContain("role = 'admin'");
     expect(renderBootstrapSql(input)).toContain("'O''Hostile''); DROP TABLE accounts; --'");
+    // The MFA grant (R5 S1): only for this admin, only with the forced password change, only once.
+    const grant = statements[4]?.text ?? '';
+    expect(grant).toContain('INSERT INTO mfa_state');
+    expect(grant).toContain("'awaiting_first_enrolment'");
+    expect(grant).toContain('must_change_password = 1');
+    expect(grant).toContain('NOT EXISTS (SELECT 1 FROM mfa_state');
   });
 });
 
@@ -133,6 +139,9 @@ describe('the audit statement against the real schema', () => {
     expect(count(db, 'audit_log')).toBe(1);
     expect(count(db, 'people')).toBe(1);
     expect(count(db, 'account_roles')).toBe(1);
+    expect(db.prepare('SELECT person_id, phase, activated_at FROM mfa_state').all()).toEqual([
+      { person_id: input.personId, phase: 'awaiting_first_enrolment', activated_at: null },
+    ]);
     expect(db.prepare('SELECT actor_id, request_id FROM audit_log').get()).toEqual({
       actor_id: null,
       request_id: input.requestId,
@@ -145,6 +154,7 @@ describe('the audit statement against the real schema', () => {
     db.exec(renderBootstrapSql({ ...input, personId: 'e'.repeat(32), loginCode: '11112222' }));
     expect(count(db, 'people')).toBe(1);
     expect(count(db, 'audit_log')).toBe(1);
+    expect(count(db, 'mfa_state')).toBe(1);
   });
 });
 
@@ -241,6 +251,7 @@ describe('bootstrapAdmin against a local database', () => {
     expect(query('SELECT count(*) AS n FROM people')).toBe(1);
     expect(query('SELECT full_name FROM people')).toBe(HOSTILE_NAME);
     expect(query('SELECT must_change_password FROM accounts')).toBe(1);
+    expect(query('SELECT phase FROM mfa_state')).toBe('awaiting_first_enrolment');
     // One audit entry, written once (the second run changed nothing): no actor, a maintenance
     // request ID, and details that parse against the audit module's own schema.
     expect(query('SELECT count(*) AS n FROM audit_log')).toBe(1);

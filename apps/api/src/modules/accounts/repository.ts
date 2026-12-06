@@ -9,6 +9,12 @@ import { HOUSEKEEPING_LIMIT, THROTTLE } from './model.ts';
 const RoleSchema = z.enum(ROLES);
 const Flag = z.number().int().min(0).max(1);
 
+/**
+ * A statement for one of this module's batches. The second-factor port contributes these to the
+ * login and password-change batches (T0.5b), so accounts never writes another module's tables.
+ */
+export type BatchStatement = SqlStatement;
+
 /** A batch whose `guarded` statement inserts the new session only while its conditions still hold. */
 export interface GuardedBatch {
   readonly statements: SqlStatement[];
@@ -25,6 +31,8 @@ export interface SessionRow {
   readonly idleExpiresAt: number;
   readonly absoluteExpiresAt: number;
   readonly reauthAt: number | null;
+  /** When the second factor was completed; carried through every rotation (T0.5b). */
+  readonly mfaAt: number | null;
 }
 
 const StoredSessionSchema = z
@@ -37,6 +45,7 @@ const StoredSessionSchema = z
     idleExpiresAt: z.number().int(),
     absoluteExpiresAt: z.number().int(),
     reauthAt: z.number().int().nullable(),
+    mfaAt: z.number().int().nullable(),
     mustChangePassword: Flag,
     accountStatus: z.enum(['active', 'disabled']),
     roles: z.string().nullable(),
@@ -88,10 +97,10 @@ const PersonOnly = z.object({ personId: z.string() });
 const LoginCodeOnly = z.object({ loginCode: z.string() });
 const Present = z.object({ present: z.literal(1) });
 
-const SESSION_COLUMNS = sql`id_hash, person_id, active_role, created_at, last_seen_at, idle_expires_at, absolute_expires_at, reauth_at`;
+const SESSION_COLUMNS = sql`id_hash, person_id, active_role, created_at, last_seen_at, idle_expires_at, absolute_expires_at, reauth_at, mfa_at`;
 
 function sessionValues(row: SessionRow): SqlStatement {
-  return sql`${row.idHash}, ${row.personId}, ${row.activeRole}, ${row.createdAt}, ${row.lastSeenAt}, ${row.idleExpiresAt}, ${row.absoluteExpiresAt}, ${row.reauthAt}`;
+  return sql`${row.idHash}, ${row.personId}, ${row.activeRole}, ${row.createdAt}, ${row.lastSeenAt}, ${row.idleExpiresAt}, ${row.absoluteExpiresAt}, ${row.reauthAt}, ${row.mfaAt}`;
 }
 
 export function createAccountsRepository(db: Database) {
@@ -230,7 +239,8 @@ export function createAccountsRepository(db: Database) {
         sql`SELECT s.id_hash AS idHash, s.person_id AS personId, s.active_role AS activeRole,
                    s.created_at AS createdAt, s.last_seen_at AS lastSeenAt,
                    s.idle_expires_at AS idleExpiresAt, s.absolute_expires_at AS absoluteExpiresAt,
-                   s.reauth_at AS reauthAt, a.must_change_password AS mustChangePassword,
+                   s.reauth_at AS reauthAt, s.mfa_at AS mfaAt,
+                   a.must_change_password AS mustChangePassword,
                    a.status AS accountStatus,
                    (SELECT group_concat(r.role, ',') FROM account_roles r
                      WHERE r.person_id = s.person_id) AS roles
@@ -285,14 +295,16 @@ export function createAccountsRepository(db: Database) {
     },
 
     /**
-     * A password change: the new hash, no forced change, every session of the account deleted, and
-     * a fresh session inserted (only while the account is still active).
+     * A password change: the new hash, no forced change, every session of the account deleted (and
+     * `alsoEnd`: the second-factor steps the port ends with them), and a fresh session inserted
+     * (only while the account is still active).
      */
     changePassword: (
       personId: string,
       passwordHash: string,
       now: number,
       next: SessionRow,
+      alsoEnd: readonly SqlStatement[] = [],
     ): GuardedBatch => {
       const guarded = sql`INSERT INTO sessions (${SESSION_COLUMNS})
           SELECT ${sessionValues(next)}
@@ -303,6 +315,7 @@ export function createAccountsRepository(db: Database) {
                               updated_at = ${now}
           WHERE person_id = ${personId} AND status = 'active'`,
           sql`DELETE FROM sessions WHERE person_id = ${personId}`,
+          ...alsoEnd,
           guarded,
         ],
         guarded,

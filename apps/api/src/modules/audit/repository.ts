@@ -1,6 +1,7 @@
-// Persistence for `audit_log`. The table is append-only (D-087), so this file holds exactly one
-// INSERT: there is no UPDATE, DELETE or SELECT because nothing reads the table yet. The first reader
-// (the admin view, the T0.5b notices) adds its own query and the index it needs.
+// Persistence for `audit_log` and `audit_notice_marks`. The log is append-only (D-087), so this file
+// holds exactly one INSERT into it: there is no UPDATE, DELETE or SELECT because nothing reads it yet.
+// The first reader (the T0.5b notices) adds its own query; its indexes are in migration 0005. The
+// notice marks (T0.5b) are ordinary person-linked rows, deleted by erasure.
 import { type SqlStatement, sql } from '../../platform/db/sql.ts';
 import type { SubjectType } from './model.ts';
 
@@ -32,10 +33,14 @@ export function insertAuditRow(row: AuditRow, onlyIf?: SqlStatement): AuditState
       WHERE ${onlyIf ?? sql`1 = 1`}`;
 }
 
+/** Erasure (D-089): the person's "last notice seen" mark. */
+export function eraseNoticeMark(personId: string): SqlStatement {
+  return sql`DELETE FROM audit_notice_marks WHERE person_id = ${personId}`;
+}
+
 /**
  * A condition that holds while no `action` entry for `subjectId` is newer than `since`. It reads
- * `audit_log` in full: acceptable at most once per account per day (ROADMAP follow-up: cover
- * `(subject_id, action)` with the first reader's index).
+ * `audit_log` through the `(subject_id, action)` index (migration 0005).
  */
 export function noEntrySince(action: string, subjectId: string, since: number): SqlStatement {
   return sql`NOT EXISTS (SELECT 1 FROM audit_log

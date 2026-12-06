@@ -98,10 +98,14 @@ export interface BootstrapInput {
 const ACCOUNT_CREATED_DETAILS = '{"roles":["admin"],"mustChangePassword":true}';
 
 /**
- * The four guarded inserts: a person, their account (password change forced), the admin role and the
- * audit entry that records the creation (actor NULL: maintenance). The entry commits with the rest
- * and is guarded by "the admin role exists and no creation entry exists for this person", so running
- * the file twice, even without one transaction, never writes a second entry.
+ * The five guarded inserts: a person, their account (password change forced), the admin role, the
+ * audit entry that records the creation (actor NULL: maintenance) and the MFA grant. The entry
+ * commits with the rest and is guarded by "the admin role exists and no creation entry exists for
+ * this person", so running the file twice, even without one transaction, never writes a second entry.
+ *
+ * The MFA grant (T0.5b, design R5 S1) is an `mfa_state` row in phase `awaiting_first_enrolment`: with
+ * the forced password change, it is what lets this admin's first login enrol both factors. Only the
+ * maintenance commands write that phase; no API path can (a source scan proves it).
  */
 export function buildBootstrapStatements(input: BootstrapInput): SqlStatement[] {
   // One condition shared by all three inserts: no admin yet, and the login code was never issued.
@@ -125,6 +129,13 @@ export function buildBootstrapStatements(input: BootstrapInput): SqlStatement[] 
         WHERE EXISTS (SELECT 1 FROM account_roles WHERE person_id = ${input.personId} AND role = 'admin')
           AND NOT EXISTS (SELECT 1 FROM audit_log
                           WHERE action = 'account.created' AND subject_id = ${input.personId})`,
+    sql`INSERT INTO mfa_state (person_id, phase, activated_at, consecutive_failures, delay_until,
+                           window_started_at, window_failures, alerted_at, updated_at)
+        SELECT ${input.personId}, 'awaiting_first_enrolment', NULL, 0, 0, ${input.now}, 0, NULL, ${input.now}
+        WHERE EXISTS (SELECT 1 FROM account_roles WHERE person_id = ${input.personId} AND role = 'admin')
+          AND EXISTS (SELECT 1 FROM accounts
+                      WHERE person_id = ${input.personId} AND must_change_password = 1)
+          AND NOT EXISTS (SELECT 1 FROM mfa_state WHERE person_id = ${input.personId})`,
   ];
 }
 

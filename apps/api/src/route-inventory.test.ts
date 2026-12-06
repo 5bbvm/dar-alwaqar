@@ -22,10 +22,17 @@ const AUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/auth/role': `${ALL_ROLES} none`,
 };
 
+/**
+ * Second-factor routes (T0.5b), with the purpose of the step that may call them. None is served yet:
+ * the verify and enrol routes arrive with T0.5b phase 3. Adding one is a reviewed change.
+ */
+const PENDING_ROUTES: Readonly<Record<string, string>> = {};
+
 /** The roles and ownership kind of a declared route, in the form the lists above use. */
 function describeAccess(key: string): string {
   const declaration = declaredRoutes().get(key);
   if (declaration === undefined || declaration.access === 'public') return 'public';
+  if (declaration.access === 'pending') return `pending ${declaration.purpose}`;
   return `${[...declaration.roles].sort((a, b) => ALL_ROLES.indexOf(a) - ALL_ROLES.indexOf(b)).join(',')} ${declaration.ownership.kind}`;
 }
 
@@ -72,7 +79,18 @@ describe('route inventory', () => {
     expect(Object.fromEntries(authenticated.map((key) => [key, describeAccess(key)]))).toEqual(
       AUTHENTICATED_ROUTES,
     );
-    expect(served.length).toBe(PUBLIC_ROUTES.length + Object.keys(AUTHENTICATED_ROUTES).length);
+    expect(served.length).toBe(
+      PUBLIC_ROUTES.length +
+        Object.keys(AUTHENTICATED_ROUTES).length +
+        Object.keys(PENDING_ROUTES).length,
+    );
+  });
+
+  it('has exactly the reviewed pending routes, with their purpose', () => {
+    const pending = served.filter((key) => declaredRoutes().get(key)?.access === 'pending');
+    expect(Object.fromEntries(pending.map((key) => [key, describeAccess(key)]))).toEqual(
+      PENDING_ROUTES,
+    );
   });
 
   it('never gives a route with path parameters the "none" ownership', () => {

@@ -1,6 +1,8 @@
 // Source scan (R3): the application's SQL never contains DROP, ALTER, PRAGMA or REPLACE, so a
 // compromised code path cannot drop the audit triggers or rewrite an audit row, and the audit
-// repository is exactly one INSERT. Migrations are exempt; `testing/` and scripts are not scanned.
+// repository is exactly one INSERT into the log. No API source can write the MFA phase that opens a
+// password-only enrolment (T0.5b R5 S1). Migrations are exempt; `testing/` and scripts are not
+// scanned (the maintenance commands are the phase's only writers).
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -97,11 +99,32 @@ describe('the application source', () => {
     expect(offences).toEqual([]);
   });
 
-  it('keeps the audit repository to one INSERT, with no UPDATE or DELETE', () => {
+  it('keeps the audit repository to one INSERT into audit_log, with no UPDATE or DELETE of it', () => {
     const repository = files.find((file) => file.path === 'modules/audit/repository.ts');
     const texts = extractSqlTemplates(repository?.source ?? '').map((template) => template.text);
     expect(texts.filter((text) => /\bINSERT\s+INTO\s+audit_log\b/i.test(text))).toHaveLength(1);
-    expect(texts.filter((text) => /\b(?:UPDATE|DELETE)\b/i.test(text))).toEqual([]);
+    expect(
+      texts.filter((text) => /\b(?:UPDATE|DELETE)\b/i.test(text) && /\baudit_log\b/i.test(text)),
+    ).toEqual([]);
+  });
+
+  // The whole source, not just the sql templates: a write that binds the phase as a parameter would
+  // pass a template-only scan. Only the phase list and the gate's read may name it.
+  it('names the first-enrolment phase only in the mfa model and the gate that reads it (R5 S1)', () => {
+    const naming = files
+      .filter((file) => file.source.includes('awaiting_first_enrolment'))
+      .map((file) => file.path)
+      .sort();
+    expect(naming).toEqual(['modules/mfa/model.ts', 'modules/mfa/service/gate.ts']);
+    const gate = files.find((file) => file.path === 'modules/mfa/service/gate.ts')?.source ?? '';
+    expect(gate).not.toMatch(/\b(?:INSERT|UPDATE)\b/);
+  });
+
+  it('never emits the deprecated admin_login_unavailable: only its fixed title names it (T0.5b)', () => {
+    const naming = files
+      .filter((file) => file.source.includes('admin_login_unavailable'))
+      .map((file) => file.path);
+    expect(naming).toEqual(['platform/http/problem.ts']);
   });
 
   it('touches audit_log nowhere outside the audit repository', () => {

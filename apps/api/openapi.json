@@ -105,6 +105,33 @@
         ],
         "type": "object"
       },
+      "PendingLogin": {
+        "properties": {
+          "factors": {
+            "items": {
+              "enum": [
+                "totp",
+                "passkey",
+                "code"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stage": {
+            "enum": [
+              "verify",
+              "enroll"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "factors"
+        ],
+        "type": "object"
+      },
       "Problem": {
         "properties": {
           "code": {
@@ -214,6 +241,16 @@
             },
             "description": "The signed-in user. A new session cookie is set."
           },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingLogin"
+                }
+              }
+            },
+            "description": "The account holds the admin role: a second-factor step was opened and its cookie set. No session yet."
+          },
           "default": {
             "content": {
               "application/problem+json": {
@@ -245,7 +282,7 @@
             "description": "An error, as RFC 9457 problem details"
           }
         },
-        "summary": "End the current session (idempotent; always clears the cookie)"
+        "summary": "End the current session and second-factor step (idempotent; always clears both cookies)"
       }
     },
     "/api/auth/me": {

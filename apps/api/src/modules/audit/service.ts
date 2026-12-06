@@ -11,7 +11,12 @@ import {
   ID_PATTERN,
   NAME_PATTERN,
 } from './model.ts';
-import { type AuditStatement, insertAuditRow, noEntrySince } from './repository.ts';
+import {
+  type AuditStatement,
+  eraseNoticeMark,
+  insertAuditRow,
+  noEntrySince,
+} from './repository.ts';
 
 export type { AuditStatement } from './repository.ts';
 
@@ -83,18 +88,21 @@ export function noRecentFailurePattern(personId: string, now: number): AuditStat
 }
 
 /**
- * The audit log's erasure participant (D-089): it holds IDs only (D-070), so there is nothing to
- * erase. It declares its two columns as `reference`, so the coverage check knows they were seen.
+ * The audit module's erasure participant (D-089): the log holds IDs only (D-070), so nothing there is
+ * erased; its two columns are declared as `reference`, so the coverage check knows they were seen.
+ * The person's notice mark (T0.5b) is deleted.
  */
 export function createAuditErasure(): ErasureParticipant {
+  const erase = (personId: string) => Promise.resolve([eraseNoticeMark(personId)]);
   return {
     name: 'audit',
     columns: [
       { table: 'audit_log', column: 'actor_id', kind: 'reference' },
       { table: 'audit_log', column: 'subject_id', kind: 'reference' },
+      { table: 'audit_notice_marks', column: 'person_id', kind: 'subject' },
     ],
-    anonymise: () => Promise.resolve([]),
-    hardDelete: () => Promise.resolve([]),
+    anonymise: erase,
+    hardDelete: erase,
   };
 }
 

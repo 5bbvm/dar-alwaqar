@@ -55,8 +55,12 @@ export async function changePassword(
     now,
     absoluteExpiresAt: now + lifetimesFor(principal.roles).absoluteMs,
     reauthAt: principal.reauthAt,
+    mfaAt: principal.mfaAt,
   });
-  const change = context.repo.changePassword(principal.personId, passwordHash, now, minted.row);
+  // Every second-factor step of the person ends with the old password (design R4).
+  const change = context.repo.changePassword(principal.personId, passwordHash, now, minted.row, [
+    context.secondFactor.revokeAllPending(principal.personId),
+  ]);
   // One entry records the change and the revocation of every session. It is written only while the
   // new session exists, so a change that did not apply leaves no entry (D-088).
   const audit = auditEntry(

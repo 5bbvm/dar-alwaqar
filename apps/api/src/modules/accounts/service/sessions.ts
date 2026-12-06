@@ -16,23 +16,17 @@ import {
 } from '../repository.ts';
 import type { AccountsContext } from './context.ts';
 
-export interface ResolverOptions {
-  /**
-   * Whether a session of an account that holds the admin role resolves. False until T0.5b adds MFA:
-   * it also covers an admin role granted after the session was created (B5).
-   */
-  readonly allowAdmin?: boolean;
-}
-
 /** The lifetimes that apply to an account's roles: the admin ones as soon as it holds the role. */
 export const lifetimesFor = (roles: readonly Role[]) =>
   roles.includes('admin') ? LIFETIMES.admin : LIFETIMES.standard;
 
-/** The `SessionResolver` the composition root hands to the platform's session middleware. */
-export function createSessionResolver(
-  deps: Pick<AppDeps, 'db'>,
-  options: ResolverOptions = {},
-): SessionResolver {
+/**
+ * The `SessionResolver` the composition root hands to the platform's session middleware. A session
+ * of an account that holds the admin role resolves only once its second factor was completed
+ * (`mfa_at` set, T0.5b), whatever created it: that also covers an admin role granted after the
+ * session was created (B5). Its absolute life then runs from the second factor, not the rotation.
+ */
+export function createSessionResolver(deps: Pick<AppDeps, 'db'>): SessionResolver {
   const repo: AccountsRepository = createAccountsRepository(deps.db);
   return {
     async resolve(token, now) {
@@ -41,12 +35,14 @@ export function createSessionResolver(
       // The active role must still be held: a revoked role ends the session at once.
       if (!stored.roles.includes(stored.activeRole)) return null;
       const isAdmin = stored.roles.includes('admin');
-      if (isAdmin && options.allowAdmin !== true) return null;
+      if (isAdmin && stored.mfaAt === null) return null;
       const lifetimes = lifetimesFor(stored.roles);
-      // Admin limits apply on top of whatever expiry was stored: the lower one wins.
-      const absolute = isAdmin
-        ? Math.min(stored.absoluteExpiresAt, stored.createdAt + lifetimes.absoluteMs)
-        : stored.absoluteExpiresAt;
+      // Admin limits apply on top of whatever expiry was stored: the lower one wins. Every rotation
+      // copies `mfa_at`, so rotating never extends an admin session.
+      const absolute =
+        isAdmin && stored.mfaAt !== null
+          ? Math.min(stored.absoluteExpiresAt, stored.mfaAt + lifetimes.absoluteMs)
+          : stored.absoluteExpiresAt;
       const idle = isAdmin
         ? Math.min(stored.idleExpiresAt, stored.lastSeenAt + lifetimes.idleMs)
         : stored.idleExpiresAt;
@@ -63,6 +59,7 @@ export function createSessionResolver(
         sessionKey: stored.idHash,
         absoluteExpiresAt: absolute,
         reauthAt: stored.reauthAt,
+        mfaAt: stored.mfaAt,
       };
     },
   };
@@ -89,6 +86,8 @@ export async function mintSession(
     readonly now: number;
     readonly absoluteExpiresAt: number;
     readonly reauthAt: number | null;
+    /** When the second factor was completed; rotations carry it over (T0.5b). */
+    readonly mfaAt: number | null;
   },
 ): Promise<NewSession> {
   const token = randomToken();
@@ -104,6 +103,7 @@ export async function mintSession(
       idleExpiresAt: Math.min(times.now + idleMs, times.absoluteExpiresAt),
       absoluteExpiresAt: times.absoluteExpiresAt,
       reauthAt: times.reauthAt,
+      mfaAt: times.mfaAt,
     },
   };
 }
@@ -143,14 +143,42 @@ export async function currentUser(
   };
 }
 
-/** Ends the presented session, if any. Idempotent: the caller always clears the cookie. */
+/**
+ * Ends the presented session and the presented second-factor step, if any. Idempotent: the caller
+ * always clears both cookies.
+ */
 export async function logout(
   context: AccountsContext,
   scope: RequestScope,
   token: string | null,
+  pendingToken: string | null,
 ): Promise<void> {
   const personId = token === null ? null : await context.repo.deleteSession(await sha256Hex(token));
+  if (pendingToken !== null) {
+    await context.repo.commit([await context.secondFactor.endPending(pendingToken)]);
+  }
   scope.logger.info({ event: 'auth.logged_out', personId });
+}
+
+/** The active account a person signs in with, without its secrets; null when there is none. */
+export interface SignInAccount {
+  readonly personId: string;
+  readonly roles: readonly Role[];
+  readonly mustChangePassword: boolean;
+}
+
+export async function findSignInAccount(
+  deps: Pick<AppDeps, 'db'>,
+  personId: string,
+): Promise<SignInAccount | null> {
+  const account = await createAccountsRepository(deps.db).findByPersonId(personId);
+  return account === null
+    ? null
+    : {
+        personId: account.personId,
+        roles: account.roles,
+        mustChangePassword: account.mustChangePassword,
+      };
 }
 
 /** Switches the active role to another the account holds, rotating the token (S6). */
@@ -166,6 +194,7 @@ export async function switchRole(
     now,
     absoluteExpiresAt: principal.absoluteExpiresAt,
     reauthAt: principal.reauthAt,
+    mfaAt: principal.mfaAt,
   });
   const rotation = context.repo.rotateSession(principal.sessionKey, minted.row, role);
   // Written only while the new session exists, so a concurrent logout leaves no entry (D-088).

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { createApp } from '../app.ts';
 import type { AccountsOptions } from '../modules/accounts/index.ts';
 import { createAccountsModule } from '../modules/accounts/index.ts';
+import { createSecondFactorGate } from '../modules/mfa/index.ts';
 import type { AppConfig } from '../platform/config/schema.ts';
 import { createHmac, sha256Hex } from '../platform/crypto/digest.ts';
 import { requireD1 } from '../platform/db/binding.ts';
@@ -76,8 +77,14 @@ export interface FixtureOptions {
   readonly appDb?: Database;
 }
 
+/** Accounts as the Worker builds it, with test limits: the real second-factor gate. */
+export const TEST_ACCOUNTS: AccountsOptions = {
+  maxHashesInFlight: 16,
+  secondFactor: createSecondFactorGate,
+};
+
 export function createFixture(
-  accounts: AccountsOptions = { maxHashesInFlight: 16 },
+  accounts: AccountsOptions = TEST_ACCOUNTS,
   extraModules: readonly ApiModule[] = [],
   options: FixtureOptions = {},
 ): Fixture {
@@ -136,6 +143,7 @@ const SessionRow = z.object({
   idle_expires_at: z.number(),
   absolute_expires_at: z.number(),
   reauth_at: z.number().nullable(),
+  mfa_at: z.number().nullable(),
 });
 export type SessionRowData = z.infer<typeof SessionRow>;
 
@@ -143,7 +151,7 @@ export type SessionRowData = z.infer<typeof SessionRow>;
 export function sessionsOf(db: Database, personId: string): Promise<SessionRowData[]> {
   return db.all(
     sql`SELECT id_hash, person_id, active_role, created_at, last_seen_at, idle_expires_at,
-               absolute_expires_at, reauth_at FROM sessions WHERE person_id = ${personId}`,
+               absolute_expires_at, reauth_at, mfa_at FROM sessions WHERE person_id = ${personId}`,
     SessionRow,
   );
 }
@@ -152,7 +160,7 @@ export function sessionsOf(db: Database, personId: string): Promise<SessionRowDa
 export async function sessionOfToken(db: Database, token: string): Promise<SessionRowData | null> {
   return db.first(
     sql`SELECT id_hash, person_id, active_role, created_at, last_seen_at, idle_expires_at,
-               absolute_expires_at, reauth_at FROM sessions WHERE id_hash = ${await sha256Hex(token)}`,
+               absolute_expires_at, reauth_at, mfa_at FROM sessions WHERE id_hash = ${await sha256Hex(token)}`,
     SessionRow,
   );
 }

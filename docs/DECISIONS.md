@@ -833,3 +833,24 @@ The maintainer created both databases (`jurisdiction=eu`, D-071), and the bindin
 **Deferred to T0.8:** verifying the trigger migration on the remote staging database. Remote migrations run only from CI (D-072, D-092), and CI gets its token in T0.8.
 
 **Revert:** restore the parking list and remove the rules; `pnpm contract` shows what depends on them.
+
+## D-094: The second-factor step, its access kind and the accounts port (T0.5b phase 2; T2, design-approved, provisional until the T0.5b merge)
+
+The approved T0.5b design (D-091) names these patterns; this entry records them before their first use (D-062).
+
+- **A `pending` access kind.** `defineRoute` takes `access: { pending: 'verify' | 'enroll' }`. Such a route is reachable only with a live `mfa_pending` row behind the `__Host-mfa` cookie (Secure, HttpOnly, SameSite=Strict, Path=/, 256-bit token, SHA-256 at rest). A session never reaches it, and a pending step never reaches a session route.
+  - The guard answers 401 without a step and 403 for a step of the other purpose; both refusals clear the cookie.
+  - Platform declares the `PendingResolver` port in `platform/http/pending.ts`; the mfa module implements it; `app.ts` wires it after the session middleware. Resolution is lazy, so other routes never read the table.
+  - The route inventory keeps a reviewed list of pending routes, and the access matrix has a `pending` mode.
+- **The `SecondFactorGate` port.** Accounts declares it in `service/second-factor.ts`; mfa implements it; `app.ts` passes the factory into `createAccountsModule`. The option is required, so no composition can drop it.
+  - The port returns statements for accounts' own batches (login, logout, password change), so accounts runs every batch and never writes an mfa table. The statement type is aliased in accounts' repository (`BatchStatement`), following `AuditStatement`, because services may not name `platform/db`.
+  - The pending INSERT is conditional on the MFA phase that was read. If that phase changed before the commit, nothing opens and the login answers 503 with `Retry-After`.
+- **`sessions.mfa_at`.** A session of an account holding the admin role resolves only with `mfa_at` set, whatever its active role. Its absolute life is `min(stored, mfa_at + 7 days)`. Every rotation copies `mfa_at`. This replaces T0.5a's `allowAdmin` switch, which is deleted.
+- **Login for an admin holder:** 202 `{ stage, factors }`, the pending cookie, `Cache-Control: no-store`, no session. A presented session is ended and its cookie cleared in the same response (two `Set-Cookie` headers). With no MFA grant: 403 `mfa_grant_required`. `admin_login_unavailable` stays in the code list, never emitted.
+- **Phase order (T1).** The mfa and notice-mark erasure participants move from phase 4 to phase 2, because the erasure coverage check reads the migrated schema and the tables arrive with migration 0005.
+- **`uvInitialized` is not stored.** User verification is required at registration, so every credential is UV-initialised. The checklist row L3-7.2-s24 says so.
+- **Known states, not new scope:**
+  - No code path disables an account yet. When one is added, it must also end the person's pending steps (the pending resolver already refuses a disabled account).
+  - A local admin created before migration 0005 has no `mfa_state` and gets `mfa_grant_required` until break-glass (phase 5) can grant one. Bootstrap now writes the grant for new admins.
+
+**Revert:** remove migration 0005 before it reaches any remote database, restore `allowAdmin` and the 403 refusal, and drop `modules/mfa`, `platform/http/pending.ts` and the port.

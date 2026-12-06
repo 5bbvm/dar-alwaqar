@@ -16,6 +16,10 @@
     {
       "name": "0004_audit_log.sql",
       "sha256": "f6c17914a1353bfce3acc4d2a5240757b46dc879299f210bc1e653b257c44b05"
+    },
+    {
+      "name": "0005_mfa.sql",
+      "sha256": "05e6ea0c440b252627e38ae14852a829fdf65f35e829d5af25e6fe9f17892a61"
     }
   ]
 }

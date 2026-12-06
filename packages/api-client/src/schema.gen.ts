@@ -33,6 +33,15 @@ export type paths = {
                         "application/json": components["schemas"]["CurrentUser"];
                     };
                 };
+                /** @description The account holds the admin role: a second-factor step was opened and its cookie set. No session yet. */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PendingLogin"];
+                    };
+                };
                 /** @description An error, as RFC 9457 problem details */
                 default: {
                     headers: {
@@ -59,7 +68,7 @@ export type paths = {
         };
         get?: never;
         put?: never;
-        /** End the current session (idempotent; always clears the cookie) */
+        /** End the current session and second-factor step (idempotent; always clears both cookies) */
         post: {
             parameters: {
                 query?: never;
@@ -354,6 +363,11 @@ export type components = {
         LoginRequest: {
             code: string;
             password: string;
+        };
+        PendingLogin: {
+            factors: ("totp" | "passkey" | "code")[];
+            /** @enum {string} */
+            stage: "verify" | "enroll";
         };
         Problem: {
             code: string;

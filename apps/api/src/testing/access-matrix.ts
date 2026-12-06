@@ -34,7 +34,14 @@ export type AccessCase =
       readonly status: number;
     }
   /** A policy route: the same role asks for someone else's resource and gets the 404 a missing one gets. */
-  | { readonly kind: 'foreign'; readonly role: Role; readonly request: CaseRequest };
+  | { readonly kind: 'foreign'; readonly role: Role; readonly request: CaseRequest }
+  /** A pending route (T0.5b): a live step of the route's purpose gets through. */
+  | {
+      readonly kind: 'pending';
+      readonly purpose: 'verify' | 'enroll';
+      readonly request?: CaseRequest;
+      readonly status: number;
+    };
 
 /** One route's cases, as a module exports them. */
 export interface RouteAccessCases {
@@ -71,7 +78,20 @@ export function tableProblems(
     return problems;
   }
 
+  if (declaration.access === 'pending') {
+    const pending = table.cases.filter((candidate) => candidate.kind === 'pending');
+    if (pending.length !== 1 || table.cases.length !== 1) {
+      problems.push(`${where}: a pending route takes exactly one pending case`);
+    }
+    if (pending.some((candidate) => candidate.purpose !== declaration.purpose)) {
+      problems.push(`${where}: the pending case names another purpose`);
+    }
+    return problems;
+  }
+
   if (count('public') > 0) problems.push(`${where}: a public case on a route that needs a session`);
+  if (count('pending') > 0)
+    problems.push(`${where}: a pending case on a route that needs a session`);
   const policy = declaration.ownership.kind === 'policy';
   for (const role of declaration.roles) {
     if (policy) {

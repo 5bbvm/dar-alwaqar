@@ -5,6 +5,7 @@ import type { PasswordHasher } from '../crypto/password-hasher.ts';
 import type { Database } from '../db/database.ts';
 import type { Logger } from '../observability/logger.ts';
 import type { RateLimiter } from '../ratelimit/binding.ts';
+import type { PendingPrincipal, PendingState } from './pending.ts';
 import type { AuthState, Principal } from './principal.ts';
 
 /** Per-request scope, passed explicitly (D-060): the trace and a logger bound to it. */
@@ -19,6 +20,10 @@ export interface AppEnv {
     auth: AuthState;
     /** Set by the access guard on every `authenticated` route, never on a public one. */
     principal: Principal | undefined;
+    /** The `__Host-mfa` cookie's lazy lookup (T0.5b): a second-factor step, never a session. */
+    pending: PendingState;
+    /** Set by the pending guard on every `pending` route, never on any other. */
+    pendingPrincipal: PendingPrincipal | undefined;
   };
 }
 

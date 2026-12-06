@@ -354,14 +354,19 @@ describe('the audit table constrains what it stores', () => {
 });
 
 describe('the audit erasure participant', () => {
-  it('declares the two ID columns as references and has nothing to erase', async () => {
+  it('declares the two log ID columns as references, and erases only the notice mark', async () => {
     const audit = createAuditErasure();
     expect(audit.name).toBe('audit');
     expect(audit.columns).toEqual([
       { table: 'audit_log', column: 'actor_id', kind: 'reference' },
       { table: 'audit_log', column: 'subject_id', kind: 'reference' },
+      { table: 'audit_notice_marks', column: 'person_id', kind: 'subject' },
     ]);
-    expect(await audit.anonymise(hex('1'))).toEqual([]);
-    expect(await audit.hardDelete(hex('1'))).toEqual([]);
+    for (const statements of [await audit.anonymise(hex('1')), await audit.hardDelete(hex('1'))]) {
+      expect(statements.map((statement) => statement.text)).toEqual([
+        'DELETE FROM audit_notice_marks WHERE person_id = ?',
+      ]);
+      expect(statements.map((statement) => statement.params)).toEqual([[hex('1')]]);
+    }
   });
 });

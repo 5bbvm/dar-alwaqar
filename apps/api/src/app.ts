@@ -1,18 +1,24 @@
 // Composition root: platform middleware, then the domain modules (D-062).
 import { OpenAPIHono } from '@hono/zod-openapi';
 import {
-  accountsModule,
   createAccountsErasure,
+  createAccountsModule,
   createSessionResolver,
 } from './modules/accounts/index.ts';
 import { createAuditErasure } from './modules/audit/index.ts';
 import { healthModule } from './modules/health/index.ts';
+import {
+  createMfaErasure,
+  createPendingResolver,
+  createSecondFactorGate,
+} from './modules/mfa/index.ts';
 import { createErasureService } from './modules/people/index.ts';
 import type { ErasureParticipant } from './platform/erasure/participant.ts';
 import { sessionContext } from './platform/http/auth.ts';
 import { csrf } from './platform/http/csrf.ts';
 import { normalizeThrown, notFound, onError, validationHook } from './platform/http/errors.ts';
 import { apiBodyLimit } from './platform/http/limits.ts';
+import { type PendingResolver, pendingContext } from './platform/http/pending.ts';
 import type { SessionResolver } from './platform/http/principal.ts';
 import { requestContext } from './platform/http/request-context.ts';
 import { securityHeaders } from './platform/http/security-headers.ts';
@@ -20,14 +26,18 @@ import type { ApiApp, ApiModule, AppDeps, AppEnv } from './platform/http/types.t
 import type { LogSink } from './platform/observability/logger.ts';
 
 /** The registry: a new module is added here, and nowhere else. */
-export const MODULES: readonly ApiModule[] = [healthModule, accountsModule];
+export const MODULES: readonly ApiModule[] = [
+  healthModule,
+  // Accounts' login opens an admin's second-factor step through the mfa module's gate (T0.5b).
+  createAccountsModule({ secondFactor: createSecondFactorGate }),
+];
 
 /**
  * The erasure participants (D-089): every module that holds person-linked rows adds its own here, and
  * nowhere else. The coverage test checks this list against the migrated schema.
  */
 export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[] {
-  return [createAccountsErasure(deps), createAuditErasure()];
+  return [createAccountsErasure(deps), createAuditErasure(), createMfaErasure(deps)];
 }
 
 /** The erasure service, wired with every participant. No route calls it yet (ROADMAP). */
@@ -40,8 +50,10 @@ export interface AppOptions {
   readonly extraModules?: readonly ApiModule[];
   /** Test-only: replaces a registered module, by name (for example accounts with other limits). */
   readonly moduleOverrides?: Readonly<Record<string, ApiModule>>;
-  /** Test-only: replaces the session resolver (for example one that allows admin sessions). */
+  /** Test-only: replaces the session resolver. */
   readonly sessionResolver?: SessionResolver;
+  /** Test-only: replaces the pending (second-factor step) resolver. */
+  readonly pendingResolver?: PendingResolver;
   /** Where log lines go; defaults to the console. */
   readonly logSink?: LogSink;
 }
@@ -62,6 +74,8 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): ApiApp {
   // CSRF runs before the session is read: a cross-origin request never reaches the database.
   app.use('*', csrf(config.appOrigin));
   app.use('*', sessionContext(options.sessionResolver ?? createSessionResolver(deps)));
+  // The second-factor step's cookie, read lazily like the session: only pending routes resolve it.
+  app.use('*', pendingContext(options.pendingResolver ?? createPendingResolver(deps)));
   const registered = MODULES.map((module) => options.moduleOverrides?.[module.name] ?? module);
   for (const module of [...registered, ...(options.extraModules ?? [])]) module.register(app, deps);
   app.notFound(notFound);

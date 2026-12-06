@@ -9,6 +9,7 @@ import {
   sessionOfToken,
   sessionsOf,
   sharedDb,
+  TEST_ACCOUNTS,
 } from '../../../testing/accounts-fixture.workerd.ts';
 import { seedAccount, seedSession, send, tokenFrom } from '../../../testing/harness.ts';
 import { createRoleStatements, createSessionResolver } from '../index.ts';
@@ -142,22 +143,39 @@ describe('session resolution', () => {
   });
 });
 
-describe('sessions of an account that holds the admin role (B5)', () => {
-  it('are refused until MFA exists, including a role granted after the session began', async () => {
+describe('sessions of an account that holds the admin role (B5, T0.5b)', () => {
+  it('are refused without the second factor, including a role granted after the session began', async () => {
     const account = await fx.account({ roles: ['student'] });
     const token = await fx.signIn(account);
+    expect((await sessionOfToken(fx.db, token))?.mfa_at).toBeNull();
     expect((await me(token)).status).toBe(200);
     await fx.db.run(
       sql`INSERT INTO account_roles (person_id, role) VALUES (${account.personId}, 'admin')`,
     );
     expect((await me(token)).status).toBe(401);
     const direct = await fx.account({ roles: ['admin'] });
-    const adminToken = await seedSession(fx.db, { personId: direct.personId, role: 'admin' });
-    expect((await me(adminToken)).status).toBe(401);
+    const half = await seedSession(fx.db, {
+      personId: direct.personId,
+      role: 'admin',
+      mfaAt: null,
+    });
+    expect((await me(half)).status).toBe(401);
+    const complete = await seedSession(fx.db, { personId: direct.personId, role: 'admin' });
+    expect((await me(complete)).status).toBe(200);
   });
 
-  describe('once admin sessions are allowed (what T0.5b lifts)', () => {
-    const resolver = createSessionResolver({ db: sharedDb }, { allowAdmin: true });
+  it('are refused without the second factor whatever the active role', async () => {
+    const account = await fx.account({ roles: ['admin', 'teacher'] });
+    const asTeacher = await seedSession(fx.db, {
+      personId: account.personId,
+      role: 'teacher',
+      mfaAt: null,
+    });
+    expect((await me(asTeacher)).status).toBe(401);
+  });
+
+  describe('with the second factor complete', () => {
+    const resolver = createSessionResolver({ db: sharedDb });
     const resolve = async (token: string) => resolver.resolve(token, Date.now());
 
     it('apply the 12-hour idle limit even when the stored expiry is longer', async () => {
@@ -178,24 +196,39 @@ describe('sessions of an account that holds the admin role (B5)', () => {
       expect(await resolve(fresh)).toMatchObject({ personId: admin.personId, activeRole: 'admin' });
     });
 
-    it('apply the 7-day absolute limit from creation, whatever was stored', async () => {
+    it('apply the 7-day absolute limit from the second factor, whatever was stored or rotated', async () => {
       const admin = await seedAccount(sharedDb, { passwordHash: 'unused', roles: ['admin'] });
+      // Rotated an hour ago (a new created_at), but the second factor was eight days ago.
       const old = await seedSession(sharedDb, {
         personId: admin.personId,
         role: 'admin',
-        createdAt: Date.now() - 8 * DAY,
+        createdAt: Date.now() - HOUR,
+        mfaAt: Date.now() - 8 * DAY,
         absoluteExpiresAt: Date.now() + 80 * DAY,
       });
       const young = await seedSession(sharedDb, {
         personId: admin.personId,
         role: 'admin',
-        createdAt: Date.now() - 6 * DAY,
+        createdAt: Date.now() - HOUR,
+        mfaAt: Date.now() - 6 * DAY,
         absoluteExpiresAt: Date.now() + 80 * DAY,
       });
       expect(await resolve(old)).toBeNull();
       const principal = await resolve(young);
-      const created = (await sessionOfToken(sharedDb, young))?.created_at ?? 0;
-      expect(principal?.absoluteExpiresAt).toBe(created + 7 * DAY);
+      const mfaAt = (await sessionOfToken(sharedDb, young))?.mfa_at ?? 0;
+      expect(principal?.absoluteExpiresAt).toBe(mfaAt + 7 * DAY);
+      expect(principal?.mfaAt).toBe(mfaAt);
+    });
+
+    it('keep a stored absolute expiry that is earlier than the second factor allows', async () => {
+      const admin = await seedAccount(sharedDb, { passwordHash: 'unused', roles: ['admin'] });
+      const absoluteExpiresAt = Date.now() + DAY;
+      const token = await seedSession(sharedDb, {
+        personId: admin.personId,
+        role: 'admin',
+        absoluteExpiresAt,
+      });
+      expect((await resolve(token))?.absoluteExpiresAt).toBe(absoluteExpiresAt);
     });
 
     it('slide by the admin idle time, not the standard one', async () => {
@@ -231,6 +264,7 @@ describe('the resolver port', () => {
       sessionKey: await sha256Hex(token),
       absoluteExpiresAt: (await sessionOfToken(fx.db, token))?.absolute_expires_at,
       reauthAt: null,
+      mfaAt: (await sessionOfToken(fx.db, token))?.mfa_at,
     });
   });
 
@@ -241,7 +275,7 @@ describe('the resolver port', () => {
 
 describe('the hash cap (S17, D-034)', () => {
   it('answers 503 with Retry-After while four logins are in flight, then recovers', async () => {
-    const capped = createFixture({ maxHashesInFlight: 4 });
+    const capped = createFixture({ ...TEST_ACCOUNTS, maxHashesInFlight: 4 });
     const accounts = await Promise.all(Array.from({ length: 5 }, () => capped.account()));
     let open: () => void = () => {};
     capped.spy.gate = new Promise<void>((resolve) => {

@@ -3,18 +3,20 @@
 //   1. shape checks, 2. the per-IP limit, 3. the hash slot (a busy answer therefore costs the user no
 //   attempt), 4. the per-account throttle charge, 5. exactly one Argon2 derive (against a dummy hash
 //   for an unknown or disabled account).
-import type { Role } from '@dar-alwaqar/shared';
+// A correct password gives a session, except for an account that holds the admin role: it gets a
+// second-factor step through the port instead (T0.5b, design §1.2), never a session.
 import { sha256Hex } from '../../../platform/crypto/digest.ts';
 import { normalisePassword } from '../../../platform/crypto/password-hasher.ts';
 import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
 import type { RequestScope } from '../../../platform/http/types.ts';
 import type { LoginFailureReason } from '../../../platform/observability/logger.ts';
-import { DEFAULT_ROLE_ORDER, LIFETIMES } from '../model.ts';
-import type { StoredAccount } from '../repository.ts';
+import { BUSY_RETRY_AFTER_SECONDS, DEFAULT_ROLE_ORDER, LIFETIMES } from '../model.ts';
+import type { BatchStatement, StoredAccount } from '../repository.ts';
 import type { AccountsContext } from './context.ts';
 import { enforceIpLimit } from './ip-limit.ts';
 import { normaliseLoginCode } from './login-code.ts';
+import type { SecondFactor } from './second-factor.ts';
 import { type IssuedSession, issued, mintSession } from './sessions.ts';
 import { type ChargeOutcome, chargeAttempt, recordFailurePattern } from './throttle.ts';
 
@@ -25,7 +27,21 @@ export interface LoginInput {
   readonly ip: string | null;
   /** The session token the browser presented, if any: it is ended by a new login (S7). */
   readonly presentedToken: string | null;
+  /** The `__Host-mfa` token the browser presented, if any: an admin's new step ends it. */
+  readonly presentedPendingToken: string | null;
 }
+
+/** A second-factor step to hand to the browser: the raw token appears here once. */
+export interface PendingIssued {
+  readonly stage: 'verify' | 'enroll';
+  readonly factors: readonly SecondFactor[];
+  readonly token: string;
+  readonly maxAgeSeconds: number;
+}
+
+export type LoginOutcome =
+  | { readonly kind: 'session'; readonly session: IssuedSession }
+  | { readonly kind: 'pending'; readonly pending: PendingIssued };
 
 const invalidFormat = (path: 'code' | 'password' | 'newPassword'): AppError =>
   new AppError(422, 'validation_failed', { issues: [{ path, code: 'invalid_format' }] });
@@ -64,7 +80,7 @@ export async function login(
   scope: RequestScope,
   input: LoginInput,
   now: number = Date.now(),
-): Promise<IssuedSession> {
+): Promise<LoginOutcome> {
   const code = normaliseLoginCode(input.code);
   const password = normalisePassword(input.password);
   if (code === null || password === null) {
@@ -98,33 +114,72 @@ export async function login(
     throw new AppError(401, 'invalid_credentials');
   }
 
-  const resetThrottle = context.repo.resetThrottle(charge.codeHmac, now);
-  // An account holding the admin role cannot sign in until T0.5b adds MFA, whatever its other
-  // roles (D-079). The password was right, so the throttle is reset, but no session is created.
-  const activeRole: Role | undefined = account.roles.includes('admin')
-    ? undefined
-    : DEFAULT_ROLE_ORDER.find((role) => account.roles.includes(role));
-  if (activeRole === undefined) {
-    await context.repo.commit([resetThrottle]);
-    logFailure(scope, 'admin_refused');
-    throw new AppError(403, 'admin_login_unavailable');
-  }
-
-  const minted = await mintSession(account.personId, activeRole, account.roles, {
-    now,
-    absoluteExpiresAt: now + LIFETIMES.standard.absoluteMs,
-    reauthAt: now,
-  });
-  await context.repo.commit([
-    resetThrottle,
+  // The password was right: the throttle is reset and a presented session ends (S7), whatever
+  // follows.
+  const common = [
+    context.repo.resetThrottle(charge.codeHmac, now),
     ...(input.presentedToken === null
       ? []
       : [context.repo.deleteSessionStatement(await sha256Hex(input.presentedToken))]),
     ...context.repo.housekeeping(now),
-    context.repo.insertSession(minted.row),
-  ]);
+  ];
+  if (account.roles.includes('admin'))
+    return beginSecondFactor(context, scope, input, account, common, now);
+
+  const activeRole = DEFAULT_ROLE_ORDER.find((role) => account.roles.includes(role));
+  // Unreachable: an account with no role is unknown to `findByLoginCode`.
+  if (activeRole === undefined) throw new Error('An account with no known role signed in.');
+  const minted = await mintSession(account.personId, activeRole, account.roles, {
+    now,
+    absoluteExpiresAt: now + LIFETIMES.standard.absoluteMs,
+    reauthAt: now,
+    mfaAt: null,
+  });
+  await context.repo.commit([...common, context.repo.insertSession(minted.row)]);
   scope.logger.info({ event: 'auth.login_succeeded', personId: account.personId });
-  return issued(context, minted, account, now);
+  return { kind: 'session', session: await issued(context, minted, account, now) };
+}
+
+/**
+ * An account holding the admin role, whatever its other roles, gets a second-factor step and no
+ * session (design §1.2): `verify` with the factors it has, `enroll` only for a maintenance-granted
+ * first enrolment, and `mfa_grant_required` with no grant at all.
+ */
+async function beginSecondFactor(
+  context: AccountsContext,
+  scope: RequestScope,
+  input: LoginInput,
+  account: StoredAccount,
+  common: readonly BatchStatement[],
+  now: number,
+): Promise<LoginOutcome> {
+  const start = await context.secondFactor.begin({
+    personId: account.personId,
+    mustChangePassword: account.mustChangePassword,
+    presentedPendingToken: input.presentedPendingToken,
+    now,
+  });
+  if (start.kind === 'refused') {
+    await context.repo.commit(common);
+    scope.logger.warn({ event: 'auth.mfa_grant_missing', personId: account.personId });
+    throw new AppError(403, 'mfa_grant_required');
+  }
+  const opened = await context.repo.commitGuarded([...common, ...start.statements], start.guarded);
+  // The MFA state changed between the read and the write (a reset racing this login): nothing was
+  // opened. Signing in again reads the new state.
+  if (!opened) {
+    throw new AppError(503, 'service_busy', { retryAfterSeconds: BUSY_RETRY_AFTER_SECONDS });
+  }
+  scope.logger.info({ event: 'auth.mfa_pending', personId: account.personId, stage: start.stage });
+  return {
+    kind: 'pending',
+    pending: {
+      stage: start.stage,
+      factors: start.factors,
+      token: start.token,
+      maxAgeSeconds: start.maxAgeSeconds,
+    },
+  };
 }
 
 /**
@@ -171,6 +226,7 @@ export async function reauthenticate(
     now,
     absoluteExpiresAt: principal.absoluteExpiresAt,
     reauthAt: now,
+    mfaAt: principal.mfaAt,
   });
   const rotation = context.repo.rotateSession(principal.sessionKey, minted.row);
   const rotated = await context.repo.commitGuarded(

@@ -117,7 +117,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
 
 ### ☐ T0.8 Production
 
-- **Goal:** set up the staging and production environments in separate Cloudflare accounts (D-029), with:
+- **Goal:** set up the staging and production environments in one Cloudflare account (D-092), with:
   - deployment through the protected GitHub environment, with rollback;
   - least-privilege API tokens;
   - production deploys gated by GitHub environment protection (D-036);
@@ -128,6 +128,11 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - The app runs in production.
   - A restore from Time Travel and from an export has each been performed once on staging and documented.
   - The security headers pass an external scan.
+  - Every D-092 mitigation is in place and verified:
+    - deploy control: production through the approved `production` environment from `main` only, staging from `main` with its own token, nothing deployed from pull requests;
+    - human-error guards: no deployed target without `--env`, guarded production data scripts that require typing the environment name, and a Time Travel bookmark before every production migration;
+    - resource separation: separate resources and rate-limit namespaces, production `workers.dev` and preview URLs off, staging behind Access;
+    - account hygiene: the dashboard checklist in `docs/operations/cloudflare-account.md` is done, and the token table there is filled in.
 
 ---
 

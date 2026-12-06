@@ -772,7 +772,7 @@ Recorded once here; the tickets that apply them cite this entry.
    - No workflow deploys from a pull request, and no workflow that holds a token runs on pull requests.
 2. **Human-error guards:**
    - The top-level Wrangler configuration never targets a deployed environment. A command without an explicit `--env` runs locally only, and a check proves that.
-   - Every production data operation (migrations, deletes, data fixes) goes through a guarded script that requires typing the environment name to confirm. It runs as a manually started (`workflow_dispatch`) job in the `production` GitHub Environment: the operator types `production` as an input, and the environment approval still applies. So remote migrations still run only from CI (D-072).
+   - Every production data operation (migrations, deletes, data fixes) goes through a guarded script that requires typing the environment name to confirm. It runs as a manually started (`workflow_dispatch`) job in the `production` GitHub Environment: the operator types `production` as an input, and the environment approval still applies. So remote migrations still run only from CI (D-072). The job runs only a committed, reviewed SQL or script file; its inputs carry only the confirmation and the file path, never data, because run logs of a public repository can show inputs (D-043).
    - The guarded migration script records a D1 Time Travel bookmark before every production migration (`wrangler d1 time-travel info`), and the bookmark is kept with the deploy record.
 3. **Resource separation:**
    - Each environment has its own Worker, D1 database and R2 buckets, named unambiguously (below).

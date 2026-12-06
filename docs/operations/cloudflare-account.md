@@ -33,7 +33,7 @@ Every token is a custom API token with the narrowest permissions the job needs. 
 
 ## Production data operations
 
-- Migrations, deletes and data fixes on production run only through the guarded script (T0.8). It runs as a manually started (`workflow_dispatch`) job in the `production` GitHub Environment: the operator types `production` as an input, and the environment approval still applies. So remote migrations still run only from CI (D-072).
+- Migrations, deletes and data fixes on production run only through the guarded script (T0.8). It runs as a manually started (`workflow_dispatch`) job in the `production` GitHub Environment: the operator types `production` as an input, and the environment approval still applies. So remote migrations still run only from CI (D-072). The job runs only a committed, reviewed SQL or script file; its inputs carry only the confirmation and the file path, never data, because run logs of a public repository can show inputs (D-043).
 - Before every production migration, the script records a D1 Time Travel bookmark (`wrangler d1 time-travel info`). The bookmark is kept with the deploy record.
 - Restore drills run on staging only (D-028).
 

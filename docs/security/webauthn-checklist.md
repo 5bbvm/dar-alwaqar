@@ -5,7 +5,7 @@ Every Relying Party step of WebAuthn Level 3 §7.1 (registration, 29 steps) and 
 - **Spec:** W3C Recommendation, 25 August 2026, https://www.w3.org/TR/2026/REC-webauthn-3-20260825/. Steps are numbered as there.
 - **Code** paths are under `apps/api/src/`. A done step's file carries the marker comment `webauthn:<step>`.
 - **Tests** are named with the step ID, for example `7.1-s14`.
-- **`checklist.node.test.ts` keeps this file honest:** every step appears exactly once, every marker and test exists, and every skipped or deferred row gives a reason. A deferred row names its owner. The T0.5b merge gate (P6) refuses any deferred row left over.
+- **`checklist.node.test.ts` keeps this file honest:** every step appears exactly once, every marker and test exists, and every skipped or deferred row gives a reason. A deferred row names its owner. The T0.5b merge gate (P6) refuses any deferred row left over, and also rechecks the done rows that name a caller duty in P3: L3-7.1-s8 and L3-7.2-s11 (the challenge is single use) and L3-7.2-s6 (the credential lookup by `rawId`).
 - **Policy:** user verification is always required; attestation is `none` (any format accepted, its statement ignored, design R4); cross-origin and top-origin use never happen; synced passkeys are accepted (D-091).
 
 ## §7.1 Registering a new credential

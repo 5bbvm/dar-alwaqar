@@ -8,9 +8,10 @@ import { AppError } from '../../../platform/http/problem.ts';
 import type { AppDeps, RequestScope } from '../../../platform/http/types.ts';
 import { auditEntry } from '../../audit/index.ts';
 import { getPersonSummary } from '../../people/index.ts';
-import { type CurrentUser, LIFETIMES, TOUCH_INTERVAL_MS } from '../model.ts';
+import { type CurrentUser, DEFAULT_ROLE_ORDER, LIFETIMES, TOUCH_INTERVAL_MS } from '../model.ts';
 import {
   type AccountsRepository,
+  type BatchStatement,
   createAccountsRepository,
   type SessionRow,
 } from '../repository.ts';
@@ -110,7 +111,7 @@ export async function mintSession(
 
 /** Wraps a minted session with its cookie lifetime and the user it belongs to. */
 export async function issued(
-  context: AccountsContext,
+  context: { readonly deps: Pick<AppDeps, 'db'> },
   minted: NewSession,
   account: { readonly roles: readonly Role[]; readonly mustChangePassword: boolean },
   now: number,
@@ -129,7 +130,7 @@ export async function issued(
 
 /** The signed-in user's view. The name comes from the people module (S8). */
 export async function currentUser(
-  context: AccountsContext,
+  context: { readonly deps: Pick<AppDeps, 'db'> },
   who: Pick<Principal, 'personId' | 'activeRole' | 'roles' | 'mustChangePassword'>,
 ): Promise<CurrentUser> {
   const person = await getPersonSummary(context.deps, who.personId);
@@ -219,4 +220,53 @@ export async function switchRole(
     cause: 'role_switch',
   });
   return issued(context, minted, principal, now);
+}
+
+/**
+ * The session a completed second factor opens (T0.5b, design R2), prepared for the mfa module's own
+ * batch: accounts still writes every `sessions` row. Admin lifetimes from now, `mfa_at` and
+ * `reauth_at` now (the first-login password change may follow at once, design §1.5 step 6).
+ */
+export interface SecondFactorSession {
+  /**
+   * The INSERT, with the person taken from `personFrom` (a parenthesised scalar subselect). Without
+   * `onlyIf`, a NULL person aborts the batch; with it, nothing is inserted while it is false.
+   */
+  insert(personFrom: BatchStatement, onlyIf?: BatchStatement): BatchStatement;
+  /** A condition: the new session row exists. */
+  readonly exists: BatchStatement;
+  /** After the batch committed with the row in it: the cookie's token and life, and the user. */
+  issue(): Promise<IssuedSession>;
+}
+
+/** Prepares that session for an active account holding the admin role; null for any other. */
+export async function prepareSecondFactorSession(
+  deps: Pick<AppDeps, 'db'>,
+  personId: string,
+  now: number,
+): Promise<SecondFactorSession | null> {
+  const repo = createAccountsRepository(deps.db);
+  const account = await repo.findByPersonId(personId);
+  if (account === null || !account.roles.includes('admin')) return null;
+  const activeRole = DEFAULT_ROLE_ORDER.find((role) => account.roles.includes(role)) ?? 'admin';
+  const minted = await mintSession(personId, activeRole, account.roles, {
+    now,
+    absoluteExpiresAt: now + LIFETIMES.admin.absoluteMs,
+    reauthAt: now,
+    mfaAt: now,
+  });
+  const { personId: _person, ...row } = minted.row;
+  return {
+    insert: (personFrom, onlyIf) => repo.insertSessionFrom(row, personFrom, onlyIf),
+    exists: repo.sessionExists(minted.row.idHash),
+    issue: () => issued({ deps }, minted, account, now),
+  };
+}
+
+/** Ends every session of the person, for the mfa module's recovery batch (T0.5b). */
+export function endAllSessionsStatement(
+  deps: Pick<AppDeps, 'db'>,
+  personId: string,
+): BatchStatement {
+  return createAccountsRepository(deps.db).endAllSessions(personId);
 }

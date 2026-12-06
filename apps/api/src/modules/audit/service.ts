@@ -80,11 +80,16 @@ export function auditEntry(
 }
 
 /**
- * The condition for `account.failure_pattern`: no entry for this person in the last 24 hours. It is
- * a condition and not a read, so the check and the write are one statement.
+ * The condition for a failure-pattern entry (`account.failure_pattern` by default, or the MFA one): no
+ * entry of that action for this person in the last 24 hours. It is a condition and not a read, so the
+ * check and the write are one statement.
  */
-export function noRecentFailurePattern(personId: string, now: number): AuditStatement {
-  return noEntrySince('account.failure_pattern', personId, now - FAILURE_PATTERN_DEDUP_MS);
+export function noRecentFailurePattern(
+  personId: string,
+  now: number,
+  action: 'account.failure_pattern' | 'mfa.failure_pattern' = 'account.failure_pattern',
+): AuditStatement {
+  return noEntrySince(action, personId, now - FAILURE_PATTERN_DEDUP_MS);
 }
 
 /**

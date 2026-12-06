@@ -75,3 +75,20 @@ export async function verifyTotp(
 export function newTotpSecret(): Uint8Array<ArrayBuffer> {
   return crypto.getRandomValues(new Uint8Array(TOTP.secretBytes));
 }
+
+/**
+ * A typed TOTP code in the form `verifyTotp` checks: spaces removed, and Arabic-Indic (U+0660–U+0669)
+ * or Eastern Arabic-Indic (U+06F0–U+06F9) digits read as 0–9, since an Arabic keyboard may type
+ * them. Null unless exactly six digits remain.
+ */
+export function normaliseTotpCode(value: string): string | null {
+  let out = '';
+  for (const char of value.replaceAll(/\s/g, '')) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code >= 0x30 && code <= 0x39) out += char;
+    else if (code >= 0x660 && code <= 0x669) out += String(code - 0x660);
+    else if (code >= 0x6f0 && code <= 0x6f9) out += String(code - 0x6f0);
+    else return null;
+  }
+  return CODE_FORMAT.test(out) ? out : null;
+}

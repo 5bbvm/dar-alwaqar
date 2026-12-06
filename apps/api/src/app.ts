@@ -11,6 +11,7 @@ import {
   createMfaErasure,
   createPendingResolver,
   createSecondFactorGate,
+  mfaModule,
 } from './modules/mfa/index.ts';
 import { createErasureService } from './modules/people/index.ts';
 import type { ErasureParticipant } from './platform/erasure/participant.ts';
@@ -30,6 +31,8 @@ export const MODULES: readonly ApiModule[] = [
   healthModule,
   // Accounts' login opens an admin's second-factor step through the mfa module's gate (T0.5b).
   createAccountsModule({ secondFactor: createSecondFactorGate }),
+  // The second-factor routes: verify and enrol (T0.5b).
+  mfaModule,
 ];
 
 /**

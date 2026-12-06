@@ -1,6 +1,8 @@
 // The accounts module's public entry point (D-062): its routes, the `SessionResolver` the
 // composition root wires into the platform's session middleware (D-080), its erasure participant
-// (D-089), and the second-factor port the mfa module implements (T0.5b).
+// (D-089), the second-factor port the mfa module implements, and the statements the mfa module's
+// batches need from accounts: the session a completed factor opens and the end of every session
+// (T0.5b). Accounts still writes every one of its rows.
 export { createAccountsModule } from './routes.ts';
 export type { AccountsOptions } from './service/context.ts';
 export { createAccountsErasure } from './service/erasure.ts';
@@ -14,6 +16,10 @@ export type {
 } from './service/second-factor.ts';
 export {
   createSessionResolver,
+  endAllSessionsStatement,
   findSignInAccount,
+  type IssuedSession,
+  prepareSecondFactorSession,
+  type SecondFactorSession,
   type SignInAccount,
 } from './service/sessions.ts';

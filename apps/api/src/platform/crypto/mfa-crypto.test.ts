@@ -1,9 +1,18 @@
 // TOTP against RFC 4226 and RFC 6238, the keyrings, constant-time comparison and the new encoders.
 import { describe, expect, it } from 'vitest';
 import { timingSafeEqual, timingSafeEqualText } from './compare.ts';
-import { fromBase64Url, fromHex, toBase32, toBase64, toBase64Url, toHex } from './encoding.ts';
+import {
+  fromBase64Url,
+  fromHex,
+  normaliseCrockford,
+  toBase32,
+  toBase64,
+  toBase64Url,
+  toCrockford,
+  toHex,
+} from './encoding.ts';
 import { isKeyring, KeyringError, mac, open, parseKeyring, seal } from './keyring.ts';
-import { hotp, newTotpSecret, TOTP, totpStep, verifyTotp } from './totp.ts';
+import { hotp, newTotpSecret, normaliseTotpCode, TOTP, totpStep, verifyTotp } from './totp.ts';
 
 const RFC_SECRET = new TextEncoder().encode('12345678901234567890');
 
@@ -216,5 +225,49 @@ describe('encoders', () => {
     ['foobar', 'MZXW6YTBOI'],
   ])('encodes %j as base32 %s (RFC 4648 §10, unpadded)', (input, output) => {
     expect(toBase32(new TextEncoder().encode(input))).toBe(output);
+  });
+});
+
+describe('Crockford base32 (recovery and enrolment codes)', () => {
+  it('encodes known values and gives 26 characters for 128 bits', () => {
+    expect(toCrockford(new Uint8Array([]))).toBe('');
+    expect(toCrockford(new Uint8Array([0]))).toBe('00');
+    expect(toCrockford(new Uint8Array([0xff]))).toBe('ZW');
+    expect(toCrockford(new TextEncoder().encode('foobar'))).toBe('CSQPYRK1E8');
+    const code = toCrockford(crypto.getRandomValues(new Uint8Array(16)));
+    expect(code).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+  });
+
+  it('normalises case, spaces, hyphens and the confusable letters, and refuses anything else', () => {
+    expect(normaliseCrockford('cs qp-yr k1e8', 10)).toBe('CSQPYRK1E8');
+    expect(normaliseCrockford('OIL0', 4)).toBe('0110');
+    expect(normaliseCrockford('ABCU', 4)).toBeNull();
+    expect(normaliseCrockford('AB*D', 4)).toBeNull();
+    expect(normaliseCrockford('ABC', 4)).toBeNull();
+    expect(normaliseCrockford('ABCDE', 4)).toBeNull();
+  });
+
+  it('round-trips random codes through the normaliser', () => {
+    for (let index = 0; index < 50; index += 1) {
+      const code = toCrockford(crypto.getRandomValues(new Uint8Array(16)));
+      const typed = `${code.slice(0, 13).toLowerCase()}-${code.slice(13)}`;
+      expect(normaliseCrockford(typed, 26)).toBe(code);
+    }
+  });
+});
+
+describe('normaliseTotpCode', () => {
+  it.each([
+    ['123456', '123456'],
+    [' 123 456 ', '123456'],
+    ['١٢٣٤٥٦', '123456'],
+    ['۱۲۳۴۵۶', '123456'],
+    ['12٣4۵6', '123456'],
+  ])('reads %j as %s', (input, output) => {
+    expect(normaliseTotpCode(input)).toBe(output);
+  });
+
+  it.each(['12345', '1234567', '12a456', '12-456', '１２３４５６', ''])('refuses %j', (input) => {
+    expect(normaliseTotpCode(input)).toBeNull();
   });
 });

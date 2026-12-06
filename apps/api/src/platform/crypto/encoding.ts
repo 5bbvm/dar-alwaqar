@@ -60,3 +60,37 @@ export function toBase64(bytes: Uint8Array): string {
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
 }
+
+const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** Crockford base32 without padding: easy to read and type, with no I, L, O or U (recovery codes). */
+export function toCrockford(bytes: Uint8Array): string {
+  let bits = 0;
+  let buffer = 0;
+  let out = '';
+  for (const byte of bytes) {
+    buffer = ((buffer << 8) | byte) & 0xffff;
+    bits += 8;
+    while (bits >= 5) {
+      out += CROCKFORD_ALPHABET[(buffer >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += CROCKFORD_ALPHABET[(buffer << (5 - bits)) & 31];
+  return out;
+}
+
+/**
+ * A typed Crockford base32 string in its canonical form: case, spaces and hyphens ignored, O read as
+ * 0 and I or L as 1. Null when any other character appears (including U) or the length differs.
+ */
+export function normaliseCrockford(value: string, length: number): string | null {
+  const compact = value
+    .toUpperCase()
+    .replaceAll(/[\s-]/g, '')
+    .replaceAll('O', '0')
+    .replaceAll(/[IL]/g, '1');
+  if (compact.length !== length) return null;
+  for (const char of compact) if (!CROCKFORD_ALPHABET.includes(char)) return null;
+  return compact;
+}

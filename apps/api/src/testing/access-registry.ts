@@ -4,6 +4,7 @@
 // matrix tests.
 import { accountsAccessCases } from '../modules/accounts/access.cases.ts';
 import { healthAccessCases } from '../modules/health/access.cases.ts';
+import { mfaAccessCases } from '../modules/mfa/access.cases.ts';
 import type { RouteAccessCases } from './access-matrix.ts';
 
 /** The reference endpoint of the matrix: teacher and student, policy `test-records.self`. */
@@ -34,6 +35,7 @@ export const testPendingAccessCases: readonly RouteAccessCases[] = [
 export const PRODUCTION_ACCESS_CASES: readonly RouteAccessCases[] = [
   ...healthAccessCases,
   ...accountsAccessCases,
+  ...mfaAccessCases,
 ];
 
 export const ALL_ACCESS_CASES: readonly RouteAccessCases[] = [

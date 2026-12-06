@@ -75,6 +75,8 @@ export interface Fixture {
 export interface FixtureOptions {
   /** The database the app uses (for example a recording wrapper). Seeding and reads use the real one. */
   readonly appDb?: Database;
+  /** Configuration overrides (for example a rotated keyring). */
+  readonly config?: Partial<AppConfig>;
 }
 
 /** Accounts as the Worker builds it, with test limits: the real second-factor gate. */
@@ -88,7 +90,7 @@ export function createFixture(
   extraModules: readonly ApiModule[] = [],
   options: FixtureOptions = {},
 ): Fixture {
-  const config = testConfig();
+  const config = testConfig(options.config);
   const spy = spyHasher();
   const limiter = fakeLimiter();
   const lines: string[] = [];

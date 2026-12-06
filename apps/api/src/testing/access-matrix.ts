@@ -35,12 +35,18 @@ export type AccessCase =
     }
   /** A policy route: the same role asks for someone else's resource and gets the 404 a missing one gets. */
   | { readonly kind: 'foreign'; readonly role: Role; readonly request: CaseRequest }
-  /** A pending route (T0.5b): a live step of the route's purpose gets through. */
+  /**
+   * A pending route (T0.5b): a live step of the route's purpose gets through. `phase` seeds the
+   * person's MFA state first; `code`, when given, is the problem code the handler must answer with,
+   * so a refusal by the handler is told apart from the guard's.
+   */
   | {
       readonly kind: 'pending';
       readonly purpose: 'verify' | 'enroll';
+      readonly phase?: 'active' | 'recovering';
       readonly request?: CaseRequest;
       readonly status: number;
+      readonly code?: string;
     };
 
 /** One route's cases, as a module exports them. */

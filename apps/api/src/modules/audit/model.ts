@@ -87,6 +87,26 @@ export const AUDIT_ACTIONS = {
     details: details({ from: detail.enum(ROLES), to: detail.enum(ROLES) }),
   },
   'person.anonymised': { subjectType: 'person', details: erasureDetails },
+  // Admin MFA (T0.5b, D-091). A TOTP login is the one login outcome recorded here (D-091 amends
+  // D-087): actor and subject are the admin, and every admin sees it in the notices.
+  'mfa.login_totp': { subjectType: 'person', details: details({}) },
+  'mfa.enrolled': {
+    subjectType: 'person',
+    details: details({ passkeys: detail.int(), totp: detail.bool() }),
+  },
+  /** A recovery code, or the enrolment code a peer reset issued, opened an enrolment. */
+  'mfa.recovery_used': {
+    subjectType: 'person',
+    details: details({ kind: detail.enum(['recovery', 'enrolment']), remaining: detail.int() }),
+  },
+  'mfa.failure_pattern': {
+    subjectType: 'person',
+    details: details({
+      factor: detail.enum(['totp', 'code']),
+      windowFailures: detail.int(),
+      windowStartedAt: detail.time(),
+    }),
+  },
   'person.deleted': { subjectType: 'person', details: erasureDetails },
 } as const satisfies Record<
   string,

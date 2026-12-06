@@ -74,6 +74,10 @@ describe('the WebAuthn L3 checklist (D-091)', () => {
       'platform/webauthn/cbor.ts',
       'platform/webauthn/cose.ts',
       'platform/webauthn/der.ts',
+      'modules/mfa/model.ts',
+      'modules/mfa/repository.ts',
+      'modules/mfa/service/enroll.ts',
+      'modules/mfa/service/verify.ts',
     ];
     for (const file of files) {
       for (const [, step = ''] of read(file).matchAll(/webauthn:(L3-7\.[12]-s\d+)/g)) {

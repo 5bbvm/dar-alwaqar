@@ -23,10 +23,19 @@ const AUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Second-factor routes (T0.5b), with the purpose of the step that may call them. None is served yet:
- * the verify and enrol routes arrive with T0.5b phase 3. Adding one is a reviewed change.
+ * Second-factor routes (T0.5b), with the purpose of the step that may call them. Adding one is a
+ * reviewed change.
  */
-const PENDING_ROUTES: Readonly<Record<string, string>> = {};
+const PENDING_ROUTES: Readonly<Record<string, string>> = {
+  'POST /api/auth/mfa/totp': 'pending verify',
+  'POST /api/auth/mfa/passkey/options': 'pending verify',
+  'POST /api/auth/mfa/passkey': 'pending verify',
+  'POST /api/auth/mfa/code': 'pending verify',
+  'POST /api/auth/mfa/enroll/totp': 'pending enroll',
+  'POST /api/auth/mfa/enroll/totp/confirm': 'pending enroll',
+  'POST /api/auth/mfa/enroll/passkey/options': 'pending enroll',
+  'POST /api/auth/mfa/enroll/passkey': 'pending enroll',
+};
 
 /** The roles and ownership kind of a declared route, in the form the lists above use. */
 function describeAccess(key: string): string {

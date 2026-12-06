@@ -234,6 +234,32 @@ export function createAccountsRepository(db: Database) {
     insertSession: (row: SessionRow): SqlStatement =>
       sql`INSERT INTO sessions (${SESSION_COLUMNS}) VALUES (${sessionValues(row)})`,
 
+    /**
+     * The session a completed second factor opens (T0.5b, design R2). Its person comes from
+     * `personFrom`, a scalar subselect the mfa module builds over its own tables (the factor marker
+     * and the live step), and is kept only while that person's account is active and holds the admin
+     * role (S12). Without `onlyIf`, a NULL person makes the NOT NULL constraint abort the whole batch
+     * (the guard); with `onlyIf`, no row is selected while the condition is false (activation).
+     */
+    insertSessionFrom: (
+      row: Omit<SessionRow, 'personId'>,
+      personFrom: SqlStatement,
+      onlyIf?: SqlStatement,
+    ): SqlStatement =>
+      sql`INSERT INTO sessions (${SESSION_COLUMNS})
+          SELECT ${row.idHash},
+                 (SELECT a.person_id FROM accounts a
+                   WHERE a.person_id = ${personFrom} AND a.status = 'active'
+                     AND EXISTS (SELECT 1 FROM account_roles r
+                                 WHERE r.person_id = a.person_id AND r.role = 'admin')),
+                 ${row.activeRole}, ${row.createdAt}, ${row.lastSeenAt}, ${row.idleExpiresAt},
+                 ${row.absoluteExpiresAt}, ${row.reauthAt}, ${row.mfaAt}
+          WHERE ${onlyIf ?? sql`1 = 1`}`,
+
+    /** Ends every session of the person (an MFA recovery, T0.5b). */
+    endAllSessions: (personId: string): SqlStatement =>
+      sql`DELETE FROM sessions WHERE person_id = ${personId}`,
+
     findSession: (idHash: string) =>
       db.first(
         sql`SELECT s.id_hash AS idHash, s.person_id AS personId, s.active_role AS activeRole,

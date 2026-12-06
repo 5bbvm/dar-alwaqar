@@ -29,7 +29,7 @@ import {
   withoutRequestFields,
 } from './access-matrix.ts';
 import { type Fixture, PASSWORD } from './accounts-fixture.workerd.ts';
-import { type recordingDatabase, seedPending, seedSession, send } from './harness.ts';
+import { type recordingDatabase, seedMfaState, seedPending, seedSession, send } from './harness.ts';
 
 const MINUTE = 60_000;
 const TOUCH = /^UPDATE sessions SET last_seen_at/;
@@ -182,12 +182,16 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
         unchanged(`a ${other} step`);
       });
       it(`lets a live ${declaration.purpose} step through`, async () => {
-        const token = await seedPending(fixture.db, {
-          personId: await admin(),
-          purpose: declaration.purpose,
-        });
+        const personId = await admin();
+        if (pendingCase?.phase !== undefined) {
+          await seedMfaState(fixture.db, personId, pendingCase.phase);
+        }
+        const token = await seedPending(fixture.db, { personId, purpose: declaration.purpose });
         const { response } = await call(request, null, undefined, token);
         expect(response.status).toBe(pendingCase?.status ?? -1);
+        if (pendingCase?.code !== undefined) {
+          expect(await response.json()).toMatchObject({ code: pendingCase.code });
+        }
       });
       return;
     }

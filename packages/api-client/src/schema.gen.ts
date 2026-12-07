@@ -1057,6 +1057,17 @@ export type components = {
                 subjectId: string;
             } | {
                 /** @enum {string} */
+                action: "mfa.break_glass";
+                actorId: string | null;
+                details: {
+                    /** @enum {string} */
+                    origin: "maintenance";
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
                 action: "mfa.enrolled";
                 actorId: string | null;
                 details: {
@@ -1109,7 +1120,7 @@ export type components = {
         };
         UnreadableSecurityNotice: {
             /** @enum {string} */
-            action: "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern";
+            action: "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.break_glass" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern";
             actorId: string | null;
             details: null;
             id: number;

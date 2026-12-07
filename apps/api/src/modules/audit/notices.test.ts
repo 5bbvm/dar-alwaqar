@@ -87,6 +87,7 @@ describe('the security notices', () => {
   it('lists the notice actions, and nothing else', () => {
     expect([...NOTICE_ACTIONS].sort()).toEqual([
       'account.failure_pattern',
+      'mfa.break_glass',
       'mfa.enrolled',
       'mfa.failure_pattern',
       'mfa.login_totp',

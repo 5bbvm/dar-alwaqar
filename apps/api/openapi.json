@@ -929,6 +929,56 @@
                   "properties": {
                     "action": {
                       "enum": [
+                        "mfa.break_glass"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "origin": {
+                          "enum": [
+                            "maintenance"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "origin"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
                         "mfa.enrolled"
                       ],
                       "type": "string"
@@ -1177,6 +1227,7 @@
               "account.failure_pattern",
               "mfa.login_totp",
               "mfa.reset_by_peer",
+              "mfa.break_glass",
               "mfa.enrolled",
               "mfa.recovery_used",
               "mfa.failure_pattern"

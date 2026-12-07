@@ -96,6 +96,16 @@ export const AUDIT_ACTIONS = {
   'mfa.login_totp': { subjectType: 'person', notice: true, details: details({}) },
   /** Another admin reset this admin's MFA and was shown a one-time enrolment code (D-039.4). */
   'mfa.reset_by_peer': { subjectType: 'person', notice: true, details: details({}) },
+  /**
+   * The account holder reset this admin's password and MFA with the maintenance command, after
+   * checking their identity face to face (D-039.3, D-097). Actor NULL; written by the script, whose
+   * test parses the stored row with this schema.
+   */
+  'mfa.break_glass': {
+    subjectType: 'person',
+    notice: true,
+    details: details({ origin: detail.enum(['maintenance']) }),
+  },
   'mfa.enrolled': {
     notice: true,
     subjectType: 'person',

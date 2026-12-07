@@ -2,19 +2,28 @@
 // caller adds it to the batch that makes the change, so the entry and the change commit together or
 // not at all. An entry whose action is not registered, or whose details do not match the action's
 // strict schema, is a programming error and throws before anything is written.
+import type { z } from '@hono/zod-openapi';
 import type { ErasureParticipant } from '../../platform/erasure/participant.ts';
-import type { RequestScope } from '../../platform/http/types.ts';
+import type { AppDeps, RequestScope } from '../../platform/http/types.ts';
 import {
   AUDIT_ACTIONS,
   type AuditEntryInput,
   FAILURE_PATTERN_DEDUP_MS,
   ID_PATTERN,
   NAME_PATTERN,
+  NOTICE_ACTIONS,
+  NOTICE_PAGE_SIZE,
+  type NoticePageSchema,
+  NoticeSchema,
+  type NoticesSeenSchema,
 } from './model.ts';
 import {
   type AuditStatement,
+  createNoticeRepository,
   eraseNoticeMark,
+  initNoticeMark,
   insertAuditRow,
+  type NoticeRepository,
   noEntrySince,
 } from './repository.ts';
 
@@ -90,6 +99,57 @@ export function noRecentFailurePattern(
   action: 'account.failure_pattern' | 'mfa.failure_pattern' = 'account.failure_pattern',
 ): AuditStatement {
   return noEntrySince(action, personId, now - FAILURE_PATTERN_DEDUP_MS);
+}
+
+/**
+ * The notice mark an admin's MFA activation creates, for the activation batch (design §3.8). Written
+ * only while `onlyIf` holds (the activation happened).
+ */
+export function noticeMarkAtActivation(
+  personId: string,
+  now: number,
+  onlyIf: AuditStatement,
+): AuditStatement {
+  return initNoticeMark(personId, now, onlyIf);
+}
+
+export function createNotices(deps: Pick<AppDeps, 'db'>): NoticeRepository {
+  return createNoticeRepository(deps.db, NOTICE_ACTIONS);
+}
+
+/**
+ * The caller's unseen notices, oldest first, at most one page. Someone with no mark yet sees every
+ * notice: hiding them would be the worse failure. Reads only.
+ */
+export async function listNotices(
+  notices: NoticeRepository,
+  personId: string,
+): Promise<z.infer<typeof NoticePageSchema>> {
+  const seen = (await notices.mark(personId)) ?? 0;
+  const rows = await notices.after(seen, NOTICE_PAGE_SIZE + 1);
+  return {
+    notices: rows
+      .slice(0, NOTICE_PAGE_SIZE)
+      .map((row) => NoticeSchema.parse({ ...row, details: JSON.parse(row.details) as unknown })),
+    more: rows.length > NOTICE_PAGE_SIZE,
+  };
+}
+
+/**
+ * Moves the caller's mark towards `upToId`, clamped so that no notice is passed before it could be
+ * served (plan B5). With nothing unseen, nothing is written. Answers where the mark now stands.
+ */
+export async function markNoticesSeen(
+  notices: NoticeRepository,
+  personId: string,
+  upToId: number,
+  now: number,
+): Promise<z.infer<typeof NoticesSeenSchema>> {
+  const seen = (await notices.mark(personId)) ?? 0;
+  const target = await notices.clampedTarget(seen, upToId, NOTICE_PAGE_SIZE);
+  if (target === null || target <= seen) return { seenUpTo: seen };
+  await notices.advance(personId, target, now);
+  return { seenUpTo: (await notices.mark(personId)) ?? target };
 }
 
 /**

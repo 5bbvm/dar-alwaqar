@@ -60,6 +60,7 @@ describe('the action registry', () => {
       'mfa.failure_pattern',
       'mfa.login_totp',
       'mfa.recovery_used',
+      'mfa.reset_by_peer',
       'person.anonymised',
       'person.deleted',
       'session.role_switched',

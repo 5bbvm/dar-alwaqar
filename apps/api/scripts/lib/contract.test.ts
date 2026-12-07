@@ -23,6 +23,9 @@ describe('buildContract', () => {
   it('is OpenAPI 3.1 with the real routes only, never the test routes', () => {
     expect(contract.openapi).toBe('3.1.0');
     expect(Object.keys(contract.paths).sort()).toEqual([
+      '/api/admin/mfa/reset',
+      '/api/admin/notices',
+      '/api/admin/notices/seen',
       '/api/auth/login',
       '/api/auth/logout',
       '/api/auth/me',

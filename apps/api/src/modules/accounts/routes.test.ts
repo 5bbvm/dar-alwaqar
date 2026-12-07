@@ -806,4 +806,33 @@ describe('a session that ends while a request is in flight', () => {
     expect(after).toEqual(before);
     expect(await sessionsOf(fx.db, account.personId)).toEqual([]);
   });
+
+  it('changes nothing and issues no session when the session is ended during /password (D-096)', async () => {
+    const account = await fx.account();
+    const token = await fx.signIn(account);
+    const before = await fx.db.first(
+      sql`SELECT password_hash AS h FROM accounts WHERE person_id = ${account.personId}`,
+      z.object({ h: z.string() }),
+    );
+    // A revocation (a peer reset, a recovery) that commits while the new password is hashed.
+    fx.spy.beforeHash = async () => {
+      await fx.db.run(sql`DELETE FROM sessions WHERE person_id = ${account.personId}`);
+    };
+    try {
+      const response = await send(fx.app, '/api/auth/password', {
+        body: { newPassword: NEW_PASSWORD },
+        token,
+      });
+      expect(response.status).toBe(401);
+      expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+    } finally {
+      fx.spy.beforeHash = null;
+    }
+    const after = await fx.db.first(
+      sql`SELECT password_hash AS h FROM accounts WHERE person_id = ${account.personId}`,
+      z.object({ h: z.string() }),
+    );
+    expect(after).toEqual(before);
+    expect(await sessionsOf(fx.db, account.personId)).toEqual([]);
+  });
 });

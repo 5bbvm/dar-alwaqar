@@ -5,7 +5,7 @@ import {
   createAccountsModule,
   createSessionResolver,
 } from './modules/accounts/index.ts';
-import { createAuditErasure } from './modules/audit/index.ts';
+import { auditModule, createAuditErasure } from './modules/audit/index.ts';
 import { healthModule } from './modules/health/index.ts';
 import {
   createMfaErasure,
@@ -31,8 +31,10 @@ export const MODULES: readonly ApiModule[] = [
   healthModule,
   // Accounts' login opens an admin's second-factor step through the mfa module's gate (T0.5b).
   createAccountsModule({ secondFactor: createSecondFactorGate }),
-  // The second-factor routes: verify and enrol (T0.5b).
+  // The second-factor routes: verify, enrol and the peer reset (T0.5b).
   mfaModule,
+  // The admins' security notices (T0.5b).
+  auditModule,
 ];
 
 /**

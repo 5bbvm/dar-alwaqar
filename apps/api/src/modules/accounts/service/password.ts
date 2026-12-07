@@ -63,9 +63,14 @@ export async function changePassword(
     mfaAt: principal.mfaAt,
   });
   // Every second-factor step of the person ends with the old password (design R4).
-  const change = context.repo.changePassword(principal.personId, passwordHash, now, minted.row, [
-    context.secondFactor.revokeAllPending(principal.personId),
-  ]);
+  const change = context.repo.changePassword(
+    principal.personId,
+    principal.sessionKey,
+    passwordHash,
+    now,
+    minted.row,
+    [context.secondFactor.revokeAllPending(principal.personId)],
+  );
   // One entry records the change and the revocation of every session. It is written only while the
   // new session exists, so a change that did not apply leaves no entry (D-088).
   const audit = auditEntry(
@@ -79,7 +84,7 @@ export async function changePassword(
     },
     { onlyIf: context.repo.sessionExists(minted.row.idHash) },
   );
-  // No row inserted means the account was disabled meanwhile: the change did not apply.
+  // No row inserted means the session was ended or the account disabled meanwhile: nothing applied.
   if (!(await context.repo.commitGuarded([...change.statements, audit], change.guarded))) {
     throw new AppError(401, 'unauthenticated');
   }

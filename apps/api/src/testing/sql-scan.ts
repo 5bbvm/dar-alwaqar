@@ -102,6 +102,38 @@ export function mfaPhaseWriteOffences(source: string): { text: string; index: nu
       );
       return assignments.length > 0 && sets.some((rest) => !allowed.test(rest));
     }
-    return !/'(?:active|recovering)'/.test(text) || /'awaiting_first_enrolment'/.test(text);
+    if (!/'(?:active|recovering)'/.test(text) || /'awaiting_first_enrolment'/.test(text))
+      return true;
+    // An upsert's DO UPDATE clause is a write too: it may set the phase only to a literal.
+    const upsert = /\bDO\s+UPDATE\s+SET\b/i.exec(text);
+    if (upsert === null) return false;
+    const clause = text.slice(upsert.index + upsert[0].length).split(/\bWHERE\b/i)[0] ?? '';
+    return [...clause.matchAll(/\bphase\s*=\s*/gi)].some(
+      (match) => !allowed.test(clause.slice((match.index ?? 0) + match[0].length)),
+    );
   });
+}
+
+/** Every table a source file's SQL writes (INSERT, UPDATE or DELETE), with the template's index. */
+export function tableWrites(source: string): { table: string; index: number }[] {
+  const writes: { table: string; index: number }[] = [];
+  for (const { text, index } of extractSqlTemplates(source)) {
+    for (const match of text.matchAll(/\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE)\s+(\w+)/gi)) {
+      writes.push({ table: (match[1] ?? '').toLowerCase(), index });
+    }
+  }
+  return writes;
+}
+
+/**
+ * The one file allowed to write a table (T0.5b S6), or null for a table this rule does not cover.
+ * Another module adds to a batch only through statements the owner builds and exports.
+ */
+export function tableOwner(table: string): string | null {
+  if (table.startsWith('mfa_')) return 'modules/mfa/repository.ts';
+  if (['sessions', 'accounts', 'account_roles'].includes(table)) {
+    return 'modules/accounts/repository.ts';
+  }
+  if (['audit_log', 'audit_notice_marks'].includes(table)) return 'modules/audit/repository.ts';
+  return null;
 }

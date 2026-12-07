@@ -256,6 +256,20 @@ export function createAccountsRepository(db: Database) {
                  ${row.absoluteExpiresAt}, ${row.reauthAt}, ${row.mfaAt}
           WHERE ${onlyIf ?? sql`1 = 1`}`,
 
+    /**
+     * A scalar subselect that yields `targetId` only while it is an active admin account other than
+     * `callerId`, and the caller is still an active admin (a peer reset, T0.5b). Used as a guarded
+     * column, its NULL aborts the batch.
+     */
+    activeAdminPeer: (targetId: string, callerId: string): SqlStatement =>
+      sql`(SELECT a.person_id FROM accounts a
+            WHERE a.person_id = ${targetId} AND a.person_id <> ${callerId} AND a.status = 'active'
+              AND EXISTS (SELECT 1 FROM account_roles r
+                          WHERE r.person_id = a.person_id AND r.role = 'admin')
+              AND EXISTS (SELECT 1 FROM accounts c
+                          JOIN account_roles cr ON cr.person_id = c.person_id AND cr.role = 'admin'
+                          WHERE c.person_id = ${callerId} AND c.status = 'active'))`,
+
     /** Ends every session of the person (an MFA recovery, T0.5b). */
     endAllSessions: (personId: string): SqlStatement =>
       sql`DELETE FROM sessions WHERE person_id = ${personId}`,
@@ -321,12 +335,15 @@ export function createAccountsRepository(db: Database) {
     },
 
     /**
-     * A password change: the new hash, no forced change, every session of the account deleted (and
-     * `alsoEnd`: the second-factor steps the port ends with them), and a fresh session inserted
-     * (only while the account is still active).
+     * A password change. The fresh session is inserted first, and only while the session that asked
+     * still exists and the account is active (D-096): a peer reset, a recovery or any other revocation
+     * that committed during the hashing ends the change, rather than the change outliving it. Then
+     * the new hash and no forced change (only once the fresh session exists), every other session of
+     * the account deleted, and `alsoEnd` (the second-factor steps the port ends with them).
      */
     changePassword: (
       personId: string,
+      presentedIdHash: string,
       passwordHash: string,
       now: number,
       next: SessionRow,
@@ -334,15 +351,20 @@ export function createAccountsRepository(db: Database) {
     ): GuardedBatch => {
       const guarded = sql`INSERT INTO sessions (${SESSION_COLUMNS})
           SELECT ${sessionValues(next)}
-          WHERE EXISTS (SELECT 1 FROM accounts WHERE person_id = ${personId} AND status = 'active')`;
+          WHERE EXISTS (SELECT 1 FROM sessions
+                        WHERE id_hash = ${presentedIdHash} AND person_id = ${personId})
+            AND EXISTS (SELECT 1 FROM accounts WHERE person_id = ${personId} AND status = 'active')`;
+      const applied = sql`EXISTS (SELECT 1 FROM sessions WHERE id_hash = ${next.idHash})`;
       return {
         statements: [
+          guarded,
           sql`UPDATE accounts SET password_hash = ${passwordHash}, must_change_password = 0,
                               updated_at = ${now}
-          WHERE person_id = ${personId} AND status = 'active'`,
-          sql`DELETE FROM sessions WHERE person_id = ${personId}`,
+          WHERE person_id = ${personId} AND status = 'active' AND ${applied}`,
+          // Unconditional: when nothing was inserted, the session or the account is already gone,
+          // and ending every session is right in both cases.
+          sql`DELETE FROM sessions WHERE person_id = ${personId} AND id_hash <> ${next.idHash}`,
           ...alsoEnd,
-          guarded,
         ],
         guarded,
       };

@@ -473,6 +473,34 @@ export function createMfaRepository(db: Database) {
       sql`UPDATE mfa_state SET phase = 'recovering', updated_at = ${now} WHERE person_id = ${personId}`,
     ],
 
+    /**
+     * A peer reset (D-039.4, design R1): every step, factor and code of the person goes, MFA enters
+     * `recovering` (created so if the person had no MFA state), and one enrolment code is issued. The
+     * delay is cleared, because only that 128-bit code can be used now; the alert window is kept, so
+     * the failure history still counts. The caller's guarded audit entry comes first: when it aborts,
+     * none of this runs.
+     */
+    resetToRecovery: (
+      personId: string,
+      code: CodeRow,
+      now: number,
+      expiresAt: number,
+    ): SqlStatement[] => [
+      sql`DELETE FROM mfa_pending WHERE person_id = ${personId}`,
+      sql`DELETE FROM mfa_totp WHERE person_id = ${personId}`,
+      sql`DELETE FROM mfa_passkeys WHERE person_id = ${personId}`,
+      sql`DELETE FROM mfa_codes WHERE person_id = ${personId}`,
+      sql`INSERT INTO mfa_state (person_id, phase, activated_at, consecutive_failures, delay_until,
+                                 window_started_at, window_failures, alerted_at, updated_at)
+          VALUES (${personId}, 'recovering', NULL, 0, 0, ${now}, 0, NULL, ${now})
+          ON CONFLICT (person_id) DO UPDATE
+            SET phase = 'recovering', consecutive_failures = 0, delay_until = 0,
+                updated_at = excluded.updated_at`,
+      sql`INSERT INTO mfa_codes (id, person_id, kind, code_hmac, key_id, created_at, expires_at)
+          VALUES (${code.id}, ${personId}, 'enrolment', ${code.codeHmac}, ${code.keyId}, ${now},
+                  ${expiresAt})`,
+    ],
+
     /** Every step of the person but one. */
     endOtherPending: (personId: string, keepIdHash: string): SqlStatement =>
       sql`DELETE FROM mfa_pending WHERE person_id = ${personId} AND id_hash <> ${keepIdHash}`,

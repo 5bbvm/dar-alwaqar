@@ -55,6 +55,8 @@ export const MFA_THROTTLE = {
 /** Recovery codes issued at activation: ten, 128 bits each, shown once (design §1.5). */
 export const RECOVERY_CODE_COUNT = 10;
 export const CODE_BYTES = 16;
+/** A peer reset's enrolment code is valid this long, for a face-to-face handover (design R1). */
+export const ENROLMENT_CODE_LIFETIME_MS = 72 * 60 * MINUTE;
 /** A 128-bit code is 26 Crockford base32 characters. */
 export const CODE_LENGTH = 26;
 
@@ -83,6 +85,18 @@ const MAX_CREDENTIAL_ID_BYTES = 1023;
 export const TotpCodeRequestSchema = z
   .object({ code: z.string().min(1).max(32) })
   .openapi('MfaTotpCodeRequest');
+
+export const PeerResetRequestSchema = z
+  .object({ personId: z.string().regex(/^[0-9a-f]{32}$/) })
+  .openapi('MfaPeerResetRequest');
+
+export const PeerResetSchema = z
+  .object({
+    /** Shown once, to hand over face to face. Never stored in plain text, never logged. */
+    enrolmentCode: z.string(),
+    expiresAt: z.number().int(),
+  })
+  .openapi('MfaPeerReset');
 
 export const MfaCodeRequestSchema = z
   .object({ code: z.string().min(1).max(64) })

@@ -1,6 +1,149 @@
 // GENERATED from apps/api/openapi.json by `pnpm generate`. Do not edit (D-059).
 
 export type paths = {
+    "/api/admin/mfa/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset another admin's second factor and issue a one-time enrolment code */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaPeerResetRequest"];
+                };
+            };
+            responses: {
+                /** @description Reset: every session, step, factor and code of the admin ended. The enrolment code is shown once, for a face-to-face handover. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaPeerReset"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The unseen security notices, oldest first (at most 50) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The unseen notices after the caller’s mark */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SecurityNoticePage"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/notices/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark the notices seen up to an ID (clamped to what could have been served) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SecurityNoticesSeenRequest"];
+                };
+            };
+            responses: {
+                /** @description Where the caller’s mark now stands */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SecurityNoticesSeen"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -762,6 +905,13 @@ export type components = {
             /** @enum {string} */
             stage: "enroll";
         };
+        MfaPeerReset: {
+            enrolmentCode: string;
+            expiresAt: number;
+        };
+        MfaPeerResetRequest: {
+            personId: string;
+        };
         MfaSignedInUser: {
             /** @enum {string} */
             activeRole: "admin" | "teacher" | "parent" | "student";
@@ -875,6 +1025,80 @@ export type components = {
         };
         ReauthRequest: {
             password: string;
+        };
+        SecurityNotice: {
+            /** @enum {string} */
+            action: "account.failure_pattern";
+            actorId: string | null;
+            details: {
+                windowFailures: number;
+                windowStartedAt: number;
+            };
+            id: number;
+            occurredAt: number;
+            subjectId: string;
+        } | {
+            /** @enum {string} */
+            action: "mfa.login_totp";
+            actorId: string | null;
+            details: Record<string, never>;
+            id: number;
+            occurredAt: number;
+            subjectId: string;
+        } | {
+            /** @enum {string} */
+            action: "mfa.reset_by_peer";
+            actorId: string | null;
+            details: Record<string, never>;
+            id: number;
+            occurredAt: number;
+            subjectId: string;
+        } | {
+            /** @enum {string} */
+            action: "mfa.enrolled";
+            actorId: string | null;
+            details: {
+                passkeys: number;
+                totp: boolean;
+            };
+            id: number;
+            occurredAt: number;
+            subjectId: string;
+        } | {
+            /** @enum {string} */
+            action: "mfa.recovery_used";
+            actorId: string | null;
+            details: {
+                /** @enum {string} */
+                kind: "recovery" | "enrolment";
+                remaining: number;
+            };
+            id: number;
+            occurredAt: number;
+            subjectId: string;
+        } | {
+            /** @enum {string} */
+            action: "mfa.failure_pattern";
+            actorId: string | null;
+            details: {
+                /** @enum {string} */
+                factor: "totp" | "code";
+                windowFailures: number;
+                windowStartedAt: number;
+            };
+            id: number;
+            occurredAt: number;
+            subjectId: string;
+        };
+        SecurityNoticePage: {
+            more: boolean;
+            notices: components["schemas"]["SecurityNotice"][];
+        };
+        SecurityNoticesSeen: {
+            seenUpTo: number;
+        };
+        SecurityNoticesSeenRequest: {
+            upToId: number;
         };
         SwitchRoleRequest: {
             /** @enum {string} */

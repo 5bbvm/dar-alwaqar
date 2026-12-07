@@ -4,7 +4,7 @@
 // timestamps only.
 // A new action is registered by the ticket that adds its emitter.
 import { ROLES } from '@dar-alwaqar/shared';
-import { z } from 'zod';
+import { z } from '@hono/zod-openapi';
 
 /** Every schema the builders produce, so a test can prove a registered schema uses nothing else. */
 const BUILT = new WeakSet<object>();
@@ -68,6 +68,7 @@ const erasureDetails = details({ participants: detail.nameList() });
  */
 export const AUDIT_ACTIONS = {
   'account.created': {
+    notice: false,
     subjectType: 'person',
     details: details({
       roles: detail.enumList(ROLES),
@@ -75,31 +76,39 @@ export const AUDIT_ACTIONS = {
     }),
   },
   'account.password_changed': {
+    notice: false,
     subjectType: 'person',
     details: details({ wasForced: detail.bool() }),
   },
   'account.failure_pattern': {
+    notice: true,
     subjectType: 'person',
     details: details({ windowFailures: detail.int(), windowStartedAt: detail.time() }),
   },
   'session.role_switched': {
+    notice: false,
     subjectType: 'person',
     details: details({ from: detail.enum(ROLES), to: detail.enum(ROLES) }),
   },
-  'person.anonymised': { subjectType: 'person', details: erasureDetails },
+  'person.anonymised': { subjectType: 'person', notice: false, details: erasureDetails },
   // Admin MFA (T0.5b, D-091). A TOTP login is the one login outcome recorded here (D-091 amends
   // D-087): actor and subject are the admin, and every admin sees it in the notices.
-  'mfa.login_totp': { subjectType: 'person', details: details({}) },
+  'mfa.login_totp': { subjectType: 'person', notice: true, details: details({}) },
+  /** Another admin reset this admin's MFA and was shown a one-time enrolment code (D-039.4). */
+  'mfa.reset_by_peer': { subjectType: 'person', notice: true, details: details({}) },
   'mfa.enrolled': {
+    notice: true,
     subjectType: 'person',
     details: details({ passkeys: detail.int(), totp: detail.bool() }),
   },
   /** A recovery code, or the enrolment code a peer reset issued, opened an enrolment. */
   'mfa.recovery_used': {
+    notice: true,
     subjectType: 'person',
     details: details({ kind: detail.enum(['recovery', 'enrolment']), remaining: detail.int() }),
   },
   'mfa.failure_pattern': {
+    notice: true,
     subjectType: 'person',
     details: details({
       factor: detail.enum(['totp', 'code']),
@@ -107,13 +116,66 @@ export const AUDIT_ACTIONS = {
       windowStartedAt: detail.time(),
     }),
   },
-  'person.deleted': { subjectType: 'person', details: erasureDetails },
+  'person.deleted': { subjectType: 'person', notice: false, details: erasureDetails },
 } as const satisfies Record<
   string,
-  { readonly subjectType: SubjectType; readonly details: z.ZodType }
+  {
+    readonly subjectType: SubjectType;
+    /** Shown to every admin in the security notices (T0.5b, design §3.8). */
+    readonly notice: boolean;
+    readonly details: z.ZodType;
+  }
 >;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
+
+type NoticeAction = {
+  [A in AuditAction]: (typeof AUDIT_ACTIONS)[A]['notice'] extends true ? A : never;
+}[AuditAction];
+
+/** The actions every admin sees in the notices, derived from the registry. */
+export const NOTICE_ACTIONS = (Object.keys(AUDIT_ACTIONS) as AuditAction[]).filter(
+  (action): action is NoticeAction => AUDIT_ACTIONS[action].notice,
+);
+
+/** At most this many notices per read, and per "seen" step (plan B5). */
+export const NOTICE_PAGE_SIZE = 50;
+
+const noticeOf = <A extends NoticeAction>(action: A) =>
+  z.object({
+    id: z.number().int().positive(),
+    action: z.literal(action),
+    occurredAt: z.number().int(),
+    /** The person who did it; null for the system or maintenance. IDs only: names come elsewhere. */
+    actorId: z.string().nullable(),
+    subjectId: z.string(),
+    details: AUDIT_ACTIONS[action].details,
+  });
+
+const [firstNotice, ...otherNotices] = NOTICE_ACTIONS.map(noticeOf);
+if (firstNotice === undefined) throw new Error('No notice action is registered.');
+
+/** One security notice, typed per action. */
+export const NoticeSchema = z
+  .discriminatedUnion('action', [firstNotice, ...otherNotices])
+  .openapi('SecurityNotice');
+
+export const NoticePageSchema = z
+  .object({
+    /** Oldest first, starting after the caller's mark. */
+    notices: z.array(NoticeSchema).max(NOTICE_PAGE_SIZE),
+    /** More unseen notices follow this page. */
+    more: z.boolean(),
+  })
+  .openapi('SecurityNoticePage');
+
+export const NoticesSeenRequestSchema = z
+  .object({ upToId: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) })
+  .openapi('SecurityNoticesSeenRequest');
+
+export const NoticesSeenSchema = z
+  .object({ seenUpTo: z.number().int().min(0) })
+  .openapi('SecurityNoticesSeen');
 
 /** An entry as a caller supplies it: the details are typed per action. */
 export type AuditEntryInput = {

@@ -97,4 +97,13 @@ export const mfaAccessCases: readonly RouteAccessCases[] = [
       },
     ],
   },
+  {
+    // The peer reset: another admin is a target; anyone else (here a student) is the same 404 as
+    // a person who does not exist.
+    route: 'POST /api/admin/mfa/reset',
+    cases: [
+      { kind: 'own', role: 'admin', request: { body: { personId: '{peer}' } }, status: 200 },
+      { kind: 'foreign', role: 'admin', request: { body: { personId: '{other}' } } },
+    ],
+  },
 ];

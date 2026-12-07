@@ -6,7 +6,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { extractSqlTemplates, forbiddenSql, mfaPhaseWriteOffences } from './testing/sql-scan.ts';
+import {
+  extractSqlTemplates,
+  forbiddenSql,
+  mfaPhaseWriteOffences,
+  tableOwner,
+  tableWrites,
+} from './testing/sql-scan.ts';
 
 const root = fileURLToPath(new URL('./', import.meta.url));
 
@@ -39,6 +45,7 @@ describe('mfaPhaseWriteOffences', () => {
       `INSERT INTO mfa_state (person_id, phase) VALUES (${bound('p')}, 'recovering')`,
       `UPDATE mfa_state SET delay_until = ${bound('d')} WHERE person_id = ${bound('p')}`,
       `INSERT INTO mfa_pending (x) SELECT 1 WHERE EXISTS (SELECT 1 FROM mfa_state WHERE phase = ${bound('q')})`,
+      `INSERT INTO mfa_state (person_id, phase) VALUES (${bound('p')}, 'recovering') ON CONFLICT (person_id) DO UPDATE SET phase = 'recovering' WHERE phase = ${bound('q')}`,
     ]) {
       expect(offences(template(text)), text).toBe(0);
     }
@@ -49,9 +56,30 @@ describe('mfaPhaseWriteOffences', () => {
       `UPDATE mfa_state SET phase = ${bound('phase')} WHERE person_id = ${bound('p')}`,
       `UPDATE mfa_state SET phase = 'awaiting_first_enrolment'`,
       `INSERT INTO mfa_state (person_id, phase) VALUES (${bound('p')}, ${bound('phase')})`,
+      `INSERT INTO mfa_state (person_id, phase) VALUES (${bound('p')}, 'recovering') ON CONFLICT (person_id) DO UPDATE SET phase = ${bound('phase')}`,
     ]) {
       expect(offences(template(text)), text).toBe(1);
     }
+  });
+});
+
+describe('tableWrites and tableOwner (S6)', () => {
+  it('finds every written table, and names the owner of the covered ones', () => {
+    const source = [
+      'sql`INSERT INTO mfa_codes (a) SELECT 1 FROM people`',
+      'sql`UPDATE sessions SET x = 1`',
+      'sql`DELETE FROM audit_notice_marks WHERE 1`',
+      'sql`SELECT * FROM accounts`',
+    ].join(';');
+    expect(tableWrites(source).map((write) => write.table)).toEqual([
+      'mfa_codes',
+      'sessions',
+      'audit_notice_marks',
+    ]);
+    expect(tableOwner('mfa_codes')).toBe('modules/mfa/repository.ts');
+    expect(tableOwner('account_roles')).toBe('modules/accounts/repository.ts');
+    expect(tableOwner('audit_log')).toBe('modules/audit/repository.ts');
+    expect(tableOwner('people')).toBeNull();
   });
 });
 
@@ -162,6 +190,21 @@ describe('the application source', () => {
       .filter((file) => file.source.includes('admin_login_unavailable'))
       .map((file) => file.path);
     expect(naming).toEqual(['platform/http/problem.ts']);
+  });
+
+  it('writes each owned table only from its owning repository (T0.5b S6)', () => {
+    const offences = files.flatMap((file) =>
+      tableWrites(file.source)
+        .filter((write) => {
+          const owner = tableOwner(write.table);
+          return owner !== null && owner !== file.path;
+        })
+        .map((write) => `${file.path}: ${write.table}`),
+    );
+    expect(offences).toEqual([]);
+    const written = new Set(files.flatMap((file) => tableWrites(file.source).map((w) => w.table)));
+    expect(written).toContain('mfa_state');
+    expect(written).toContain('sessions');
   });
 
   it('touches audit_log nowhere outside the audit repository', () => {

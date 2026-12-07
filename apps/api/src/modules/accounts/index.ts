@@ -15,6 +15,7 @@ export type {
   SecondFactorStart,
 } from './service/second-factor.ts';
 export {
+  activeAdminPeerSubject,
   createSessionResolver,
   endAllSessionsStatement,
   findSignInAccount,

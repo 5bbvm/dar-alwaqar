@@ -72,6 +72,11 @@ export type LogEvent =
       readonly factor: 'totp' | 'passkey';
     }
   | { readonly event: 'auth.mfa_enrolled'; readonly personId: string }
+  | {
+      readonly event: 'auth.mfa_reset_by_peer';
+      readonly actorId: string;
+      readonly personId: string;
+    }
   // Erasure (T0.6). The opaque person ID, the mode and a count: never a name, a code or any detail.
   | {
       readonly event: 'person.erased';
@@ -126,6 +131,7 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'auth.mfa_recovery_used': ['personId', 'kind'],
   'auth.mfa_factor_staged': ['personId', 'factor'],
   'auth.mfa_enrolled': ['personId'],
+  'auth.mfa_reset_by_peer': ['actorId', 'personId'],
   'person.erased': ['personId', 'mode', 'statements'],
 };
 

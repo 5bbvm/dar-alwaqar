@@ -197,6 +197,33 @@
         ],
         "type": "object"
       },
+      "MfaPeerReset": {
+        "properties": {
+          "enrolmentCode": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enrolmentCode",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "MfaPeerResetRequest": {
+        "properties": {
+          "personId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "personId"
+        ],
+        "type": "object"
+      },
       "MfaSignedInUser": {
         "properties": {
           "activeRole": {
@@ -755,6 +782,362 @@
         ],
         "type": "object"
       },
+      "SecurityNotice": {
+        "oneOf": [
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "account.failure_pattern"
+                ],
+                "type": "string"
+              },
+              "actorId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "details": {
+                "additionalProperties": false,
+                "properties": {
+                  "windowFailures": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "windowStartedAt": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "windowFailures",
+                  "windowStartedAt"
+                ],
+                "type": "object"
+              },
+              "id": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "occurredAt": {
+                "type": "integer"
+              },
+              "subjectId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "occurredAt",
+              "actorId",
+              "subjectId",
+              "details"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "mfa.login_totp"
+                ],
+                "type": "string"
+              },
+              "actorId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "details": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              },
+              "id": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "occurredAt": {
+                "type": "integer"
+              },
+              "subjectId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "occurredAt",
+              "actorId",
+              "subjectId",
+              "details"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "mfa.reset_by_peer"
+                ],
+                "type": "string"
+              },
+              "actorId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "details": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              },
+              "id": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "occurredAt": {
+                "type": "integer"
+              },
+              "subjectId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "occurredAt",
+              "actorId",
+              "subjectId",
+              "details"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "mfa.enrolled"
+                ],
+                "type": "string"
+              },
+              "actorId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "details": {
+                "additionalProperties": false,
+                "properties": {
+                  "passkeys": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "totp": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "passkeys",
+                  "totp"
+                ],
+                "type": "object"
+              },
+              "id": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "occurredAt": {
+                "type": "integer"
+              },
+              "subjectId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "occurredAt",
+              "actorId",
+              "subjectId",
+              "details"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "mfa.recovery_used"
+                ],
+                "type": "string"
+              },
+              "actorId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "details": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "recovery",
+                      "enrolment"
+                    ],
+                    "type": "string"
+                  },
+                  "remaining": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "remaining"
+                ],
+                "type": "object"
+              },
+              "id": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "occurredAt": {
+                "type": "integer"
+              },
+              "subjectId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "occurredAt",
+              "actorId",
+              "subjectId",
+              "details"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "mfa.failure_pattern"
+                ],
+                "type": "string"
+              },
+              "actorId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "details": {
+                "additionalProperties": false,
+                "properties": {
+                  "factor": {
+                    "enum": [
+                      "totp",
+                      "code"
+                    ],
+                    "type": "string"
+                  },
+                  "windowFailures": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "windowStartedAt": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "factor",
+                  "windowFailures",
+                  "windowStartedAt"
+                ],
+                "type": "object"
+              },
+              "id": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "occurredAt": {
+                "type": "integer"
+              },
+              "subjectId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "occurredAt",
+              "actorId",
+              "subjectId",
+              "details"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "SecurityNoticePage": {
+        "properties": {
+          "more": {
+            "type": "boolean"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityNotice"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "required": [
+          "notices",
+          "more"
+        ],
+        "type": "object"
+      },
+      "SecurityNoticesSeen": {
+        "properties": {
+          "seenUpTo": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seenUpTo"
+        ],
+        "type": "object"
+      },
+      "SecurityNoticesSeenRequest": {
+        "properties": {
+          "upToId": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "upToId"
+        ],
+        "type": "object"
+      },
       "SwitchRoleRequest": {
         "properties": {
           "role": {
@@ -795,6 +1178,107 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/mfa/reset": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaPeerResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaPeerReset"
+                }
+              }
+            },
+            "description": "Reset: every session, step, factor and code of the admin ended. The enrolment code is shown once, for a face-to-face handover."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Reset another admin's second factor and issue a one-time enrolment code"
+      }
+    },
+    "/api/admin/notices": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityNoticePage"
+                }
+              }
+            },
+            "description": "The unseen notices after the caller’s mark"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "The unseen security notices, oldest first (at most 50)"
+      }
+    },
+    "/api/admin/notices/seen": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecurityNoticesSeenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityNoticesSeen"
+                }
+              }
+            },
+            "description": "Where the caller’s mark now stands"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Mark the notices seen up to an ID (clamped to what could have been served)"
+      }
+    },
     "/api/auth/login": {
       "post": {
         "requestBody": {

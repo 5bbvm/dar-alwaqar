@@ -1,7 +1,9 @@
 // Persistence for `audit_log` and `audit_notice_marks`. The log is append-only (D-087), so this file
-// holds exactly one INSERT into it: there is no UPDATE, DELETE or SELECT because nothing reads it yet.
-// The first reader (the T0.5b notices) adds its own query; its indexes are in migration 0005. The
-// notice marks (T0.5b) are ordinary person-linked rows, deleted by erasure.
+// holds exactly one INSERT into it and no UPDATE or DELETE. Its one reader is the security notices
+// (T0.5b), through the `(action, id)` index of migration 0005. The notice marks are ordinary
+// person-linked rows, deleted by erasure.
+import { z } from 'zod';
+import type { Database } from '../../platform/db/database.ts';
 import { type SqlStatement, sql } from '../../platform/db/sql.ts';
 import type { SubjectType } from './model.ts';
 
@@ -32,6 +34,85 @@ export function insertAuditRow(row: AuditRow, onlyIf?: SqlStatement): AuditState
       SELECT ${row.occurredAt}, ${row.actorId}, ${row.action}, ${row.subjectType}, ${row.subjectId}, ${row.requestId}, ${row.details}
       WHERE ${onlyIf ?? sql`1 = 1`}`;
 }
+
+/**
+ * The admin's notice mark, created when their MFA activates (design §3.8): it starts at the newest
+ * entry, so a new admin does not start with the center's history. A mark that exists is kept, so an
+ * admin re-enrolling after a recovery sees what happened meanwhile. Written only while `onlyIf` holds;
+ * the scalar MAX keeps the SELECT from yielding a row on its own.
+ */
+export function initNoticeMark(personId: string, now: number, onlyIf: SqlStatement): SqlStatement {
+  return sql`INSERT INTO audit_notice_marks (person_id, seen_audit_id, updated_at)
+      SELECT ${personId}, COALESCE((SELECT MAX(id) FROM audit_log), 0), ${now}
+      WHERE ${onlyIf}
+      ON CONFLICT (person_id) DO NOTHING`;
+}
+
+/** Moves the mark forward to `to`; it never moves back. */
+export function advanceNoticeMark(personId: string, to: number, now: number): SqlStatement {
+  return sql`INSERT INTO audit_notice_marks (person_id, seen_audit_id, updated_at)
+      VALUES (${personId}, ${to}, ${now})
+      ON CONFLICT (person_id) DO UPDATE
+        SET seen_audit_id = MAX(seen_audit_id, excluded.seen_audit_id), updated_at = excluded.updated_at`;
+}
+
+const MarkRow = z.object({ seen: z.number() });
+const TargetRow = z.object({ target: z.number().nullable() });
+const NoticeRow = z.object({
+  id: z.number(),
+  action: z.string(),
+  occurredAt: z.number(),
+  actorId: z.string().nullable(),
+  subjectId: z.string(),
+  details: z.string(),
+});
+export type StoredNotice = z.infer<typeof NoticeRow>;
+
+/** The notices reader (T0.5b). Reads only: the GET route writes nothing. */
+export function createNoticeRepository(db: Database, actions: readonly string[]) {
+  const notice = sql`action IN ${sql.list(actions)}`;
+  return {
+    /** The caller's mark, or null when they have none yet. */
+    mark: async (personId: string): Promise<number | null> =>
+      (
+        await db.first(
+          sql`SELECT seen_audit_id AS seen FROM audit_notice_marks WHERE person_id = ${personId}`,
+          MarkRow,
+        )
+      )?.seen ?? null,
+
+    /** Up to `limit` notices after `seen`, oldest first (index `audit_log_action_id`). */
+    after: (seen: number, limit: number): Promise<StoredNotice[]> =>
+      db.all(
+        sql`SELECT id, action, occurred_at AS occurredAt, actor_id AS actorId,
+                   subject_id AS subjectId, details
+            FROM audit_log WHERE ${notice} AND id > ${seen} ORDER BY id LIMIT ${limit}`,
+        NoticeRow,
+      ),
+
+    /**
+     * Where a "seen up to `upTo`" may move the mark (plan B5): never past the `page`-th unseen notice,
+     * nor past the newest unseen one, so a notice is never marked seen before it could be served.
+     * Null when no notice is unseen.
+     */
+    clampedTarget: async (seen: number, upTo: number, page: number): Promise<number | null> =>
+      (
+        await db.first(
+          sql`SELECT MIN(${upTo}, COALESCE(
+                (SELECT id FROM audit_log WHERE ${notice} AND id > ${seen}
+                  ORDER BY id LIMIT 1 OFFSET ${page - 1}),
+                (SELECT MAX(id) FROM audit_log WHERE ${notice} AND id > ${seen}))) AS target`,
+          TargetRow,
+        )
+      )?.target ?? null,
+
+    /** Moves the caller's mark forward to `to` (never back). */
+    advance: (personId: string, to: number, now: number): Promise<number> =>
+      db.run(advanceNoticeMark(personId, to, now)),
+  };
+}
+
+export type NoticeRepository = ReturnType<typeof createNoticeRepository>;
 
 /** Erasure (D-089): the person's "last notice seen" mark. */
 export function eraseNoticeMark(personId: string): SqlStatement {

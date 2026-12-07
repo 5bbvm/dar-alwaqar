@@ -4,8 +4,9 @@
 // dead step clears its cookie. A completed factor swaps the cookies: the session is set and the step
 // cleared, as two `Set-Cookie` headers.
 import type { z } from '@hono/zod-openapi';
-import { sessionCookie } from '../../platform/http/auth.ts';
+import { requirePrincipal, sessionCookie } from '../../platform/http/auth.ts';
 import { defineRoute } from '../../platform/http/define-route.ts';
+import { ownershipPolicy } from '../../platform/http/ownership.ts';
 import {
   clearedPendingCookie,
   pendingCookie,
@@ -21,6 +22,8 @@ import {
   PasskeyCreationOptionsSchema,
   PasskeyRegistrationRequestSchema,
   PasskeyRequestOptionsSchema,
+  PeerResetRequestSchema,
+  PeerResetSchema,
   SignedInUserSchema,
   TotpCodeRequestSchema,
   TotpEnrolmentSchema,
@@ -35,7 +38,11 @@ import {
   registerPasskey,
   startTotpEnrolment,
 } from './service/enroll.ts';
+import { peerReset } from './service/reset.ts';
 import { passkeyRequestOptions, verifyPasskeyLogin, verifyTotpLogin } from './service/verify.ts';
+
+/** Five minutes, as for a password change (D-040); restated, because a model imports no other module. */
+const PEER_RESET_REAUTH_MS = 5 * 60_000;
 
 const json = <T extends z.ZodType>(description: string, schema: T) =>
   ({ description, content: { 'application/json': { schema } } }) as const;
@@ -127,6 +134,30 @@ export const enrolPasskeyRoute = defineRoute({
   summary: 'Register the passkey',
   request: { body: body(PasskeyRegistrationRequestSchema) },
   responses: progress,
+});
+
+/**
+ * The peer reset (D-039.4): another admin's MFA, never the caller's own. The target is a resource
+ * named in the body, so the route declares a policy: `mfa.peer-admin`, enforced inside the batch by
+ * the guarded audit subject (an active admin other than the caller), and refused with the same 404
+ * whatever the reason.
+ */
+export const peerResetRoute = defineRoute({
+  method: 'post',
+  path: '/api/admin/mfa/reset',
+  access: {
+    roles: ['admin'],
+    ownership: ownershipPolicy('mfa.peer-admin'),
+    reauthWithinMs: PEER_RESET_REAUTH_MS,
+  },
+  summary: "Reset another admin's second factor and issue a one-time enrolment code",
+  request: { body: body(PeerResetRequestSchema) },
+  responses: {
+    200: json(
+      'Reset: every session, step, factor and code of the admin ended. The enrolment code is shown once, for a face-to-face handover.',
+      PeerResetSchema,
+    ),
+  },
 });
 
 type RouteContext = Parameters<Parameters<ApiApp['openapi']>[1]>[0];
@@ -221,9 +252,15 @@ export function registerMfaRoutes(app: ApiApp, context: MfaContext): void {
     const result = await inStep(c, (request) => registerPasskey(context, request, credential));
     return c.json(progressBody(c, result), 200);
   });
+
+  app.openapi(peerResetRoute, async (c) => {
+    const { personId } = c.req.valid('json');
+    c.header('Cache-Control', 'no-store');
+    return c.json(await peerReset(context, c.var.scope, requirePrincipal(c), personId), 200);
+  });
 }
 
-/** The mfa module: the second-factor routes (T0.5b). */
+/** The mfa module: the second-factor routes and the peer reset (T0.5b). */
 export const mfaModule: ApiModule = {
   name: 'mfa',
   register: (app, deps) => registerMfaRoutes(app, createMfaContext(deps)),

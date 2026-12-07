@@ -81,9 +81,11 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
 
     const resolve = async (request: CaseRequest | undefined, who: Caller | null) => {
       const other = await fixture.account({ roles: ['student'] });
+      const peer = await fixture.account({ roles: ['admin'] });
       const vars = {
         self: who?.personId ?? randomId(),
         other: other.personId,
+        peer: peer.personId,
         missing: randomId(),
         role: who?.role ?? 'student',
         password: PASSWORD,
@@ -350,8 +352,14 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
           unchanged('a foreign resource');
           const missing = await call(
             {
-              ...accessCase.request,
               path: (accessCase.request.path ?? routePath).replaceAll('{other}', '{missing}'),
+              ...(accessCase.request.body === undefined
+                ? {}
+                : {
+                    body: JSON.parse(
+                      JSON.stringify(accessCase.request.body).replaceAll('{other}', '{missing}'),
+                    ) as unknown,
+                  }),
             },
             who,
           );

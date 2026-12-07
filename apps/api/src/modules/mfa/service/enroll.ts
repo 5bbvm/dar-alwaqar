@@ -24,7 +24,7 @@ import {
   type IssuedSession,
   prepareSecondFactorSession,
 } from '../../accounts/index.ts';
-import { auditEntry } from '../../audit/index.ts';
+import { auditEntry, noticeMarkAtActivation } from '../../audit/index.ts';
 import {
   PASSKEY_USER_NAME,
   type PasskeyCreationOptionsSchema,
@@ -312,6 +312,9 @@ async function complete(
     activation.marker,
     ...activation.effects,
     session.insert(context.repo.personOfPending(pendingKey), activation.activated),
+    // The admin's notice mark starts at the newest entry (kept if they had one), before this
+    // enrolment's own entry, which every admin, them included, then sees (design §3.8).
+    noticeMarkAtActivation(personId, request.now, activation.activated),
     auditEntry(
       request.scope,
       {

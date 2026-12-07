@@ -157,6 +157,25 @@ describe('a recovery code', () => {
     expect((await useCode(pendingToken, admin.recoveryCodes[0] ?? '')).status).toBe(202);
   });
 
+  it('ends an admin password change that was hashing when the recovery committed (D-096)', async () => {
+    const admin = await enrolledAdmin(fx);
+    const { personId } = admin.account;
+    const pendingToken = await openStep(fx, admin.account);
+    let recovery: Response | null = null;
+    fx.spy.beforeHash = async () => {
+      fx.spy.beforeHash = null;
+      recovery = await useCode(pendingToken, admin.recoveryCodes[0] ?? '');
+    };
+    const change = await send(fx.app, '/api/auth/password', {
+      body: { newPassword: 'bright lantern garden' },
+      token: admin.token,
+    });
+    expect((recovery as Response | null)?.status).toBe(202);
+    expect(change.status).toBe(401);
+    expect(await countRows(fx.db, 'sessions', personId)).toBe(0);
+    expect((await fx.login(admin.account.loginCode, PASSWORD)).status).toBe(202);
+  });
+
   it('is never stored in plain text', async () => {
     const admin = await enrolledAdmin(fx);
     const rows = await codesOf(admin.account.personId);

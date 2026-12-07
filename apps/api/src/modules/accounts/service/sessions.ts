@@ -263,6 +263,18 @@ export async function prepareSecondFactorSession(
   };
 }
 
+/**
+ * The guard subselect of a peer reset (T0.5b): the target while it is an active admin other than the
+ * caller, and the caller is still an active admin; NULL otherwise, which aborts the batch.
+ */
+export function activeAdminPeerSubject(
+  deps: Pick<AppDeps, 'db'>,
+  targetId: string,
+  callerId: string,
+): BatchStatement {
+  return createAccountsRepository(deps.db).activeAdminPeer(targetId, callerId);
+}
+
 /** Ends every session of the person, for the mfa module's recovery batch (T0.5b). */
 export function endAllSessionsStatement(
   deps: Pick<AppDeps, 'db'>,

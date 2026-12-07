@@ -50,17 +50,23 @@ export function confirms(raw: string, loginCode: string): boolean {
 }
 
 /**
- * A stored name made safe to show on a terminal: control, format and separator characters (an
- * escape sequence, a bidirectional override) are shown as `\u{…}`, so the name cannot hide or
- * disguise itself. `altered` says whether anything was escaped.
+ * A stored name made safe to show on a terminal: control, format, surrogate, private-use and
+ * unassigned characters, line and paragraph separators, and every space other than U+0020 (an
+ * escape sequence, a bidirectional override, a look-alike space) are shown as `\u{…}`, so the name
+ * cannot hide or disguise itself. `altered` says whether anything was escaped. Residual (D-097):
+ * invisible letters and combining marks are shown as they are, since escaping them would break
+ * Arabic diacritics.
  */
 export function displayName(name: string): { text: string; altered: boolean } {
   let altered = false;
-  const text = name.replaceAll(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (char) => {
-    altered = true;
-    return `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`;
-  });
-  return { text: text.isWellFormed() ? text : text.toWellFormed(), altered };
+  const text = name.replaceAll(
+    /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|(?! )\p{Zs}/gu,
+    (char) => {
+      altered = true;
+      return `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`;
+    },
+  );
+  return { text, altered };
 }
 
 export interface BreakGlassInput {
@@ -85,6 +91,9 @@ export function buildBreakGlassStatements(input: BreakGlassInput): SqlStatement[
           WHERE subject_id = ${p} AND action = 'mfa.break_glass' AND request_id = ${input.requestId})`;
   const rotated = sql`EXISTS (SELECT 1 FROM accounts
           WHERE person_id = ${p} AND password_hash = ${input.passwordHash} AND must_change_password = 1)`;
+  // The account has not changed since this run was built (statement 4 writes exactly `now`).
+  const untouched = sql`NOT EXISTS (SELECT 1 FROM accounts
+          WHERE person_id = ${p} AND updated_at > ${input.now})`;
   const after = sql`${fresh} AND ${audited} AND ${rotated}`;
   const noFactor = sql`NOT EXISTS (SELECT 1 FROM mfa_passkeys WHERE person_id = ${p})
           AND NOT EXISTS (SELECT 1 FROM mfa_totp WHERE person_id = ${p})
@@ -94,13 +103,15 @@ export function buildBreakGlassStatements(input: BreakGlassInput): SqlStatement[
     sql`INSERT INTO audit_log (occurred_at, actor_id, action, subject_type, subject_id, request_id, details)
         SELECT ${input.now}, NULL, 'mfa.break_glass', 'person', ${p}, ${input.requestId}, ${BREAK_GLASS_DETAILS}
         WHERE ${fresh} AND ${targetOk} AND NOT ${audited}`,
-    // 2–3. End every session and sign-in step before the password changes.
-    sql`DELETE FROM sessions WHERE person_id = ${p} AND ${fresh} AND ${audited}`,
-    sql`DELETE FROM mfa_pending WHERE person_id = ${p} AND ${fresh} AND ${audited}`,
-    // 4. The temporary password, which must be changed at the next sign-in.
+    // 2–3. End every session and sign-in step before the password changes (2–4 are single-shot:
+    //      once the account changed after this run was built, a replay leaves it alone).
+    sql`DELETE FROM sessions WHERE person_id = ${p} AND ${fresh} AND ${audited} AND ${untouched}`,
+    sql`DELETE FROM mfa_pending WHERE person_id = ${p} AND ${fresh} AND ${audited} AND ${untouched}`,
+    // 4. The temporary password, which must be changed at the next sign-in. After a later change
+    //    (the admin chose a new password) a replay leaves it, and 5–10 then stop on `rotated`.
     sql`UPDATE accounts SET password_hash = ${input.passwordHash}, must_change_password = 1,
                             updated_at = ${input.now}
-        WHERE person_id = ${p} AND ${fresh} AND ${audited} AND ${targetOk}`,
+        WHERE person_id = ${p} AND ${fresh} AND ${audited} AND ${targetOk} AND ${untouched}`,
     // 5–7. The factors and both kinds of code, only once the password is this run's.
     sql`DELETE FROM mfa_passkeys WHERE person_id = ${p} AND ${after}`,
     sql`DELETE FROM mfa_totp WHERE person_id = ${p} AND ${after}`,
@@ -194,6 +205,7 @@ export async function breakGlass(
   const folder = mkdtempSync(join(tmpdir(), 'dar-alwaqar-break-glass-'));
   try {
     const file = join(folder, 'break-glass.sql');
+    // 0600 on POSIX; on Windows the per-user temporary folder's permissions keep it private.
     writeFileSync(file, renderBreakGlassSql(input), { mode: 0o600 });
     runLocalD1(deps, ['--file', file], deps.exec);
   } finally {

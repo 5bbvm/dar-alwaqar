@@ -246,10 +246,6 @@ describe('every prefix of the statements is safe (design §1.7, D-097)', () => {
       for (const statement of run.slice(0, k)) db.exec(statement);
       const s = snapshot(db, seeded.personId);
       const label = `${start}, after ${k}`;
-      // Nothing changes without this run's audit entry.
-      if (s.audit === 0) {
-        expect({ ...s, state: undefined }, label).toEqual({ ...initial, state: undefined });
-      }
       // Confirmed factors and codes are removed only once the password is this run's.
       if (s.confirmedFactors < initial.confirmedFactors || s.codes < initial.codes) {
         expect(s.hash, label).toBe(NEW_HASH);
@@ -353,6 +349,91 @@ describe('the statements', () => {
     const after = snapshot(db, personId);
     for (const statement of file) db.exec(statement);
     expect(snapshot(db, personId)).toEqual(after);
+  });
+
+  // Each guard on its own: the statements are applied out of order, or after a change, so that only
+  // the guard under test can stop them.
+  it.each(['active', 'recovering', 'awaiting', 'none'] as const)(
+    'change nothing without this run’s audit entry (statement 1 skipped), from %s',
+    (start) => {
+      const db = migrated();
+      const { personId } = seedAdmin(db, start);
+      const before = snapshot(db, personId);
+      for (const statement of statementsFor(personId).slice(1)) db.exec(statement);
+      expect(snapshot(db, personId)).toEqual(before);
+    },
+  );
+
+  it.each(['active', 'recovering'] as const)(
+    'keep every factor and the phase while the password is not this run’s (statement 4 skipped), from %s',
+    (start) => {
+      const db = migrated();
+      const { personId } = seedAdmin(db, start);
+      const before = snapshot(db, personId);
+      const file = statementsFor(personId);
+      for (const statement of [...file.slice(0, 3), ...file.slice(4)]) db.exec(statement);
+      const after = snapshot(db, personId);
+      expect(after).toMatchObject({
+        hash: OLD_HASH,
+        confirmedFactors: before.confirmedFactors,
+        codes: before.codes,
+        phase: before.phase,
+      });
+      expect(enrollOpen(after)).toBe(false);
+      expect(after.state).toEqual(before.state);
+    },
+  );
+
+  it('are inert past ten minutes even with this run’s entry in place (a replayed file)', () => {
+    const now = Date.now() - BREAK_GLASS_VALID_MS - 60_000;
+    for (const keepHash of [true, false]) {
+      const db = migrated();
+      const { personId } = seedAdmin(db, 'active');
+      const requestId = hexId();
+      // The entry as a fresh statement 1 wrote it, then the admin re-enrolled: a session, a TOTP,
+      // phase active. With the run's own hash kept, only freshness stops 2, 3 and 5–10; with another
+      // hash and an old timestamp, only freshness stops 4.
+      db.exec(statementsFor(personId, { requestId })[0] ?? '');
+      db.prepare(
+        `UPDATE accounts SET password_hash = ?, must_change_password = ?, updated_at = 0 WHERE person_id = ?`,
+      ).run(keepHash ? NEW_HASH : '$argon2id$chosen-later', keepHash ? 1 : 0, personId);
+      const before = snapshot(db, personId);
+      const stale = statementsFor(personId, { requestId, now }).slice(1);
+      for (const statement of stale) db.exec(statement);
+      expect(snapshot(db, personId), `keepHash ${keepHash}`).toEqual(before);
+    }
+  });
+
+  it('leave a completed re-enrolment alone when the file is replayed within ten minutes', () => {
+    const db = migrated();
+    const { personId } = seedAdmin(db, 'active');
+    const file = statementsFor(personId);
+    for (const statement of file) db.exec(statement);
+    expect(snapshot(db, personId)).toMatchObject({
+      phase: 'awaiting_first_enrolment',
+      confirmedFactors: 0,
+    });
+    // The admin then chose a new password and enrolled.
+    const now = Date.now() + 1000;
+    db.prepare(
+      `UPDATE accounts SET password_hash = '$argon2id$chosen-later', must_change_password = 0, updated_at = ? WHERE person_id = ?`,
+    ).run(now, personId);
+    db.prepare(`UPDATE mfa_state SET phase = 'active', activated_at = ? WHERE person_id = ?`).run(
+      now,
+      personId,
+    );
+    db.prepare(
+      `INSERT INTO mfa_totp (id, person_id, key_id, iv, ciphertext, last_used_step, created_at, confirmed_at)
+       VALUES (?, ?, 'k1', 'iv', 'ct', 0, ?, ?)`,
+    ).run(hexId(), personId, now, now);
+    db.prepare(
+      `INSERT INTO sessions (id_hash, person_id, active_role, created_at, last_seen_at, idle_expires_at, absolute_expires_at, reauth_at, mfa_at)
+       VALUES (?, ?, 'admin', ?, ?, ?, ?, ?, ?)`,
+    ).run(hash64(), personId, now, now, now + 1e9, now + 2e9, now, now);
+    const before = snapshot(db, personId);
+    expect(before).toMatchObject({ sessions: 1, confirmedFactors: 1, phase: 'active' });
+    for (const statement of file) db.exec(statement);
+    expect(snapshot(db, personId)).toEqual(before);
   });
 
   it('are inert once the run is more than ten minutes old: a replayed file does nothing', () => {
@@ -462,6 +543,21 @@ describe('the prompts', () => {
     expect(hostile.text).toBe('Test\\u{1b}[2K\\u{1b}[1AOther\\u{202e}RLO\\u{2028}');
     expect(hostile.text).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}]/u);
   });
+
+  it('also show lone surrogates, private-use, unassigned and look-alike spaces, never U+0020', () => {
+    const cases: [string, string][] = [
+      ['A\uD800B', 'A\\u{d800}B'],
+      ['AB', 'A\\u{e000}B'],
+      ['A\u{E0080}B', 'A\\u{e0080}B'],
+      ['A B', 'A\\u{a0}B'],
+      ['A B', 'A\\u{2003}B'],
+      ['A　B', 'A\\u{3000}B'],
+    ];
+    for (const [input, shown] of cases) {
+      expect(displayName(input), shown).toEqual({ text: shown, altered: true });
+    }
+    expect(displayName('A B')).toEqual({ text: 'A B', altered: false });
+  });
 });
 
 // The command's logic end to end against node:sqlite through an injected runner that behaves as
@@ -477,6 +573,7 @@ describe('the command logic, with an injected runner', () => {
     readonly args: readonly string[];
     readonly env: NodeJS.ProcessEnv;
     readonly file?: string;
+    readonly content?: string;
   }
 
   function runner(db: DatabaseSync, options: { failFile?: boolean; skipFile?: boolean } = {}) {
@@ -489,7 +586,7 @@ describe('the command logic, with an injected runner', () => {
       const fileIndex = args.indexOf('--file');
       if (fileIndex >= 0) {
         const path = String(args[fileIndex + 1]);
-        calls.push({ args, env: opts.env, file: path });
+        calls.push({ args, env: opts.env, file: path, content: readFileSync(path, 'utf8') });
         if (options.failFile) throw new Error('wrangler failed');
         if (!options.skipFile) db.exec(readFileSync(path, 'utf8'));
         return '[{"results":[],"success":true}]';
@@ -548,8 +645,16 @@ describe('the command logic, with an injected runner', () => {
         ).toEqual(['--persist-to', 'state']);
       }
       // The file existed only while it ran, and held the hash, never the password.
-      const file = calls.find((call) => call.file !== undefined)?.file ?? '';
+      const applied = calls.find((call) => call.file !== undefined);
+      const file = applied?.file ?? '';
       expect(file).not.toBe('');
+      const stored = String(
+        db
+          .prepare('SELECT password_hash AS h FROM accounts WHERE person_id = ?')
+          .get(admin.personId)?.['h'],
+      );
+      expect(applied?.content).toContain(stored);
+      expect(applied?.content).not.toContain(result.password);
       expect(existsSync(file)).toBe(false);
       expect(existsSync(dirname(file))).toBe(false);
     } finally {

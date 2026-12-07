@@ -42,7 +42,7 @@ In this order, each step only if the previous ones took effect:
 
 Then it checks the stored result and only prints the password if everything is in place.
 
-Locally, the whole file is applied as one batch, so it either applies fully or not at all. A partial result can only arise on the future remote path (T0.8) or if the command is interrupted after applying the file. Every partial state is safe: the old password never reaches the enrolment path, and factors are removed only after the password has changed.
+Locally, the whole file is applied as one batch, so it either applies fully or not at all. A partial result can only arise on the future remote path (T0.8). If the command stops after applying the file but before printing, the reset is complete but no password was shown: run it again. Every partial state is safe: the old password never reaches the enrolment path, and factors are removed only after the password has changed.
 
 ## If it says "Break-glass did not complete"
 

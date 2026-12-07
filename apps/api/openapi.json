@@ -782,318 +782,6 @@
         ],
         "type": "object"
       },
-      "SecurityNotice": {
-        "oneOf": [
-          {
-            "properties": {
-              "action": {
-                "enum": [
-                  "account.failure_pattern"
-                ],
-                "type": "string"
-              },
-              "actorId": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "details": {
-                "additionalProperties": false,
-                "properties": {
-                  "windowFailures": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "windowStartedAt": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "windowFailures",
-                  "windowStartedAt"
-                ],
-                "type": "object"
-              },
-              "id": {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              "occurredAt": {
-                "type": "integer"
-              },
-              "subjectId": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "action",
-              "occurredAt",
-              "actorId",
-              "subjectId",
-              "details"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "action": {
-                "enum": [
-                  "mfa.login_totp"
-                ],
-                "type": "string"
-              },
-              "actorId": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "details": {
-                "additionalProperties": false,
-                "properties": {},
-                "type": "object"
-              },
-              "id": {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              "occurredAt": {
-                "type": "integer"
-              },
-              "subjectId": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "action",
-              "occurredAt",
-              "actorId",
-              "subjectId",
-              "details"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "action": {
-                "enum": [
-                  "mfa.reset_by_peer"
-                ],
-                "type": "string"
-              },
-              "actorId": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "details": {
-                "additionalProperties": false,
-                "properties": {},
-                "type": "object"
-              },
-              "id": {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              "occurredAt": {
-                "type": "integer"
-              },
-              "subjectId": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "action",
-              "occurredAt",
-              "actorId",
-              "subjectId",
-              "details"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "action": {
-                "enum": [
-                  "mfa.enrolled"
-                ],
-                "type": "string"
-              },
-              "actorId": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "details": {
-                "additionalProperties": false,
-                "properties": {
-                  "passkeys": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "totp": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "passkeys",
-                  "totp"
-                ],
-                "type": "object"
-              },
-              "id": {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              "occurredAt": {
-                "type": "integer"
-              },
-              "subjectId": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "action",
-              "occurredAt",
-              "actorId",
-              "subjectId",
-              "details"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "action": {
-                "enum": [
-                  "mfa.recovery_used"
-                ],
-                "type": "string"
-              },
-              "actorId": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "details": {
-                "additionalProperties": false,
-                "properties": {
-                  "kind": {
-                    "enum": [
-                      "recovery",
-                      "enrolment"
-                    ],
-                    "type": "string"
-                  },
-                  "remaining": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "remaining"
-                ],
-                "type": "object"
-              },
-              "id": {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              "occurredAt": {
-                "type": "integer"
-              },
-              "subjectId": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "action",
-              "occurredAt",
-              "actorId",
-              "subjectId",
-              "details"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "action": {
-                "enum": [
-                  "mfa.failure_pattern"
-                ],
-                "type": "string"
-              },
-              "actorId": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "details": {
-                "additionalProperties": false,
-                "properties": {
-                  "factor": {
-                    "enum": [
-                      "totp",
-                      "code"
-                    ],
-                    "type": "string"
-                  },
-                  "windowFailures": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "windowStartedAt": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "factor",
-                  "windowFailures",
-                  "windowStartedAt"
-                ],
-                "type": "object"
-              },
-              "id": {
-                "exclusiveMinimum": 0,
-                "type": "integer"
-              },
-              "occurredAt": {
-                "type": "integer"
-              },
-              "subjectId": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "action",
-              "occurredAt",
-              "actorId",
-              "subjectId",
-              "details"
-            ],
-            "type": "object"
-          }
-        ]
-      },
       "SecurityNoticePage": {
         "properties": {
           "more": {
@@ -1101,7 +789,319 @@
           },
           "notices": {
             "items": {
-              "$ref": "#/components/schemas/SecurityNotice"
+              "anyOf": [
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "account.failure_pattern"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "windowFailures": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "windowStartedAt": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "windowFailures",
+                        "windowStartedAt"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "mfa.login_totp"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "mfa.reset_by_peer"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "mfa.enrolled"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "passkeys": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "totp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "passkeys",
+                        "totp"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "mfa.recovery_used"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "recovery",
+                            "enrolment"
+                          ],
+                          "type": "string"
+                        },
+                        "remaining": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "remaining"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "mfa.failure_pattern"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "factor": {
+                          "enum": [
+                            "totp",
+                            "code"
+                          ],
+                          "type": "string"
+                        },
+                        "windowFailures": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "windowStartedAt": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "factor",
+                        "windowFailures",
+                        "windowStartedAt"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/components/schemas/UnreadableSecurityNotice"
+                }
+              ]
             },
             "maxItems": 50,
             "type": "array"
@@ -1167,6 +1167,49 @@
         "required": [
           "secret",
           "uri"
+        ],
+        "type": "object"
+      },
+      "UnreadableSecurityNotice": {
+        "properties": {
+          "action": {
+            "enum": [
+              "account.failure_pattern",
+              "mfa.login_totp",
+              "mfa.reset_by_peer",
+              "mfa.enrolled",
+              "mfa.recovery_used",
+              "mfa.failure_pattern"
+            ],
+            "type": "string"
+          },
+          "actorId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "details": {
+            "type": "null"
+          },
+          "id": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "occurredAt": {
+            "type": "integer"
+          },
+          "subjectId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "occurredAt",
+          "actorId",
+          "subjectId",
+          "details"
         ],
         "type": "object"
       }

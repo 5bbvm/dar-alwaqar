@@ -160,10 +160,25 @@ export const NoticeSchema = z
   .discriminatedUnion('action', [firstNotice, ...otherNotices])
   .openapi('SecurityNotice');
 
+/**
+ * A stored notice whose details no longer match its action's schema (a later change to the schema):
+ * served with its IDs and no details rather than hidden, so one row never empties the page.
+ */
+export const UnreadableNoticeSchema = z
+  .object({
+    id: z.number().int().positive(),
+    action: z.enum(NOTICE_ACTIONS as [NoticeAction, ...NoticeAction[]]),
+    occurredAt: z.number().int(),
+    actorId: z.string().nullable(),
+    subjectId: z.string(),
+    details: z.null(),
+  })
+  .openapi('UnreadableSecurityNotice');
+
 export const NoticePageSchema = z
   .object({
     /** Oldest first, starting after the caller's mark. */
-    notices: z.array(NoticeSchema).max(NOTICE_PAGE_SIZE),
+    notices: z.array(z.union([NoticeSchema, UnreadableNoticeSchema])).max(NOTICE_PAGE_SIZE),
     /** More unseen notices follow this page. */
     more: z.boolean(),
   })

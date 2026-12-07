@@ -9,7 +9,7 @@ import { sql } from '../../platform/db/sql.ts';
 import { declaredRoutes, routeKey } from '../../platform/http/define-route.ts';
 import { withoutRequestFields } from '../../testing/access-matrix.ts';
 import { createFixture, PASSWORD } from '../../testing/accounts-fixture.workerd.ts';
-import { pendingTokenFrom, send } from '../../testing/harness.ts';
+import { pendingTokenFrom, recordingDatabase, send } from '../../testing/harness.ts';
 import {
   auditOf,
   bootstrappedAdmin,
@@ -302,5 +302,70 @@ describe('a peer reset racing the admin’s own flows (design R2)', () => {
     ]);
     expect((await reset(peer, target.account.personId)).status).toBe(404);
     expect(await mfaStateOf(fx.db, target.account.personId)).toMatchObject({ phase: 'active' });
+  });
+});
+
+describe('a peer reset under contention and its statement budget (design §6)', () => {
+  it('lets exactly one of two admins resetting each other win: the winner ends the other', async () => {
+    const [one, two] = [await admin(), await admin()];
+    const responses = await Promise.all([
+      reset(one, two.account.personId),
+      reset(two, one.account.personId),
+    ]);
+    const statuses = responses.map((response) => response.status).sort();
+    // The loser's batch finds its own session gone (D-096 review fix 1): 404 (or 401 when its
+    // session was already gone at the session check), never a second reset.
+    expect(statuses[0]).toBe(200);
+    expect([401, 404]).toContain(statuses[1]);
+    const phases = [
+      (await mfaStateOf(fx.db, one.account.personId))?.phase,
+      (await mfaStateOf(fx.db, two.account.personId))?.phase,
+    ].sort();
+    expect(phases).toEqual(['active', 'recovering']);
+  });
+
+  it('leaves only the new enrolment code whichever of a reset and a code use commits first', async () => {
+    const peer = await admin();
+    const target = await admin();
+    const { personId } = target.account;
+    const pendingToken = await openStep(fx, target.account);
+    const [used, done] = await Promise.all([
+      useCode(pendingToken, target.recoveryCodes[0] ?? ''),
+      reset(peer, personId),
+    ]);
+    expect(done.status).toBe(200);
+    expect([202, 401]).toContain(used.status);
+    expect(await codesOf(personId)).toEqual([expect.objectContaining({ kind: 'enrolment' })]);
+    expect(await countRows(fx.db, 'sessions', personId)).toBe(0);
+    expect(await mfaStateOf(fx.db, personId)).toMatchObject({ phase: 'recovering' });
+    // A step the code use opened is gone with the reset.
+    const step = pendingTokenFrom(used);
+    if (step !== null) {
+      const next = await send(fx.app, '/api/auth/mfa/enroll/totp/options', {
+        method: 'POST',
+        pendingToken: step,
+      });
+      expect(next.status).toBe(401);
+    }
+  });
+
+  it('reads the session and writes in one batch, with no read of the target', async () => {
+    const recorder = recordingDatabase(fx.db);
+    const recorded = createFixture(undefined, [], { appDb: recorder.db });
+    const peer = await admin();
+    const target = await admin();
+    recorder.reads.length = 0;
+    recorder.writes.length = 0;
+    const response = await send(recorded.app, '/api/admin/mfa/reset', {
+      body: { personId: target.account.personId },
+      token: peer.token,
+    });
+    expect(response.status).toBe(200);
+    // The session (1); one batch: the audit entry, the sessions, and the reset's six statements
+    // (steps, TOTP, passkeys and codes deleted, the state upserted, the enrolment code inserted).
+    expect({ reads: recorder.reads.length, writes: recorder.writes.length }).toEqual({
+      reads: 1,
+      writes: 8,
+    });
   });
 });

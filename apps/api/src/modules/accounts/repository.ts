@@ -258,17 +258,20 @@ export function createAccountsRepository(db: Database) {
 
     /**
      * A scalar subselect that yields `targetId` only while it is an active admin account other than
-     * `callerId`, and the caller is still an active admin (a peer reset, T0.5b). Used as a guarded
-     * column, its NULL aborts the batch.
+     * `callerId`, the caller is still an active admin, and the caller's session still exists (a peer
+     * reset, T0.5b): a reset that revoked the caller first ends theirs. Used as a guarded column, its
+     * NULL aborts the batch.
      */
-    activeAdminPeer: (targetId: string, callerId: string): SqlStatement =>
+    activeAdminPeer: (targetId: string, callerId: string, callerSessionKey: string): SqlStatement =>
       sql`(SELECT a.person_id FROM accounts a
             WHERE a.person_id = ${targetId} AND a.person_id <> ${callerId} AND a.status = 'active'
               AND EXISTS (SELECT 1 FROM account_roles r
                           WHERE r.person_id = a.person_id AND r.role = 'admin')
               AND EXISTS (SELECT 1 FROM accounts c
                           JOIN account_roles cr ON cr.person_id = c.person_id AND cr.role = 'admin'
-                          WHERE c.person_id = ${callerId} AND c.status = 'active'))`,
+                          WHERE c.person_id = ${callerId} AND c.status = 'active')
+              AND EXISTS (SELECT 1 FROM sessions s
+                          WHERE s.id_hash = ${callerSessionKey} AND s.person_id = ${callerId}))`,
 
     /** Ends every session of the person (an MFA recovery, T0.5b). */
     endAllSessions: (personId: string): SqlStatement =>
@@ -361,8 +364,9 @@ export function createAccountsRepository(db: Database) {
           sql`UPDATE accounts SET password_hash = ${passwordHash}, must_change_password = 0,
                               updated_at = ${now}
           WHERE person_id = ${personId} AND status = 'active' AND ${applied}`,
-          // Unconditional: when nothing was inserted, the session or the account is already gone,
-          // and ending every session is right in both cases.
+          // Unconditional: when nothing was inserted, the session that asked is gone (a revocation,
+          // or a sign-out of that device) or the account is disabled. Ending every session and step
+          // is the safe answer then, as a completed change would have done.
           sql`DELETE FROM sessions WHERE person_id = ${personId} AND id_hash <> ${next.idHash}`,
           ...alsoEnd,
         ],

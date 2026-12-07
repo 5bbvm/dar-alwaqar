@@ -33,6 +33,8 @@ export type LogEvent =
       readonly action: 'account.failure_pattern' | 'mfa.failure_pattern';
       readonly personId: string;
     }
+  // A stored notice no longer matches its action's details schema: it is served without details.
+  | { readonly event: 'audit.notice_unreadable'; readonly auditId: number }
   | {
       readonly event: 'auth.session_rotated';
       readonly personId: string;
@@ -120,6 +122,7 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'auth.login_failed': ['reason'],
   'auth.failure_pattern': ['personId'],
   'audit.write_failed': ['action', 'personId'],
+  'audit.notice_unreadable': ['auditId'],
   'auth.session_rotated': ['personId', 'cause'],
   'auth.logged_out': ['personId'],
   'auth.mfa_pending': ['personId', 'stage'],

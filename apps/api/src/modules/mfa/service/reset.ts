@@ -1,7 +1,8 @@
 // The peer reset (D-039.4, design R1 and §1.6): an admin who re-authenticated in the last five minutes
 // resets another admin's MFA. One batch: the audit entry first, whose subject is a subselect that
 // yields the target only while it is an active admin other than the caller and the caller is still an
-// active admin, so any other target aborts the whole batch. Then every session, step, factor and code
+// active admin whose session still exists, so any other target, or a caller revoked meanwhile, aborts
+// the whole batch. Then every session, step, factor and code
 // of the target goes, MFA enters `recovering`, and one enrolment code is issued, valid 72 hours, shown
 // to the peer once for a face-to-face handover. The target's password is unchanged: the peer cannot
 // sign in as them, and a password alone cannot enrol.
@@ -45,7 +46,7 @@ export async function peerReset(
         occurredAt: now,
         details: {},
       },
-      { subject: activeAdminPeerSubject(context.deps, targetId, caller.personId) },
+      { subject: activeAdminPeerSubject(context.deps, targetId, caller) },
     ),
     endAllSessionsStatement(context.deps, targetId),
     ...context.repo.resetToRecovery(targetId, row, now, expiresAt),

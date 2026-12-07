@@ -88,8 +88,8 @@ export function enclosingMember(
 export function mfaPhaseWriteOffences(source: string): { text: string; index: number }[] {
   const allowed = /^'(?:active|recovering)'/;
   return extractSqlTemplates(source).filter(({ text }) => {
-    const update = /\bUPDATE\s+mfa_state\b/i.test(text);
-    const insert = /\bINSERT\s+INTO\s+mfa_state\b/i.test(text);
+    const update = /(?<!\bDO\s+)\bUPDATE(?:\s+OR\s+\w+)?\s+mfa_state\b/i.test(text);
+    const insert = /\bINSERT(?:\s+OR\s+\w+)?\s+INTO\s+mfa_state\b/i.test(text);
     if (!update && !insert) return false;
     if (update) {
       const assignments = [...text.matchAll(/\bphase\s*=\s*/gi)].map((match) =>
@@ -102,7 +102,10 @@ export function mfaPhaseWriteOffences(source: string): { text: string; index: nu
       );
       return assignments.length > 0 && sets.some((rest) => !allowed.test(rest));
     }
-    if (!/'(?:active|recovering)'/.test(text) || /'awaiting_first_enrolment'/.test(text))
+    // The inserted row itself must carry the literal: a literal only in the DO UPDATE clause would
+    // let the INSERT bind any phase.
+    const inserted = text.split(/\bON\s+CONFLICT\b/i)[0] ?? '';
+    if (!/'(?:active|recovering)'/.test(inserted) || /'awaiting_first_enrolment'/.test(text))
       return true;
     // An upsert's DO UPDATE clause is a write too: it may set the phase only to a literal.
     const upsert = /\bDO\s+UPDATE\s+SET\b/i.exec(text);
@@ -114,11 +117,17 @@ export function mfaPhaseWriteOffences(source: string): { text: string; index: nu
   });
 }
 
-/** Every table a source file's SQL writes (INSERT, UPDATE or DELETE), with the template's index. */
+/**
+ * Every table a source file's SQL writes, with the template's index: INSERT (with any `OR <action>`),
+ * UPDATE (likewise, but not an upsert's `DO UPDATE`) and DELETE, with or without a schema prefix or
+ * quotes. A target that is not a known table name is still returned, so a caller can fail closed.
+ */
 export function tableWrites(source: string): { table: string; index: number }[] {
   const writes: { table: string; index: number }[] = [];
+  const write =
+    /\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|DELETE\s+FROM|(?<!\bDO\s+)UPDATE(?:\s+OR\s+\w+)?)\s+(?:["`[]?\w+["`\]]?\s*\.\s*)?["`[]?(\w+)/gi;
   for (const { text, index } of extractSqlTemplates(source)) {
-    for (const match of text.matchAll(/\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE)\s+(\w+)/gi)) {
+    for (const match of text.matchAll(write)) {
       writes.push({ table: (match[1] ?? '').toLowerCase(), index });
     }
   }

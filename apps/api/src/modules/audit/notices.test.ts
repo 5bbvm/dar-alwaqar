@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { randomId } from '../../platform/crypto/tokens.ts';
-import { sql } from '../../platform/db/sql.ts';
+import type { Database } from '../../platform/db/database.ts';
+import { type SqlStatement, sql } from '../../platform/db/sql.ts';
 import { createFixture } from '../../testing/accounts-fixture.workerd.ts';
 import { recordingDatabase, seedSession, send } from '../../testing/harness.ts';
 import {
@@ -15,7 +16,8 @@ import {
   openStep,
   totpCode,
 } from '../../testing/mfa-fixture.workerd.ts';
-import { NOTICE_ACTIONS } from './model.ts';
+import { NOTICE_ACTIONS, NOTICE_PAGE_SIZE } from './model.ts';
+import { createNoticeRepository } from './repository.ts';
 
 const fx = createFixture();
 
@@ -108,6 +110,20 @@ describe('the security notices', () => {
       actorId: null,
       details: { kind: 'recovery', remaining: 9 },
     });
+  });
+
+  it('serves a stored notice whose details no longer parse, with its IDs and no details', async () => {
+    const who = await viewer();
+    const broken = await entry('mfa.recovery_used', '{"unexpected":true}');
+    const garbled = await entry('mfa.login_totp', '[1]');
+    const fine = await entry('mfa.login_totp');
+    const page = await read(who);
+    expect(page.notices.map((notice) => [notice.id, notice.details])).toEqual([
+      [broken, null],
+      [garbled, null],
+      [fine, {}],
+    ]);
+    expect(page.notices[0]).toMatchObject({ action: 'mfa.recovery_used', actorId: null });
   });
 
   it('never marks a notice seen before it could be served: 120 unseen, 50 at a time (B5)', async () => {
@@ -224,18 +240,36 @@ describe('the mark at activation (design §3.8)', () => {
 describe('the query plan and statement budgets (design §6)', () => {
   const PlanRow = z.object({ detail: z.string() });
 
-  it('reads the notices and the clamp through the (action, id) index', async () => {
-    const list = sql.list([...NOTICE_ACTIONS]);
-    const plans = [
-      sql`EXPLAIN QUERY PLAN SELECT id FROM audit_log WHERE action IN ${list} AND id > ${0}
-          ORDER BY id LIMIT ${51}`,
-      sql`EXPLAIN QUERY PLAN SELECT id FROM audit_log WHERE action IN ${list} AND id > ${0}
-          ORDER BY id LIMIT 1 OFFSET ${49}`,
-      sql`EXPLAIN QUERY PLAN SELECT MAX(id) FROM audit_log WHERE action IN ${list} AND id > ${0}`,
-    ];
-    for (const plan of plans) {
-      const details = (await fx.db.all(plan, PlanRow)).map((row) => row.detail).join(' | ');
-      expect(details).toContain('audit_log_action_id');
+  // The statements exactly as the repository issues them, captured with their parameters. SQLite reads
+  // each action's range of the index and then sorts the unseen notices by ID (a temporary B-tree):
+  // the sort covers the caller's unseen notices only, which at this scale stay small (D-096). A
+  // per-action UNION would avoid it but D1 caps a compound SELECT at 5 terms.
+  it('reads the notices and the clamp through the (action, id) index, never the whole log', async () => {
+    const issued: SqlStatement[] = [];
+    const capturing: Database = {
+      all: (statement, row) => {
+        issued.push(statement);
+        return fx.db.all(statement, row);
+      },
+      first: (statement, row) => {
+        issued.push(statement);
+        return fx.db.first(statement, row);
+      },
+      run: (statement) => fx.db.run(statement),
+      commit: (statements) => fx.db.commit(statements),
+    };
+    const notices = createNoticeRepository(capturing, NOTICE_ACTIONS);
+    await notices.after(0, NOTICE_PAGE_SIZE + 1);
+    await notices.clampedTarget(0, Number.MAX_SAFE_INTEGER, NOTICE_PAGE_SIZE);
+    expect(issued).toHaveLength(2);
+    for (const statement of issued) {
+      const plan = (await fx.db.all(sql`EXPLAIN QUERY PLAN ${statement}`, PlanRow))
+        .map((row) => row.detail)
+        .join(' | ');
+      expect(plan).toMatch(
+        /SEARCH audit_log USING (?:COVERING )?INDEX audit_log_action_id \(action=\? AND id>\?\)/,
+      );
+      expect(plan).not.toMatch(/SCAN audit_log\b/);
     }
   });
 

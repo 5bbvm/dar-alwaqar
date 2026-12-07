@@ -265,14 +265,19 @@ export async function prepareSecondFactorSession(
 
 /**
  * The guard subselect of a peer reset (T0.5b): the target while it is an active admin other than the
- * caller, and the caller is still an active admin; NULL otherwise, which aborts the batch.
+ * caller, the caller is still an active admin, and the caller's session still exists; NULL otherwise,
+ * which aborts the batch.
  */
 export function activeAdminPeerSubject(
   deps: Pick<AppDeps, 'db'>,
   targetId: string,
-  callerId: string,
+  caller: { readonly personId: string; readonly sessionKey: string },
 ): BatchStatement {
-  return createAccountsRepository(deps.db).activeAdminPeer(targetId, callerId);
+  return createAccountsRepository(deps.db).activeAdminPeer(
+    targetId,
+    caller.personId,
+    caller.sessionKey,
+  );
 }
 
 /** Ends every session of the person, for the mfa module's recovery batch (T0.5b). */

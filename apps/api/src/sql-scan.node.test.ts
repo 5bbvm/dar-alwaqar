@@ -57,6 +57,10 @@ describe('mfaPhaseWriteOffences', () => {
       `UPDATE mfa_state SET phase = 'awaiting_first_enrolment'`,
       `INSERT INTO mfa_state (person_id, phase) VALUES (${bound('p')}, ${bound('phase')})`,
       `INSERT INTO mfa_state (person_id, phase) VALUES (${bound('p')}, 'recovering') ON CONFLICT (person_id) DO UPDATE SET phase = ${bound('phase')}`,
+      // The literal only in the DO UPDATE clause: the inserted row binds its phase.
+      `INSERT INTO mfa_state (person_id, phase) VALUES (${bound('p')}, ${bound('phase')}) ON CONFLICT (person_id) DO UPDATE SET phase = 'recovering'`,
+      `INSERT OR IGNORE INTO mfa_state (person_id, phase) VALUES (${bound('p')}, ${bound('phase')})`,
+      `UPDATE OR IGNORE mfa_state SET phase = ${bound('phase')}`,
     ]) {
       expect(offences(template(text)), text).toBe(1);
     }
@@ -80,6 +84,25 @@ describe('tableWrites and tableOwner (S6)', () => {
     expect(tableOwner('account_roles')).toBe('modules/accounts/repository.ts');
     expect(tableOwner('audit_log')).toBe('modules/audit/repository.ts');
     expect(tableOwner('people')).toBeNull();
+  });
+
+  it('sees through OR clauses, schema prefixes and quotes, and ignores an upsert’s DO UPDATE', () => {
+    const source = [
+      'sql`INSERT OR IGNORE INTO sessions (a) VALUES (1)`',
+      'sql`UPDATE OR ABORT accounts SET a = 1`',
+      'sql`DELETE FROM main.account_roles WHERE 1`',
+      'sql`INSERT INTO "audit_log" (a) VALUES (1)`',
+      'sql`UPDATE [mfa_state] SET a = 1`',
+      'sql`INSERT INTO mfa_codes (a) VALUES (1) ON CONFLICT (a) DO UPDATE SET a = 2`',
+    ].join(';');
+    expect(tableWrites(source).map((write) => write.table)).toEqual([
+      'sessions',
+      'accounts',
+      'account_roles',
+      'audit_log',
+      'mfa_state',
+      'mfa_codes',
+    ]);
   });
 });
 
@@ -205,6 +228,20 @@ describe('the application source', () => {
     const written = new Set(files.flatMap((file) => tableWrites(file.source).map((w) => w.table)));
     expect(written).toContain('mfa_state');
     expect(written).toContain('sessions');
+    // Fail closed: every write target is a table the migrations create, so a form the pattern
+    // misreads shows up here instead of slipping past the owner rule.
+    const migrations = fileURLToPath(new URL('../migrations/', import.meta.url));
+    const tables = new Set(
+      readdirSync(migrations)
+        .filter((name) => name.endsWith('.sql'))
+        .flatMap((name) =>
+          [...readFileSync(`${migrations}${name}`, 'utf8').matchAll(/CREATE TABLE (\w+)/gi)].map(
+            (match) => (match[1] ?? '').toLowerCase(),
+          ),
+        ),
+    );
+    expect(tables.size).toBeGreaterThan(5);
+    expect([...written].filter((table) => !tables.has(table))).toEqual([]);
   });
 
   it('touches audit_log nowhere outside the audit repository', () => {

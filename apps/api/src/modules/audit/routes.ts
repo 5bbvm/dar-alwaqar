@@ -49,7 +49,7 @@ export function registerAuditRoutes(app: ApiApp, deps: AppDeps): void {
 
   app.openapi(noticesRoute, async (c) => {
     c.header('Cache-Control', 'no-store');
-    return c.json(await listNotices(notices, requirePrincipal(c).personId), 200);
+    return c.json(await listNotices(notices, c.var.scope, requirePrincipal(c).personId), 200);
   });
 
   app.openapi(noticesSeenRoute, async (c) => {

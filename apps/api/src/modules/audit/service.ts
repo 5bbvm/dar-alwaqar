@@ -16,6 +16,7 @@ import {
   type NoticePageSchema,
   NoticeSchema,
   type NoticesSeenSchema,
+  UnreadableNoticeSchema,
 } from './model.ts';
 import {
   type AuditStatement,
@@ -123,14 +124,23 @@ export function createNotices(deps: Pick<AppDeps, 'db'>): NoticeRepository {
  */
 export async function listNotices(
   notices: NoticeRepository,
+  scope: Pick<RequestScope, 'logger'>,
   personId: string,
 ): Promise<z.infer<typeof NoticePageSchema>> {
   const seen = (await notices.mark(personId)) ?? 0;
   const rows = await notices.after(seen, NOTICE_PAGE_SIZE + 1);
   return {
-    notices: rows
-      .slice(0, NOTICE_PAGE_SIZE)
-      .map((row) => NoticeSchema.parse({ ...row, details: JSON.parse(row.details) as unknown })),
+    notices: rows.slice(0, NOTICE_PAGE_SIZE).map((row) => {
+      // The column's CHECK keeps the text valid JSON; only its shape can drift from the schema.
+      const parsed = NoticeSchema.safeParse({
+        ...row,
+        details: JSON.parse(row.details) as unknown,
+      });
+      if (parsed.success) return parsed.data;
+      // Never hidden, and never a failure of the whole page: the notice keeps its IDs, without details.
+      scope.logger.warn({ event: 'audit.notice_unreadable', auditId: row.id });
+      return UnreadableNoticeSchema.parse({ ...row, details: null });
+    }),
     more: rows.length > NOTICE_PAGE_SIZE,
   };
 }

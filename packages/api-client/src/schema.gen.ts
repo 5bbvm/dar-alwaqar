@@ -1026,73 +1026,72 @@ export type components = {
         ReauthRequest: {
             password: string;
         };
-        SecurityNotice: {
-            /** @enum {string} */
-            action: "account.failure_pattern";
-            actorId: string | null;
-            details: {
-                windowFailures: number;
-                windowStartedAt: number;
-            };
-            id: number;
-            occurredAt: number;
-            subjectId: string;
-        } | {
-            /** @enum {string} */
-            action: "mfa.login_totp";
-            actorId: string | null;
-            details: Record<string, never>;
-            id: number;
-            occurredAt: number;
-            subjectId: string;
-        } | {
-            /** @enum {string} */
-            action: "mfa.reset_by_peer";
-            actorId: string | null;
-            details: Record<string, never>;
-            id: number;
-            occurredAt: number;
-            subjectId: string;
-        } | {
-            /** @enum {string} */
-            action: "mfa.enrolled";
-            actorId: string | null;
-            details: {
-                passkeys: number;
-                totp: boolean;
-            };
-            id: number;
-            occurredAt: number;
-            subjectId: string;
-        } | {
-            /** @enum {string} */
-            action: "mfa.recovery_used";
-            actorId: string | null;
-            details: {
-                /** @enum {string} */
-                kind: "recovery" | "enrolment";
-                remaining: number;
-            };
-            id: number;
-            occurredAt: number;
-            subjectId: string;
-        } | {
-            /** @enum {string} */
-            action: "mfa.failure_pattern";
-            actorId: string | null;
-            details: {
-                /** @enum {string} */
-                factor: "totp" | "code";
-                windowFailures: number;
-                windowStartedAt: number;
-            };
-            id: number;
-            occurredAt: number;
-            subjectId: string;
-        };
         SecurityNoticePage: {
             more: boolean;
-            notices: components["schemas"]["SecurityNotice"][];
+            notices: ({
+                /** @enum {string} */
+                action: "account.failure_pattern";
+                actorId: string | null;
+                details: {
+                    windowFailures: number;
+                    windowStartedAt: number;
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "mfa.login_totp";
+                actorId: string | null;
+                details: Record<string, never>;
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "mfa.reset_by_peer";
+                actorId: string | null;
+                details: Record<string, never>;
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "mfa.enrolled";
+                actorId: string | null;
+                details: {
+                    passkeys: number;
+                    totp: boolean;
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "mfa.recovery_used";
+                actorId: string | null;
+                details: {
+                    /** @enum {string} */
+                    kind: "recovery" | "enrolment";
+                    remaining: number;
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "mfa.failure_pattern";
+                actorId: string | null;
+                details: {
+                    /** @enum {string} */
+                    factor: "totp" | "code";
+                    windowFailures: number;
+                    windowStartedAt: number;
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | components["schemas"]["UnreadableSecurityNotice"])[];
         };
         SecurityNoticesSeen: {
             seenUpTo: number;
@@ -1107,6 +1106,15 @@ export type components = {
         TotpEnrolment: {
             secret: string;
             uri: string;
+        };
+        UnreadableSecurityNotice: {
+            /** @enum {string} */
+            action: "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern";
+            actorId: string | null;
+            details: null;
+            id: number;
+            occurredAt: number;
+            subjectId: string;
         };
     };
     responses: never;

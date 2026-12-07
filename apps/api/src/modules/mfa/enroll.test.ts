@@ -307,6 +307,63 @@ describe('enrolment, every path', () => {
     expect(accepted.status).toBe(200);
   });
 
+  it('keeps the step alive when one TOTP confirm is sent twice in parallel', async () => {
+    const account = await bootstrappedAdmin(fx);
+    const pendingToken = await openStep(fx, account);
+    const started = await send(fx.app, '/api/auth/mfa/enroll/totp', {
+      method: 'POST',
+      pendingToken,
+    });
+    const code = await totpCode(base32Decode(String((await json(started))['secret'])));
+    const confirm = () =>
+      send(fx.app, '/api/auth/mfa/enroll/totp/confirm', { body: { code }, pendingToken });
+    const responses = await Promise.all([confirm(), confirm(), confirm()]);
+    for (const response of responses) {
+      expect(response.status).toBe(200);
+      expect(await json(response)).toEqual({ stage: 'enroll', remaining: ['passkey'] });
+      expect(response.headers.get('set-cookie')).toBeNull();
+    }
+    const completed = await enrolPasskey(fx, pendingToken, await createSoftAuthenticator());
+    expect((await json(completed))['stage']).toBe('complete');
+  });
+
+  it('accepts the standard browser serialisation and ignores its extra members (L3-7.1-s3)', async () => {
+    const account = await bootstrappedAdmin(fx);
+    const pendingToken = await openStep(fx, account);
+    await enrolTotp(fx, pendingToken);
+    const options = await send(fx.app, '/api/auth/mfa/enroll/passkey/options', {
+      method: 'POST',
+      pendingToken,
+    });
+    const challenge = challengeOf((await json(options)) as { challenge: string });
+    const request = await registrationBody(await createSoftAuthenticator(), challenge);
+    const response = await send(fx.app, '/api/auth/mfa/enroll/passkey', {
+      body: {
+        credential: {
+          ...request.credential,
+          authenticatorAttachment: 'platform',
+          clientExtensionResults: {},
+          response: {
+            ...request.credential.response,
+            authenticatorData: 'AAAA',
+            publicKey: 'AAAA',
+            publicKeyAlgorithm: -8,
+          },
+        },
+      },
+      pendingToken,
+    });
+    expect(response.status).toBe(200);
+    // The ignored members change nothing: the stored algorithm comes from the attestation.
+    const Alg = z.object({ alg: z.number() });
+    expect(
+      await fx.db.first(
+        sql`SELECT alg FROM mfa_passkeys WHERE person_id = ${account.personId}`,
+        Alg,
+      ),
+    ).toEqual({ alg: -7 });
+  });
+
   it('refuses a reused challenge and a credential already registered to anyone (L3-7.1-s8, L3-7.1-s26)', async () => {
     const owner = await bootstrappedAdmin(fx);
     const authenticator = await createSoftAuthenticator();

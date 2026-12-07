@@ -777,6 +777,9 @@ export type components = {
         };
         PasskeyAssertionRequest: {
             credential: {
+                /** @enum {string|null} */
+                authenticatorAttachment?: "platform" | "cross-platform" | null;
+                clientExtensionResults?: Record<string, never>;
                 id: string;
                 rawId: string;
                 response: {
@@ -823,11 +826,17 @@ export type components = {
         };
         PasskeyRegistrationRequest: {
             credential: {
+                /** @enum {string|null} */
+                authenticatorAttachment?: "platform" | "cross-platform" | null;
+                clientExtensionResults?: Record<string, never>;
                 id: string;
                 rawId: string;
                 response: {
                     attestationObject: string;
+                    authenticatorData?: string;
                     clientDataJSON: string;
+                    publicKey?: string;
+                    publicKeyAlgorithm?: number;
                     transports?: ("ble" | "cable" | "hybrid" | "internal" | "nfc" | "smart-card" | "usb")[];
                 };
                 /** @enum {string} */

@@ -48,6 +48,13 @@ import type { MfaContext } from './context.ts';
 import { decoded, descriptor, newChallenge, openTotp, sealTotp } from './factors.ts';
 import { consumeChallenge } from './verify.ts';
 
+const logStaged = (request: MfaRequest, factor: 'totp' | 'passkey'): void =>
+  request.scope.logger.info({
+    event: 'auth.mfa_factor_staged',
+    personId: request.pending.personId,
+    factor,
+  });
+
 /** What completing a factor produced: the factor still missing, or active MFA and a session. */
 export type EnrolProgress =
   | { readonly kind: 'enrolling'; readonly remaining: readonly ('totp' | 'passkey')[] }
@@ -66,7 +73,7 @@ async function requireEnrolling(context: MfaContext, request: MfaRequest): Promi
     throw deadStep();
   }
   if (phase === 'active') {
-    logFailure(request, 'no_factor');
+    logFailure(request, 'phase_mismatch');
     throw new AppError(403, 'forbidden');
   }
 }
@@ -127,7 +134,7 @@ export async function confirmTotpEnrolment(
     throw wrongFactor();
   }
   // Confirmed already (a retried request): only the activation is attempted again.
-  if (staged.confirmedAt !== null) return complete(context, request, [], null);
+  if (staged.confirmedAt !== null) return complete(context, request, null);
   const code = normaliseTotpCode(rawCode);
   const step =
     code === null
@@ -143,8 +150,14 @@ export async function confirmTotpEnrolment(
     throw wrongFactor();
   }
   const confirm = context.repo.confirmTotp(staged.id, personId, pendingKey, step, request.now);
-  request.scope.logger.info({ event: 'auth.mfa_factor_staged', personId, factor: 'totp' });
-  return complete(context, request, [confirm], confirm);
+  return complete(context, request, {
+    factor: 'totp',
+    statements: [confirm],
+    guarded: confirm,
+    // A parallel confirm of the same step won the UPDATE: the step lives on, so this one reports
+    // progress like a retry instead of killing the client's step.
+    lostRace: async () => (await context.repo.stagedTotp(pendingKey))?.confirmedAt != null,
+  });
 }
 
 // webauthn:L3-7.1-s1 (the creation options: a fresh single-use challenge, the RP, an opaque user ID
@@ -190,6 +203,12 @@ export async function registerPasskey(
   await enforceIpLimit(context, request);
   await requireEnrolling(context, request);
   const { personId, pendingKey } = request.pending;
+  // Spent first, so no refusal below leaves it usable (L3-7.1-s8).
+  const challenge = await consumeChallenge(context, request);
+  if (challenge === null) {
+    logFailure(request, 'challenge_invalid');
+    throw wrongFactor();
+  }
   const rawId = decoded(credential.rawId);
   const clientDataJSON = decoded(credential.response.clientDataJSON);
   const attestationObject = decoded(credential.response.attestationObject);
@@ -200,11 +219,6 @@ export async function registerPasskey(
     credential.id !== toBase64Url(rawId)
   ) {
     logFailure(request, 'malformed');
-    throw wrongFactor();
-  }
-  const challenge = await consumeChallenge(context, request);
-  if (challenge === null) {
-    logFailure(request, 'challenge_invalid');
     throw wrongFactor();
   }
   let verified: Awaited<ReturnType<typeof verifyRegistration>>;
@@ -250,21 +264,34 @@ export async function registerPasskey(
     pendingKey,
     request.now,
   );
-  request.scope.logger.info({ event: 'auth.mfa_factor_staged', personId, factor: 'passkey' });
   // webauthn:L3-7.1-s29 (the record is stored in the batch below, or the ceremony fails)
-  return complete(context, request, staged.statements, staged.guarded);
+  return complete(context, request, {
+    factor: 'passkey',
+    statements: staged.statements,
+    guarded: staged.guarded,
+    lostRace: async () => false,
+  });
+}
+
+/** A factor's statements for the batch, and how to read a guard that changed nothing. */
+interface FactorWrite {
+  readonly factor: 'totp' | 'passkey';
+  readonly statements: readonly BatchStatement[];
+  /** Must change a row, unless `lostRace` says a parallel request already wrote the factor. */
+  readonly guarded: BatchStatement;
+  readonly lostRace: () => Promise<boolean>;
 }
 
 /**
  * Commits a factor's statements together with the activation statements (design R2, R5 S2), and says
- * what the step now needs. `factorGuard`, when given, must change a row, or the step is dead.
+ * what the step now needs. With no factor (a retried confirm), only the activation is attempted.
  */
 async function complete(
   context: MfaContext,
   request: MfaRequest,
-  factor: readonly BatchStatement[],
-  factorGuard: BatchStatement | null,
+  write: FactorWrite | null,
 ): Promise<EnrolProgress> {
+  const factor = write?.statements ?? [];
   const { personId, pendingKey } = request.pending;
   const session = await prepareSecondFactorSession(context.deps, personId, request.now);
   if (session === null) {
@@ -300,13 +327,18 @@ async function complete(
     context.repo.endAllPendingWhen(personId, session.exists),
   ];
   const changes = await commitGuarded(context, request, statements, ['sessions.person_id'], true);
-  if (factorGuard !== null && (changes[statements.indexOf(factorGuard)] ?? 0) === 0) {
-    logFailure(request, 'step_gone');
-    throw deadStep();
-  }
+  // The marker first: if it holds, the step was live with both factors, whoever wrote them.
   if ((changes[statements.indexOf(activation.marker)] ?? 0) > 0) {
+    if (write !== null) logStaged(request, write.factor);
     request.scope.logger.info({ event: 'auth.mfa_enrolled', personId });
     return { kind: 'complete', session: await session.issue(), recoveryCodes: codes.plain };
+  }
+  if (write !== null) {
+    if ((changes[statements.indexOf(write.guarded)] ?? 0) > 0) logStaged(request, write.factor);
+    else if (!(await write.lostRace())) {
+      logFailure(request, 'step_gone');
+      throw deadStep();
+    }
   }
   const remaining: ('totp' | 'passkey')[] = [];
   const totp = await context.repo.stagedTotp(pendingKey);

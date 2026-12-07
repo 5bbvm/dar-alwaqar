@@ -92,13 +92,25 @@ const transportsSchema = z
   .array(z.enum(['ble', 'cable', 'hybrid', 'internal', 'nfc', 'smart-card', 'usb']))
   .max(8);
 
-// webauthn:L3-7.2-s3 (the response is an assertion response: exactly these members)
+/**
+ * Members `PublicKeyCredential.toJSON()` adds that the server never reads. They are accepted, so a
+ * standard browser serialisation works, and ignored: no extension is requested, so the results must be
+ * empty, and the attachment is a hint only.
+ */
+const ignoredCredentialMembers = {
+  authenticatorAttachment: z.enum(['platform', 'cross-platform']).nullable().optional(),
+  clientExtensionResults: z.strictObject({}).optional(),
+};
+
+// webauthn:L3-7.2-s3 (the response is an assertion response: exactly these members, plus the ignored
+// standard ones)
 export const PasskeyAssertionRequestSchema = z
   .object({
     credential: z.strictObject({
       id: base64url(MAX_CREDENTIAL_ID_BYTES).min(1),
       rawId: base64url(MAX_CREDENTIAL_ID_BYTES).min(1),
       type: z.literal('public-key'),
+      ...ignoredCredentialMembers,
       response: z.strictObject({
         clientDataJSON: base64url(2048).min(1),
         authenticatorData: base64url(1024).min(1),
@@ -109,17 +121,22 @@ export const PasskeyAssertionRequestSchema = z
   })
   .openapi('PasskeyAssertionRequest');
 
-// webauthn:L3-7.1-s3 (the response is an attestation response: exactly these members)
+// webauthn:L3-7.1-s3 (the response is an attestation response: exactly these members, plus the ignored
+// standard ones; the key, its algorithm and the authenticator data are read from attestationObject only)
 export const PasskeyRegistrationRequestSchema = z
   .object({
     credential: z.strictObject({
       id: base64url(MAX_CREDENTIAL_ID_BYTES).min(1),
       rawId: base64url(MAX_CREDENTIAL_ID_BYTES).min(1),
       type: z.literal('public-key'),
+      ...ignoredCredentialMembers,
       response: z.strictObject({
         clientDataJSON: base64url(2048).min(1),
         attestationObject: base64url(16 * 1024).min(1),
         transports: transportsSchema.optional(),
+        authenticatorData: base64url(16 * 1024).optional(),
+        publicKey: base64url(2048).optional(),
+        publicKeyAlgorithm: z.number().int().optional(),
       }),
     }),
   })
@@ -176,8 +193,8 @@ export const EnrolStepSchema = z
 
 /**
  * The signed-in user a completed second factor answers with. It is accounts' `CurrentUser` view: a
- * model may not import another module (D-062), so the shape is restated here and `model.test.ts`
- * fails if the two ever differ.
+ * model may not import another module (D-062), so the shape is restated here and the contract test
+ * (`scripts/lib/contract.test.ts`) fails if the two ever differ.
  */
 export const SignedInUserSchema = z
   .object({

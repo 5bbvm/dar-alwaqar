@@ -405,6 +405,26 @@ describe('the verify step with a passkey', () => {
       credential: { ...request.credential, id: 'AAAA' },
     });
     expect(response.status).toBe(401);
+    // The refused body spent the challenge: the real assertion cannot use it (L3-7.2-s11).
+    expect((await passkey(pendingToken, request)).status).toBe(401);
+  });
+
+  it('accepts the standard browser serialisation of an assertion (L3-7.2-s3)', async () => {
+    const admin = await enrolledAdmin(fx);
+    const pendingToken = await openStep(fx, admin.account);
+    const { body } = await passkeyOptions(pendingToken);
+    const request = await assertionBody(
+      admin.authenticator,
+      challengeOf(body as { challenge: string }),
+    );
+    const response = await passkey(pendingToken, {
+      credential: {
+        ...request.credential,
+        authenticatorAttachment: null,
+        clientExtensionResults: {},
+      },
+    });
+    expect(response.status).toBe(200);
   });
 
   it('refuses a body that is not an assertion response, before any work (L3-7.2-s3)', async () => {

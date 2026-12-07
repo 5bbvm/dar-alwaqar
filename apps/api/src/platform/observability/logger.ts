@@ -97,6 +97,7 @@ export type MfaFailureReason =
   | 'wrong_code'
   | 'no_factor'
   | 'step_gone'
+  | 'phase_mismatch'
   | 'challenge_invalid'
   | 'credential_unknown'
   | 'credential_taken'

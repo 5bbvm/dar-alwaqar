@@ -173,6 +173,12 @@ export async function verifyPasskeyLogin(
 ): Promise<IssuedSession> {
   await enforceIpLimit(context, request);
   const { personId, pendingKey } = request.pending;
+  // Spent first, so no refusal below leaves it usable (L3-7.2-s11).
+  const challenge = await consumeChallenge(context, request);
+  if (challenge === null) {
+    logFailure(request, 'challenge_invalid');
+    throw wrongFactor();
+  }
   const rawId = decoded(credential.rawId);
   const clientDataJSON = decoded(credential.response.clientDataJSON);
   const authenticatorData = decoded(credential.response.authenticatorData);
@@ -188,11 +194,6 @@ export async function verifyPasskeyLogin(
     credential.id !== toBase64Url(rawId)
   ) {
     logFailure(request, 'malformed');
-    throw wrongFactor();
-  }
-  const challenge = await consumeChallenge(context, request);
-  if (challenge === null) {
-    logFailure(request, 'challenge_invalid');
     throw wrongFactor();
   }
   const passkey = await context.repo.findPasskeyForAssertion(personId, toBase64Url(rawId));

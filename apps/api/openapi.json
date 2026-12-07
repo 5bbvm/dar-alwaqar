@@ -272,6 +272,22 @@
           "credential": {
             "additionalProperties": false,
             "properties": {
+              "authenticatorAttachment": {
+                "enum": [
+                  "platform",
+                  "cross-platform",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "clientExtensionResults": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              },
               "id": {
                 "maxLength": 1364,
                 "minLength": 1,
@@ -487,6 +503,22 @@
           "credential": {
             "additionalProperties": false,
             "properties": {
+              "authenticatorAttachment": {
+                "enum": [
+                  "platform",
+                  "cross-platform",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "clientExtensionResults": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              },
               "id": {
                 "maxLength": 1364,
                 "minLength": 1,
@@ -508,11 +540,24 @@
                     "pattern": "^[A-Za-z0-9_-]*$",
                     "type": "string"
                   },
+                  "authenticatorData": {
+                    "maxLength": 21846,
+                    "pattern": "^[A-Za-z0-9_-]*$",
+                    "type": "string"
+                  },
                   "clientDataJSON": {
                     "maxLength": 2731,
                     "minLength": 1,
                     "pattern": "^[A-Za-z0-9_-]*$",
                     "type": "string"
+                  },
+                  "publicKey": {
+                    "maxLength": 2731,
+                    "pattern": "^[A-Za-z0-9_-]*$",
+                    "type": "string"
+                  },
+                  "publicKeyAlgorithm": {
+                    "type": "integer"
                   },
                   "transports": {
                     "items": {

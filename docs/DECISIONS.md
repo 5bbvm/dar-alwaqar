@@ -858,3 +858,14 @@ The approved T0.5b design (D-091) names these patterns; this entry records them 
   - A local admin created before migration 0005 has no `mfa_state` and gets `mfa_grant_required` until break-glass (phase 5) can grant one. Bootstrap now writes the grant for new admins.
 
 **Revert:** remove migration 0005 before it reaches any remote database, restore `allowAdmin` and the 403 refusal, and drop `modules/mfa`, `platform/http/pending.ts` and the port.
+
+## D-095: The second-factor routes and their supporting patterns (T0.5b phase 3; T1 and T2, provisional until the T0.5b merge)
+
+- **The API bundle cap moves to 200 KB gzip (T2, approved in the T0.5b plan).** The Worker bundle measured 160.7 KB after phase 3, which adds the verify and enrol services, WebAuthn registration and the TOTP code paths. The cap is the measurement plus 25% (200.9 KB), held at the plan's 200 KB ceiling. The measurement stays well within the Workers free-plan script limit. **Revert:** set `bundleGzipMaxBytes` back to 150000 in `budgets.json` once the bundle shrinks below it.
+- **The code route is `POST /api/auth/mfa/code` (T1).** It accepts a recovery code or an enrolment code, because both turn a verify step into an enrolment step and share the throttle; the design's working name was recovery-specific. It answers 202 with a new enrolment step.
+- **`mfa.recovery_used` records `{ kind, remaining }` (T2).** The design had `{ remaining }` only. `kind` (`recovery` or `enrolment`) tells an auditor whether the admin used their own code or a peer-issued one. It names no person and no code.
+- **`platform/db/guard.ts` (T1, a new platform helper).** Guarded batches abort through a NOT NULL constraint on a subselected person (design R2); the helper recognises that abort, and a UNIQUE abort on a named column, from D1's exact error text, which a workerd test pins. Services never import it: the mfa repository's `commit` maps an abort to `'aborted'` or `'conflict'`.
+- **The signed-in user shape is duplicated in the mfa model (T1).** D-062 lets a model import only its own module, so `MfaSignedInUser` repeats accounts' `CurrentUser`. A contract test asserts that the two OpenAPI components are identical, so neither can drift.
+- **The per-IP login limiter covers every second-factor route (T1),** in addition to the per-person MFA throttle.
+
+**Revert:** each item reverts on its own; the routes and patterns go with `modules/mfa`.

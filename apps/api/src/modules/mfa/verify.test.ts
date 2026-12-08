@@ -294,7 +294,7 @@ describe('the verify step with a passkey', () => {
     ]);
   });
 
-  it('uses each challenge once, even when the first assertion failed', async () => {
+  it('uses each challenge once, even when the first assertion failed (L3-7.2-s11)', async () => {
     const admin = await enrolledAdmin(fx);
     const pendingToken = await openStep(fx, admin.account);
     const { body } = await passkeyOptions(pendingToken);
@@ -369,7 +369,20 @@ describe('the verify step with a passkey', () => {
     ).toBe(true);
   });
 
-  it('refuses a passkey of another person, and an RS256 passkey works like ES256 (L3-7.2-s5)', async () => {
+  it('refuses an unknown credential: the lookup is by rawId among this person’s passkeys (L3-7.2-s6)', async () => {
+    const admin = await enrolledAdmin(fx);
+    const pendingToken = await openStep(fx, admin.account);
+    const { body } = await passkeyOptions(pendingToken);
+    const stranger = await createSoftAuthenticator();
+    const response = await passkey(
+      pendingToken,
+      await assertionBody(stranger, challengeOf(body as { challenge: string })),
+    );
+    expect(response.status).toBe(401);
+    expect(await json(response)).toMatchObject({ code: 'invalid_credentials' });
+  });
+
+  it('refuses a passkey of another person, and an RS256 passkey works like ES256 (L3-7.2-s5, L3-7.2-s6)', async () => {
     const admin = await enrolledAdmin(fx, -257);
     const other = await enrolledAdmin(fx);
     const pendingToken = await openStep(fx, admin.account);
@@ -466,6 +479,12 @@ describe('no secret reaches the logs', () => {
   });
 });
 
+// Measured and pinned at T0.5b P6 (design §6): a fixed number of statements per request, whatever
+// the data. A change must be deliberate and justified in review.
+const BUDGET_OPTIONS = { reads: 4, writes: 1 };
+const BUDGET_PASSKEY = { reads: 6, writes: 5 };
+const BUDGET_CODE = { reads: 3, writes: 10 };
+
 describe('statement budgets (design §6)', () => {
   it('signs in with TOTP in a fixed number of statements', async () => {
     const recorder = recordingDatabase(fx.db);
@@ -489,5 +508,61 @@ describe('statement budgets (design §6)', () => {
       writes: 6,
     });
     expect(await sessionsOf(fx.db, admin.account.personId)).toHaveLength(2);
+  });
+
+  it('offers a passkey challenge and signs in with a passkey in fixed numbers of statements', async () => {
+    const recorder = recordingDatabase(fx.db);
+    const recorded = createFixture(undefined, [], {
+      appDb: recorder.db,
+      config: { mfaTotpKeys: fx.config.mfaTotpKeys, mfaRecoveryKeys: fx.config.mfaRecoveryKeys },
+    });
+    const count = async (request: () => Promise<Response>, status: number) => {
+      recorder.reads.length = 0;
+      recorder.writes.length = 0;
+      expect((await request()).status).toBe(status);
+      return { reads: recorder.reads.length, writes: recorder.writes.length };
+    };
+    const admin = await enrolledAdmin(recorded);
+    const pendingToken = await openStep(recorded, admin.account);
+    let challenge = '';
+    const options = await count(async () => {
+      const response = await send(recorded.app, '/api/auth/mfa/passkey/options', {
+        method: 'POST',
+        pendingToken,
+      });
+      challenge = String(((await response.clone().json()) as { challenge: string }).challenge);
+      return response;
+    }, 200);
+    const request = await assertionBody(admin.authenticator, challengeOf({ challenge }));
+    const signIn = await count(
+      () => send(recorded.app, '/api/auth/mfa/passkey', { body: request, pendingToken }),
+      200,
+    );
+    expect({ options, signIn }).toEqual({ options: BUDGET_OPTIONS, signIn: BUDGET_PASSKEY });
+  });
+
+  it('opens an enrolment with a recovery code in a fixed number of statements', async () => {
+    const recorder = recordingDatabase(fx.db);
+    const recorded = createFixture(undefined, [], {
+      appDb: recorder.db,
+      config: { mfaTotpKeys: fx.config.mfaTotpKeys, mfaRecoveryKeys: fx.config.mfaRecoveryKeys },
+    });
+    const count = async (request: () => Promise<Response>, status: number) => {
+      recorder.reads.length = 0;
+      recorder.writes.length = 0;
+      expect((await request()).status).toBe(status);
+      return { reads: recorder.reads.length, writes: recorder.writes.length };
+    };
+    const admin = await enrolledAdmin(recorded);
+    const pendingToken = await openStep(recorded, admin.account);
+    const used = await count(
+      () =>
+        send(recorded.app, '/api/auth/mfa/code', {
+          body: { code: admin.recoveryCodes[0] },
+          pendingToken,
+        }),
+      202,
+    );
+    expect(used).toEqual(BUDGET_CODE);
   });
 });

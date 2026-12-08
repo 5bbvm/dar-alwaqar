@@ -8,7 +8,13 @@ import { fromHex, toBase32, toBase64Url } from '../../platform/crypto/encoding.t
 import { hotp, totpStep } from '../../platform/crypto/totp.ts';
 import { sql } from '../../platform/db/sql.ts';
 import { createFixture, sessionOfToken } from '../../testing/accounts-fixture.workerd.ts';
-import { seedMfaState, seedPending, send, tokenFrom } from '../../testing/harness.ts';
+import {
+  recordingDatabase,
+  seedMfaState,
+  seedPending,
+  send,
+  tokenFrom,
+} from '../../testing/harness.ts';
 import {
   auditOf,
   base32Decode,
@@ -439,6 +445,68 @@ describe('enrolment, every path', () => {
       transports: '["internal"]',
       backup_eligible: 0,
       backed_up: 0,
+    });
+  });
+});
+
+// Measured and pinned at T0.5b P6 (design §6): a fixed number of statements per request, whatever
+// the data. A change must be deliberate and justified in review.
+describe('statement budgets (design §6)', () => {
+  it('runs each enrolment route in a fixed number of statements', async () => {
+    const recorder = recordingDatabase(fx.db);
+    const recorded = createFixture(undefined, [], {
+      appDb: recorder.db,
+      config: { mfaTotpKeys: fx.config.mfaTotpKeys, mfaRecoveryKeys: fx.config.mfaRecoveryKeys },
+    });
+    const count = async (request: () => Promise<Response>, status: number) => {
+      recorder.reads.length = 0;
+      recorder.writes.length = 0;
+      expect((await request()).status).toBe(status);
+      return { reads: recorder.reads.length, writes: recorder.writes.length };
+    };
+    const account = await bootstrappedAdmin(recorded);
+    const pendingToken = await openStep(recorded, account);
+    let secret = '';
+    const totp = await count(async () => {
+      const response = await send(recorded.app, '/api/auth/mfa/enroll/totp', {
+        method: 'POST',
+        pendingToken,
+      });
+      secret = String((await json(response.clone()))['secret']);
+      return response;
+    }, 200);
+    const confirm = await count(
+      async () =>
+        send(recorded.app, '/api/auth/mfa/enroll/totp/confirm', {
+          body: { code: await totpCode(base32Decode(secret)) },
+          pendingToken,
+        }),
+      200,
+    );
+    let challenge = '';
+    const options = await count(async () => {
+      const response = await send(recorded.app, '/api/auth/mfa/enroll/passkey/options', {
+        method: 'POST',
+        pendingToken,
+      });
+      challenge = String((await json(response.clone()))['challenge']);
+      return response;
+    }, 200);
+    const body = await registrationBody(
+      await createSoftAuthenticator(),
+      challengeOf({ challenge }),
+    );
+    const passkey = await count(
+      () => send(recorded.app, '/api/auth/mfa/enroll/passkey', { body, pendingToken }),
+      200,
+    );
+    expect({ totp, confirm, options, passkey }).toEqual({
+      totp: { reads: 3, writes: 2 },
+      // Each confirm carries the whole guarded activation batch (it is a no-op until the second
+      // factor exists), including the ten recovery codes as ten inserts: one round trip.
+      confirm: { reads: 7, writes: 22 },
+      options: { reads: 4, writes: 1 },
+      passkey: { reads: 7, writes: 24 },
     });
   });
 });

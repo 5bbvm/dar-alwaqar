@@ -15,6 +15,7 @@ This document defines the core entities, their relationships and the rules that 
 - **Exam:** a nomination for an exam level, then scheduling with an examining teacher, then a result, then a certificate if the student passed.
 - **Notification:** a message in a user's inbox, optionally also delivered as a push notification.
 - **Audit entry:** a record of a sensitive action. Append-only.
+- **Admin second factor (D-098):** an admin's MFA state (`active`, `recovering` or `awaiting_first_enrolment`), their passkeys and TOTP authenticator, their recovery or enrolment codes, their short-lived sign-in steps, and their notice mark (the last security notice they have seen).
 
 ## Invariants
 
@@ -24,4 +25,5 @@ This document defines the core entities, their relationships and the rules that 
 - A record can be corrected by its teacher only within the correction window. After that, only an admin can correct it. Every correction is audited.
 - Sections are archived, never deleted. A person's data can be anonymised or hard-deleted under the retention policy (D-070). Audit and history records reference people by ID only, never by copied personal data, so neither operation breaks audit integrity or leaves personal data in the history.
 - A certificate exists only for a published, passing exam result, and cannot be changed after it is issued.
+- An admin's MFA becomes `active` only with both a passkey and a TOTP authenticator (guarded in SQL at activation), and no API path removes a factor while it is active. `awaiting_first_enrolment` is written only by the maintenance commands and opens enrolment only while the forced password change is still owed. Codes are single use; an enrolment code expires after 72 hours. A sign-in step never grants a session by itself. A notice mark only moves forward.
 - Every user and every section has a gender. Version 1 does not enforce gender rules, so girls' sections can be added later as a rule rather than a redesign.

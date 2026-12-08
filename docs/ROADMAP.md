@@ -72,7 +72,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
 
 ### ☑ T0.5a Password authentication and sessions (D-079)
 
-- **Goal:** implement login, logout, the current-user endpoint, password change (forced on first login), role switching and brute-force protection. Include a way to create the first admin. Admin login stays refused until T0.5b.
+- **Goal:** implement login, logout, the current-user endpoint, password change (forced on first login), role switching and brute-force protection. Include a way to create the first admin. Admin login was refused until T0.5b.
 - **Acceptance:** every requirement in ARCHITECTURE.md §Security item 1 except MFA is demonstrated by tests, including the failure paths.
 - **Follow-ups:**
   - The breached-password list is not loaded: the maintainer must approve its source and download (D-085). This blocks T0.8.
@@ -82,12 +82,19 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - T0.8: re-measure login CPU on a deployed Worker (D-082) and decide the remote bootstrap path for the first admin.
   - T0.8: throttle rows for unknown login codes are never removed by the failure path (it stays write-light on purpose). Decide between a scheduled cleanup and cleanup on the failure path.
   - T3: device cookies for the installed PWA.
-  - T0.5b: lift the admin-login refusal and re-baseline the bundle cap (D-078).
+  - Done in T0.5b: the admin-login refusal is lifted and the bundle cap re-baselined (D-078, D-099).
 
-### ☐ T0.5b Admin MFA and recovery (D-079, after T0.6)
+### ☑ T0.5b Admin MFA and recovery (D-079, after T0.6)
 
 - **Goal:** admin MFA with recovery (D-039). The MFA design goes to the maintainer before it is built.
 - **Acceptance:** the MFA and recovery requirements in ARCHITECTURE.md §Security item 1 and D-039 are demonstrated by tests, including the failure paths.
+- **Done:** D-094 to D-099. The merge waits for the real-browser vectors (D-099).
+- **Follow-ups:**
+  - Endpoints to add or remove a factor, regenerate recovery codes and read the MFA status (each with its own entry).
+  - "Sign out everywhere".
+  - T0.8: confirm the D1 guard text on remote D1 (D-095), the remote break-glass and bootstrap paths (D-097), and re-run on staging every authentication, session and transport test the local T0.5b gate marked Not Tested.
+  - The future account-disable flow ends pending steps with `revokeAllPending`.
+  - The notice read sorts the unseen backlog; bound it if the volume grows (D-096).
 
 ### ☑ T0.6 Authorization and audit
 
@@ -103,7 +110,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - **T0.8 blocker:** a way to re-apply erasures after a restore in production. Today it cannot be done there: there is no endpoint, and maintenance scripts may not import modules (`docs/operations/erasure.md`).
   - T0.8: the audit digest.
   - The first caller of `grantRole`/`revokeRole` registers `account.role_granted` and `account.role_revoked`.
-  - T0.5b updates the admin expectations in the access matrix (401 today).
+  - Done in T0.5b: the admin expectations in the access matrix.
   - Two erasures of the same person in the same millisecond and mode would record two audit entries (no data survives, no transition is bypassed; no route can trigger it). Fix it with the `anonymised → deleted` ticket, inside the audit module so `people` never reads `audit_log`.
   - The `(subject_id, action)` index above also serves the failure-pattern dedup query, which scans `audit_log` today (at most once per account per day).
 

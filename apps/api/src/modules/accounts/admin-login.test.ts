@@ -15,12 +15,14 @@ import {
 } from '../../testing/accounts-fixture.workerd.ts';
 import {
   pendingTokenFrom,
+  recordingDatabase,
   seedMfaState,
   seedPending,
   seedSession,
   send,
   tokenFrom,
 } from '../../testing/harness.ts';
+import { enrolledAdmin } from '../../testing/mfa-fixture.workerd.ts';
 import { createSecondFactorGate } from '../mfa/index.ts';
 import { DEFAULT_ROLE_ORDER } from './model.ts';
 
@@ -410,5 +412,45 @@ describe('every rotation carries the second factor (design §1.9)', () => {
 
   it('puts admin first in the default role order', () => {
     expect(DEFAULT_ROLE_ORDER).toEqual(['admin', 'teacher', 'parent', 'student']);
+  });
+});
+
+// Measured and pinned at T0.5b P6 (design §6): a fixed number of statements per request, whatever
+// the data. A change must be deliberate and justified in review.
+describe('statement budgets of the routes T0.5b changed (design §6)', () => {
+  it('signs an admin in to a step, ends a step at logout, and changes an admin password', async () => {
+    const recorder = recordingDatabase(fx.db);
+    const recorded = createFixture(undefined, [], { appDb: recorder.db });
+    const count = async (request: () => Promise<Response>, status: number) => {
+      recorder.reads.length = 0;
+      recorder.writes.length = 0;
+      expect((await request()).status).toBe(status);
+      return { reads: recorder.reads.length, writes: recorder.writes.length };
+    };
+    const admin = (await enrolledAdmin(fx)).account;
+    let pendingToken = '';
+    const login = await count(async () => {
+      const response = await recorded.login(admin.loginCode, PASSWORD);
+      pendingToken = pendingTokenFrom(response) ?? '';
+      return response;
+    }, 202);
+    const logout = await count(
+      () => send(recorded.app, '/api/auth/logout', { method: 'POST', pendingToken }),
+      204,
+    );
+    const token = await seedSession(fx.db, { personId: admin.personId, role: 'admin' });
+    const password = await count(
+      () =>
+        send(recorded.app, '/api/auth/password', {
+          body: { newPassword: 'bright lantern garden' },
+          token,
+        }),
+      200,
+    );
+    expect({ login, logout, password }).toEqual({
+      login: { reads: 2, writes: 7 },
+      logout: { reads: 0, writes: 1 },
+      password: { reads: 6, writes: 5 },
+    });
   });
 });

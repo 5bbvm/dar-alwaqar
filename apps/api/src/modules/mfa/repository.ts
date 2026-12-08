@@ -262,7 +262,7 @@ export function createMfaRepository(db: Database) {
         DescriptorSchema,
       ),
 
-    // webauthn:L3-7.2-s5 webauthn:L3-7.2-s6 (the credential is looked up by rawId among this person's
+    // webauthn:L3-7.2-s5 webauthn:L3-7.2-s6:caller (the credential is looked up by rawId among this person's
     // confirmed passkeys, which are exactly what allowCredentials offered)
     findPasskeyForAssertion: (personId: string, credentialId: string) =>
       db.first(
@@ -294,7 +294,7 @@ export function createMfaRepository(db: Database) {
             WHERE id_hash = ${idHash} AND expires_at > ${now}`,
       ),
 
-    // webauthn:L3-7.1-s8 webauthn:L3-7.2-s11 (the challenge is single use: consumed by this one
+    // webauthn:L3-7.1-s8:caller webauthn:L3-7.2-s11:caller (the challenge is single use: consumed by this one
     // conditional UPDATE before the response is verified, and gone even if verification then fails)
     consumeChallenge: (idHash: string, challenge: string, now: number): Promise<number> =>
       db.run(

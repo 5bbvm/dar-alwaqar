@@ -3,7 +3,10 @@
 // and wait for the maintainer's approval in the batch report.
 import {
   assertNever,
+  DIGIT_RUN_LENGTH,
+  LOGIN_CODE_LENGTH,
   PASSWORD_ISSUE_CODES,
+  PASSWORD_LIMITS,
   type PasswordIssueCode,
   PROBLEM_CODES,
   type ProblemCode,
@@ -21,7 +24,7 @@ export const strings = {
     submit: 'دخول',
     submitting: 'جارٍ الدخول…',
     help: 'نسيت رمز الدخول أو كلمة المرور؟ يُرجى التواصل مع إدارة المركز.',
-    codeLength: 'رمز الدخول 8 أرقام',
+    codeLength: `رمز الدخول ${LOGIN_CODE_LENGTH} أرقام`,
     throttled: 'محاولات خاطئة كثيرة. يُرجى المحاولة بعد:',
     throttleOver: 'يمكنك المحاولة الآن',
   },
@@ -32,9 +35,9 @@ export const strings = {
     confirm: 'تأكيد كلمة المرور', // provisional
     submit: 'حفظ', // provisional
     submitting: 'جارٍ الحفظ…', // provisional
-    ruleLength: '8 أحرف على الأقل',
+    ruleLength: `${PASSWORD_LIMITS.minCodePoints} أحرف على الأقل`,
     ruleCommon: 'غير شائعة',
-    ruleContext: 'لا تحتوي رمز الدخول أو اسمك أو اسم المركز أو 6 أرقام متتالية أو متكررة',
+    ruleContext: `لا تحتوي رمز الدخول أو اسمك أو اسم المركز أو ${DIGIT_RUN_LENGTH} أرقام متتالية أو متكررة`,
     mismatch: 'كلمتا المرور غير متطابقتين. يُرجى إعادة كتابتها.',
     reauthPrompt: 'يُرجى إدخال كلمة المرور المؤقتة مرة أخرى',
     reauthWrong: 'كلمة المرور المؤقتة غير صحيحة.',
@@ -50,7 +53,8 @@ export const strings = {
     offline: 'تعذّر الاتصال. يُرجى التحقّق من الاتصال بالإنترنت.',
     sessionEnded: 'انتهت الجلسة، يُرجى تسجيل الدخول من جديد.',
     // provisional: codes the approved design gives no wording for.
-    forbidden: 'لا تملك صلاحية لهذا الإجراء.',
+    forbidden: 'هذا الإجراء غير مسموح.',
+    tooManyAttempts: 'محاولات كثيرة. يُرجى المحاولة لاحقاً.',
     notFound: 'لم يُعثر على المطلوب.',
     tooLarge: 'البيانات المرسلة أكبر من المسموح.',
     badRequest: 'تعذّر قبول الطلب. يُرجى تحديث الصفحة والمحاولة مرة أخرى.',
@@ -58,11 +62,11 @@ export const strings = {
   },
   passwordIssues: {
     // provisional: the design names the rules but not the refusal sentences.
-    tooShort: 'كلمة المرور أقصر من 8 أحرف.',
+    tooShort: `كلمة المرور أقصر من ${PASSWORD_LIMITS.minCodePoints} أحرف.`,
     tooLong: 'كلمة المرور أطول من المسموح.',
     common: 'كلمة المرور شائعة وسهلة التخمين.',
-    containsContext:
-      'كلمة المرور تحتوي رمز الدخول أو اسمك أو اسم المركز أو 6 أرقام متتالية أو متكررة.',
+    rejected: 'كلمة المرور غير مقبولة.',
+    containsContext: `كلمة المرور تحتوي رمز الدخول أو اسمك أو اسم المركز أو ${DIGIT_RUN_LENGTH} أرقام متتالية أو متكررة.`,
   },
   roles: {
     // provisional: neutral labels for the role chip and the role sheet.
@@ -85,11 +89,13 @@ export function problemMessage(code: ProblemCode): string {
     case 'unauthenticated':
       return strings.errors.sessionEnded;
     case 'too_many_attempts':
-      return strings.login.throttled;
+      return strings.errors.tooManyAttempts;
     case 'forbidden':
-    case 'password_change_required':
-    case 'reauth_required':
       return strings.errors.forbidden;
+    case 'password_change_required':
+      return strings.passwordChange.intro;
+    case 'reauth_required':
+      return strings.passwordChange.reauthPrompt;
     case 'not_found':
       return strings.errors.notFound;
     case 'payload_too_large':
@@ -100,7 +106,7 @@ export function problemMessage(code: ProblemCode): string {
     case 'cross_origin_request':
       return strings.errors.badRequest;
     case 'password_rejected':
-      return strings.passwordIssues.common;
+      return strings.passwordIssues.rejected;
     case 'internal_error':
       return strings.errors.unexpected;
     default:

@@ -47,16 +47,13 @@ export const IP_LIMIT_RETRY_AFTER_SECONDS = 60;
 /** The role a session starts in when the account holds several: the first of these it holds. */
 export const DEFAULT_ROLE_ORDER: readonly Role[] = ['teacher', 'parent', 'student'];
 
-export const LOGIN_CODE_LENGTH = 8;
-
-export const PASSWORD_LIMITS = { minCodePoints: 8, maxCodePoints: 128 } as const;
+// The numbers the web app also states live in the shared package (D-074).
+export { DIGIT_RUN_LENGTH, LOGIN_CODE_LENGTH, PASSWORD_LIMITS } from '@dar-alwaqar/shared';
 
 /** A password may not contain these, in any case or spacing (D-074). Name parts come from the person. */
 export const CENTER_NAME_TERMS: readonly string[] = ['دار الوقار', 'dar alwaqar', 'dar al-waqar'];
 /** Name parts shorter than this many letters are ignored by the context check. */
 export const NAME_PART_MIN_LETTERS = 3;
-/** A run of this many identical or sequential digits is refused. */
-export const DIGIT_RUN_LENGTH = 6;
 
 const RoleSchema = z.enum(ROLES);
 

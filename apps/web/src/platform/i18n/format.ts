@@ -1,5 +1,7 @@
 // Digits, numbers and dates (D-013, D-091): Western digits everywhere, Levantine month names, and
 // the centre's timezone.
+import { LOGIN_CODE_LENGTH } from '@dar-alwaqar/shared';
+
 export const LOCALE = 'ar-JO-u-nu-latn';
 export const TIMEZONE = 'Asia/Amman';
 
@@ -13,13 +15,14 @@ export function toWesternDigits(value: string): string {
 
 /**
  * A typed or pasted login code, as the API reads it (NFKC, Western digits), with every space and
- * invisible direction mark removed, so a pasted «1234 5678» is accepted (design V2).
+ * invisible format character (direction marks, zero-width space, word joiner) removed, so a
+ * pasted «1234 5678» is accepted (design V2).
  */
 export function normaliseLoginCode(value: string): string {
-  return toWesternDigits(value.normalize('NFKC')).replace(/[\s\u200c-\u200f\u2066-\u2069]/g, '');
+  return toWesternDigits(value.normalize('NFKC')).replace(/[\s\p{Cf}]/gu, '');
 }
 
-export const LOGIN_CODE_PATTERN = /^[0-9]{8}$/;
+export const LOGIN_CODE_PATTERN = new RegExp(`^[0-9]{${LOGIN_CODE_LENGTH}}$`);
 
 /** Password length as the server counts it: code points after NFKC normalisation. */
 export const passwordLength = (value: string): number => [...value.normalize('NFKC')].length;

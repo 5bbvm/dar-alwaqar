@@ -15,12 +15,11 @@ interface Manifest {
 const readManifest = (dir: string): Manifest =>
   JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Manifest;
 
-const names = (manifest: Manifest): Set<string> =>
-  new Set([
-    ...Object.keys(manifest.dependencies ?? {}),
-    ...Object.keys(manifest.devDependencies ?? {}),
-    ...Object.keys(manifest.peerDependencies ?? {}),
-  ]);
+const runtimeNames = (manifest: Manifest): string[] => [
+  ...Object.keys(manifest.dependencies ?? {}),
+  ...Object.keys(manifest.peerDependencies ?? {}),
+];
+const devNames = (manifest: Manifest): string[] => Object.keys(manifest.devDependencies ?? {});
 
 function walk(dir: string, into: string[]): void {
   for (const entry of readdirSync(dir)) {
@@ -43,7 +42,14 @@ for (const group of ['apps', 'packages']) {
     projects.push({
       dir,
       name: manifest.name,
-      dependencies: names(manifest),
+      // The web app ships what its runtime code imports, so there devDependencies are for tests
+      // only (D-100); elsewhere they are declared dependencies like the others.
+      dependencies: new Set(
+        dir === 'apps/web'
+          ? runtimeNames(manifest)
+          : [...runtimeNames(manifest), ...devNames(manifest)],
+      ),
+      devDependencies: new Set(devNames(manifest)),
       exports: new Set(exports),
       structure: dir === 'apps/api' ? 'api' : dir === 'apps/web' ? 'web' : 'imports',
     });

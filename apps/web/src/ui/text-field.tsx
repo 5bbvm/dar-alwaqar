@@ -10,9 +10,19 @@ export interface TextFieldProps
   /** A control drawn inside the field at its end, such as the password toggle. */
   readonly trailing?: ReactNode;
   readonly inputRef?: Ref<HTMLInputElement>;
+  /** Extra classes for the input itself, such as the login code's letter spacing. */
+  readonly inputClassName?: string;
 }
 
-export function TextField({ label, help, error, trailing, inputRef, ...input }: TextFieldProps) {
+export function TextField({
+  label,
+  help,
+  error,
+  trailing,
+  inputRef,
+  inputClassName = '',
+  ...input
+}: TextFieldProps) {
   const id = useId();
   const helpId = `${id}-help`;
   const errorId = `${id}-error`;
@@ -29,7 +39,7 @@ export function TextField({ label, help, error, trailing, inputRef, ...input }: 
           ref={inputRef}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy || undefined}
-          className={`min-h-12 w-full rounded-card border bg-surface-raised px-3 text-base text-ink placeholder:text-placeholder read-only:bg-surface ${error ? 'border-danger' : 'border-line-strong'} ${trailing ? 'pe-12' : ''}`}
+          className={`min-h-12 w-full rounded-card border bg-surface-raised px-3 text-base text-ink placeholder:text-placeholder read-only:bg-surface ${error ? 'border-danger' : 'border-line-strong'} ${trailing ? 'pe-12' : ''} ${inputClassName}`}
         />
         {trailing ? (
           <div className="absolute inset-y-0 end-0 flex items-center">{trailing}</div>

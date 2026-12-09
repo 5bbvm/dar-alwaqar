@@ -10,49 +10,66 @@ export interface SourceFinding {
   readonly text: string;
 }
 
-const EMOJI = /\p{Extended_Pictographic}/u;
+/**
+ * Emoji: pictographs, flag letters, skin-tone modifiers, the keycap mark and the emoji variation
+ * selector. © and ™ are pictographs too and are refused as well; the Arabic UI never needs them.
+ */
+const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|[\u20E3\uFE0F]/u;
+/** An emoji written as an escape in code: a code point escape (1F000 and up) or a surrogate pair. */
+const EMOJI_ESCAPE = /\\u\{1F[0-9A-Fa-f]{3}\}|\\u[dD]83[c-eC-E]/;
 
 /** Tailwind utilities that name a physical side; their logical forms are ms/me/ps/pe/start/end. */
 const PHYSICAL_UTILITY = new RegExp(
   [
-    '(?:^|[\\s"\'`:{])-?(?:',
-    // Utilities that always take a value: ml-2, left-0, scroll-mr-4.
-    '(?:ml|mr|pl|pr|left|right|scroll-m[lr]|scroll-p[lr])-[\\w[.]',
+    '(?:^|[\\s"\'`:{!])-?(?:',
+    // Utilities that always take a value: ml-2, left-0, scroll-mr-4, ml-(--gap).
+    '(?:ml|mr|pl|pr|left|right|scroll-m[lr]|scroll-p[lr]|mask-[lr])-[\\w[.(]',
     '|',
     // Utilities complete on their own, or with a value: border-l, rounded-tr-lg, text-right.
-    '(?:border-[lr]|rounded-(?:[lr]|tl|tr|bl|br)|float-(?:left|right)|clear-(?:left|right)|text-(?:left|right))(?=[\\s"\'`}\\]]|-|$)',
+    '(?:border-[lr]|rounded-(?:[lr]|tl|tr|bl|br)|float-(?:left|right)|clear-(?:left|right)',
+    '|text-(?:left|right)|origin-(?:left|right|(?:top|bottom)-(?:left|right))',
+    '|(?:bg|object)-(?:left|right|(?:left|right)-(?:top|bottom)|(?:top|bottom)-(?:left|right))',
+    '|bg-(?:linear|gradient)-to-(?:[lr]|[tb][lr]))(?=[\\s"\'`}\\]!]|-|$)',
     ')',
   ].join(''),
 );
 
-/** CSS declarations that name a physical side. */
+/** CSS declarations that name a physical side, in the property name or in a position value. */
 const PHYSICAL_CSS =
-  /(?:^|[\s;{])(?:(?:margin|padding|border|inset|scroll-margin|scroll-padding)-(?:left|right)|left|right)\s*:|(?:text-align|float|clear)\s*:\s*(?:left|right)\b/;
+  /(?:^|[\s;{])[a-z-]*\b(?:left|right)\b[a-z-]*\s*:(?!:)|(?:text-align|float|clear|background-position|transform-origin|object-position)\s*:[^;]*\b(?:left|right)\b/;
+
+/** React inline styles that name a physical side. */
+const PHYSICAL_STYLE =
+  /\b(?:margin|padding|border|scrollMargin|scrollPadding)(?:Left|Right)\b|\bborder(?:Top|Bottom)(?:Left|Right)\w*|[{,]\s*(?:left|right)\s*:|\b(?:textAlign|float|cssFloat|transformOrigin|backgroundPosition|objectPosition)\s*:\s*['"`][^'"`]*\b(?:left|right)\b/;
+
+const CSS_COMMENT = /\/\*.*?\*\//g;
 
 export function checkWebSource(file: string, source: string): SourceFinding[] {
   const findings: SourceFinding[] = [];
   const isCss = file.endsWith('.css');
   const isCode = /\.tsx?$/.test(file);
+  const add = (line: number, rule: string, text: string): void => {
+    findings.push({ file, line, rule, text });
+  };
   source.split('\n').forEach((text, index) => {
     const line = index + 1;
-    if (EMOJI.test(text)) {
-      findings.push({ file, line, rule: 'no emoji in the UI: use an icon (D-091)', text });
+    if (EMOJI.test(text) || (isCode && EMOJI_ESCAPE.test(text))) {
+      add(line, 'no emoji in the UI: use an icon (D-091)', text);
     }
-    if (isCss && PHYSICAL_CSS.test(text.replace(/\/\*.*?\*\//g, ''))) {
-      findings.push({
-        file,
-        line,
-        rule: 'use a logical CSS property, not left/right (D-100)',
-        text,
-      });
+    if (isCss) {
+      const code = text.replace(CSS_COMMENT, '');
+      if (PHYSICAL_CSS.test(code)) {
+        add(line, 'use a logical CSS property, not left/right (D-100)', text);
+      }
+      if (/@apply\b/.test(code) && PHYSICAL_UTILITY.test(code)) {
+        add(line, 'use a logical utility (ms/me/ps/pe/start/end) (D-100)', text);
+      }
     }
     if (isCode && PHYSICAL_UTILITY.test(text)) {
-      findings.push({
-        file,
-        line,
-        rule: 'use a logical utility (ms/me/ps/pe/start/end) (D-100)',
-        text,
-      });
+      add(line, 'use a logical utility (ms/me/ps/pe/start/end) (D-100)', text);
+    }
+    if (isCode && PHYSICAL_STYLE.test(text)) {
+      add(line, 'use a logical style property (marginInlineStart, insetInlineEnd…) (D-100)', text);
     }
   });
   return findings;

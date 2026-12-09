@@ -865,7 +865,9 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
   - Only `platform/api` imports `@dar-alwaqar/api-client`.
   - Only `ui` imports `@base-ui/react` and `lucide-react`.
   - Nothing imports `testing/`, the entry or a test file, except tests.
-- **The import scanner reads JSX** in `.tsx` files: tags, attribute strings and text are skipped; every `{ … }` is code, so an import there is still found; an element it cannot follow fails closed.
+- **The import scanner reads JSX** in `.tsx` files: tags, attribute strings and text are skipped; every `{ … }` is code, so an import there is still found. Type parameters (`<T,>`, `<T extends …>`, `<T>(`) are read as code, not JSX. Closing tags must match their opening name, and skipped text may never contain `import`, `export` or `require`; anything else it cannot follow fails closed. `import.meta.glob` is refused, and in web runtime code `new URL('<path>', import.meta.url)` is checked like an import (P1 review).
+- **Two TypeScript projects for the web app:** `tsconfig.json` (browser code) and `tsconfig.node.json` (build scripts, Node tests, `vite.config.ts`). The node project sets `moduleDetection: "auto"` only so the ambient `scripts/subset-font-module.d.ts` declaration stays global.
+- **Web devDependencies are for tests only:** runtime web code may import only `dependencies`; tests and `testing/` may also use devDependencies and the root's. Web tests are placed like their code, and `platform/pwa/constants.ts`, the one file the service worker may import, imports nothing.
 - **Source rules** (`scripts/check-web-source.ts`, part of `pnpm hygiene`):
   - no emoji in the UI (the D-091 condition);
   - no physical left/right utilities or CSS properties, so RTL stays native.
@@ -886,7 +888,7 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
   - Biome parses Tailwind's directives (`css.parser.tailwindDirectives`).
 - **Coverage:**
   - The web thresholds are the API's: 90% for lines, functions and statements, 85% for branches (D-048).
-  - `main.tsx` and the service-worker listener shim are excluded and covered end to end.
+  - `main.tsx` is excluded and covered end to end; the service-worker listener shim will be too, when it lands in P3.
 - **Strings:**
   - `platform/i18n/strings.ts` is the one catalogue.
   - `ProblemCode` and `PasswordIssueCode` from `@dar-alwaqar/shared` map to strings through exhaustive switches.

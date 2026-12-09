@@ -54,3 +54,10 @@ describe('digits and formats', () => {
     expect(formatCountdown(-3)).toBe('0:00');
   });
 });
+
+describe('normaliseLoginCode: invisible format characters', () => {
+  it.each(['200B', '061C', '202B', '2060'])('removes U+%s', (hex) => {
+    const mark = String.fromCodePoint(Number.parseInt(hex, 16));
+    expect(normaliseLoginCode(`1234${mark}5678`)).toBe('12345678');
+  });
+});

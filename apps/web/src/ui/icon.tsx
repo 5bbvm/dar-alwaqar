@@ -8,7 +8,7 @@ export function Icon({
   size = 20,
 }: {
   readonly icon: LucideIcon;
-  /** Back, next, chevrons and arrows: mirrored in right-to-left layouts. */
+  /** Back, next, chevrons and arrows: mirrored when the layout is RTL. */
   readonly directional?: boolean;
   readonly size?: number;
 }) {

@@ -12,6 +12,7 @@ const web = {
     '@dar-alwaqar/api-client',
     '@dar-alwaqar/shared',
   ]),
+  devDependencies: new Set(['@testing-library/react']),
   exports: new Set<string>(),
   structure: 'web' as const,
 };
@@ -174,6 +175,54 @@ describe('apps/web testing helpers', () => {
     ).toEqual([]);
     expect(check({ 'apps/web/src/ui/x.tsx': "import { it } from 'vitest';" })).toEqual([
       'apps/web/src/ui/x.tsx → vitest: package vitest is not declared in apps/web/package.json (D-062)',
+    ]);
+  });
+});
+
+describe('apps/web new URL(…, import.meta.url)', () => {
+  it('is checked like an import in runtime code, and ignored in tests', () => {
+    const files = {
+      'apps/web/src/features/a/x.tsx':
+        "const u = new URL('../../roles/admin/layout.tsx', import.meta.url);",
+      'apps/web/src/features/a/x.test.tsx':
+        "const u = new URL('../../roles/admin/layout.tsx', import.meta.url);",
+      'apps/web/src/roles/admin/layout.tsx': '',
+    };
+    expect(check(files)).toEqual([
+      'apps/web/src/features/a/x.tsx → ../../roles/admin/layout.tsx: import not allowed: features/a → roles/admin (D-062)',
+    ]);
+  });
+});
+
+describe('apps/web review rules (T0.7 P1)', () => {
+  it('places web tests like their code', () => {
+    expect(check({ 'apps/web/src/anything/x.test.tsx': '' })).toEqual([
+      'apps/web/src/anything/x.test.tsx: file outside a known place (ARCHITECTURE §Code structure, D-100) (D-062)',
+    ]);
+  });
+
+  it('keeps the service worker shared file a leaf', () => {
+    expect(
+      check({
+        'apps/web/src/platform/pwa/constants.ts': "import { a } from '../i18n/format.ts';",
+        'apps/web/src/platform/i18n/format.ts': '',
+      }),
+    ).toEqual([
+      "apps/web/src/platform/pwa/constants.ts → ../i18n/format.ts: the service worker's shared file imports nothing (D-062)",
+    ]);
+  });
+});
+
+describe('apps/web devDependencies', () => {
+  it('are for tests and testing helpers only', () => {
+    expect(
+      check({
+        'apps/web/src/ui/x.tsx': "import { render } from '@testing-library/react';",
+        'apps/web/src/ui/x.test.tsx': "import { render } from '@testing-library/react';",
+        'apps/web/src/testing/setup.ts': "import { cleanup } from '@testing-library/react';",
+      }),
+    ).toEqual([
+      'apps/web/src/ui/x.tsx → @testing-library/react: package @testing-library/react is not declared in apps/web/package.json (D-062)',
     ]);
   });
 });

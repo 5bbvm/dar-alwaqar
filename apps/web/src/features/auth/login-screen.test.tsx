@@ -1,0 +1,172 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ApiFailure, ApiResult, CurrentUser } from '../../platform/api/client.ts';
+import { strings } from '../../platform/i18n/strings.ts';
+import { LoginScreen } from './login-screen.tsx';
+
+const USER: CurrentUser = {
+  personId: 'a'.repeat(32),
+  fullName: null,
+  gender: null,
+  activeRole: 'parent',
+  roles: ['parent'],
+  mustChangePassword: false,
+};
+const problem = (
+  status: number,
+  code: string | undefined,
+  extra: Partial<Extract<ApiFailure, { kind: 'problem' }>> = {},
+): ApiResult<CurrentUser> => ({
+  ok: false,
+  failure: {
+    kind: 'problem',
+    status,
+    code: code as never,
+    requestId: 'r'.repeat(32),
+    retryAfterSeconds: undefined,
+    issues: [],
+    ...extra,
+  },
+});
+
+function setup(...answers: ApiResult<CurrentUser>[]) {
+  const login = vi.fn(async () => answers.shift() ?? { ok: true as const, data: USER });
+  const onSignedIn = vi.fn();
+  const wait = vi.fn(async () => {});
+  render(<LoginScreen api={{ login }} onSignedIn={onSignedIn} wait={wait} />);
+  const code = screen.getByLabelText(strings.login.code) as HTMLInputElement;
+  const password = screen.getByLabelText(strings.login.password) as HTMLInputElement;
+  const button = screen.getByRole('button', { name: strings.login.submit });
+  const fill = (codeValue: string, passwordValue = 'correct horse') => {
+    fireEvent.change(code, { target: { value: codeValue } });
+    fireEvent.change(password, { target: { value: passwordValue } });
+  };
+  const submit = async () => {
+    await act(async () => {
+      fireEvent.click(button);
+    });
+  };
+  return { login, onSignedIn, wait, code, password, button, fill, submit };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('LoginScreen', () => {
+  it('focuses the page heading and keeps the button inactive until both fields hold something', () => {
+    const { button, fill } = setup();
+    expect(document.activeElement?.textContent).toBe(strings.login.title);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    fill('12345678');
+    expect(button.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('normalises a pasted code and signs in', async () => {
+    const { login, onSignedIn, code, fill, submit } = setup();
+    fill('١٢٣٤ 5678');
+    await submit();
+    expect(code.value).toBe('12345678');
+    expect(login).toHaveBeenCalledWith('12345678', 'correct horse');
+    expect(onSignedIn).toHaveBeenCalledWith(USER);
+  });
+
+  it('checks the code length before sending anything', async () => {
+    const { login, code, fill, submit } = setup();
+    fill('1234567');
+    await submit();
+    expect(login).not.toHaveBeenCalled();
+    expect(screen.getByText(strings.login.codeLength)).toBeTruthy();
+    expect(code.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(code);
+  });
+
+  it('says only that the code or password is wrong, and clears the password', async () => {
+    const { password, code, fill, submit } = setup(problem(401, 'invalid_credentials'));
+    fill('12345678');
+    await submit();
+    expect(screen.getByRole('alert').textContent).toBe(strings.errors.invalidCredentials);
+    expect(password.value).toBe('');
+    expect(code.value).toBe('12345678');
+  });
+
+  it('counts down a throttle from Retry-After and announces the end once', async () => {
+    vi.useFakeTimers();
+    const { button, fill, submit } = setup(
+      problem(429, 'too_many_attempts', { retryAfterSeconds: 3 }),
+    );
+    fill('12345678');
+    await submit();
+    expect(screen.getByRole('alert').textContent).toBe(strings.login.throttled);
+    expect(screen.getByText('0:03')).toBeTruthy();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe(strings.login.throttleOver);
+  });
+
+  it('retries a busy answer once, silently, then says the service is busy', async () => {
+    const { login, wait, fill, submit } = setup(
+      problem(503, 'service_busy', { retryAfterSeconds: 30 }),
+      problem(503, 'service_busy'),
+    );
+    fill('12345678');
+    await submit();
+    expect(login).toHaveBeenCalledTimes(2);
+    expect(wait).toHaveBeenCalledWith(10);
+    expect(screen.getByRole('alert').textContent).toBe(strings.errors.busy);
+  });
+
+  it('signs in when the silent retry succeeds', async () => {
+    const { onSignedIn, wait, fill, submit } = setup(problem(503, 'service_busy'));
+    fill('12345678');
+    await submit();
+    expect(wait).toHaveBeenCalledWith(1);
+    expect(onSignedIn).toHaveBeenCalledWith(USER);
+  });
+
+  it('keeps the typed values when offline', async () => {
+    const { code, password, fill, submit } = setup({ ok: false, failure: { kind: 'network' } });
+    fill('12345678');
+    await submit();
+    expect(screen.getByRole('alert').textContent).toBe(strings.errors.offline);
+    expect(code.value).toBe('12345678');
+    expect(password.value).toBe('correct horse');
+  });
+
+  it('shows the request ID under an unexpected error, even for an unknown code', async () => {
+    const { fill, submit } = setup(problem(500, undefined));
+    fill('12345678');
+    await submit();
+    expect(screen.getByRole('alert').textContent).toContain(strings.errors.unexpected);
+    expect(screen.getByRole('alert').textContent).toContain('r'.repeat(32));
+  });
+
+  it.each([
+    ['validation_failed', strings.login.codeLength],
+    ['admin_login_unavailable', strings.errors.adminUnavailable],
+  ])('maps %s to its designed message', async (code, text) => {
+    const { fill, submit } = setup(problem(code === 'validation_failed' ? 422 : 403, code));
+    fill('12345678');
+    await submit();
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+
+  it('shows a notice passed by the app and lets the password be revealed', () => {
+    render(
+      <LoginScreen
+        api={{ login: vi.fn() }}
+        onSignedIn={vi.fn()}
+        notice={strings.errors.sessionEnded}
+      />,
+    );
+    expect(screen.getAllByRole('status')[0]?.textContent).toBe(strings.errors.sessionEnded);
+    const toggle = screen.getAllByRole('button', { name: strings.login.showPassword })[0];
+    fireEvent.click(toggle as HTMLElement);
+    const field = screen.getAllByLabelText(strings.login.password)[0] as HTMLInputElement;
+    expect(field.type).toBe('text');
+    expect(field.dir).toBe('auto');
+  });
+});

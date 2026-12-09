@@ -40,6 +40,9 @@ const PAIRS: ReadonlyArray<readonly [string, string, number]> = [
   ['line-strong', 'surface-raised', UI],
   ['focus', 'surface', UI],
   ['focus', 'surface-raised', UI],
+  // The accent marks the active tab: a UI part (design §2).
+  ['accent', 'surface', UI],
+  ['accent', 'surface-raised', UI],
 ];
 
 describe('design token contrast (WCAG 2.2 AA)', () => {

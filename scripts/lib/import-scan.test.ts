@@ -121,7 +121,7 @@ describe('scanImports: JSX (.tsx, D-100)', () => {
     const source = [
       "import { a } from './a.tsx';",
       'const X = () => <div className="a">{t.x}</div>;',
-      `const Y = () => <p title="it's">don't "stop" a / b import x from 'y'</p>;`,
+      `const Y = () => <p title="it's">don't "stop" a / b</p>;`,
       `const Z = () => (\n  <Root>\n    <Item a={1} b='q"' />\n  </Root>\n);`,
       'const F = () => <></>;',
       "import { b } from './b.ts';",
@@ -153,7 +153,7 @@ describe('scanImports: JSX (.tsx, D-100)', () => {
     expect(jsx('const X = () => <p>unclosed').errors).toEqual([
       { line: 0, message: 'could not tokenize the file' },
     ]);
-    expect(jsx('const f = <T,>(x: T) => x;').errors).toHaveLength(1);
+    expect(jsx('const X = () => <A>text</B>;').errors).toHaveLength(1);
   });
 
   it('treats < as a comparison in .ts files', () => {
@@ -169,5 +169,40 @@ describe('scanImports: JSX inside an attribute expression', () => {
       imports: [{ specifier: './b.ts', line: 2, kind: 'import' }],
       errors: [],
     });
+  });
+});
+
+describe('scanImports: JSX review probes (D-100)', () => {
+  const jsx = (source: string) => scanImports(source, { jsx: true });
+
+  it.each([
+    "const f = <T extends unknown>(x: T) => x;\nconst L = () => import('../roles/admin/home.tsx');\n// </T>",
+    "type F = <T>(x: T) => T;\nconst L = () => import('../roles/admin/home.tsx');",
+    "const f: <T>(x: T) => T = (x) => x;\nconst L = () => import('../roles/admin/home.tsx');",
+    "const f = <T,>(x: T) => x;\nconst L = () => import('../roles/admin/home.tsx');",
+    "const f = <K extends string>(k: K) => <p>{k}</p>;\nconst L = () => import('../roles/admin/home.tsx');",
+  ])('never hides the import after type parameters: %s', (source) => {
+    expect(jsx(source).imports.map((ref) => ref.specifier)).toEqual(['../roles/admin/home.tsx']);
+  });
+
+  it('fails closed when skipped JSX text mentions a module keyword', () => {
+    expect(jsx("const X = () => <p>import x from 'y'</p>;").errors).toHaveLength(1);
+    expect(jsx('const X = () => <p title="export">a</p>;').errors).toHaveLength(1);
+    expect(jsx('const X = () => <p data-require>a</p>;').errors).toHaveLength(1);
+  });
+
+  it('skips comments inside a tag and checks the closing name', () => {
+    expect(jsx('const X = () => <div /* c */ className="a">b</div>;').errors).toEqual([]);
+    expect(jsx('const X = () => <div>b</span>;').errors).toHaveLength(1);
+  });
+
+  it('refuses import.meta.glob and checks new URL(…, import.meta.url) as an import', () => {
+    expect(scanImports("const m = import.meta.glob('../roles/admin/*.tsx');").errors).toEqual([
+      { line: 1, message: 'import.meta.glob is not allowed' },
+    ]);
+    expect(
+      scanImports("new Worker(new URL('../roles/admin/w.ts', import.meta.url));").imports,
+    ).toEqual([{ specifier: '../roles/admin/w.ts', line: 1, kind: 'url' }]);
+    expect(scanImports('const u = import.meta.url;').imports).toEqual([]);
   });
 });

@@ -6,7 +6,8 @@
 export interface ImportRef {
   readonly specifier: string;
   readonly line: number;
-  readonly kind: 'import' | 'export' | 'dynamic';
+  /** `url` is `new URL('<path>', import.meta.url)`: a module only when a bundler sees it. */
+  readonly kind: 'import' | 'export' | 'dynamic' | 'url';
 }
 
 export interface ScanResult {
@@ -55,6 +56,13 @@ function operandBefore(previous: Token | undefined): boolean {
 const regexAllowed = (previous: Token | undefined): boolean => !operandBefore(previous);
 
 const JSX_NAME = /[A-Za-z0-9_$.:-]/;
+/** Words that start a module reference; never allowed in text the JSX reader skips. */
+const MODULE_WORD = /\b(?:import|export|require)\b/;
+/**
+ * In a .tsx file, `<T,>`, `<T extends …>`, `<T = …>` and `<T>(` open type parameters, not JSX.
+ * They are tokenized as code; a JSX element written like one fails closed later.
+ */
+const TYPE_PARAMETERS = /^<\s*[A-Za-z_$][\w$]*\s*(?:,|extends\b|=(?!>)|>\s*\()/;
 
 /**
  * Tokenizes TypeScript source; returns undefined for an unterminated string, comment or JSX element.
@@ -129,13 +137,30 @@ export function tokenize(
     }
   };
 
+  /** Text the JSX reader skips may never mention a module keyword, so no import can hide in it. */
+  const skippedIsSafe = (text: string): boolean => !MODULE_WORD.test(text);
+
+  /** Skips a comment inside a JSX tag; `i` is at its `/`. */
+  const skipJsxComment = (): boolean => {
+    if (source[i + 1] === '/') {
+      while (i < source.length && source[i] !== '\n') i += 1;
+      return true;
+    }
+    const close = source.indexOf('*/', i + 2);
+    if (close === -1) return false;
+    line += source.slice(i, close).split('\n').length - 1;
+    i = close + 2;
+    return true;
+  };
+
   /** Reads one JSX element or fragment; `i` is at its `<`. */
   const readJsxElement = (): boolean => {
     i += 1;
     skipJsxSpace();
     const nameStart = i;
     while (i < source.length && JSX_NAME.test(source[i] as string)) i += 1;
-    const fragment = i === nameStart;
+    const name = source.slice(nameStart, i);
+    const fragment = name === '';
     // Attributes, up to `>` or `/>`.
     for (;;) {
       skipJsxSpace();
@@ -150,23 +175,30 @@ export function tokenize(
         break;
       }
       if (fragment) return false;
-      if (c === '{') {
+      if (c === '/' && (source[i + 1] === '*' || source[i + 1] === '/')) {
+        if (!skipJsxComment()) return false;
+      } else if (c === '{') {
         i += 1;
         if (!readJsxExpression()) return false;
       } else if (c === '"' || c === "'") {
-        const end = source.indexOf(c, i + 1);
-        if (end === -1) return false;
-        line += source.slice(i, end).split('\n').length - 1;
-        i = end + 1;
+        const close = source.indexOf(c, i + 1);
+        if (close === -1 || !skippedIsSafe(source.slice(i, close))) return false;
+        line += source.slice(i, close).split('\n').length - 1;
+        i = close + 1;
       } else if (c === '<') {
         if (!readJsxElement()) return false;
       } else if (JSX_NAME.test(c) || c === '=') {
-        i += 1;
+        const wordStart = i;
+        while (i < source.length && (JSX_NAME.test(source[i] as string) || source[i] === '='))
+          i += 1;
+        if (!skippedIsSafe(source.slice(wordStart, i))) return false;
       } else {
         return false;
       }
     }
-    // Children: text, `{ … }`, nested elements, then the closing tag.
+    // Children: text, `{ … }`, nested elements, then the closing tag, whose name must match.
+    let textStart = i;
+    const textIsSafe = (): boolean => skippedIsSafe(source.slice(textStart, i));
     for (;;) {
       const c = source[i];
       if (c === undefined) return false;
@@ -174,15 +206,20 @@ export function tokenize(
         line += 1;
         i += 1;
       } else if (c === '{') {
+        if (!textIsSafe()) return false;
         i += 1;
         if (!readJsxExpression()) return false;
+        textStart = i;
       } else if (c === '<' && source[i + 1] === '/') {
-        const end = source.indexOf('>', i);
-        if (end === -1) return false;
-        i = end + 1;
+        if (!textIsSafe()) return false;
+        const close = source.indexOf('>', i);
+        if (close === -1 || source.slice(i + 2, close).trim() !== name) return false;
+        i = close + 1;
         return true;
       } else if (c === '<') {
+        if (!textIsSafe()) return false;
         if (!readJsxElement()) return false;
+        textStart = i;
       } else {
         i += 1;
       }
@@ -232,7 +269,8 @@ export function tokenize(
         char === '<' &&
         next !== undefined &&
         /[A-Za-z>]/.test(next) &&
-        !operandBefore(tokens.at(-1))
+        !operandBefore(tokens.at(-1)) &&
+        !TYPE_PARAMETERS.test(source.slice(i, i + 200))
       ) {
         const start = line;
         if (!readJsxElement()) return undefined;
@@ -324,7 +362,26 @@ export function scanImports(source: string, options: { readonly jsx?: boolean } 
     if (token.value === 'require' && isPunct(next, '(')) {
       errors.push({ line: token.line, message: 'require() is not allowed' });
     } else if (token.value === 'import') {
-      if (isPunct(next, '.')) return; // import.meta
+      if (isPunct(next, '.')) {
+        // import.meta: a bundler glob pulls in modules no rule can see, so it is refused (D-100);
+        // `new URL('<path>', import.meta.url)` is reported as a `url` reference.
+        const property = tokens[index + 4];
+        if (property?.type === 'word' && property.value.startsWith('glob')) {
+          errors.push({ line: token.line, message: 'import.meta.glob is not allowed' });
+        } else if (
+          isWord(property, 'url') &&
+          isPunct(previous, ',') &&
+          tokens[index - 2]?.type === 'string' &&
+          isPunct(tokens[index - 3], '(') &&
+          isWord(tokens[index - 4], 'URL')
+        ) {
+          const spec = tokens[index - 2];
+          if (spec?.type === 'string') {
+            imports.push({ specifier: spec.value, line: token.line, kind: 'url' });
+          }
+        }
+        return;
+      }
       if (isPunct(next, '(')) {
         const spec = tokens[index + 2];
         const after = tokens[index + 3];

@@ -4,6 +4,7 @@ import { posix } from 'node:path';
 import {
   classifyWeb,
   describeWeb,
+  SW_SHARED_FILE,
   type WebPlace,
   webAssetAllowed,
   webEdgeAllowed,
@@ -15,8 +16,13 @@ export interface Project {
   /** Repository-relative directory, e.g. `apps/api`. */
   readonly dir: string;
   readonly name: string;
-  /** Names declared in the project's dependencies, devDependencies and peerDependencies. */
+  /**
+   * Names any file may import: dependencies and peerDependencies, plus devDependencies except in
+   * the web app, whose runtime code is shipped (D-100).
+   */
   readonly dependencies: ReadonlySet<string>;
+  /** devDependencies, which tests and testing helpers may also import. */
+  readonly devDependencies?: ReadonlySet<string>;
   /** Subpaths the project exports (`.`, `./x`), for workspace packages. */
   readonly exports: ReadonlySet<string>;
   /** `api` and `web`: the full structure (D-062, D-100); `imports`: the import rules only. */
@@ -241,9 +247,11 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
     let place: ApiPlace | undefined;
     let webPlace: WebPlace | undefined;
     let testOwner: string | null = null;
-    if (project.structure === 'web' && !isTest) {
-      webPlace = classifyWeb(relative);
-      if (webPlace === undefined) {
+    if (project.structure === 'web') {
+      // Tests sit next to their code (D-100), so they are placed like it; their imports are free.
+      const placed = classifyWeb(relative);
+      if (!isTest) webPlace = placed;
+      if (placed === undefined) {
         add('', 'file outside a known place (ARCHITECTURE §Code structure, D-100)');
         continue;
       }
@@ -267,8 +275,16 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
 
     const scan = scanImports(source, { jsx: isTsx });
     for (const error of scan.errors) add(`line ${error.line}`, error.message);
+    // The service worker may reach this one file, so it must stay a leaf (D-100).
+    if (project.structure === 'web' && relative === SW_SHARED_FILE) {
+      for (const { specifier } of scan.imports)
+        add(specifier, "the service worker's shared file imports nothing");
+    }
 
     for (const { specifier, kind } of scan.imports) {
+      // `new URL(…, import.meta.url)` is a file path for Node tests, but Vite bundles it in web
+      // runtime code, so there it is checked like an import (D-100).
+      if (kind === 'url' && (project.structure !== 'web' || isTest)) continue;
       if (specifier.startsWith('./') || specifier.startsWith('../')) {
         const target = posix.normalize(posix.join(posix.dirname(file), specifier));
         if (!target.startsWith(`${project.dir}/src/`)) {
@@ -359,7 +375,7 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
       const declared =
         project.dependencies.has(name) ||
         ((isTest || place?.kind === 'testing' || webPlace?.kind === 'testing') &&
-          input.rootDevDependencies.has(name));
+          (project.devDependencies?.has(name) === true || input.rootDevDependencies.has(name)));
       if (!declared) {
         add(specifier, `package ${name} is not declared in ${project.dir}/package.json`);
         continue;

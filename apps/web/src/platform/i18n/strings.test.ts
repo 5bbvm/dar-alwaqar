@@ -1,4 +1,10 @@
-import { PASSWORD_ISSUE_CODES, PROBLEM_CODES } from '@dar-alwaqar/shared';
+import {
+  DIGIT_RUN_LENGTH,
+  LOGIN_CODE_LENGTH,
+  PASSWORD_ISSUE_CODES,
+  PASSWORD_LIMITS,
+  PROBLEM_CODES,
+} from '@dar-alwaqar/shared';
 import { describe, expect, it } from 'vitest';
 import {
   asPasswordIssueCode,
@@ -37,5 +43,24 @@ describe('the string catalogue', () => {
       expect(text).not.toMatch(/[\u0660-\u0669\u06f0-\u06f9]/);
       expect(text).not.toMatch(/[A-Za-z]/);
     }
+  });
+});
+
+describe('policy copy', () => {
+  it('states the numbers the API enforces, in the plural form the copy assumes (3 to 10)', () => {
+    for (const value of [LOGIN_CODE_LENGTH, PASSWORD_LIMITS.minCodePoints, DIGIT_RUN_LENGTH]) {
+      expect(value).toBeGreaterThanOrEqual(3);
+      expect(value).toBeLessThanOrEqual(10);
+    }
+    expect(strings.login.codeLength).toContain(String(LOGIN_CODE_LENGTH));
+    expect(strings.passwordChange.ruleLength).toContain(String(PASSWORD_LIMITS.minCodePoints));
+    expect(strings.passwordChange.ruleContext).toContain(String(DIGIT_RUN_LENGTH));
+  });
+
+  it('routes the session problems to their own screens, not to a refusal', () => {
+    expect(problemMessage('password_change_required')).toBe(strings.passwordChange.intro);
+    expect(problemMessage('reauth_required')).toBe(strings.passwordChange.reauthPrompt);
+    expect(problemMessage('password_rejected')).toBe(strings.passwordIssues.rejected);
+    expect(problemMessage('too_many_attempts')).toBe(strings.errors.tooManyAttempts);
   });
 });

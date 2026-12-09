@@ -88,3 +88,63 @@ describe('checkWebSource: physical sides (D-100)', () => {
     );
   });
 });
+
+describe('checkWebSource: review probes (T0.7 P1)', () => {
+  const count = (file: string, source: string) => checkWebSource(file, source).length;
+
+  it.each([
+    ['keycap', 'const a = "1\uFE0F\u20E3";'],
+    ['flag', 'const a = "\u{1F1EF}\u{1F1F4}";'],
+    ['skin tone', 'const a = "\u{1F3FD}";'],
+    ['escaped', "const a = '\\u{1F600}';"],
+    ['surrogate escape', "const a = '\\uD83D\\uDE00';"],
+  ])('finds an emoji: %s', (_name, source) => {
+    expect(count('apps/web/src/x.tsx', source)).toBe(1);
+  });
+
+  it.each([
+    'ml-(--gap)',
+    'left-(--x)',
+    '!ml-2',
+    'origin-left',
+    'origin-top-left',
+    'bg-left',
+    'object-right',
+    'bg-linear-to-r',
+    'bg-gradient-to-l',
+    'mask-l-from-50%',
+  ])('finds the physical utility %s', (utility) => {
+    expect(count('apps/web/src/x.tsx', `<p className="a ${utility}" />`)).toBe(1);
+  });
+
+  it.each([
+    'style={{ marginLeft: 8 }}',
+    'style={{ left: 0 }}',
+    "style={{ textAlign: 'right' }}",
+    'style={{ borderTopLeftRadius: 4 }}',
+  ])('finds the physical inline style %s', (style) => {
+    expect(count('apps/web/src/x.tsx', `<p ${style} />`)).toBe(1);
+  });
+
+  it.each([
+    'a { border-left-width: 1px; }',
+    'a { border-left-color: red; }',
+    'a { border-top-left-radius: 4px; }',
+    'a { background-position: left; }',
+    'a { transform-origin: left top; }',
+    'a { @apply ml-2; }',
+  ])('finds the physical CSS %s', (css) => {
+    expect(count('apps/web/src/ui/x.css', css)).toBe(1);
+  });
+
+  it('keeps logical forms, ternaries and pseudo-classes', () => {
+    expect(
+      count(
+        'apps/web/src/x.tsx',
+        '<p className="ms-2 pe-(--gap) start-0 text-start origin-center" style={{ marginInlineStart: 8 }} />',
+      ),
+    ).toBe(0);
+    expect(count('apps/web/src/x.tsx', 'const side = isRtl ? right : left;')).toBe(0);
+    expect(count('apps/web/src/ui/x.css', 'a:hover { inset-inline-start: 0; }')).toBe(0);
+  });
+});

@@ -91,10 +91,18 @@ export function buildBreakGlassStatements(input: BreakGlassInput): SqlStatement[
           WHERE subject_id = ${p} AND action = 'mfa.break_glass' AND request_id = ${input.requestId})`;
   const rotated = sql`EXISTS (SELECT 1 FROM accounts
           WHERE person_id = ${p} AND password_hash = ${input.passwordHash} AND must_change_password = 1)`;
-  // The account has not changed since this run was built (statement 4 writes exactly `now`).
+  // No factor or code was created after this run was built: a re-enrolment (completed or staged)
+  // happens only after the run, so a replay never removes it or the sessions it opened, even before
+  // the forced password change (activation does not touch `accounts`).
+  const notReenrolled = sql`NOT EXISTS (SELECT 1 FROM mfa_passkeys WHERE person_id = ${p} AND created_at > ${input.now})
+          AND NOT EXISTS (SELECT 1 FROM mfa_totp WHERE person_id = ${p} AND created_at > ${input.now})
+          AND NOT EXISTS (SELECT 1 FROM mfa_codes WHERE person_id = ${p} AND created_at > ${input.now})`;
+  // The account has not changed and nothing was enrolled since this run was built (statement 4
+  // writes exactly `now`).
   const untouched = sql`NOT EXISTS (SELECT 1 FROM accounts
-          WHERE person_id = ${p} AND updated_at > ${input.now})`;
-  const after = sql`${fresh} AND ${audited} AND ${rotated}`;
+          WHERE person_id = ${p} AND updated_at > ${input.now})
+          AND ${notReenrolled}`;
+  const after = sql`${fresh} AND ${audited} AND ${rotated} AND ${notReenrolled}`;
   const noFactor = sql`NOT EXISTS (SELECT 1 FROM mfa_passkeys WHERE person_id = ${p})
           AND NOT EXISTS (SELECT 1 FROM mfa_totp WHERE person_id = ${p})
           AND NOT EXISTS (SELECT 1 FROM mfa_codes WHERE person_id = ${p})`;

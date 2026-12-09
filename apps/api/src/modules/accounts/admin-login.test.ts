@@ -288,6 +288,22 @@ describe('cookies and rows a new step replaces', () => {
     ]);
   });
 
+  it("ends an admin's step left in the browser when a non-admin signs in, and clears its cookie", async () => {
+    const account = await admin('active');
+    await seedFactors(account.personId, { totp: true });
+    const left = await seedPending(fx.db, { personId: account.personId, purpose: 'verify' });
+    const teacher = await fx.account({ roles: ['teacher'] });
+    const response = await send(fx.app, '/api/auth/login', {
+      body: { code: teacher.loginCode, password: PASSWORD },
+      pendingToken: left,
+    });
+    expect(response.status).toBe(200);
+    const cookies = response.headers.getSetCookie();
+    expect(cookies[0]).toMatch(/^__Host-session=[A-Za-z0-9_-]{43};/);
+    expect(cookies[1]).toBe('__Host-mfa=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
+    expect(await pendingOf(account.personId)).toEqual([]);
+  });
+
   it('keeps at most three live steps per person: a fourth deletes the oldest', async () => {
     const account = await admin('active');
     await seedFactors(account.personId, { totp: true });

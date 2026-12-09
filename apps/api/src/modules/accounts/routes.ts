@@ -153,7 +153,12 @@ export function registerAccountsRoutes(app: ApiApp, context: AccountsContext): v
       presentedToken: c.var.auth.token,
       presentedPendingToken: c.var.pending.token,
     });
-    if (outcome.kind === 'session') return c.json(install(c, outcome.session), 200);
+    if (outcome.kind === 'session') {
+      const user = install(c, outcome.session);
+      // The login ended any presented step (another account's, left in this browser): clear its cookie.
+      if (c.var.pending.hadCookie) c.header('Set-Cookie', clearedPendingCookie(), { append: true });
+      return c.json(user, 200);
+    }
     // An admin's correct password: the login ended any presented session and step, so their cookies
     // are cleared whatever follows. Nothing here may be cached.
     c.header('Cache-Control', 'no-store');

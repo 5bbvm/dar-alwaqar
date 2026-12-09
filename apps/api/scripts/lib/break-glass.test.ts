@@ -436,6 +436,35 @@ describe('the statements', () => {
     expect(snapshot(db, personId)).toEqual(before);
   });
 
+  it('leave a re-enrolment alone when replayed before the forced password change (activation does not touch accounts)', () => {
+    const db = migrated();
+    const { personId } = seedAdmin(db, 'active');
+    const file = statementsFor(personId);
+    for (const statement of file) db.exec(statement);
+    // The admin enrolled with the temporary password still in place: the password change is owed.
+    const now = Date.now() + 1000;
+    db.prepare(
+      `UPDATE mfa_state SET phase = 'active', activated_at = ?, updated_at = ? WHERE person_id = ?`,
+    ).run(now, now, personId);
+    db.prepare(
+      `INSERT INTO mfa_totp (id, person_id, key_id, iv, ciphertext, last_used_step, created_at, confirmed_at)
+       VALUES (?, ?, 'k1', 'iv', 'ct', 0, ?, ?)`,
+    ).run(hexId(), personId, now, now);
+    db.prepare(
+      `INSERT INTO sessions (id_hash, person_id, active_role, created_at, last_seen_at, idle_expires_at, absolute_expires_at, reauth_at, mfa_at)
+       VALUES (?, ?, 'admin', ?, ?, ?, ?, ?, ?)`,
+    ).run(hash64(), personId, now, now, now + 1e9, now + 2e9, now, now);
+    const before = snapshot(db, personId);
+    expect(before).toMatchObject({
+      mustChange: 1,
+      sessions: 1,
+      confirmedFactors: 1,
+      phase: 'active',
+    });
+    for (const statement of file) db.exec(statement);
+    expect(snapshot(db, personId)).toEqual(before);
+  });
+
   it('are inert once the run is more than ten minutes old: a replayed file does nothing', () => {
     const db = migrated();
     const { personId } = seedAdmin(db, 'active');

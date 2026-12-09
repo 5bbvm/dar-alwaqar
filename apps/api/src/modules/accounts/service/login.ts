@@ -142,7 +142,12 @@ export async function login(
     reauthAt: now,
     mfaAt: null,
   });
-  await context.repo.commit([...common, context.repo.insertSession(minted.row)]);
+  // A step another account left open in this browser ends too: nothing half-open survives a login.
+  const presented =
+    input.presentedPendingToken === null
+      ? []
+      : [await context.secondFactor.endPending(input.presentedPendingToken)];
+  await context.repo.commit([...common, ...presented, context.repo.insertSession(minted.row)]);
   scope.logger.info({ event: 'auth.login_succeeded', personId: account.personId });
   return { kind: 'session', session: await issued(context, minted, account, now) };
 }

@@ -1,9 +1,10 @@
 // Password field with a show/hide toggle (T0.7 design §5.1, V4). A revealed password gets
 // dir="auto", so Latin passwords read left to right inside the RTL form.
-import { Eye, EyeOff } from 'lucide-react';
+
 import { useState } from 'react';
 import { strings } from '../platform/i18n/strings.ts';
 import { Icon } from './icon.tsx';
+import { Eye, EyeOff } from './icons.ts';
 import { TextField, type TextFieldProps } from './text-field.tsx';
 
 export function PasswordField(props: Omit<TextFieldProps, 'type' | 'trailing' | 'dir'>) {

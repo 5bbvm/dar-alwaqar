@@ -285,6 +285,10 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
       // `new URL(…, import.meta.url)` is a file path for Node tests, but Vite bundles it in web
       // runtime code, so there it is checked like an import (D-100).
       if (kind === 'url' && (project.structure !== 'web' || isTest)) continue;
+      if (kind === 'url' && specifier === '') {
+        add('import.meta.url', "only new URL('<path>', import.meta.url) is allowed");
+        continue;
+      }
       if (specifier.startsWith('./') || specifier.startsWith('../')) {
         const target = posix.normalize(posix.join(posix.dirname(file), specifier));
         if (!target.startsWith(`${project.dir}/src/`)) {

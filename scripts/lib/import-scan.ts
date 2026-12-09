@@ -59,10 +59,11 @@ const JSX_NAME = /[A-Za-z0-9_$.:-]/;
 /** Words that start a module reference; never allowed in text the JSX reader skips. */
 const MODULE_WORD = /\b(?:import|export|require)\b/;
 /**
- * In a .tsx file, `<T,>`, `<T extends …>`, `<T = …>` and `<T>(` open type parameters, not JSX.
- * They are tokenized as code; a JSX element written like one fails closed later.
+ * In a .tsx file, `<T,>`, `<T extends …>` and `<T = …>` open type parameters, not JSX, and are
+ * tokenized as code. A bare `<T>(…)` is read as JSX: a real generic signature then fails closed,
+ * and is written `<T,>(…)` or moved to a .ts file (P1 re-review).
  */
-const TYPE_PARAMETERS = /^<\s*[A-Za-z_$][\w$]*\s*(?:,|extends\b|=(?!>)|>\s*\()/;
+const TYPE_PARAMETERS = /^<\s*[A-Za-z_$][\w$]*\s*(?:,|extends\b|=(?!>))/;
 
 /**
  * Tokenizes TypeScript source; returns undefined for an unterminated string, comment or JSX element.
@@ -379,6 +380,9 @@ export function scanImports(source: string, options: { readonly jsx?: boolean } 
           if (spec?.type === 'string') {
             imports.push({ specifier: spec.value, line: token.line, kind: 'url' });
           }
+        } else if (isWord(property, 'url')) {
+          // Any other use (a template literal, a variable): the bundler may follow it unseen.
+          imports.push({ specifier: '', line: token.line, kind: 'url' });
         }
         return;
       }

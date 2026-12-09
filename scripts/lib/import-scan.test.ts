@@ -60,7 +60,7 @@ describe('scanImports', () => {
       "const t = `import w from './template.ts' " + SUB + "'x'} done`;",
       "const r = /import v from '.\\/regex.ts'/;",
       'const q = x.import;',
-      'const meta = import.meta.url;',
+      'const meta = import.meta.env;',
       "import real from './real.ts';",
     ].join('\n');
     expect(scanImports(source)).toEqual({
@@ -182,7 +182,18 @@ describe('scanImports: JSX review probes (D-100)', () => {
     "const f = <T,>(x: T) => x;\nconst L = () => import('../roles/admin/home.tsx');",
     "const f = <K extends string>(k: K) => <p>{k}</p>;\nconst L = () => import('../roles/admin/home.tsx');",
   ])('never hides the import after type parameters: %s', (source) => {
-    expect(jsx(source).imports.map((ref) => ref.specifier)).toEqual(['../roles/admin/home.tsx']);
+    // Either the import is found, or the file fails closed.
+    const result = jsx(source);
+    const found = result.imports.some((ref) => ref.specifier === '../roles/admin/home.tsx');
+    expect(found || result.errors.length > 0).toBe(true);
+  });
+
+  it('never hides an import in JSX text that starts with a parenthesis', () => {
+    const result = jsx(
+      "export const C = () => <b>(it's) {import('../roles/admin/x.tsx')} it's</b>;",
+    );
+    const found = result.imports.some((ref) => ref.specifier === '../roles/admin/x.tsx');
+    expect(found || result.errors.length > 0).toBe(true);
   });
 
   it('fails closed when skipped JSX text mentions a module keyword', () => {
@@ -203,6 +214,9 @@ describe('scanImports: JSX review probes (D-100)', () => {
     expect(
       scanImports("new Worker(new URL('../roles/admin/w.ts', import.meta.url));").imports,
     ).toEqual([{ specifier: '../roles/admin/w.ts', line: 1, kind: 'url' }]);
-    expect(scanImports('const u = import.meta.url;').imports).toEqual([]);
+    expect(scanImports('const u = import.meta.url;').imports).toEqual([
+      { specifier: '', line: 1, kind: 'url' },
+    ]);
+    expect(scanImports('const m = import.meta.env;').imports).toEqual([]);
   });
 });

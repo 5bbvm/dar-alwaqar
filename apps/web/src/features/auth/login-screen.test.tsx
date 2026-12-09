@@ -71,6 +71,19 @@ describe('LoginScreen', () => {
     expect(onSignedIn).toHaveBeenCalledWith(USER);
   });
 
+  it('normalises the code while typing, before any submit (design V2)', () => {
+    const { code } = setup();
+    fireEvent.change(code, { target: { value: '\u0661\u0662 34' } });
+    expect(code.value).toBe('1234');
+  });
+
+  it('moves focus to the code after a 422 fallback', async () => {
+    const { code, fill, submit } = setup(problem(422, 'validation_failed'));
+    fill('12345678');
+    await submit();
+    expect(document.activeElement).toBe(code);
+  });
+
   it('checks the code length before sending anything', async () => {
     const { login, code, fill, submit } = setup();
     fill('1234567');

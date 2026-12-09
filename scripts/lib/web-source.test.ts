@@ -148,3 +148,13 @@ describe('checkWebSource: review probes (T0.7 P1)', () => {
     expect(count('apps/web/src/ui/x.css', 'a:hover { inset-inline-start: 0; }')).toBe(0);
   });
 });
+
+describe('checkWebSource: re-review probes', () => {
+  it('finds a physical key on its own line of a style object', () => {
+    expect(checkWebSource('apps/web/src/x.tsx', 'const s = {\n  left: 0,\n};')).toHaveLength(1);
+  });
+
+  it('accepts custom properties whose name holds a side', () => {
+    expect(checkWebSource('apps/web/src/ui/x.css', 'a { --gap-left: 1px; }')).toEqual([]);
+  });
+});

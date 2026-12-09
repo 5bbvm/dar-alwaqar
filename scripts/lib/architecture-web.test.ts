@@ -226,3 +226,13 @@ describe('apps/web devDependencies', () => {
     ]);
   });
 });
+
+describe('apps/web import.meta.url', () => {
+  it('is refused outside the literal new URL form', () => {
+    expect(
+      check({ 'apps/web/src/ui/x.tsx': 'const u = new URL(`./a.svg`, import.meta.url);' }),
+    ).toEqual([
+      "apps/web/src/ui/x.tsx → import.meta.url: only new URL('<path>', import.meta.url) is allowed (D-062)",
+    ]);
+  });
+});

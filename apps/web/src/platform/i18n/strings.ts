@@ -42,6 +42,11 @@ export const strings = {
     reauthPrompt: 'يُرجى إدخال كلمة المرور المؤقتة مرة أخرى',
     reauthWrong: 'كلمة المرور المؤقتة غير صحيحة.',
     reauthField: 'كلمة المرور المؤقتة', // provisional
+    reauthSubmit: 'متابعة', // provisional
+    rules: 'شروط كلمة المرور', // provisional
+    ruleMet: 'محقق', // provisional: the screen-reader state of a checklist line
+    ruleFailed: 'غير محقق', // provisional
+    signOut: 'تسجيل الخروج', // provisional
     done: 'تم تغيير كلمة المرور',
   },
   errors: {

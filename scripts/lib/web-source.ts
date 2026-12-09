@@ -34,13 +34,16 @@ const PHYSICAL_UTILITY = new RegExp(
   ].join(''),
 );
 
-/** CSS declarations that name a physical side, in the property name or in a position value. */
+/**
+ * CSS declarations that name a physical side, in the property name or in a position value. Custom
+ * properties (`--gap-left`) are names, not sides. The `inset` shorthand is not caught.
+ */
 const PHYSICAL_CSS =
-  /(?:^|[\s;{])[a-z-]*\b(?:left|right)\b[a-z-]*\s*:(?!:)|(?:text-align|float|clear|background-position|transform-origin|object-position)\s*:[^;]*\b(?:left|right)\b/;
+  /(?:^|[\s;{])(?!--)[a-z-]*\b(?:left|right)\b[a-z-]*\s*:(?!:)|(?:text-align|float|clear|background-position|transform-origin|object-position)\s*:[^;]*\b(?:left|right)\b/;
 
 /** React inline styles that name a physical side. */
 const PHYSICAL_STYLE =
-  /\b(?:margin|padding|border|scrollMargin|scrollPadding)(?:Left|Right)\b|\bborder(?:Top|Bottom)(?:Left|Right)\w*|[{,]\s*(?:left|right)\s*:|\b(?:textAlign|float|cssFloat|transformOrigin|backgroundPosition|objectPosition)\s*:\s*['"`][^'"`]*\b(?:left|right)\b/;
+  /\b(?:margin|padding|border|scrollMargin|scrollPadding)(?:Left|Right)\b|\bborder(?:Top|Bottom)(?:Left|Right)\w*|(?:^|[{,])\s*(?:left|right)\s*:|\b(?:textAlign|float|cssFloat|transformOrigin|backgroundPosition|objectPosition)\s*:\s*['"`][^'"`]*\b(?:left|right)\b/;
 
 const CSS_COMMENT = /\/\*.*?\*\//g;
 

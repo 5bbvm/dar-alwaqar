@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": ".tsbuild/node",
+    "moduleDetection": "auto"
+  },
+  "include": ["scripts", "src/**/*.node.test.ts", "vite.config.ts"]
+}

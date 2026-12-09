@@ -45,7 +45,7 @@ for (const group of ['apps', 'packages']) {
       name: manifest.name,
       dependencies: names(manifest),
       exports: new Set(exports),
-      structure: dir === 'apps/api' ? 'api' : 'imports',
+      structure: dir === 'apps/api' ? 'api' : dir === 'apps/web' ? 'web' : 'imports',
     });
     const sources: string[] = [];
     try {

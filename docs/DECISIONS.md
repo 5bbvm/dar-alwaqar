@@ -833,3 +833,94 @@ The maintainer created both databases (`jurisdiction=eu`, D-071), and the bindin
 **Deferred to T0.8:** verifying the trigger migration on the remote staging database. Remote migrations run only from CI (D-072, D-092), and CI gets its token in T0.8.
 
 **Revert:** restore the parking list and remove the rules; `pnpm contract` shows what depends on them.
+
+## D-100: The web app's structure and toolchain (T0.7; T2, recorded before first use, provisional until the T0.7 merge)
+
+D-062 left `apps/web` to the import rules until T0.7 recorded its structure. This is that record, and `pnpm architecture` enforces it (`scripts/lib/architecture-web.ts`).
+
+- **Places under `apps/web/src`:**
+  - `main.tsx`, the entry: mounts the app and registers the service worker;
+  - `app/`: the router table, the session gate and the root;
+  - `platform/<area>/`: cross-cutting code with no screens (`api`, `i18n`, `router`, `pwa`);
+  - `ui/`: design-system components and the design tokens;
+  - `features/<name>/`: one folder per screen area (`auth`, `shell`, …);
+  - `roles/<role>/`: one folder per role (`admin`, `teacher`, `parent`, `student`), loaded only for that role;
+  - `sw/`: the service worker, with its own TypeScript program (the WebWorker library);
+  - `testing/`: test-only helpers.
+
+  Tests (`*.test.ts`, `*.test.tsx`) sit next to their code; `*.node.test.ts` run in Node.
+- **Amends D-062:** besides `.ts`/`.tsx`, only stylesheets in `ui/` (`ui/*.css`) may sit under `apps/web/src`.
+- **Import rules (allowlist):**
+
+  | From           | May import                                                                                                      |
+  | -------------- | --------------------------------------------------------------------------------------------------------------- |
+  | `main.tsx`     | `app`, `ui`, `platform/pwa`                                                                                     |
+  | `app`          | `app`, `features`, `ui`, `platform`; a role only through a literal lazy `import()` of `roles/<role>/layout.tsx` |
+  | `features/<f>` | its own feature, `features/shell`, `ui`, `platform`                                                             |
+  | `roles/<r>`    | its own role, `features/shell`, `ui`, `platform`; never another role                                            |
+  | `ui`           | `ui`, `platform/i18n`                                                                                           |
+  | `platform/*`   | `platform` only                                                                                                 |
+  | `sw`           | `sw` and `platform/pwa/constants.ts` only, and no package                                                       |
+  | `testing`      | anything under `src`                                                                                            |
+  - Only `platform/api` imports `@dar-alwaqar/api-client`.
+  - Only `ui` imports `@base-ui/react` and `lucide-react`.
+  - Nothing imports `testing/`, the entry or a test file, except tests.
+- **The import scanner reads JSX** in `.tsx` files: tags, attribute strings and text are skipped; every `{ … }` is code, so an import there is still found; an element it cannot follow fails closed.
+- **Source rules** (`scripts/check-web-source.ts`, part of `pnpm hygiene`):
+  - no emoji in the UI (the D-091 condition);
+  - no physical left/right utilities or CSS properties, so RTL stays native.
+- **Dependencies** (each pinned and at least 7 days old; none has an install script):
+  - runtime: `react` and `react-dom` 19.3.1, `@tanstack/react-query`, `@base-ui/react` (D-022), and `lucide-react` (ISC), the one icon set (the D-091 icon choice);
+  - build: `vite`, `@vitejs/plugin-react`, `tailwindcss` 4 with `@tailwindcss/vite`, and `subset-font` (the font subset script);
+  - test: `@testing-library/react`, `@testing-library/user-event`, `@testing-library/dom`, `happy-dom` (at the root too, beside Vitest), `@playwright/test`, and `axe-core` (MPL-2.0, test-only).
+
+  Two packages are MPL-2.0 and used only at build or test time: `axe-core`, and `lightningcss` (via Tailwind). Every other licence is permissive.
+- **Not taken:**
+  - TanStack Router (see D-101);
+  - the shadcn CLI, `class-variance-authority` and `tailwind-merge`: variants are plain typed maps;
+  - a form library and an i18n library;
+  - Workbox: a hand-written service worker is small and auditable.
+- **Tokens:**
+  - `ui/tokens.css` holds the colours, type scale and motion of the approved design. `ui/tokens.node.test.ts` checks every text pair at 4.5:1 and every UI pair at 3:1.
+  - Reduced motion sets the duration tokens to 0, so no `!important` is needed.
+  - Biome parses Tailwind's directives (`css.parser.tailwindDirectives`).
+- **Coverage:**
+  - The web thresholds are the API's: 90% for lines, functions and statements, 85% for branches (D-048).
+  - `main.tsx` and the service-worker listener shim are excluded and covered end to end.
+- **Strings:**
+  - `platform/i18n/strings.ts` is the one catalogue.
+  - `ProblemCode` and `PasswordIssueCode` from `@dar-alwaqar/shared` map to strings through exhaustive switches.
+  - A code from the wire is narrowed first; an unknown one (a newer server) gets the generic message.
+  - Strings that the approved design does not contain are marked "provisional" in the catalogue and listed in the batch report for approval.
+
+**Revert:** each item reverts on its own. The structure rules go with `architecture-web.ts`.
+
+## D-101: The maintainer's answers on T0.7 (T3, decided by the maintainer on 2026-12-10)
+
+All the recommendations in the T0.7 report were approved.
+
+1. **No TanStack Router; a small in-house router (amends the ARCHITECTURE stack table).**
+   - **Measured** with Vite 8, production build, gzip:
+     - React 19.3 alone: 68.6 KB;
+     - TanStack Router: +26.3 KB;
+     - TanStack Query: +10.3 KB;
+     - a Base UI Dialog: +20.6 KB;
+     - Toast: +7.9 KB;
+     - all of them on the first load: 127.2 KB, against D-064's 100 KB.
+   - **The choice:** keep React and drop the router library for a small, fully tested router in `platform/router`, with literal lazy imports of each role's layout.
+     - Query loads with the signed-in shell, not on the login route.
+     - Heavy Base UI parts (the sheets) load on first open.
+   - **Rejected:**
+     - Preact with compat (68 KB with every library), because of the compatibility risk with Base UI;
+     - raising the cap.
+2. **Font: IBM Plex Sans Arabic 1.1.0 was downloaded.** The file is `ibm-plex-sans-arabic.zip`, 3,898,251 bytes, SHA-256 `f03915581aea37d82792c188b08064023a73494d679b8e19f85f5971db714013`, from the official release.
+   - Subset (`apps/web/scripts/subset-font.ts`) to standard Arabic, Western digits and the punctuation the copy uses: 27.4 KB (400) and 29.1 KB (600), within the approved ~30 KB per weight.
+   - **Not yet committed: an open question.** The OFL makes a subset a Modified Version, so the Reserved Font Name "Plex" must not be used for it (OFL-FAQ 2.6, 3.1, 5.3). That means a new internal and CSS name ("Waqar Arabic" is the slot name in the tokens).
+   - The font's designer field names individuals, and the repository may not hold names of individuals. The licence itself requires the copyright notice and the licence text. Whether to drop that field is the maintainer's call.
+3. **The admin MFA screens move to a new ticket, T0.7b,** with its own design for approval. The client-drawn TOTP QR code and the real-browser vectors through Chromium's virtual authenticator that the T0.5b design assigned to T0.7 move with them; they are moved, not dropped. Until T0.7b, the admin step shows a neutral holding screen.
+   - **Consequence:** once T0.5b merges, no admin can sign in to the web app until T0.7b, so T0.7b comes before Phase 1.
+4. **Installability is proven by automated checks in T0.7.** The install on real Android and iOS phones and the manual TalkBack and VoiceOver pass move to staging, as T0.8 acceptance items. This changes ROADMAP's T0.7 acceptance.
+5. **Browser error reporting is deferred to T0.8** (ARCHITECTURE §Operations). Until then nothing leaves the browser; the error screen shows the request ID.
+6. **Provisional copy** (strings outside the approved design, such as the admin holding screen, the logout-failure message, and the messages for some problem codes) ships marked provisional and is shown in the batch report for approval.
+
+**Revert:** item 1 re-adds the router library when the budget allows. The rest revert with their tickets.

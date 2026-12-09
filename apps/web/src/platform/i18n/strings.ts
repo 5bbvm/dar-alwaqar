@@ -1,0 +1,134 @@
+// Every user-facing string of the app, in one place (CLAUDE.md conventions, T0.7 design V2/V3).
+// Copy uses neutral address (D-091). Strings marked "provisional" were not in the approved design
+// and wait for the maintainer's approval in the batch report.
+import {
+  assertNever,
+  PASSWORD_ISSUE_CODES,
+  type PasswordIssueCode,
+  PROBLEM_CODES,
+  type ProblemCode,
+  type Role,
+} from '@dar-alwaqar/shared';
+
+export const strings = {
+  appName: 'دار الوقار',
+  login: {
+    title: 'تسجيل الدخول',
+    code: 'رمز الدخول',
+    password: 'كلمة المرور',
+    showPassword: 'إظهار كلمة المرور', // provisional
+    hidePassword: 'إخفاء كلمة المرور', // provisional
+    submit: 'دخول',
+    submitting: 'جارٍ الدخول…',
+    help: 'نسيت رمز الدخول أو كلمة المرور؟ يُرجى التواصل مع إدارة المركز.',
+    codeLength: 'رمز الدخول 8 أرقام',
+    throttled: 'محاولات خاطئة كثيرة. يُرجى المحاولة بعد:',
+    throttleOver: 'يمكنك المحاولة الآن',
+  },
+  passwordChange: {
+    title: 'كلمة مرور جديدة', // provisional: the design's heading was not in neutral address
+    intro: 'كلمة المرور الحالية مؤقتة. يُرجى اختيار كلمة مرور خاصة بك.',
+    newPassword: 'كلمة المرور الجديدة', // provisional
+    confirm: 'تأكيد كلمة المرور', // provisional
+    submit: 'حفظ', // provisional
+    submitting: 'جارٍ الحفظ…', // provisional
+    ruleLength: '8 أحرف على الأقل',
+    ruleCommon: 'غير شائعة',
+    ruleContext: 'لا تحتوي رمز الدخول أو اسمك أو اسم المركز أو 6 أرقام متتالية أو متكررة',
+    mismatch: 'كلمتا المرور غير متطابقتين. يُرجى إعادة كتابتها.',
+    reauthPrompt: 'يُرجى إدخال كلمة المرور المؤقتة مرة أخرى',
+    reauthWrong: 'كلمة المرور المؤقتة غير صحيحة.',
+    reauthField: 'كلمة المرور المؤقتة', // provisional
+    done: 'تم تغيير كلمة المرور',
+  },
+  errors: {
+    invalidCredentials: 'رمز الدخول أو كلمة المرور غير صحيحة.',
+    busy: 'الخدمة مشغولة، يُرجى المحاولة بعد لحظات.',
+    adminUnavailable: 'دخول حسابات الإدارة غير متاح حالياً.',
+    unexpected: 'حدث خطأ غير متوقع.',
+    reference: 'رقم المرجع:',
+    offline: 'تعذّر الاتصال. يُرجى التحقّق من الاتصال بالإنترنت.',
+    sessionEnded: 'انتهت الجلسة، يُرجى تسجيل الدخول من جديد.',
+    // provisional: codes the approved design gives no wording for.
+    forbidden: 'لا تملك صلاحية لهذا الإجراء.',
+    notFound: 'لم يُعثر على المطلوب.',
+    tooLarge: 'البيانات المرسلة أكبر من المسموح.',
+    badRequest: 'تعذّر قبول الطلب. يُرجى تحديث الصفحة والمحاولة مرة أخرى.',
+    retry: 'إعادة المحاولة',
+  },
+  passwordIssues: {
+    // provisional: the design names the rules but not the refusal sentences.
+    tooShort: 'كلمة المرور أقصر من 8 أحرف.',
+    tooLong: 'كلمة المرور أطول من المسموح.',
+    common: 'كلمة المرور شائعة وسهلة التخمين.',
+    containsContext:
+      'كلمة المرور تحتوي رمز الدخول أو اسمك أو اسم المركز أو 6 أرقام متتالية أو متكررة.',
+  },
+  roles: {
+    // provisional: neutral labels for the role chip and the role sheet.
+    admin: 'الإدارة',
+    teacher: 'التدريس',
+    parent: 'ولي الأمر',
+    student: 'الطالب',
+  } satisfies Record<Role, string>,
+} as const;
+
+/** What the screen does with a problem code: the generic message for each (design V2). */
+export function problemMessage(code: ProblemCode): string {
+  switch (code) {
+    case 'invalid_credentials':
+      return strings.errors.invalidCredentials;
+    case 'service_busy':
+      return strings.errors.busy;
+    case 'admin_login_unavailable':
+      return strings.errors.adminUnavailable;
+    case 'unauthenticated':
+      return strings.errors.sessionEnded;
+    case 'too_many_attempts':
+      return strings.login.throttled;
+    case 'forbidden':
+    case 'password_change_required':
+    case 'reauth_required':
+      return strings.errors.forbidden;
+    case 'not_found':
+      return strings.errors.notFound;
+    case 'payload_too_large':
+      return strings.errors.tooLarge;
+    case 'malformed_request':
+    case 'validation_failed':
+    case 'unsupported_media_type':
+    case 'cross_origin_request':
+      return strings.errors.badRequest;
+    case 'password_rejected':
+      return strings.passwordIssues.common;
+    case 'internal_error':
+      return strings.errors.unexpected;
+    default:
+      return assertNever(code, 'Unmapped problem code');
+  }
+}
+
+export function passwordIssueMessage(code: PasswordIssueCode): string {
+  switch (code) {
+    case 'too_short':
+      return strings.passwordIssues.tooShort;
+    case 'too_long':
+      return strings.passwordIssues.tooLong;
+    case 'common':
+      return strings.passwordIssues.common;
+    case 'contains_context':
+      return strings.passwordIssues.containsContext;
+    default:
+      return assertNever(code, 'Unmapped password issue');
+  }
+}
+
+const PROBLEM_SET: ReadonlySet<string> = new Set(PROBLEM_CODES);
+const ISSUE_SET: ReadonlySet<string> = new Set(PASSWORD_ISSUE_CODES);
+
+/** Narrows a code from the wire. An unknown one (a newer server) is `undefined`, never trusted. */
+export const asProblemCode = (code: unknown): ProblemCode | undefined =>
+  typeof code === 'string' && PROBLEM_SET.has(code) ? (code as ProblemCode) : undefined;
+
+export const asPasswordIssueCode = (code: unknown): PasswordIssueCode | undefined =>
+  typeof code === 'string' && ISSUE_SET.has(code) ? (code as PasswordIssueCode) : undefined;

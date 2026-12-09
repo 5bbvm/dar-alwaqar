@@ -112,3 +112,51 @@ describe('scanImports', () => {
     expect(specs(source)).toEqual(['./x.ts']);
   });
 });
+
+describe('scanImports: JSX (.tsx, D-100)', () => {
+  const jsx = (source: string) => scanImports(source, { jsx: true });
+  const specs = (source: string) => jsx(source).imports.map((ref) => ref.specifier);
+
+  it('skips tags, attribute strings and text, quotes and slashes included', () => {
+    const source = [
+      "import { a } from './a.tsx';",
+      'const X = () => <div className="a">{t.x}</div>;',
+      `const Y = () => <p title="it's">don't "stop" a / b import x from 'y'</p>;`,
+      `const Z = () => (\n  <Root>\n    <Item a={1} b='q"' />\n  </Root>\n);`,
+      'const F = () => <></>;',
+      "import { b } from './b.ts';",
+    ].join('\n');
+    expect(jsx(source)).toEqual({
+      imports: [
+        { specifier: './a.tsx', line: 1, kind: 'import' },
+        { specifier: './b.ts', line: 10, kind: 'import' },
+      ],
+      errors: [],
+    });
+  });
+
+  it('reads every { … } inside JSX as code, nested elements included', () => {
+    expect(
+      specs(
+        "const X = () => <p onClick={() => import('./lazy.tsx')}>{c ? <A /> : <B x={{ y: 1 }} />}{'}'}</p>;",
+      ),
+    ).toEqual(['./lazy.tsx']);
+  });
+
+  it('keeps comparisons, type arguments and regular expressions as code', () => {
+    expect(
+      specs("const n = a < b ? 1 : 2; const m = f<string>(x); const r = /<a>/;\nimport './b.ts';"),
+    ).toEqual(['./b.ts']);
+  });
+
+  it('fails closed on an element it cannot follow', () => {
+    expect(jsx('const X = () => <p>unclosed').errors).toEqual([
+      { line: 0, message: 'could not tokenize the file' },
+    ]);
+    expect(jsx('const f = <T,>(x: T) => x;').errors).toHaveLength(1);
+  });
+
+  it('treats < as a comparison in .ts files', () => {
+    expect(scanImports("const X = a <b;\nimport './b.ts';").imports).toHaveLength(1);
+  });
+});

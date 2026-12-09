@@ -1,6 +1,14 @@
 // The agreed structure, enforced (D-062, ARCHITECTURE §Code structure). Pure: the CLI supplies the
 // files and package manifests. Rules are an allowlist: any edge not explicitly allowed is denied.
 import { posix } from 'node:path';
+import {
+  classifyWeb,
+  describeWeb,
+  type WebPlace,
+  webAssetAllowed,
+  webEdgeAllowed,
+  webPackageAllowed,
+} from './architecture-web.ts';
 import { scanImports } from './import-scan.ts';
 
 export interface Project {
@@ -11,8 +19,8 @@ export interface Project {
   readonly dependencies: ReadonlySet<string>;
   /** Subpaths the project exports (`.`, `./x`), for workspace packages. */
   readonly exports: ReadonlySet<string>;
-  /** `api`: the full structure; `imports`: the import rules only (D-062). */
-  readonly structure: 'api' | 'imports';
+  /** `api` and `web`: the full structure (D-062, D-100); `imports`: the import rules only. */
+  readonly structure: 'api' | 'web' | 'imports';
 }
 
 export interface Violation {
@@ -46,7 +54,7 @@ export type ApiPlace =
   // tests and `testing/`; `workerd` marks the fixture, which builds on the Workers runtime.
   | { readonly kind: 'test-support'; readonly module: string; readonly workerd?: true };
 
-const TEST_FILE = /\.test\.ts$/;
+const TEST_FILE = /\.test\.tsx?$/;
 /** Vitest setup files under `testing/`, which may import `cloudflare:*` like tests (D-072). */
 const SETUP_FILE = /^testing\/[a-z0-9-]+\.setup\.ts$/;
 /** Workers-runtime test helpers under `testing/`: `cloudflare:*` and the app, like tests (D-084). */
@@ -213,7 +221,16 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
     };
 
     const isTsx = file.endsWith('.tsx');
-    if (!CODE_EXTENSIONS.test(file)) continue; // assets are not code
+    if (!CODE_EXTENSIONS.test(file)) {
+      // Assets are not code. In apps/web only stylesheets in ui/ are allowed (D-100).
+      if (
+        project.structure === 'web' &&
+        !webAssetAllowed(file.slice(`${project.dir}/src/`.length))
+      ) {
+        add('', 'only ui/*.css may sit beside the code under apps/web/src (D-100)');
+      }
+      continue;
+    }
     if (!(file.endsWith('.ts') || (isTsx && project.dir === 'apps/web'))) {
       add('', 'only .ts source files are allowed under src (and .tsx in apps/web)');
       continue;
@@ -222,7 +239,15 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
     const relative = file.slice(`${project.dir}/src/`.length);
     const isTest = TEST_FILE.test(file);
     let place: ApiPlace | undefined;
+    let webPlace: WebPlace | undefined;
     let testOwner: string | null = null;
+    if (project.structure === 'web' && !isTest) {
+      webPlace = classifyWeb(relative);
+      if (webPlace === undefined) {
+        add('', 'file outside a known place (ARCHITECTURE §Code structure, D-100)');
+        continue;
+      }
+    }
     if (project.structure === 'api') {
       if (isTest) {
         const owner = classifyApiTest(relative);
@@ -240,10 +265,10 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
       }
     }
 
-    const scan = scanImports(source);
+    const scan = scanImports(source, { jsx: isTsx });
     for (const error of scan.errors) add(`line ${error.line}`, error.message);
 
-    for (const { specifier } of scan.imports) {
+    for (const { specifier, kind } of scan.imports) {
       if (specifier.startsWith('./') || specifier.startsWith('../')) {
         const target = posix.normalize(posix.join(posix.dirname(file), specifier));
         if (!target.startsWith(`${project.dir}/src/`)) {
@@ -254,8 +279,20 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
           add(specifier, 'relative import does not name an existing file (with its extension)');
           continue;
         }
-        if (project.structure !== 'api') continue;
         const targetRelative = target.slice(`${project.dir}/src/`.length);
+        if (project.structure === 'web') {
+          if (TEST_FILE.test(target)) {
+            add(specifier, 'test files are never imported');
+            continue;
+          }
+          const to = classifyWeb(targetRelative);
+          if (to === undefined || webPlace === undefined) continue; // tests, or reported on the target
+          if (!webEdgeAllowed(webPlace, to, targetRelative, kind === 'dynamic')) {
+            add(specifier, `import not allowed: ${describeWeb(webPlace)} → ${describeWeb(to)}`);
+          }
+          continue;
+        }
+        if (project.structure !== 'api') continue;
         if (TEST_FILE.test(target)) {
           add(specifier, 'test files are never imported');
           continue;
@@ -324,6 +361,10 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
         ((isTest || place?.kind === 'testing') && input.rootDevDependencies.has(name));
       if (!declared) {
         add(specifier, `package ${name} is not declared in ${project.dir}/package.json`);
+        continue;
+      }
+      if (webPlace !== undefined && !webPackageAllowed(webPlace, name)) {
+        add(specifier, `${describeWeb(webPlace)} may not import ${name} (D-100)`);
         continue;
       }
       const target = workspace.get(name);

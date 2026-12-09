@@ -73,6 +73,7 @@ export default defineConfig({
           environment: 'happy-dom',
           include: ['apps/web/src/**/*.test.{ts,tsx}'],
           exclude: ['apps/web/src/**/*.node.test.ts'],
+          setupFiles: ['apps/web/src/testing/setup.ts'],
           sequence: { shuffle: true },
         },
       },

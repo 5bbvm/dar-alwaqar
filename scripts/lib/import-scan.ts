@@ -114,7 +114,13 @@ export function tokenize(
   };
 
   /** Reads `{ … }` inside JSX as code; `i` is just past the `{`. */
-  const readJsxExpression = (): boolean => run(true) === true;
+  const readJsxExpression = (): boolean => {
+    // The braces are tokens, so code inside judges a `<` or `/` against `{`, not an earlier attribute.
+    tokens.push({ type: 'punct', value: '{', line });
+    if (run(true) !== true) return false;
+    tokens.push({ type: 'punct', value: '}', line });
+    return true;
+  };
 
   const skipJsxSpace = (): void => {
     while (i < source.length && /\s/.test(source[i] as string)) {

@@ -870,7 +870,7 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
   - no emoji in the UI (the D-091 condition);
   - no physical left/right utilities or CSS properties, so RTL stays native.
 - **Dependencies** (each pinned and at least 7 days old; none has an install script):
-  - runtime: `react` and `react-dom` 19.3.1, `@tanstack/react-query`, `@base-ui/react` (D-022), and `lucide-react` (ISC), the one icon set (the D-091 icon choice);
+  - runtime: `react` and `react-dom` 19.3.1, `@base-ui/react` (D-022), and `lucide-react` (ISC), the one icon set (the D-091 icon choice). TanStack Query joins with the first screen that loads data: no T0.7 screen does, and on the role path it would cost about 10 KB for nothing (T1);
   - build: `vite`, `@vitejs/plugin-react`, `tailwindcss` 4 with `@tailwindcss/vite`, and `subset-font` (the font subset script);
   - test: `@testing-library/react`, `@testing-library/user-event`, `@testing-library/dom`, `happy-dom` (at the root too, beside Vitest), `@playwright/test`, and `axe-core` (MPL-2.0, test-only).
 
@@ -908,7 +908,7 @@ All the recommendations in the T0.7 report were approved.
      - Toast: +7.9 KB;
      - all of them on the first load: 127.2 KB, against D-064's 100 KB.
    - **The choice:** keep React and drop the router library for a small, fully tested router in `platform/router`, with literal lazy imports of each role's layout.
-     - Query loads with the signed-in shell, not on the login route.
+     - Query is added with the first screen that loads data, in that screen's lazy chunk.
      - Heavy Base UI parts (the sheets) load on first open.
    - **Rejected:**
      - Preact with compat (68 KB with every library), because of the compatibility risk with Base UI;

@@ -358,7 +358,8 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
       // also use the root devDependencies (Vitest lives at the root).
       const declared =
         project.dependencies.has(name) ||
-        ((isTest || place?.kind === 'testing') && input.rootDevDependencies.has(name));
+        ((isTest || place?.kind === 'testing' || webPlace?.kind === 'testing') &&
+          input.rootDevDependencies.has(name));
       if (!declared) {
         add(specifier, `package ${name} is not declared in ${project.dir}/package.json`);
         continue;

@@ -166,3 +166,14 @@ describe('apps/web structure (D-100)', () => {
     expect(webPackageAllowed({ kind: 'sw' }, '@dar-alwaqar/shared')).toBe(false);
   });
 });
+
+describe('apps/web testing helpers', () => {
+  it('may use the root test tooling, like tests', () => {
+    expect(
+      check({ 'apps/web/src/testing/setup.ts': "import { afterEach } from 'vitest';" }),
+    ).toEqual([]);
+    expect(check({ 'apps/web/src/ui/x.tsx': "import { it } from 'vitest';" })).toEqual([
+      'apps/web/src/ui/x.tsx → vitest: package vitest is not declared in apps/web/package.json (D-062)',
+    ]);
+  });
+});

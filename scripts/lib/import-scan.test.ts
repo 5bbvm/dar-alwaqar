@@ -160,3 +160,14 @@ describe('scanImports: JSX (.tsx, D-100)', () => {
     expect(scanImports("const X = a <b;\nimport './b.ts';").imports).toHaveLength(1);
   });
 });
+
+describe('scanImports: JSX inside an attribute expression', () => {
+  it('reads an element passed as a prop after another attribute', () => {
+    const source =
+      "const X = () => <F dir={a ? 'b' : undefined} t={<button onClick={() => s((v) => !v)}><I /></button>} />;\nimport './b.ts';";
+    expect(scanImports(source, { jsx: true })).toEqual({
+      imports: [{ specifier: './b.ts', line: 2, kind: 'import' }],
+      errors: [],
+    });
+  });
+});

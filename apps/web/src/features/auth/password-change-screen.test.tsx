@@ -176,6 +176,14 @@ describe('PasswordChangeScreen', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('clears a field error as soon as the field is edited', async () => {
+    const { type, fill, press } = setup();
+    fill(NEW, 'other words');
+    await press(strings.passwordChange.submit);
+    type(strings.passwordChange.confirm, NEW);
+    expect(screen.queryByText(strings.passwordChange.mismatch)).toBeNull();
+  });
+
   it('offers a quiet sign-out', async () => {
     const { onSignOut, press } = setup();
     await press(strings.passwordChange.signOut);

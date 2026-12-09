@@ -1,6 +1,5 @@
 // Password field with a show/hide toggle (T0.7 design §5.1, V4). A revealed password gets
 // dir="auto", so Latin passwords read left to right inside the RTL form.
-
 import { useState } from 'react';
 import { strings } from '../platform/i18n/strings.ts';
 import { Icon } from './icon.tsx';

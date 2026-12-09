@@ -194,7 +194,10 @@ export function PasswordChangeScreen({
             label={strings.passwordChange.reauthField}
             name="current-password"
             value={current}
-            onChange={(event) => setCurrent(event.target.value)}
+            onChange={(event) => {
+              setCurrent(event.target.value);
+              setCurrentError(undefined);
+            }}
             autoComplete="current-password"
             readOnly={busy}
             error={currentError}
@@ -220,6 +223,7 @@ export function PasswordChangeScreen({
             onChange={(event) => {
               setPassword(event.target.value);
               setIssues([]);
+              setPasswordError(undefined);
             }}
             autoComplete="new-password"
             readOnly={busy}
@@ -242,7 +246,10 @@ export function PasswordChangeScreen({
             label={strings.passwordChange.confirm}
             name="confirm-password"
             value={confirm}
-            onChange={(event) => setConfirm(event.target.value)}
+            onChange={(event) => {
+              setConfirm(event.target.value);
+              setConfirmError(undefined);
+            }}
             autoComplete="new-password"
             readOnly={busy}
             error={confirmError}
@@ -270,7 +277,7 @@ export function PasswordChangeScreen({
         </form>
       )}
       <div className="mt-6 flex justify-center">
-        <Button variant="quiet" onClick={onSignOut}>
+        <Button variant="quiet" disabled={busy} onClick={onSignOut}>
           {strings.passwordChange.signOut}
         </Button>
       </div>

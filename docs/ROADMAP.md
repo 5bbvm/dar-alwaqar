@@ -92,7 +92,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
 - **Follow-ups:**
   - Endpoints to add or remove a factor, regenerate recovery codes and read the MFA status (each with its own entry).
   - "Sign out everywhere".
-  - T0.8: confirm the D1 guard text on remote D1 (D-095), the remote break-glass and bootstrap paths (D-097), and re-run on staging every authentication, session and transport test the local T0.5b gate marked Not Tested.
+  - **T0.8 blocker:** confirm the D1 guard text on remote D1 before any deploy serves users (D-095). T0.8: confirm the remote break-glass and bootstrap paths (D-097), and re-run on staging every authentication, session and transport test the local T0.5b gate marked Not Tested.
   - The future account-disable flow ends pending steps with `revokeAllPending`.
   - The web client sends code and factor submissions one at a time: a refused duplicate clears the step cookie (D-094), which could strip the cookie a winning code request set.
   - T0.8: a runbook for retiring an MFA key (D-098), and possibly mapping a TOTP row under an unknown key to a logged, fail-closed refusal instead of a 500.

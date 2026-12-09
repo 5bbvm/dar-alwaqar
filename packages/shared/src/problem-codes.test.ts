@@ -15,6 +15,13 @@ describe('problem codes', () => {
     expect(new Set(PROBLEM_CODES).size).toBe(PROBLEM_CODES.length);
   });
 
+  it('keeps the deprecated admin_login_unavailable, never emitted since T0.5b and never reused', () => {
+    expect(PROBLEM_CODES).toContain('admin_login_unavailable');
+    expect(PROBLEM_CODES.indexOf('mfa_grant_required')).toBeGreaterThan(
+      PROBLEM_CODES.indexOf('admin_login_unavailable'),
+    );
+  });
+
   it('lists the password issue codes and the roles without duplicates', () => {
     expect(new Set(PASSWORD_ISSUE_CODES).size).toBe(PASSWORD_ISSUE_CODES.length);
     expect(ROLES).toEqual(['admin', 'teacher', 'parent', 'student']);

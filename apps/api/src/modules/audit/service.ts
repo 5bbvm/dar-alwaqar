@@ -2,16 +2,31 @@
 // caller adds it to the batch that makes the change, so the entry and the change commit together or
 // not at all. An entry whose action is not registered, or whose details do not match the action's
 // strict schema, is a programming error and throws before anything is written.
+import type { z } from '@hono/zod-openapi';
 import type { ErasureParticipant } from '../../platform/erasure/participant.ts';
-import type { RequestScope } from '../../platform/http/types.ts';
+import type { AppDeps, RequestScope } from '../../platform/http/types.ts';
 import {
   AUDIT_ACTIONS,
   type AuditEntryInput,
   FAILURE_PATTERN_DEDUP_MS,
   ID_PATTERN,
   NAME_PATTERN,
+  NOTICE_ACTIONS,
+  NOTICE_PAGE_SIZE,
+  type NoticePageSchema,
+  NoticeSchema,
+  type NoticesSeenSchema,
+  UnreadableNoticeSchema,
 } from './model.ts';
-import { type AuditStatement, insertAuditRow, noEntrySince } from './repository.ts';
+import {
+  type AuditStatement,
+  createNoticeRepository,
+  eraseNoticeMark,
+  initNoticeMark,
+  insertAuditRow,
+  type NoticeRepository,
+  noEntrySince,
+} from './repository.ts';
 
 export type { AuditStatement } from './repository.ts';
 
@@ -75,26 +90,94 @@ export function auditEntry(
 }
 
 /**
- * The condition for `account.failure_pattern`: no entry for this person in the last 24 hours. It is
- * a condition and not a read, so the check and the write are one statement.
+ * The condition for a failure-pattern entry (`account.failure_pattern` by default, or the MFA one): no
+ * entry of that action for this person in the last 24 hours. It is a condition and not a read, so the
+ * check and the write are one statement.
  */
-export function noRecentFailurePattern(personId: string, now: number): AuditStatement {
-  return noEntrySince('account.failure_pattern', personId, now - FAILURE_PATTERN_DEDUP_MS);
+export function noRecentFailurePattern(
+  personId: string,
+  now: number,
+  action: 'account.failure_pattern' | 'mfa.failure_pattern' = 'account.failure_pattern',
+): AuditStatement {
+  return noEntrySince(action, personId, now - FAILURE_PATTERN_DEDUP_MS);
 }
 
 /**
- * The audit log's erasure participant (D-089): it holds IDs only (D-070), so there is nothing to
- * erase. It declares its two columns as `reference`, so the coverage check knows they were seen.
+ * The notice mark an admin's MFA activation creates, for the activation batch (design §3.8). Written
+ * only while `onlyIf` holds (the activation happened).
+ */
+export function noticeMarkAtActivation(
+  personId: string,
+  now: number,
+  onlyIf: AuditStatement,
+): AuditStatement {
+  return initNoticeMark(personId, now, onlyIf);
+}
+
+export function createNotices(deps: Pick<AppDeps, 'db'>): NoticeRepository {
+  return createNoticeRepository(deps.db, NOTICE_ACTIONS);
+}
+
+/**
+ * The caller's unseen notices, oldest first, at most one page. Someone with no mark yet sees every
+ * notice: hiding them would be the worse failure. Reads only.
+ */
+export async function listNotices(
+  notices: NoticeRepository,
+  scope: Pick<RequestScope, 'logger'>,
+  personId: string,
+): Promise<z.infer<typeof NoticePageSchema>> {
+  const seen = (await notices.mark(personId)) ?? 0;
+  const rows = await notices.after(seen, NOTICE_PAGE_SIZE + 1);
+  return {
+    notices: rows.slice(0, NOTICE_PAGE_SIZE).map((row) => {
+      // The column's CHECK keeps the text valid JSON; only its shape can drift from the schema.
+      const parsed = NoticeSchema.safeParse({
+        ...row,
+        details: JSON.parse(row.details) as unknown,
+      });
+      if (parsed.success) return parsed.data;
+      // Never hidden, and never a failure of the whole page: the notice keeps its IDs, without details.
+      scope.logger.warn({ event: 'audit.notice_unreadable', auditId: row.id });
+      return UnreadableNoticeSchema.parse({ ...row, details: null });
+    }),
+    more: rows.length > NOTICE_PAGE_SIZE,
+  };
+}
+
+/**
+ * Moves the caller's mark towards `upToId`, clamped so that no notice is passed before it could be
+ * served (plan B5). With nothing unseen, nothing is written. Answers where the mark now stands.
+ */
+export async function markNoticesSeen(
+  notices: NoticeRepository,
+  personId: string,
+  upToId: number,
+  now: number,
+): Promise<z.infer<typeof NoticesSeenSchema>> {
+  const seen = (await notices.mark(personId)) ?? 0;
+  const target = await notices.clampedTarget(seen, upToId, NOTICE_PAGE_SIZE);
+  if (target === null || target <= seen) return { seenUpTo: seen };
+  await notices.advance(personId, target, now);
+  return { seenUpTo: (await notices.mark(personId)) ?? target };
+}
+
+/**
+ * The audit module's erasure participant (D-089): the log holds IDs only (D-070), so nothing there is
+ * erased; its two columns are declared as `reference`, so the coverage check knows they were seen.
+ * The person's notice mark (T0.5b) is deleted.
  */
 export function createAuditErasure(): ErasureParticipant {
+  const erase = (personId: string) => Promise.resolve([eraseNoticeMark(personId)]);
   return {
     name: 'audit',
     columns: [
       { table: 'audit_log', column: 'actor_id', kind: 'reference' },
       { table: 'audit_log', column: 'subject_id', kind: 'reference' },
+      { table: 'audit_notice_marks', column: 'person_id', kind: 'subject' },
     ],
-    anonymise: () => Promise.resolve([]),
-    hardDelete: () => Promise.resolve([]),
+    anonymise: erase,
+    hardDelete: erase,
   };
 }
 

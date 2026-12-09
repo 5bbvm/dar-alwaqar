@@ -1,14 +1,16 @@
 {
-  "$comment": "Performance budgets checked by scripts/check-budgets.ts (ARCHITECTURE §Performance budgets, D-064). Sizes are gzip-compressed; 1 KB = 1000 bytes. The API cap is the T0.3 measurement (122142 bytes) plus 25%, held at the 150 KB ceiling; a ticket that grows the bundle re-baselines it in its approved plan.",
+  "$comment": "Performance budgets checked by scripts/check-budgets.ts (ARCHITECTURE §Performance budgets, D-064). Sizes are gzip-compressed; 1 KB = 1000 bytes. The API cap is the T0.5b phase 3 measurement (160.7 KB) plus 25%, held at the 200 KB ceiling (D-095); a ticket that grows the bundle re-baselines it in its approved plan.",
   "web": {
     "manifest": "apps/web/dist/.vite/manifest.json",
     "distDir": "apps/web/dist",
     "entries": {
-      "index.html": { "initialJsGzipMaxBytes": 100000 }
+      "index.html": {
+        "initialJsGzipMaxBytes": 100000
+      }
     }
   },
   "api": {
     "distDir": "apps/api/dist",
-    "bundleGzipMaxBytes": 150000
+    "bundleGzipMaxBytes": 200000
   }
 }

@@ -1,15 +1,19 @@
 // The authentication endpoints (T0.5a). Handlers stay thin: they validate, call the service and set
-// the cookie. Every response that carries a cookie is a session being installed or cleared.
+// the cookie. Every response that carries a cookie is a session or a second-factor step being
+// installed or cleared.
 import { ROLES } from '@dar-alwaqar/shared';
 import type { z } from '@hono/zod-openapi';
 import { clearedSessionCookie, requirePrincipal, sessionCookie } from '../../platform/http/auth.ts';
 import { defineRoute } from '../../platform/http/define-route.ts';
+import { clearedPendingCookie, pendingCookie } from '../../platform/http/pending.ts';
 import { AppError } from '../../platform/http/problem.ts';
 import type { ApiApp, ApiModule } from '../../platform/http/types.ts';
 import {
+  BUSY_RETRY_AFTER_SECONDS,
   ChangePasswordRequestSchema,
   CurrentUserSchema,
   LoginRequestSchema,
+  PendingLoginSchema,
   REAUTH_WINDOW_MS,
   ReauthRequestSchema,
   SwitchRoleRequestSchema,
@@ -39,14 +43,22 @@ export const loginRoute = defineRoute({
   access: 'public',
   summary: 'Sign in with a login code and password',
   request: { body: body(LoginRequestSchema) },
-  responses: signedIn,
+  responses: {
+    ...signedIn,
+    202: {
+      description:
+        'The account holds the admin role: a second-factor step was opened and its cookie set. No session yet.',
+      content: { 'application/json': { schema: PendingLoginSchema } },
+    },
+  },
 });
 
 export const logoutRoute = defineRoute({
   method: 'post',
   path: '/api/auth/logout',
   access: 'public',
-  summary: 'End the current session (idempotent; always clears the cookie)',
+  summary:
+    'End the current session and second-factor step (idempotent; always clears both cookies)',
   responses: { 204: { description: 'Signed out' } },
 });
 
@@ -134,18 +146,41 @@ export function registerAccountsRoutes(app: ApiApp, context: AccountsContext): v
 
   app.openapi(loginRoute, async (c) => {
     const { code, password } = c.req.valid('json');
-    const session = await login(context, c.var.scope, {
+    const outcome = await login(context, c.var.scope, {
       code,
       password,
       ip: clientIp(c),
       presentedToken: c.var.auth.token,
+      presentedPendingToken: c.var.pending.token,
     });
-    return c.json(install(c, session), 200);
+    if (outcome.kind === 'session') {
+      const user = install(c, outcome.session);
+      // The login ended any presented step (another account's, left in this browser): clear its cookie.
+      if (c.var.pending.hadCookie) c.header('Set-Cookie', clearedPendingCookie(), { append: true });
+      return c.json(user, 200);
+    }
+    // An admin's correct password: the login ended any presented session and step, so their cookies
+    // are cleared whatever follows. Nothing here may be cached.
+    c.header('Cache-Control', 'no-store');
+    if (outcome.kind !== 'pending') {
+      if (c.var.auth.hadCookie) c.header('Set-Cookie', clearedSessionCookie(), { append: true });
+      if (c.var.pending.hadCookie) {
+        c.header('Set-Cookie', clearedPendingCookie(), { append: true });
+      }
+      throw outcome.kind === 'refused'
+        ? new AppError(403, 'mfa_grant_required')
+        : new AppError(503, 'service_busy', { retryAfterSeconds: BUSY_RETRY_AFTER_SECONDS });
+    }
+    const { pending } = outcome;
+    c.header('Set-Cookie', pendingCookie(pending.token, pending.maxAgeSeconds), { append: true });
+    if (c.var.auth.hadCookie) c.header('Set-Cookie', clearedSessionCookie(), { append: true });
+    return c.json({ stage: pending.stage, factors: [...pending.factors] }, 202);
   });
 
   app.openapi(logoutRoute, async (c) => {
-    await logout(context, c.var.scope, c.var.auth.token);
-    c.header('Set-Cookie', clearedSessionCookie());
+    await logout(context, c.var.scope, c.var.auth.token, c.var.pending.token);
+    c.header('Set-Cookie', clearedSessionCookie(), { append: true });
+    if (c.var.pending.hadCookie) c.header('Set-Cookie', clearedPendingCookie(), { append: true });
     return c.body(null, 204);
   });
 
@@ -176,12 +211,13 @@ export function registerAccountsRoutes(app: ApiApp, context: AccountsContext): v
   });
 }
 
-/** The accounts module. Tests build one with other limits; the Worker registers the default. */
-export function createAccountsModule(options: AccountsOptions = {}): ApiModule {
+/**
+ * The accounts module. The composition root builds it with the second-factor port; tests build one
+ * with other limits.
+ */
+export function createAccountsModule(options: AccountsOptions): ApiModule {
   return {
     name: 'accounts',
     register: (app, deps) => registerAccountsRoutes(app, createAccountsContext(deps, options)),
   };
 }
-
-export const accountsModule: ApiModule = createAccountsModule();

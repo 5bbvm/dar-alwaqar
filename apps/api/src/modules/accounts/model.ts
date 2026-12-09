@@ -7,7 +7,10 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** Session lifetimes (D-040). Admin lifetimes are applied by the resolver from T0.5b on. */
+/**
+ * Session lifetimes (D-040). The resolver applies the admin ones to any account holding the role;
+ * the admin absolute life runs from the second factor (T0.5b).
+ */
 export const LIFETIMES = {
   standard: { idleMs: 30 * DAY, absoluteMs: 90 * DAY },
   admin: { idleMs: 12 * HOUR, absoluteMs: 7 * DAY },
@@ -44,8 +47,11 @@ export const BUSY_RETRY_AFTER_SECONDS = 1;
 /** Retry-After for a request refused by the per-IP limit, whose window is one minute (D-025). */
 export const IP_LIMIT_RETRY_AFTER_SECONDS = 60;
 
-/** The role a session starts in when the account holds several: the first of these it holds. */
-export const DEFAULT_ROLE_ORDER: readonly Role[] = ['teacher', 'parent', 'student'];
+/**
+ * The role a session starts in when the account holds several: the first of these it holds. An
+ * admin holder starts as admin once MFA is complete (T0.5b, design §1.2).
+ */
+export const DEFAULT_ROLE_ORDER: readonly Role[] = ['admin', 'teacher', 'parent', 'student'];
 
 export const LOGIN_CODE_LENGTH = 8;
 
@@ -89,3 +95,15 @@ export const CurrentUserSchema = z
   })
   .openapi('CurrentUser');
 export type CurrentUser = z.infer<typeof CurrentUserSchema>;
+
+/**
+ * The password was right and the account holds the admin role: a second-factor step was opened
+ * (T0.5b). `verify` lists the factors that can complete it, `enroll` the factors to set up. No
+ * session exists yet.
+ */
+export const PendingLoginSchema = z
+  .object({
+    stage: z.enum(['verify', 'enroll']),
+    factors: z.array(z.enum(['totp', 'passkey', 'code'])),
+  })
+  .openapi('PendingLogin');

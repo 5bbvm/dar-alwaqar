@@ -149,6 +149,10 @@ describe('person-looking columns (R7)', () => {
   /** Columns that look like a person reference but are not one, each with its reason. */
   const NOT_A_PERSON_REFERENCE: Readonly<Record<string, string>> = {
     'audit_log.request_id': 'a trace ID, not a person',
+    'audit_notice_marks.seen_audit_id': 'an audit log ID, not a person',
+    'mfa_totp.key_id': 'a keyring entry ID, not a person',
+    'mfa_codes.key_id': 'a keyring entry ID, not a person',
+    'mfa_passkeys.credential_id': "a WebAuthn credential ID: the passkey's, not a person's",
   };
   const LOOKS_LIKE_PERSON = /(?:^|_)person_id$|_by$|^actor_id$|^subject_id$|_id$/;
 

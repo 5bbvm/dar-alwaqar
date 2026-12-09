@@ -23,14 +23,32 @@ describe('buildContract', () => {
   it('is OpenAPI 3.1 with the real routes only, never the test routes', () => {
     expect(contract.openapi).toBe('3.1.0');
     expect(Object.keys(contract.paths).sort()).toEqual([
+      '/api/admin/mfa/reset',
+      '/api/admin/notices',
+      '/api/admin/notices/seen',
       '/api/auth/login',
       '/api/auth/logout',
       '/api/auth/me',
+      '/api/auth/mfa/code',
+      '/api/auth/mfa/enroll/passkey',
+      '/api/auth/mfa/enroll/passkey/options',
+      '/api/auth/mfa/enroll/totp',
+      '/api/auth/mfa/enroll/totp/confirm',
+      '/api/auth/mfa/passkey',
+      '/api/auth/mfa/passkey/options',
+      '/api/auth/mfa/totp',
       '/api/auth/password',
       '/api/auth/reauth',
       '/api/auth/role',
       '/api/health',
     ]);
+  });
+
+  it('keeps the signed-in user the MFA step returns identical to the accounts module’s', () => {
+    // mfa's model may not import accounts' (D-062), so the shape is duplicated; this pins them equal.
+    const { MfaSignedInUser, CurrentUser } = contract.components.schemas;
+    expect(MfaSignedInUser).toBeDefined();
+    expect(MfaSignedInUser).toEqual(CurrentUser);
   });
 
   it('declares the problem schema used by every error response', () => {

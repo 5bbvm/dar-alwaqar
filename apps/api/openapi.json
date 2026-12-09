@@ -105,6 +105,622 @@
         ],
         "type": "object"
       },
+      "MfaCodeRequest": {
+        "properties": {
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "MfaEnrolProgress": {
+        "oneOf": [
+          {
+            "properties": {
+              "remaining": {
+                "items": {
+                  "enum": [
+                    "totp",
+                    "passkey"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "stage": {
+                "enum": [
+                  "enroll"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "stage",
+              "remaining"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "recoveryCodes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "stage": {
+                "enum": [
+                  "complete"
+                ],
+                "type": "string"
+              },
+              "user": {
+                "$ref": "#/components/schemas/MfaSignedInUser"
+              }
+            },
+            "required": [
+              "stage",
+              "user",
+              "recoveryCodes"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "MfaEnrolStep": {
+        "properties": {
+          "factors": {
+            "items": {
+              "enum": [
+                "totp",
+                "passkey"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stage": {
+            "enum": [
+              "enroll"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "factors"
+        ],
+        "type": "object"
+      },
+      "MfaPeerReset": {
+        "properties": {
+          "enrolmentCode": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enrolmentCode",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "MfaPeerResetRequest": {
+        "properties": {
+          "personId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "personId"
+        ],
+        "type": "object"
+      },
+      "MfaSignedInUser": {
+        "properties": {
+          "activeRole": {
+            "enum": [
+              "admin",
+              "teacher",
+              "parent",
+              "student"
+            ],
+            "type": "string"
+          },
+          "fullName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gender": {
+            "enum": [
+              "male",
+              "female",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mustChangePassword": {
+            "type": "boolean"
+          },
+          "personId": {
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "enum": [
+                "admin",
+                "teacher",
+                "parent",
+                "student"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "personId",
+          "fullName",
+          "gender",
+          "activeRole",
+          "roles",
+          "mustChangePassword"
+        ],
+        "type": "object"
+      },
+      "MfaTotpCodeRequest": {
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "PasskeyAssertionRequest": {
+        "properties": {
+          "credential": {
+            "additionalProperties": false,
+            "properties": {
+              "authenticatorAttachment": {
+                "enum": [
+                  "platform",
+                  "cross-platform",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "clientExtensionResults": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              },
+              "id": {
+                "maxLength": 1364,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]*$",
+                "type": "string"
+              },
+              "rawId": {
+                "maxLength": 1364,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]*$",
+                "type": "string"
+              },
+              "response": {
+                "additionalProperties": false,
+                "properties": {
+                  "authenticatorData": {
+                    "maxLength": 1366,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9_-]*$",
+                    "type": "string"
+                  },
+                  "clientDataJSON": {
+                    "maxLength": 2731,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9_-]*$",
+                    "type": "string"
+                  },
+                  "signature": {
+                    "maxLength": 1366,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9_-]*$",
+                    "type": "string"
+                  },
+                  "userHandle": {
+                    "maxLength": 86,
+                    "pattern": "^[A-Za-z0-9_-]*$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "clientDataJSON",
+                  "authenticatorData",
+                  "signature"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "enum": [
+                  "public-key"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "rawId",
+              "type",
+              "response"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "credential"
+        ],
+        "type": "object"
+      },
+      "PasskeyCreationOptions": {
+        "properties": {
+          "attestation": {
+            "enum": [
+              "none"
+            ],
+            "type": "string"
+          },
+          "authenticatorSelection": {
+            "properties": {
+              "residentKey": {
+                "enum": [
+                  "discouraged"
+                ],
+                "type": "string"
+              },
+              "userVerification": {
+                "enum": [
+                  "required"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "residentKey",
+              "userVerification"
+            ],
+            "type": "object"
+          },
+          "challenge": {
+            "type": "string"
+          },
+          "excludeCredentials": {
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "transports": {
+                  "items": {
+                    "enum": [
+                      "ble",
+                      "cable",
+                      "hybrid",
+                      "internal",
+                      "nfc",
+                      "smart-card",
+                      "usb"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 8,
+                  "type": "array"
+                },
+                "type": {
+                  "enum": [
+                    "public-key"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "pubKeyCredParams": {
+            "items": {
+              "properties": {
+                "alg": {
+                  "type": "integer"
+                },
+                "type": {
+                  "enum": [
+                    "public-key"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "alg"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "rp": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "timeout": {
+            "type": "integer"
+          },
+          "user": {
+            "properties": {
+              "displayName": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "displayName"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "challenge",
+          "rp",
+          "user",
+          "pubKeyCredParams",
+          "excludeCredentials",
+          "authenticatorSelection",
+          "attestation",
+          "timeout"
+        ],
+        "type": "object"
+      },
+      "PasskeyRegistrationRequest": {
+        "properties": {
+          "credential": {
+            "additionalProperties": false,
+            "properties": {
+              "authenticatorAttachment": {
+                "enum": [
+                  "platform",
+                  "cross-platform",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "clientExtensionResults": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              },
+              "id": {
+                "maxLength": 1364,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]*$",
+                "type": "string"
+              },
+              "rawId": {
+                "maxLength": 1364,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]*$",
+                "type": "string"
+              },
+              "response": {
+                "additionalProperties": false,
+                "properties": {
+                  "attestationObject": {
+                    "maxLength": 21846,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9_-]*$",
+                    "type": "string"
+                  },
+                  "authenticatorData": {
+                    "maxLength": 21846,
+                    "pattern": "^[A-Za-z0-9_-]*$",
+                    "type": "string"
+                  },
+                  "clientDataJSON": {
+                    "maxLength": 2731,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9_-]*$",
+                    "type": "string"
+                  },
+                  "publicKey": {
+                    "maxLength": 2731,
+                    "pattern": "^[A-Za-z0-9_-]*$",
+                    "type": "string"
+                  },
+                  "publicKeyAlgorithm": {
+                    "type": "integer"
+                  },
+                  "transports": {
+                    "items": {
+                      "enum": [
+                        "ble",
+                        "cable",
+                        "hybrid",
+                        "internal",
+                        "nfc",
+                        "smart-card",
+                        "usb"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 8,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "clientDataJSON",
+                  "attestationObject"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "enum": [
+                  "public-key"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "rawId",
+              "type",
+              "response"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "credential"
+        ],
+        "type": "object"
+      },
+      "PasskeyRequestOptions": {
+        "properties": {
+          "allowCredentials": {
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "transports": {
+                  "items": {
+                    "enum": [
+                      "ble",
+                      "cable",
+                      "hybrid",
+                      "internal",
+                      "nfc",
+                      "smart-card",
+                      "usb"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 8,
+                  "type": "array"
+                },
+                "type": {
+                  "enum": [
+                    "public-key"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "challenge": {
+            "type": "string"
+          },
+          "rpId": {
+            "type": "string"
+          },
+          "timeout": {
+            "type": "integer"
+          },
+          "userVerification": {
+            "enum": [
+              "required"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge",
+          "rpId",
+          "allowCredentials",
+          "userVerification",
+          "timeout"
+        ],
+        "type": "object"
+      },
+      "PendingLogin": {
+        "properties": {
+          "factors": {
+            "items": {
+              "enum": [
+                "totp",
+                "passkey",
+                "code"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stage": {
+            "enum": [
+              "verify",
+              "enroll"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "factors"
+        ],
+        "type": "object"
+      },
       "Problem": {
         "properties": {
           "code": {
@@ -166,6 +782,412 @@
         ],
         "type": "object"
       },
+      "SecurityNoticePage": {
+        "properties": {
+          "more": {
+            "type": "boolean"
+          },
+          "notices": {
+            "items": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "account.failure_pattern"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "windowFailures": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "windowStartedAt": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "windowFailures",
+                        "windowStartedAt"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "mfa.login_totp"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "mfa.reset_by_peer"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "mfa.break_glass"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "origin": {
+                          "enum": [
+                            "maintenance"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "origin"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "mfa.enrolled"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "passkeys": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "totp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "passkeys",
+                        "totp"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "mfa.recovery_used"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "recovery",
+                            "enrolment"
+                          ],
+                          "type": "string"
+                        },
+                        "remaining": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "remaining"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "mfa.failure_pattern"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "factor": {
+                          "enum": [
+                            "totp",
+                            "code"
+                          ],
+                          "type": "string"
+                        },
+                        "windowFailures": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "windowStartedAt": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "factor",
+                        "windowFailures",
+                        "windowStartedAt"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/components/schemas/UnreadableSecurityNotice"
+                }
+              ]
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "required": [
+          "notices",
+          "more"
+        ],
+        "type": "object"
+      },
+      "SecurityNoticesSeen": {
+        "properties": {
+          "seenUpTo": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seenUpTo"
+        ],
+        "type": "object"
+      },
+      "SecurityNoticesSeenRequest": {
+        "properties": {
+          "upToId": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "upToId"
+        ],
+        "type": "object"
+      },
       "SwitchRoleRequest": {
         "properties": {
           "role": {
@@ -182,6 +1204,65 @@
           "role"
         ],
         "type": "object"
+      },
+      "TotpEnrolment": {
+        "properties": {
+          "secret": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "uri"
+        ],
+        "type": "object"
+      },
+      "UnreadableSecurityNotice": {
+        "properties": {
+          "action": {
+            "enum": [
+              "account.failure_pattern",
+              "mfa.login_totp",
+              "mfa.reset_by_peer",
+              "mfa.break_glass",
+              "mfa.enrolled",
+              "mfa.recovery_used",
+              "mfa.failure_pattern"
+            ],
+            "type": "string"
+          },
+          "actorId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "details": {
+            "type": "null"
+          },
+          "id": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "occurredAt": {
+            "type": "integer"
+          },
+          "subjectId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "occurredAt",
+          "actorId",
+          "subjectId",
+          "details"
+        ],
+        "type": "object"
       }
     }
   },
@@ -191,6 +1272,107 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/mfa/reset": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaPeerResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaPeerReset"
+                }
+              }
+            },
+            "description": "Reset: every session, step, factor and code of the admin ended. The enrolment code is shown once, for a face-to-face handover."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Reset another admin's second factor and issue a one-time enrolment code"
+      }
+    },
+    "/api/admin/notices": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityNoticePage"
+                }
+              }
+            },
+            "description": "The unseen notices after the caller’s mark"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "The unseen security notices, oldest first (at most 50)"
+      }
+    },
+    "/api/admin/notices/seen": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecurityNoticesSeenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityNoticesSeen"
+                }
+              }
+            },
+            "description": "Where the caller’s mark now stands"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Mark the notices seen up to an ID (clamped to what could have been served)"
+      }
+    },
     "/api/auth/login": {
       "post": {
         "requestBody": {
@@ -213,6 +1395,16 @@
               }
             },
             "description": "The signed-in user. A new session cookie is set."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingLogin"
+                }
+              }
+            },
+            "description": "The account holds the admin role: a second-factor step was opened and its cookie set. No session yet."
           },
           "default": {
             "content": {
@@ -245,7 +1437,7 @@
             "description": "An error, as RFC 9457 problem details"
           }
         },
-        "summary": "End the current session (idempotent; always clears the cookie)"
+        "summary": "End the current session and second-factor step (idempotent; always clears both cookies)"
       }
     },
     "/api/auth/me": {
@@ -273,6 +1465,272 @@
           }
         },
         "summary": "The signed-in user"
+      }
+    },
+    "/api/auth/mfa/code": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaEnrolStep"
+                }
+              }
+            },
+            "description": "An enrolment step was opened and its cookie set. No session yet."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Use a recovery code (or an enrolment code from a peer reset): every factor and session ends and an enrolment step opens"
+      }
+    },
+    "/api/auth/mfa/enroll/passkey": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyRegistrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaEnrolProgress"
+                }
+              }
+            },
+            "description": "The factor was set up. Either the other factor is still needed, or MFA is now active: then the session cookie is set, the step cookie cleared, and the recovery codes are shown, once."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Register the passkey"
+      }
+    },
+    "/api/auth/mfa/enroll/passkey/options": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyCreationOptions"
+                }
+              }
+            },
+            "description": "The WebAuthn creation options"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Start registering a passkey: the WebAuthn creation options"
+      }
+    },
+    "/api/auth/mfa/enroll/totp": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotpEnrolment"
+                }
+              }
+            },
+            "description": "The secret and its otpauth URI"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Start setting up the authenticator app: a new secret, shown once"
+      }
+    },
+    "/api/auth/mfa/enroll/totp/confirm": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaTotpCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaEnrolProgress"
+                }
+              }
+            },
+            "description": "The factor was set up. Either the other factor is still needed, or MFA is now active: then the session cookie is set, the step cookie cleared, and the recovery codes are shown, once."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Confirm the authenticator app with one of its codes"
+      }
+    },
+    "/api/auth/mfa/passkey": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyAssertionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaSignedInUser"
+                }
+              }
+            },
+            "description": "The second factor was right: the session cookie is set and the step cookie cleared."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Complete the second factor with a passkey"
+      }
+    },
+    "/api/auth/mfa/passkey/options": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyRequestOptions"
+                }
+              }
+            },
+            "description": "The WebAuthn request options"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Start a passkey sign-in: a single-use challenge and the allowed credentials"
+      }
+    },
+    "/api/auth/mfa/totp": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaTotpCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaSignedInUser"
+                }
+              }
+            },
+            "description": "The second factor was right: the session cookie is set and the step cookie cleared."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Complete the second factor with a code from the authenticator app"
       }
     },
     "/api/auth/password": {

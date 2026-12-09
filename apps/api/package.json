@@ -13,7 +13,9 @@
     "migrations:lock": "node scripts/migrations.ts lock",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "bootstrap:admin": "node scripts/maintenance/bootstrap-admin.ts",
-    "blocklist": "node scripts/blocklist.ts"
+    "break-glass:mfa": "node scripts/maintenance/break-glass-mfa.ts",
+    "blocklist": "node scripts/blocklist.ts",
+    "capture:webauthn": "node scripts/capture-webauthn-vectors.ts"
   },
   "dependencies": {
     "@dar-alwaqar/shared": "workspace:*",

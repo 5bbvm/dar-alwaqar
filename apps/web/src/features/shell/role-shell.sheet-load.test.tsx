@@ -4,6 +4,7 @@ import type { CurrentUser } from '../../platform/api/client.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { RouterProvider } from '../../platform/router/react.tsx';
 import ParentLayout from '../../roles/parent/layout.tsx';
+import { fakeInstall } from '../../testing/install.ts';
 import { createMemoryHistory } from '../../testing/memory-history.ts';
 
 // The sheets chunk fails to load as many times as `failures` says, then loads. A failed import is
@@ -35,6 +36,7 @@ function show(onChunkFailure: () => boolean) {
         onSwitchRole={() => new Promise(() => undefined)}
         onLoaded={() => undefined}
         onChunkFailure={onChunkFailure}
+        install={fakeInstall()}
       />
     </RouterProvider>,
   );

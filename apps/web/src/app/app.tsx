@@ -19,6 +19,7 @@ import type { RoleLayoutProps, ShellMessage } from '../features/shell/types.ts';
 import type { Api, ApiFailure, CurrentUser } from '../platform/api/client.ts';
 import { strings } from '../platform/i18n/strings.ts';
 import { ChunkLoadError } from '../platform/pwa/chunk.ts';
+import type { InstallStore } from '../platform/pwa/install.ts';
 import type { PwaUpdates } from '../platform/pwa/register.ts';
 import { RouterProvider, usePath } from '../platform/router/react.tsx';
 import type { RouterHistory } from '../platform/router/router.ts';
@@ -37,6 +38,8 @@ export interface AppServices {
   readonly layouts: LayoutLoaders;
   /** The service worker's updates and cached code (plan P3.3). */
   readonly pwa: PwaUpdates;
+  /** The install guidance (design §5.4). */
+  readonly install: InstallStore;
   /** The auth screens' wait before a silent retry; replaced in tests. */
   readonly wait?: Wait;
 }
@@ -196,6 +199,7 @@ function RoleView({
           onSwitchRole={(next) => switchRole(services, next)}
           onLoaded={env.clearReloadMarker}
           onChunkFailure={() => reloadForChunk(env)}
+          install={services.install}
         />
       </Suspense>
     </LayoutBoundary>
@@ -233,6 +237,7 @@ function Gate({ services }: { readonly services: AppServices }) {
       return (
         <LoginScreen
           api={api}
+          install={services.install}
           notice={session.notice}
           onSignedIn={(user) => signedIn(services, user)}
           {...(wait === undefined ? {} : { wait })}

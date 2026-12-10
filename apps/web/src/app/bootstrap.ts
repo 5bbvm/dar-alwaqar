@@ -1,5 +1,6 @@
 // Wires the app's services to the real browser (D-100): the entry only calls this and renders.
 import { createApi } from '../platform/api/client.ts';
+import { createInstall, type InstallHost, type PromptEvent } from '../platform/pwa/install.ts';
 import { type PwaHost, startPwa, type TrustedTypesLike } from '../platform/pwa/register.ts';
 import { createBrowserHistory } from '../platform/router/router.ts';
 import type { AppServices } from './app.tsx';
@@ -21,6 +22,31 @@ export function pwaHost(win: BrowserWindow): PwaHost {
   };
 }
 
+/** The browser facts and events the install guidance reads (design §5.4). */
+export function installHost(win: BrowserWindow): InstallHost {
+  const storage = (): Storage | undefined => {
+    try {
+      return win.localStorage;
+    } catch {
+      return undefined;
+    }
+  };
+  return {
+    userAgent: win.navigator.userAgent,
+    maxTouchPoints: win.navigator.maxTouchPoints,
+    standalone:
+      win.matchMedia('(display-mode: standalone)').matches ||
+      (win.navigator as { standalone?: boolean }).standalone === true,
+    onPrompt: (listener) =>
+      win.addEventListener('beforeinstallprompt', (event) =>
+        listener(event as unknown as PromptEvent),
+      ),
+    onInstalled: (listener) => win.addEventListener('appinstalled', listener),
+    read: (key) => storage()?.getItem(key) ?? null,
+    write: (key, value) => storage()?.setItem(key, value),
+  };
+}
+
 export function createServices(win: BrowserWindow): AppServices {
   const session = createSessionStore();
   const history = createBrowserHistory(win);
@@ -35,5 +61,7 @@ export function createServices(win: BrowserWindow): AppServices {
     env: createBrowserEnv(win),
     layouts: shareLoads(roleLayouts),
     pwa,
+    // Created at start, so the browser's install prompt is never missed.
+    install: createInstall(installHost(win)),
   };
 }

@@ -9,6 +9,7 @@ import AdminLayout from '../../roles/admin/layout.tsx';
 import ParentLayout from '../../roles/parent/layout.tsx';
 import StudentLayout from '../../roles/student/layout.tsx';
 import TeacherLayout from '../../roles/teacher/layout.tsx';
+import { fakeInstall } from '../../testing/install.ts';
 import { createMemoryHistory } from '../../testing/memory-history.ts';
 import type { RoleLayoutProps, ShellMessage } from './types.ts';
 
@@ -24,7 +25,11 @@ const never = () => new Promise<ShellMessage>(() => undefined);
 
 function setup(
   Layout: (props: RoleLayoutProps) => ReactNode,
-  { path = '/', user = {} }: { path?: string; user?: Partial<CurrentUser> } = {},
+  {
+    path = '/',
+    user = {},
+    install = fakeInstall(),
+  }: { path?: string; user?: Partial<CurrentUser>; install?: ReturnType<typeof fakeInstall> } = {},
 ) {
   const history = createMemoryHistory(path);
   const onSignOut = vi.fn(never);
@@ -38,6 +43,7 @@ function setup(
         onSwitchRole={onSwitchRole}
         onLoaded={onLoaded}
         onChunkFailure={() => false}
+        install={install}
       />
     </RouterProvider>,
   );
@@ -52,6 +58,21 @@ const click = async (element: Element) => {
     fireEvent.click(element);
   });
 };
+
+describe('the install card on the home page (design §5.4)', () => {
+  const card = () => screen.queryByRole('region', { name: strings.install.title });
+
+  it('shows on the role home, above its empty state', () => {
+    setup(ParentLayout, { install: fakeInstall('manual') });
+    expect(card()).not.toBeNull();
+  });
+
+  it('does not show on the other pages', async () => {
+    const { history } = setup(ParentLayout, { install: fakeInstall('manual') });
+    await act(async () => history.push('/record'));
+    expect(card()).toBeNull();
+  });
+});
 
 describe('RoleShell', () => {
   it('shows the parent tabs, the home first and current, with its empty state', () => {

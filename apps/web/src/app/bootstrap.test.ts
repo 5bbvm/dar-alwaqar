@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createServices, pwaHost } from './bootstrap.ts';
+import { createServices, installHost, pwaHost } from './bootstrap.ts';
 import type { BrowserWindow } from './browser.ts';
 
 describe('createServices', () => {
@@ -69,5 +69,63 @@ describe('pwaHost', () => {
     const { win, raw } = fakeWindow('complete');
     pwaHost(win).reload();
     expect(raw.location.reload).toHaveBeenCalledOnce();
+  });
+});
+
+describe('installHost', () => {
+  const win = (extra: object = {}, standalone = false) => {
+    const listeners: Record<string, (event: unknown) => void> = {};
+    const raw = {
+      navigator: { userAgent: 'UA', maxTouchPoints: 5 },
+      matchMedia: vi.fn(() => ({ matches: standalone })),
+      addEventListener: vi.fn((type: string, listener: (event: unknown) => void) => {
+        listeners[type] = listener;
+      }),
+      localStorage: { getItem: vi.fn(() => '1'), setItem: vi.fn() },
+      ...extra,
+    };
+    return { host: installHost(raw as unknown as BrowserWindow), raw, listeners };
+  };
+
+  it('reads the browser facts', () => {
+    const { host, raw } = win();
+    expect(host).toMatchObject({ userAgent: 'UA', maxTouchPoints: 5, standalone: false });
+    expect(raw.matchMedia).toHaveBeenCalledWith('(display-mode: standalone)');
+  });
+
+  it('knows the installed app, on Android and on iOS', () => {
+    expect(win({}, true).host.standalone).toBe(true);
+    expect(
+      win({ navigator: { userAgent: 'UA', maxTouchPoints: 5, standalone: true } }).host.standalone,
+    ).toBe(true);
+  });
+
+  it('passes on the install events', () => {
+    const { host, listeners } = win();
+    const prompt = vi.fn();
+    const installed = vi.fn();
+    host.onPrompt(prompt);
+    host.onInstalled(installed);
+    const event = { preventDefault: vi.fn() };
+    listeners['beforeinstallprompt']?.(event);
+    listeners['appinstalled']?.(undefined);
+    expect(prompt).toHaveBeenCalledWith(event);
+    expect(installed).toHaveBeenCalledOnce();
+  });
+
+  it('reads and writes the dismissal, and copes without storage', () => {
+    const { host, raw } = win();
+    expect(host.read('k')).toBe('1');
+    host.write('k', 'v');
+    expect(raw.localStorage.setItem).toHaveBeenCalledWith('k', 'v');
+    const raw2 = { navigator: {}, matchMedia: () => ({ matches: false }) };
+    Object.defineProperty(raw2, 'localStorage', {
+      get: () => {
+        throw new Error('SecurityError');
+      },
+    });
+    const blocked = installHost(raw2 as unknown as BrowserWindow);
+    expect(blocked.read('k')).toBeNull();
+    expect(() => blocked.write('k', 'v')).not.toThrow();
   });
 });

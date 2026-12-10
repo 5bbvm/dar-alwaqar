@@ -38,10 +38,10 @@ describe('the string catalogue', () => {
     expect(asPasswordIssueCode('toString')).toBeUndefined();
   });
 
-  it('holds Western digits only, and no Latin text', () => {
+  it('holds Western digits only, and no Latin text but the browser names (design V10)', () => {
     for (const text of leaves(strings)) {
       expect(text).not.toMatch(/[\u0660-\u0669\u06f0-\u06f9]/);
-      expect(text).not.toMatch(/[A-Za-z]/);
+      expect(text.replace(/\b(Safari|Chrome)\b/g, '')).not.toMatch(/[A-Za-z]/);
     }
   });
 });

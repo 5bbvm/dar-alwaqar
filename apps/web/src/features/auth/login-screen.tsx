@@ -1,13 +1,16 @@
 // The login screen (T0.7 design §5.1, V2–V5). Every API answer has a designed state; the server's
 // English text is never shown, and the message never says which field was wrong.
+
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import type { Api, ApiFailure, CurrentUser } from '../../platform/api/client.ts';
 import { LOGIN_CODE_PATTERN, normaliseLoginCode } from '../../platform/i18n/format.ts';
 import { problemMessage, strings } from '../../platform/i18n/strings.ts';
+import type { InstallStore } from '../../platform/pwa/install.ts';
 import { Button } from '../../ui/button.tsx';
 import { InlineAlert } from '../../ui/inline-alert.tsx';
 import { PasswordField } from '../../ui/password-field.tsx';
 import { TextField } from '../../ui/text-field.tsx';
+import { InstallCard } from '../shell/install-card.tsx';
 import { FormMessage } from './form-message.tsx';
 import {
   type FormError,
@@ -26,9 +29,11 @@ export interface LoginScreenProps {
   readonly notice?: string | undefined;
   /** Waits between the 503 answer and the silent retry; replaced in tests. */
   readonly wait?: Wait;
+  /** Install guidance, collapsed, for iOS (design V7). */
+  readonly install?: InstallStore | undefined;
 }
 
-export function LoginScreen({ api, onSignedIn, notice, wait = sleep }: LoginScreenProps) {
+export function LoginScreen({ api, onSignedIn, notice, wait = sleep, install }: LoginScreenProps) {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [codeError, setCodeError] = useState<string | undefined>();
@@ -86,6 +91,7 @@ export function LoginScreen({ api, onSignedIn, notice, wait = sleep }: LoginScre
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-160 flex-col justify-end px-4 pt-8 pb-[max(2rem,env(safe-area-inset-bottom))] lg:justify-center">
+      {install === undefined ? null : <InstallCard install={install} collapsed />}
       <div className="mb-8 lg:text-center [@media(max-height:500px)]:mb-4">
         {/* With the keyboard open on a short screen, only the heading stays (design V5). */}
         <p className="text-sm text-ink-muted [@media(max-height:500px)]:hidden">

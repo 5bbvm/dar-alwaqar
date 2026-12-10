@@ -35,6 +35,7 @@ import {
   Users,
 } from '../../ui/icons.ts';
 import { InlineAlert } from '../../ui/inline-alert.tsx';
+import { InstallCard } from './install-card.tsx';
 import type { RoleLayoutProps } from './types.ts';
 
 /**
@@ -194,6 +195,7 @@ export function RoleShell({
   onSwitchRole,
   onLoaded,
   onChunkFailure,
+  install,
   destinations,
   wide,
   phoneTabs = destinations.length,
@@ -254,9 +256,12 @@ export function RoleShell({
         : {
             title: (current ?? destinations[0])?.label ?? '',
             body: (
-              <EmptyState icon={DESTINATION_ICONS[(current ?? destinations[0])?.icon ?? 'home']}>
-                {(current ?? destinations[0])?.empty}
-              </EmptyState>
+              <>
+                {path === '/' ? <InstallCard install={install} /> : null}
+                <EmptyState icon={DESTINATION_ICONS[(current ?? destinations[0])?.icon ?? 'home']}>
+                  {(current ?? destinations[0])?.empty}
+                </EmptyState>
+              </>
             ),
           };
 

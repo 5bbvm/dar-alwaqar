@@ -2,6 +2,7 @@
 // layout never calls the API itself, so the session rules stay in one place (app/).
 import type { Role } from '@dar-alwaqar/shared';
 import type { CurrentUser } from '../../platform/api/client.ts';
+import type { InstallStore } from '../../platform/pwa/install.ts';
 
 /** A message for the user after a failed action, with the request ID when the server gave one. */
 export interface ShellMessage {
@@ -26,4 +27,6 @@ export interface RoleLayoutProps {
    * (online, and not already that reload, S7); false means the caller shows its own retry.
    */
   readonly onChunkFailure: () => boolean;
+  /** The install card's state, shown on the role's home page (design §5.4). */
+  readonly install: InstallStore;
 }

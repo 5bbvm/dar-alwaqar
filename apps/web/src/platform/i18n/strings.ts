@@ -127,6 +127,30 @@ export const strings = {
     // The design's notice (V8); a new version takes over at the next in-app navigation.
     updateReady: 'يتوفّر تحديث',
   },
+  install: {
+    // The card's title and line (design V10 and the approved mockup).
+    title: 'تثبيت التطبيق لتصلك الإشعارات',
+    lead: 'إضافته إلى الشاشة الرئيسية تستغرق لحظات.',
+    close: 'إغلاق',
+    install: 'تثبيت', // provisional: the button that opens the browser's install prompt
+    steps: 'خطوات التثبيت', // provisional: the steps list's name
+    // provisional: the design names the steps (V7) but not their wording.
+    iosSteps: [
+      'اضغط «مشاركة» في شريط المتصفّح، أو «…» ثم «مشاركة».',
+      'اختر «إضافة إلى الشاشة الرئيسية».',
+      'افتح التطبيق من الشاشة الرئيسية.',
+    ],
+    // provisional: Android browsers without an install prompt (V7).
+    manualSteps: [
+      'افتح قائمة المتصفّح.',
+      'اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».',
+      'افتح التطبيق من الشاشة الرئيسية.',
+    ],
+    // Design V10: on iOS only, the installed app keeps its own sign-in (D-035).
+    iosRelogin: 'يلزم تسجيل الدخول مرة أخرى داخل التطبيق المثبّت.',
+    iosCredentials: 'يلزم رمز الدخول وكلمة المرور للعودة.',
+    inApp: 'يُرجى فتح الرابط في Safari أو Chrome.',
+  },
   roles: {
     // provisional: neutral labels for the role chip and the role sheet.
     admin: 'الإدارة',

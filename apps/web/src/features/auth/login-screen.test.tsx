@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiFailure, ApiResult, CurrentUser } from '../../platform/api/client.ts';
 import { strings } from '../../platform/i18n/strings.ts';
+import { fakeInstall } from '../../testing/install.ts';
 import { LoginScreen } from './login-screen.tsx';
 
 const USER: CurrentUser = {
@@ -181,5 +182,23 @@ describe('LoginScreen', () => {
     const field = screen.getAllByLabelText(strings.login.password)[0] as HTMLInputElement;
     expect(field.type).toBe('text');
     expect(field.dir).toBe('auto');
+  });
+});
+
+describe('the install guidance on the login screen (design V7)', () => {
+  const card = () => screen.queryByRole('region', { name: strings.install.title });
+  const show = (kind: 'ios' | 'prompt') =>
+    render(
+      <LoginScreen api={{ login: vi.fn() }} onSignedIn={vi.fn()} install={fakeInstall(kind)} />,
+    );
+
+  it('shows collapsed on iOS, so people install before signing in', () => {
+    show('ios');
+    expect(card()?.querySelector('details')?.open).toBe(false);
+  });
+
+  it('stays out of the way elsewhere', () => {
+    show('prompt');
+    expect(card()).toBeNull();
   });
 });

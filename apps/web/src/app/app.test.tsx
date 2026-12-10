@@ -6,6 +6,7 @@ import type { RoleLayoutProps } from '../features/shell/types.ts';
 import type { Api, ApiResult, CurrentUser } from '../platform/api/client.ts';
 import { strings } from '../platform/i18n/strings.ts';
 import { ChunkLoadError } from '../platform/pwa/chunk.ts';
+import { fakeInstall } from '../testing/install.ts';
 import { createMemoryHistory } from '../testing/memory-history.ts';
 import { App, type AppServices, signOut, startSession, switchRole } from './app.tsx';
 import { type BrowserEnv, type BrowserWindow, createBrowserEnv } from './browser.ts';
@@ -123,6 +124,7 @@ function setup({
     env,
     layouts: loaders,
     pwa,
+    install: fakeInstall(),
     wait: async () => undefined,
   };
   const start = async () => {

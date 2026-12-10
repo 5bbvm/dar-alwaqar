@@ -52,9 +52,16 @@ export function classifyWeb(relative: string): WebPlace | undefined {
   }
 }
 
-/** Non-code files allowed under `apps/web/src`: stylesheets in `ui/` only (D-100 amends D-062). */
+/**
+ * Non-code files allowed under `apps/web/src` (D-100 amends D-062): stylesheets in `ui/`, and the
+ * app font with its licence in `ui/fonts/` (D-101 item 2).
+ */
 export function webAssetAllowed(relative: string): boolean {
-  return /^ui\/[a-z0-9-]+\.css$/.test(relative);
+  return (
+    /^ui\/[a-z0-9-]+\.css$/.test(relative) ||
+    /^ui\/fonts\/[a-z0-9-]+\.woff2$/.test(relative) ||
+    relative === 'ui/fonts/OFL.txt'
+  );
 }
 
 /** The literal path of a role's lazily loaded layout, the only way into a role folder. */

@@ -2,6 +2,25 @@
    against WCAG 2.2 AA by tokens.node.test.ts, so an edit that breaks contrast fails the check. */
 @import "tailwindcss";
 
+/* The app font: a subset of IBM Plex Sans Arabic, renamed under the OFL (fonts/OFL.txt, D-101).
+   "optional" never swaps fonts mid-read: a first visit that is still waiting keeps the system
+   font, and the next visit uses the cached file. Weights above 600 map to the 600 file. */
+@font-face {
+  font-family: "Waqar Arabic";
+  src: url("./fonts/waqar-arabic-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: optional;
+}
+
+@font-face {
+  font-family: "Waqar Arabic";
+  src: url("./fonts/waqar-arabic-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: optional;
+}
+
 @theme {
   --color-*: initial;
   --color-surface: #faf8f3;

@@ -849,7 +849,7 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
   - `testing/`: test-only helpers.
 
   Tests (`*.test.ts`, `*.test.tsx`) sit next to their code; `*.node.test.ts` run in Node.
-- **Amends D-062:** besides `.ts`/`.tsx`, only stylesheets in `ui/` (`ui/*.css`) may sit under `apps/web/src`.
+- **Amends D-062:** besides `.ts`/`.tsx`, only stylesheets in `ui/` (`ui/*.css`) and the app font with its licence (`ui/fonts/*.woff2`, `ui/fonts/OFL.txt`, D-101 item 2) may sit under `apps/web/src`. The font is referenced from CSS, so Vite hashes its name and it is cached as immutable.
 - **Import rules (allowlist):**
 
   | From           | May import                                                                                                      |

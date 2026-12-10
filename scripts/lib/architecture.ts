@@ -228,12 +228,12 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
 
     const isTsx = file.endsWith('.tsx');
     if (!CODE_EXTENSIONS.test(file)) {
-      // Assets are not code. In apps/web only stylesheets in ui/ are allowed (D-100).
+      // Assets are not code. In apps/web only stylesheets in ui/ and the font are allowed (D-100).
       if (
         project.structure === 'web' &&
         !webAssetAllowed(file.slice(`${project.dir}/src/`.length))
       ) {
-        add('', 'only ui/*.css may sit beside the code under apps/web/src (D-100)');
+        add('', 'only ui/*.css and the font in ui/fonts/ may sit under apps/web/src (D-100)');
       }
       continue;
     }

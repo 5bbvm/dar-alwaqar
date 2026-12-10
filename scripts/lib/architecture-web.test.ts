@@ -87,14 +87,25 @@ describe('apps/web structure (D-100)', () => {
     ]);
   });
 
-  it.each(['apps/web/src/app/theme.css', 'apps/web/src/ui/logo.svg', 'apps/web/src/ui/x/y.css'])(
-    'rejects the asset %s outside ui/*.css',
+  it.each(['apps/web/src/ui/fonts/waqar-arabic-400.woff2', 'apps/web/src/ui/fonts/OFL.txt'])(
+    'accepts the font file %s',
     (path) => {
-      expect(check({ [path]: '' })).toEqual([
-        `${path}: only ui/*.css may sit beside the code under apps/web/src (D-100) (D-062)`,
-      ]);
+      expect(check({ [path]: '' })).toEqual([]);
     },
   );
+
+  it.each([
+    'apps/web/src/app/theme.css',
+    'apps/web/src/ui/logo.svg',
+    'apps/web/src/ui/x/y.css',
+    'apps/web/src/ui/fonts/x.ttf',
+    'apps/web/src/ui/fonts/LICENSE.txt',
+    'apps/web/src/ui/font.woff2',
+  ])('rejects the asset %s outside ui/*.css and the font', (path) => {
+    expect(check({ [path]: '' })).toEqual([
+      `${path}: only ui/*.css and the font in ui/fonts/ may sit under apps/web/src (D-100) (D-062)`,
+    ]);
+  });
 
   it.each([
     [

@@ -213,7 +213,7 @@ export function PasswordChangeScreen({
             block
             busy={busy}
             busyLabel={strings.passwordChange.submitting}
-            disabled={current === '' || waiting}
+            disabled={current === '' || waiting || leaving}
           >
             {strings.passwordChange.reauthSubmit}
           </Button>
@@ -274,7 +274,7 @@ export function PasswordChangeScreen({
             block
             busy={busy}
             busyLabel={strings.passwordChange.submitting}
-            disabled={password === '' || confirm === '' || waiting}
+            disabled={password === '' || confirm === '' || waiting || leaving}
           >
             {strings.passwordChange.submit}
           </Button>

@@ -10,7 +10,9 @@ export type Session =
   | { readonly status: 'failed'; readonly requestId: string | undefined; readonly offline: boolean }
   /** Signed out. `notice` is set only when a session that was in use ended (design S24). */
   | { readonly status: 'signedOut'; readonly notice: string | undefined }
-  | { readonly status: 'signedIn'; readonly user: CurrentUser };
+  | { readonly status: 'signedIn'; readonly user: CurrentUser }
+  /** Signed out or switching role: the page is being replaced, and shows nothing personal. */
+  | { readonly status: 'leaving' };
 
 type Listener = () => void;
 
@@ -66,6 +68,7 @@ export function requiredPath(session: Session, path: string): string | null {
   switch (session.status) {
     case 'loading':
     case 'failed':
+    case 'leaving':
       return null;
     case 'signedOut':
       return path === LOGIN_PATH ? null : LOGIN_PATH;

@@ -15,6 +15,8 @@ export interface BrowserEnv {
   /** Leaves the current document for `path`, so nothing of the previous page stays in memory. */
   readonly replace: (path: string) => void;
   readonly reload: () => void;
+  /** False when the browser knows it is offline (a reload would land on its offline page). */
+  readonly online: () => boolean;
   /** Tells the other tabs that the session changed; they reload (S8). */
   readonly broadcast: () => void;
   readonly rememberRole: (role: Role) => void;
@@ -68,6 +70,7 @@ export function createBrowserEnv(win: BrowserWindow): BrowserEnv {
   const env: BrowserEnv = {
     replace: (path) => win.location.replace(path),
     reload: () => win.location.reload(),
+    online: () => win.navigator.onLine !== false,
     broadcast: () => channel?.postMessage('changed'),
     rememberRole: (role) => {
       if (role === 'admin') env.forgetRole();

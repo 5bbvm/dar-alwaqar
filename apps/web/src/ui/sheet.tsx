@@ -10,18 +10,21 @@ import { X } from './icons.ts';
 export function Sheet({
   title,
   onClose,
+  busy = false,
   children,
 }: {
   readonly title: string;
   /** The sheet is open while mounted; closing asks the owner to unmount it. */
   readonly onClose: () => void;
+  /** While the sheet's action runs, it stays open, so the action's outcome is seen. */
+  readonly busy?: boolean;
   readonly children: ReactNode;
 }) {
   return (
     <Dialog.Root
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !busy) onClose();
       }}
     >
       <Dialog.Portal>

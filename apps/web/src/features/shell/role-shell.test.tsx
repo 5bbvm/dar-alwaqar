@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import axe from 'axe-core';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { CurrentUser } from '../../platform/api/client.ts';
@@ -219,6 +220,33 @@ describe('the account sheet', () => {
     );
   });
 
+  it('stays open while sign-out runs, so its outcome is seen', async () => {
+    setup(ParentLayout);
+    const dialog = await open();
+    await click(within(dialog).getByRole('button', { name: strings.shell.signOut }));
+    await click(within(dialog).getByRole('button', { name: strings.shell.signOut }));
+    await click(within(dialog).getByRole('button', { name: strings.shell.close }));
+    await act(async () => {
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+    });
+    expect(screen.getByRole('dialog')).toBe(dialog);
+  });
+
+  it('marks the account button as opening a dialog, and whether it is open', async () => {
+    setup(ParentLayout);
+    const button = screen.getByRole('button', { name: strings.shell.account });
+    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    await open();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('isolates the name’s direction from the text around it', async () => {
+    setup(ParentLayout);
+    const dialog = await open();
+    expect(within(dialog).getByText(USER.fullName as string).tagName).toBe('BDI');
+  });
+
   it('closes on Esc', async () => {
     setup(ParentLayout);
     const dialog = await open();
@@ -257,5 +285,43 @@ describe('the role sheet', () => {
     expect(within(dialog).getByRole('alert').textContent).toBe(strings.shell.roleSwitchDenied);
     await click(within(dialog).getByRole('button', { name: strings.roles.student }));
     expect(onSwitchRole).toHaveBeenLastCalledWith('student');
+  });
+});
+
+describe('the admin layout audit (plan S1: no e2e reaches admin before T0.7b)', () => {
+  const ADMIN: Partial<CurrentUser> = { activeRole: 'admin', roles: ['admin', 'teacher'] };
+
+  it('has no axe violation in the shell, the «المزيد» page or the role sheet', async () => {
+    const { history } = setup(AdminLayout, { user: ADMIN });
+    // Rules that need a real layout engine are left to the e2e audit (P4).
+    const options: axe.RunOptions = {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+      rules: { 'color-contrast': { enabled: false } },
+    };
+    const audit = async () => (await axe.run(document.body, options)).violations.map((v) => v.id);
+    expect(await audit()).toEqual([]);
+    await act(async () => history.push('/more'));
+    expect(await audit()).toEqual([]);
+    await click(screen.getByRole('button', { name: new RegExp(strings.roles.admin) }));
+    await screen.findByRole('dialog');
+    expect(await audit()).toEqual([]);
+  });
+
+  it('gives every control a 44 px minimum target (D-063)', () => {
+    setup(AdminLayout, { user: ADMIN });
+    // happy-dom does not compute Tailwind's CSS, so the sizing classes are the evidence here; the
+    // e2e audit measures the rendered boxes for the other roles (P4).
+    const controls = [...document.querySelectorAll('a, button')];
+    expect(controls.length).toBeGreaterThan(10);
+    for (const control of controls) {
+      const classes = control.getAttribute('class') ?? '';
+      expect(classes, control.textContent ?? '').toMatch(/\b(min-h-11|size-11)\b/);
+    }
+  });
+
+  it('names the role chip by its visible role first (WCAG 2.5.3)', () => {
+    setup(AdminLayout, { user: ADMIN });
+    const chip = screen.getByRole('button', { name: new RegExp(`^${strings.roles.admin}`) });
+    expect(chip.getAttribute('aria-haspopup')).toBe('dialog');
   });
 });

@@ -2,16 +2,15 @@
 import { type Destination, RoleShell } from '../../features/shell/role-shell.tsx';
 import type { RoleLayoutProps } from '../../features/shell/types.ts';
 import { strings } from '../../platform/i18n/strings.ts';
-import { CalendarDays, ClipboardCheck } from '../../ui/icons.ts';
 
 const DESTINATIONS: readonly Destination[] = [
   {
     path: '/',
     label: strings.tabs.sessions,
-    icon: CalendarDays,
+    icon: 'sessions',
     empty: strings.empty.teacherSessions,
   },
-  { path: '/exams', label: strings.tabs.exams, icon: ClipboardCheck, empty: strings.empty.exams },
+  { path: '/exams', label: strings.tabs.exams, icon: 'exams', empty: strings.empty.exams },
 ];
 
 export default function TeacherLayout(props: RoleLayoutProps) {

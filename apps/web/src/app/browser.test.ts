@@ -19,10 +19,12 @@ function fakeWindow({
   storage = new Map<string, string>(),
   broadcast = true,
   storageThrows = false,
+  onLine = true,
 }: {
   storage?: Map<string, string>;
   broadcast?: boolean;
   storageThrows?: boolean;
+  onLine?: boolean;
 } = {}) {
   const listeners = new Map<string, (event: unknown) => void>();
   const history = {
@@ -45,6 +47,7 @@ function fakeWindow({
   const win = {
     history,
     location,
+    navigator: { onLine },
     addEventListener: (type: string, listener: (event: unknown) => void) => {
       listeners.set(type, listener);
     },
@@ -73,6 +76,11 @@ describe('createBrowserEnv', () => {
     env.reload();
     expect(location.replace).toHaveBeenCalledWith('/login');
     expect(location.reload).toHaveBeenCalledOnce();
+  });
+
+  it('knows when the browser is offline', () => {
+    expect(createBrowserEnv(fakeWindow().win).online()).toBe(true);
+    expect(createBrowserEnv(fakeWindow({ onLine: false }).win).online()).toBe(false);
   });
 
   it('tells other tabs about a session change, and reloads when told (S8)', () => {

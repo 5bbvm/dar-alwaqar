@@ -45,6 +45,7 @@ export function AccountSheet({
     <Sheet
       title={confirming ? strings.shell.signOutConfirm : strings.shell.account}
       onClose={onClose}
+      busy={busy}
     >
       {confirming ? (
         <>
@@ -71,7 +72,9 @@ export function AccountSheet({
         <>
           <div>
             {user.fullName === null ? null : (
-              <p className="text-base font-semibold">{user.fullName}</p>
+              <p className="text-base font-semibold">
+                <bdi>{user.fullName}</bdi>
+              </p>
             )}
             <p className="text-sm text-ink-muted">{strings.roles[user.activeRole]}</p>
           </div>
@@ -106,7 +109,7 @@ export function RoleSheet({
   };
 
   return (
-    <Sheet title={strings.shell.switchTo} onClose={onClose}>
+    <Sheet title={strings.shell.switchTo} onClose={onClose} busy={pending !== null}>
       <Message message={message} />
       <ul className="flex flex-col gap-2">
         {others.map((role) => (

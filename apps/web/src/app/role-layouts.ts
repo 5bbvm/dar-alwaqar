@@ -3,6 +3,7 @@
 import type { Role } from '@dar-alwaqar/shared';
 import type { ComponentType } from 'react';
 import type { RoleLayoutProps } from '../features/shell/types.ts';
+import { loadChunk } from '../platform/pwa/chunk.ts';
 
 export interface LayoutModule {
   readonly default: ComponentType<RoleLayoutProps>;
@@ -19,13 +20,13 @@ export const roleLayouts: LayoutLoaders = {
 
 /**
  * Wraps each loader so it fetches once: an early start from the role hint and the later render
- * share one request. A failed load is forgotten, so a retry fetches again.
+ * share one request. A failed load is a ChunkLoadError and is forgotten, so a retry fetches again.
  */
 export function shareLoads(loaders: LayoutLoaders): LayoutLoaders {
   const shared = (load: () => Promise<LayoutModule>) => {
     let pending: Promise<LayoutModule> | undefined;
     return () => {
-      pending ??= load().catch((error: unknown) => {
+      pending ??= loadChunk(load).catch((error: unknown) => {
         pending = undefined;
         throw error;
       });

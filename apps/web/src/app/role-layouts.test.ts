@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ChunkLoadError } from '../platform/pwa/chunk.ts';
 import { type LayoutLoaders, type LayoutModule, roleLayouts, shareLoads } from './role-layouts.ts';
 
 const MODULE: LayoutModule = { default: () => null };
@@ -11,13 +12,13 @@ describe('shareLoads', () => {
     expect(admin).toHaveBeenCalledOnce();
   });
 
-  it('forgets a failed load, so a retry fetches again', async () => {
+  it('reports a failed load as a ChunkLoadError and forgets it, so a retry fetches again', async () => {
     const teacher = vi
       .fn<() => Promise<LayoutModule>>()
       .mockRejectedValueOnce(new Error('chunk'))
       .mockResolvedValueOnce(MODULE);
     const shared = shareLoads({ ...roleLayouts, teacher });
-    await expect(shared.teacher()).rejects.toThrow('chunk');
+    await expect(shared.teacher()).rejects.toBeInstanceOf(ChunkLoadError);
     await expect(shared.teacher()).resolves.toBe(MODULE);
     expect(teacher).toHaveBeenCalledTimes(2);
   });

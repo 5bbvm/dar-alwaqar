@@ -1,26 +1,108 @@
 // The role shell (T0.7 design §3, §4, §5.3, V5, V6, V10): the app bar, the tabs or the rail, and
 // one page per destination. Each role's layout supplies its destinations; T0.7 shows an empty state
 // on each, and the real screens arrive with their tickets.
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
+import {
+  Component,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { strings } from '../../platform/i18n/strings.ts';
+import { loadChunk } from '../../platform/pwa/chunk.ts';
 import { Link, usePath, useRouter } from '../../platform/router/react.tsx';
+import { Button } from '../../ui/button.tsx';
 import { EmptyState } from '../../ui/empty-state.tsx';
 import { Icon, type IconGlyph } from '../../ui/icon.tsx';
-import { Bell, ChevronDown, Ellipsis, User } from '../../ui/icons.ts';
+import {
+  Award,
+  Bell,
+  BookOpen,
+  CalendarDays,
+  ChartColumn,
+  ChevronDown,
+  ClipboardCheck,
+  Ellipsis,
+  House,
+  LayoutGrid,
+  Megaphone,
+  Phone,
+  Settings,
+  User,
+  Users,
+} from '../../ui/icons.ts';
+import { InlineAlert } from '../../ui/inline-alert.tsx';
 import type { RoleLayoutProps } from './types.ts';
 
-// The sheets and the Dialog behind them load on the first open (D-101 item 1).
-const AccountSheet = lazy(() =>
-  import('./sheets.tsx').then((module) => ({ default: module.AccountSheet })),
-);
-const RoleSheet = lazy(() =>
-  import('./sheets.tsx').then((module) => ({ default: module.RoleSheet })),
-);
+/**
+ * Every destination icon, named here so they all travel in the shell's chunk instead of one tiny
+ * chunk per icon shared between roles (review of 55463b2).
+ */
+const DESTINATION_ICONS = {
+  home: House,
+  record: BookOpen,
+  results: Award,
+  contact: Phone,
+  sessions: CalendarDays,
+  exams: ClipboardCheck,
+  sections: LayoutGrid,
+  people: Users,
+  reports: ChartColumn,
+  announcements: Megaphone,
+  settings: Settings,
+} as const satisfies Record<string, IconGlyph>;
+
+export type DestinationIcon = keyof typeof DESTINATION_ICONS;
+
+/** The sheets and the Dialog behind them load on the first open (D-101 item 1). */
+const loadSheets = () => loadChunk(() => import('./sheets.tsx'));
+
+/** Fresh lazy components per attempt: a failed lazy keeps its error, so a retry needs new ones. */
+function useSheets(attempt: number) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each attempt makes new components.
+  return useMemo(
+    () => ({
+      Account: lazy(() => loadSheets().then((module) => ({ default: module.AccountSheet }))),
+      Role: lazy(() => loadSheets().then((module) => ({ default: module.RoleSheet }))),
+    }),
+    [attempt],
+  );
+}
+
+/** A sheet that failed to load: a message with a retry, never a page reload. */
+class SheetBoundary extends Component<
+  { readonly onRetry: () => void; readonly onDismiss: () => void; readonly children: ReactNode },
+  { readonly failed: boolean }
+> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override render(): ReactNode {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex flex-col gap-2 rounded-card bg-surface-raised p-3 shadow-card lg:bottom-8">
+        <InlineAlert tone="error">{strings.errors.offline}</InlineAlert>
+        <div className="flex gap-2">
+          <Button onClick={this.props.onRetry}>{strings.errors.retry}</Button>
+          <Button variant="secondary" onClick={this.props.onDismiss}>
+            {strings.shell.cancel}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+}
 
 export interface Destination {
   readonly path: string;
   readonly label: string;
-  readonly icon: IconGlyph;
+  readonly icon: DestinationIcon;
   /** The page's content; in T0.7 an empty state line. */
   readonly empty: string;
 }
@@ -41,7 +123,7 @@ export const INBOX_PATH = '/inbox';
 export const MORE_PATH = '/more';
 
 const TAB_LINK =
-  'flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs text-ink-muted aria-[current=page]:font-semibold aria-[current=page]:text-primary';
+  'flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-sm text-ink-muted aria-[current=page]:font-semibold aria-[current=page]:text-primary';
 
 function TabLink({
   to,
@@ -84,6 +166,8 @@ export function RoleShell({
   const accountRef = useRef<HTMLButtonElement>(null);
   const roleRef = useRef<HTMLButtonElement>(null);
   const [sheet, setSheet] = useState<'account' | 'role' | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const sheets = useSheets(attempt);
 
   useEffect(() => {
     onLoaded();
@@ -121,7 +205,7 @@ export function RoleShell({
                       to={destination.path}
                       className="flex min-h-11 items-center gap-3 border-b border-line py-2 text-base"
                     >
-                      <Icon icon={destination.icon} />
+                      <Icon icon={DESTINATION_ICONS[destination.icon]} />
                       {destination.label}
                     </Link>
                   </li>
@@ -132,7 +216,7 @@ export function RoleShell({
         : {
             title: (current ?? destinations[0])?.label ?? '',
             body: (
-              <EmptyState icon={(current ?? destinations[0])?.icon ?? Bell}>
+              <EmptyState icon={DESTINATION_ICONS[(current ?? destinations[0])?.icon ?? 'home']}>
                 {(current ?? destinations[0])?.empty}
               </EmptyState>
             ),
@@ -161,7 +245,7 @@ export function RoleShell({
               aria-current={destination.path === path ? 'page' : undefined}
               className="flex min-h-11 items-center gap-3 rounded-card px-3 text-base text-ink-muted aria-[current=page]:bg-surface aria-[current=page]:font-semibold aria-[current=page]:text-primary"
             >
-              <Icon icon={destination.icon} />
+              <Icon icon={DESTINATION_ICONS[destination.icon]} />
               {destination.label}
             </Link>
           ))}
@@ -179,10 +263,12 @@ export function RoleShell({
               <button
                 ref={roleRef}
                 type="button"
+                aria-label={`${roleLabel}، ${strings.shell.changeRole}`}
+                aria-haspopup="dialog"
+                aria-expanded={sheet === 'role'}
                 onClick={() => setSheet('role')}
                 className="inline-flex min-h-11 items-center gap-1 rounded-full border border-line-strong px-3 text-sm"
               >
-                <span className="sr-only">{strings.shell.changeRole}: </span>
                 {roleLabel}
                 <Icon icon={ChevronDown} size={16} />
               </button>
@@ -203,6 +289,8 @@ export function RoleShell({
               ref={accountRef}
               type="button"
               aria-label={strings.shell.account}
+              aria-haspopup="dialog"
+              aria-expanded={sheet === 'account'}
               onClick={() => setSheet('account')}
               className="inline-flex size-11 items-center justify-center rounded-full bg-primary text-base font-semibold text-primary-ink"
             >
@@ -219,7 +307,7 @@ export function RoleShell({
                   key={destination.path}
                   to={destination.path}
                   label={destination.label}
-                  icon={destination.icon}
+                  icon={DESTINATION_ICONS[destination.icon]}
                   current={destination.path === path}
                 />
               ))}
@@ -243,7 +331,7 @@ export function RoleShell({
               key={destination.path}
               to={destination.path}
               label={destination.label}
-              icon={destination.icon}
+              icon={DESTINATION_ICONS[destination.icon]}
               current={destination.path === path}
             />
           ))}
@@ -257,22 +345,28 @@ export function RoleShell({
           ) : null}
         </nav>
       </div>
-      <Suspense fallback={null}>
-        {sheet === 'account' ? (
-          <AccountSheet
-            user={user}
-            onSignOut={onSignOut}
-            onClose={closeSheet(accountRef.current)}
-          />
-        ) : null}
-        {sheet === 'role' ? (
-          <RoleSheet
-            user={user}
-            onSwitchRole={onSwitchRole}
-            onClose={closeSheet(roleRef.current)}
-          />
-        ) : null}
-      </Suspense>
+      <SheetBoundary
+        key={attempt}
+        onRetry={() => setAttempt((value) => value + 1)}
+        onDismiss={() => setSheet(null)}
+      >
+        <Suspense fallback={null}>
+          {sheet === 'account' ? (
+            <sheets.Account
+              user={user}
+              onSignOut={onSignOut}
+              onClose={closeSheet(accountRef.current)}
+            />
+          ) : null}
+          {sheet === 'role' ? (
+            <sheets.Role
+              user={user}
+              onSwitchRole={onSwitchRole}
+              onClose={closeSheet(roleRef.current)}
+            />
+          ) : null}
+        </Suspense>
+      </SheetBoundary>
     </div>
   );
 }

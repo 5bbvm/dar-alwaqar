@@ -5,9 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { RoleLayoutProps } from '../features/shell/types.ts';
 import type { Api, ApiResult, CurrentUser } from '../platform/api/client.ts';
 import { strings } from '../platform/i18n/strings.ts';
+import { ChunkLoadError } from '../platform/pwa/chunk.ts';
 import { createMemoryHistory } from '../testing/memory-history.ts';
 import { App, type AppServices, signOut, startSession, switchRole } from './app.tsx';
-import type { BrowserEnv } from './browser.ts';
+import { type BrowserEnv, type BrowserWindow, createBrowserEnv } from './browser.ts';
 import type { LayoutLoaders, LayoutModule } from './role-layouts.ts';
 import { createSessionStore } from './session.ts';
 
@@ -47,18 +48,28 @@ function FakeLayout(props: RoleLayoutProps) {
 }
 const MODULE: LayoutModule = { default: FakeLayout };
 
+/** A layout with a bug: it throws while rendering. */
+function Broken(): never {
+  throw new Error('a bug in a screen');
+}
+
 function setup({
   path = '/',
   me = ok(USER),
   layouts = {},
   hint,
   reloadOnce = true,
+  online = true,
+  lastRole,
 }: {
   path?: string;
   me?: ApiResult<CurrentUser>;
   layouts?: Partial<LayoutLoaders>;
   hint?: Role;
   reloadOnce?: boolean;
+  online?: boolean;
+  /** A real hint reader, instead of the fixed `hint`. */
+  lastRole?: () => Role | undefined;
 } = {}) {
   layoutProps = undefined;
   const session = createSessionStore();
@@ -74,10 +85,11 @@ function setup({
   const env = {
     replace: vi.fn(),
     reload: vi.fn(),
+    online: vi.fn(() => online),
     broadcast: vi.fn(),
     rememberRole: vi.fn(),
     forgetRole: vi.fn(),
-    lastRole: vi.fn(() => hint),
+    lastRole: vi.fn(lastRole ?? (() => hint)),
     reloadOnce: vi.fn(() => reloadOnce),
     clearReloadMarker: vi.fn(),
   } satisfies BrowserEnv;
@@ -236,27 +248,62 @@ describe('the session gate', () => {
 });
 
 describe('the role layout load', () => {
-  it('reloads once when the layout fails to load (S7)', async () => {
-    const { start, env } = setup({
-      layouts: { parent: vi.fn(async () => Promise.reject(new Error('chunk'))) },
-    });
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const chunkFailure = () =>
+    vi.fn(async (): Promise<LayoutModule> => Promise.reject(new ChunkLoadError(new Error('404'))));
+  const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+  it('reloads once when the layout fails to download (S7)', async () => {
+    const { start, env } = setup({ layouts: { parent: chunkFailure() } });
+    quiet();
     await start();
-    await screen.findByText((_, element) => element?.getAttribute('aria-busy') === 'true');
-    expect(env.reloadOnce).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(env.reloadOnce).toHaveBeenCalledOnce());
     expect(screen.queryByRole('heading', { name: strings.errorScreen.title })).toBeNull();
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
   });
 
   it('shows the error screen when the reload did not help, and reloads on retry', async () => {
-    const { start, env } = setup({
-      reloadOnce: false,
-      layouts: { parent: vi.fn(async () => Promise.reject(new Error('chunk'))) },
-    });
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { start, env } = setup({ reloadOnce: false, layouts: { parent: chunkFailure() } });
+    quiet();
     await start();
     expect(await screen.findByRole('heading', { name: strings.errorScreen.title })).toBeTruthy();
     await press(strings.errors.retry);
     expect(env.reload).toHaveBeenCalledOnce();
+  });
+
+  it('never reloads while offline: a reload would land on the browser’s offline page', async () => {
+    const { start, env } = setup({ online: false, layouts: { parent: chunkFailure() } });
+    quiet();
+    await start();
+    expect(await screen.findByRole('heading', { name: strings.errorScreen.title })).toBeTruthy();
+    expect(env.reloadOnce).not.toHaveBeenCalled();
+  });
+
+  it('never reloads for an error in a screen, so nothing can loop', async () => {
+    const { start, env } = setup({ layouts: { parent: vi.fn(async () => ({ default: Broken })) } });
+    quiet();
+    await start();
+    expect(await screen.findByRole('heading', { name: strings.errorScreen.title })).toBeTruthy();
+    expect(env.reloadOnce).not.toHaveBeenCalled();
+  });
+
+  it('never loads the admin layout from a stored admin hint (S9)', async () => {
+    const storage = new Map([['dar.lastRole', 'admin']]);
+    const win = {
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: () => undefined,
+        removeItem: () => undefined,
+      },
+      addEventListener: () => undefined,
+      location: window.location,
+      history: window.history,
+      navigator: window.navigator,
+    } as unknown as BrowserWindow;
+    const real = createBrowserEnv(win);
+    const { start, loaders } = setup({ lastRole: real.lastRole });
+    await start();
+    await screen.findByRole('heading', { name: 'layout:parent' });
+    expect(loaders.admin).not.toHaveBeenCalled();
   });
 });
 
@@ -278,7 +325,25 @@ describe('signOut', () => {
     });
     void signOut(services);
     await vi.waitFor(() => expect(env.replace).toHaveBeenCalledWith('/login'));
-    expect(session.get().status).toBe('signedIn');
+    expect(session.get().status).toBe('leaving');
+    expect(screen.queryByText(strings.errors.sessionEnded)).toBeNull();
+  });
+
+  it('shows nothing personal while the page is replaced', async () => {
+    const { start, env } = setup();
+    await start();
+    await screen.findByRole('heading', { name: 'layout:parent' });
+    await act(async () => {
+      void layoutProps?.onSignOut();
+    });
+    await vi.waitFor(() => expect(env.replace).toHaveBeenCalledWith('/login'));
+    expect(screen.queryByRole('heading', { name: 'layout:parent' })).toBeNull();
+  });
+
+  it('says the service is busy on a 503, not to check the connection', async () => {
+    const { services, api } = setup();
+    api.logout.mockResolvedValueOnce(problem(503, 'service_busy'));
+    expect(await signOut(services)).toEqual({ text: strings.errors.busy });
   });
 
   it('does not pretend to sign out when the request fails (S8)', async () => {
@@ -325,6 +390,44 @@ describe('switchRole', () => {
       expect(await switchRole(services, 'teacher')).toEqual(message);
     }
     expect(env.replace).not.toHaveBeenCalled();
+  });
+
+  it('shows nothing of the previous role while the page is replaced', async () => {
+    const { start, env } = setup();
+    await start();
+    await screen.findByRole('heading', { name: 'layout:parent' });
+    await act(async () => {
+      void layoutProps?.onSwitchRole('teacher');
+    });
+    await vi.waitFor(() => expect(env.replace).toHaveBeenCalledWith('/'));
+    expect(screen.queryByRole('heading', { name: 'layout:parent' })).toBeNull();
+  });
+
+  it('goes to the login screen with the notice when the session ended meanwhile', async () => {
+    const { start, api, session, history } = setup();
+    await start();
+    api.switchRole.mockImplementationOnce(async () => {
+      session.signal('unauthenticated');
+      return problem(401, 'unauthenticated');
+    });
+    await act(async () => {
+      await layoutProps?.onSwitchRole('teacher');
+    });
+    expect(screen.getByText(strings.errors.sessionEnded)).toBeTruthy();
+    expect(history.path()).toBe('/login');
+  });
+
+  it('goes to the forced change when the answer says a password change is due', async () => {
+    const { start, api, session } = setup();
+    await start();
+    api.switchRole.mockImplementationOnce(async () => {
+      session.signal('password_change_required');
+      return problem(403, 'password_change_required');
+    });
+    await act(async () => {
+      await layoutProps?.onSwitchRole('teacher');
+    });
+    expect(screen.getByRole('heading', { name: strings.passwordChange.title })).toBeTruthy();
   });
 
   it('is what the layout calls', async () => {

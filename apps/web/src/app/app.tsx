@@ -18,6 +18,7 @@ import type { Wait } from '../features/auth/request-flow.ts';
 import type { RoleLayoutProps, ShellMessage } from '../features/shell/types.ts';
 import type { Api, ApiFailure, CurrentUser } from '../platform/api/client.ts';
 import { strings } from '../platform/i18n/strings.ts';
+import { ChunkLoadError } from '../platform/pwa/chunk.ts';
 import { RouterProvider, usePath } from '../platform/router/react.tsx';
 import type { RouterHistory } from '../platform/router/router.ts';
 import { ErrorScreen } from '../ui/error-screen.tsx';
@@ -94,21 +95,29 @@ export async function signOut(services: AppServices): Promise<ShellMessage> {
   const ended =
     result.ok || (result.failure.kind === 'problem' && result.failure.code === 'unauthenticated');
   if (ended) {
+    // Nothing personal stays rendered while the page is replaced (a back/forward cache snapshot).
+    session.set({ status: 'leaving' });
     env.forgetRole();
     env.broadcast();
     env.replace(LOGIN_PATH);
     return leavingPage();
   }
   session.setLeaving(false);
-  const { requestId } = failureMessage(result.failure);
+  const { failure } = result;
+  if (failure.kind === 'problem' && failure.code === 'service_busy') {
+    return { text: strings.errors.busy };
+  }
+  const { requestId } = failureMessage(failure);
   return { text: strings.shell.signOutFailed, requestId };
 }
 
 /** Switches the active role, then reloads into it (design §4, V6); other tabs reload too. */
 export async function switchRole(services: AppServices, role: Role): Promise<ShellMessage> {
-  const { api, env } = services;
+  const { api, env, session } = services;
   const result = await api.switchRole(role);
   if (result.ok) {
+    session.setLeaving(true);
+    session.set({ status: 'leaving' });
     env.rememberRole(result.data.activeRole);
     env.broadcast();
     env.replace(HOME_PATH);
@@ -126,22 +135,27 @@ interface BoundaryProps {
   readonly children: ReactNode;
 }
 
-/**
- * A role layout that failed to load: one reload fetches the current version after a deploy (S7);
- * if this page already is that reload, the error screen shows.
- */
-class LayoutBoundary extends Component<
-  BoundaryProps,
-  { readonly state: 'ok' | 'reloading' | 'failed' }
-> {
-  override state = { state: 'ok' as 'ok' | 'reloading' | 'failed' };
+type BoundaryState = { readonly state: 'ok' | 'reloading' | 'failed' };
 
-  static getDerivedStateFromError(): { state: 'reloading' } {
-    return { state: 'reloading' };
+/** Only a chunk that failed to download while online is worth the one reload. */
+const reloadable = (error: unknown, env: BrowserEnv): boolean =>
+  error instanceof ChunkLoadError && env.online();
+
+/**
+ * A role layout that failed. A chunk that failed to load gets one reload, which fetches the current
+ * version after a deploy (S7). If this page already is that reload, or the error is anything else
+ * (offline, or a bug in a screen), the error screen shows, so nothing can loop.
+ */
+class LayoutBoundary extends Component<BoundaryProps, BoundaryState> {
+  override state: BoundaryState = { state: 'ok' };
+
+  static getDerivedStateFromError(): BoundaryState {
+    return { state: 'failed' };
   }
 
-  override componentDidCatch(): void {
-    this.setState({ state: this.props.env.reloadOnce() ? 'reloading' : 'failed' });
+  override componentDidCatch(error: unknown): void {
+    const { env } = this.props;
+    if (reloadable(error, env) && env.reloadOnce()) this.setState({ state: 'reloading' });
   }
 
   override render(): ReactNode {
@@ -192,6 +206,8 @@ function Gate({ services }: { readonly services: AppServices }) {
   switch (session.status) {
     case 'loading':
       return <Skeleton />;
+    case 'leaving':
+      return <div aria-busy="true" className="min-h-dvh" />;
     case 'failed':
       return (
         <ErrorScreen onRetry={() => void startSession(services)} requestId={session.requestId} />

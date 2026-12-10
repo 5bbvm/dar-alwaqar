@@ -23,7 +23,10 @@ export interface Table {
   readonly data: Uint8Array;
 }
 
-function readTables(font: Uint8Array): { readonly flavor: number; readonly tables: Table[] } {
+export function readSfntTables(font: Uint8Array): {
+  readonly flavor: number;
+  readonly tables: Table[];
+} {
   if (font.length < 12) throw new FontError('not a font');
   const view = new DataView(font.buffer, font.byteOffset, font.byteLength);
   const flavor = view.getUint32(0);
@@ -92,7 +95,7 @@ function writeTables(flavor: number, input: readonly Table[]): Uint8Array {
 
 /** The Windows Unicode English names of an sfnt font, by name ID. */
 export function readNames(font: Uint8Array): Map<number, string> {
-  const name = readTables(font).tables.find((table) => table.tag === 'name');
+  const name = readSfntTables(font).tables.find((table) => table.tag === 'name');
   if (name === undefined) throw new FontError('no name table');
   return readNameTable(name.data);
 }
@@ -239,7 +242,7 @@ export function appNames(
 
 /** Replaces the font's name table with the app's names for `style`. */
 export function renameFont(font: Uint8Array, style: 'Regular' | 'SemiBold'): Uint8Array {
-  const { flavor, tables } = readTables(font);
+  const { flavor, tables } = readSfntTables(font);
   const names = appNames(readNames(font), style);
   const data = buildNameTable(names);
   return writeTables(

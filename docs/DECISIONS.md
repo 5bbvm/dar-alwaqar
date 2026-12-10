@@ -917,12 +917,13 @@ All the recommendations in the T0.7 report were approved.
      - raising the cap.
 2. **Font: IBM Plex Sans Arabic 1.1.0 was downloaded.** The file is `ibm-plex-sans-arabic.zip`, 3,898,251 bytes, SHA-256 `f03915581aea37d82792c188b08064023a73494d679b8e19f85f5971db714013`, from the official release.
    - Subset (`apps/web/scripts/subset-font.ts`) to standard Arabic, Western digits and the punctuation the copy uses: 27.4 KB (400) and 29.1 KB (600), within the approved ~30 KB per weight.
-   - **Not yet committed: an open question.** The OFL makes a subset a Modified Version, so the Reserved Font Name "Plex" must not be used for it (OFL-FAQ 2.6, 3.1, 5.3). That means a new internal and CSS name ("Waqar Arabic" is the slot name in the tokens).
-   - The font's designer field names individuals, and the repository may not hold names of individuals. The licence itself requires the copyright notice and the licence text. Whether to drop that field is the maintainer's call.
+   - The OFL makes a subset a Modified Version, so the Reserved Font Name "Plex" must not be used for it (OFL-FAQ 2.6, 3.1, 5.3). The subset is renamed "Waqar Arabic", in the font's name table and in CSS.
+   - **Name fields (maintainer, option (a)):** the subset drops the designer and other individual-name fields, which the OFL does not require and the repository may not hold (D-036). It keeps IBM's copyright notice, which names no individual, and the full OFL text is committed beside the files. A test fails if the licence file is missing or "Plex" appears in the subset's names.
 3. **The admin MFA screens move to a new ticket, T0.7b,** with its own design for approval. The client-drawn TOTP QR code and the real-browser vectors through Chromium's virtual authenticator that the T0.5b design assigned to T0.7 move with them; they are moved, not dropped. Until T0.7b, the admin step shows a neutral holding screen.
    - **Consequence:** once T0.5b merges, no admin can sign in to the web app until T0.7b, so T0.7b comes before Phase 1.
 4. **Installability is proven by automated checks in T0.7.** The install on real Android and iOS phones and the manual TalkBack and VoiceOver pass move to staging, as T0.8 acceptance items. This changes ROADMAP's T0.7 acceptance.
 5. **Browser error reporting is deferred to T0.8** (ARCHITECTURE §Operations). Until then nothing leaves the browser; the error screen shows the request ID.
 6. **Provisional copy** (strings outside the approved design, such as the admin holding screen, the logout-failure message, and the messages for some problem codes) ships marked provisional and is shown in the batch report for approval.
+7. **The forced-change screen keeps its quiet sign-out link** (an addition to design §5.2 that V6 already listed; approved by the maintainer on 2026-12-10). A failed sign-out there shows its error on that screen.
 
 **Revert:** item 1 re-adds the router library when the budget allows. The rest revert with their tickets.

@@ -1,4 +1,5 @@
-// The agreed structure (D-062): placement and import rules over every project's src.
+// The agreed structure (D-062): placement and import rules over every project's src, and over the
+// web app's tooling folders (D-100).
 // Usage: node scripts/check-architecture.ts   (part of `pnpm check`)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -61,6 +62,17 @@ for (const group of ['apps', 'packages']) {
     }
     for (const file of sources) files.set(file, readFileSync(file, 'utf8'));
   }
+}
+
+// The web app's tooling folders are checked too (T0.7 plan S14); e2e/ may not exist yet.
+for (const dir of ['apps/web/scripts', 'apps/web/e2e']) {
+  const tooling: string[] = [];
+  try {
+    walk(dir, tooling);
+  } catch {
+    continue;
+  }
+  for (const file of tooling) files.set(file, readFileSync(file, 'utf8'));
 }
 
 // The API's migrations folder has its own placement rule (D-072); only names matter there.

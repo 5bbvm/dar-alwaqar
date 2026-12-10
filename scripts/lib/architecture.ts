@@ -204,12 +204,74 @@ export function moduleCycles(edges: ReadonlyMap<string, ReadonlySet<string>>): s
   return cycles;
 }
 
+/** The web app's tooling folders (T0.7 plan S14): build scripts, and the end-to-end tests. */
+const WEB_TOOLING = ['apps/web/scripts/', 'apps/web/e2e/'] as const;
+/** The one source file the end-to-end tests may read, to assert the copy (S14). */
+const E2E_SHARED_FILE = 'apps/web/src/platform/i18n/strings.ts';
+/** Non-code files the build scripts keep: the icons' source drawings. */
+const WEB_SCRIPT_ASSET = /^apps\/web\/scripts\/icon\/[a-z0-9-]+\.svg$/;
+
+/**
+ * The tooling rules (S14): only TypeScript (and the icon sources), relative imports that stay in
+ * their own folder (the end-to-end tests may also read the strings), Node built-ins, and packages
+ * the web app or the root declares. Neither folder is shipped, so devDependencies are allowed.
+ */
+function checkWebTooling(
+  file: string,
+  source: string,
+  input: ArchitectureInput,
+  add: (specifier: string, rule: string) => void,
+): void {
+  const folder = WEB_TOOLING.find((prefix) => file.startsWith(prefix)) as string;
+  if (!file.endsWith('.ts')) {
+    if (!WEB_SCRIPT_ASSET.test(file)) {
+      add('', `only .ts files may sit under ${folder} (and icon/*.svg under apps/web/scripts/)`);
+    }
+    return;
+  }
+  const web = input.projects.find((project) => project.dir === 'apps/web');
+  const scan = scanImports(source, { jsx: false });
+  for (const error of scan.errors) add(`line ${error.line}`, error.message);
+  for (const { specifier, kind } of scan.imports) {
+    if (kind === 'url') continue; // a file path in Node, as in tests
+    if (specifier.startsWith('./') || specifier.startsWith('../')) {
+      const target = posix.normalize(posix.join(posix.dirname(file), specifier));
+      const shared = folder === 'apps/web/e2e/' && target === E2E_SHARED_FILE;
+      if (!target.startsWith(folder) && !shared) {
+        add(specifier, `imports from ${folder} stay in ${folder} (S14)`);
+      } else if (!input.files.has(target)) {
+        add(specifier, 'relative import does not name an existing file (with its extension)');
+      } else if (TEST_FILE.test(target)) {
+        add(specifier, 'test files are never imported');
+      }
+      continue;
+    }
+    if (specifier.startsWith('node:')) continue;
+    if (specifier.startsWith('cloudflare:') || /^(?:[#~/]|@\/|[A-Za-z]:)/.test(specifier)) {
+      add(specifier, 'path aliases, absolute paths and cloudflare:* are not allowed');
+      continue;
+    }
+    const name = packageName(specifier);
+    const declared =
+      web?.dependencies.has(name) === true ||
+      web?.devDependencies?.has(name) === true ||
+      input.rootDevDependencies.has(name);
+    if (!declared) add(specifier, `package ${name} is not declared in apps/web/package.json`);
+  }
+}
+
 export function checkArchitecture(input: ArchitectureInput): Violation[] {
   const violations: Violation[] = [];
   const moduleEdges = new Map<string, Set<string>>();
   const workspace = new Map(input.projects.map((project) => [project.name, project]));
 
   for (const [file, source] of [...input.files].sort(([a], [b]) => a.localeCompare(b))) {
+    if (WEB_TOOLING.some((prefix) => file.startsWith(prefix))) {
+      checkWebTooling(file, source, input, (specifier, rule) => {
+        violations.push({ file, specifier, rule });
+      });
+      continue;
+    }
     if (file.startsWith(MIGRATIONS_DIR)) {
       if (!MIGRATION_ENTRY.test(file.slice(MIGRATIONS_DIR.length))) {
         violations.push({

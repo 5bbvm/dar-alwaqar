@@ -100,12 +100,29 @@ function setup({
     student: vi.fn(async () => MODULE),
     ...layouts,
   };
+  const pwaListeners = new Set<() => void>();
+  let updatePending = false;
+  const pwa = {
+    pending: () => updatePending,
+    subscribe: (listener: () => void) => {
+      pwaListeners.add(listener);
+      return () => pwaListeners.delete(listener);
+    },
+    applyIfPending: vi.fn(),
+    forgetRoleChunks: vi.fn(async () => undefined),
+    /** Test only: a new version became ready. */
+    announce: () => {
+      updatePending = true;
+      for (const listener of pwaListeners) listener();
+    },
+  };
   const services: AppServices = {
     session,
     history,
     api,
     env,
     layouts: loaders,
+    pwa,
     wait: async () => undefined,
   };
   const start = async () => {
@@ -114,7 +131,7 @@ function setup({
     });
   };
   render(<App services={services} />);
-  return { services, session, history, api, env, loaders, start };
+  return { services, session, history, api, env, loaders, start, pwa };
 }
 
 const press = async (name: string) => {
@@ -322,6 +339,17 @@ describe('the role layout load', () => {
   });
 });
 
+describe('the update notice (V8)', () => {
+  it('says once that a new version is ready, on any screen', async () => {
+    const { start, pwa } = setup({ me: problem(401, 'unauthenticated') });
+    await start();
+    expect(screen.queryByText(strings.pwa.updateReady)).toBeNull();
+    act(() => pwa.announce());
+    expect(await screen.findByText(strings.pwa.updateReady)).toBeTruthy();
+    expect(screen.getAllByText(strings.pwa.updateReady)).toHaveLength(1);
+  });
+});
+
 describe('signOut', () => {
   it('forgets the role, tells the other tabs and replaces the page', async () => {
     const { services, env } = setup();
@@ -329,6 +357,26 @@ describe('signOut', () => {
     await vi.waitFor(() => expect(env.replace).toHaveBeenCalledWith('/login'));
     expect(env.forgetRole).toHaveBeenCalledOnce();
     expect(env.broadcast).toHaveBeenCalledOnce();
+  });
+
+  it('removes the cached role code before the page is replaced (shared phones)', async () => {
+    const { services, env, pwa } = setup();
+    let release = (): void => undefined;
+    pwa.forgetRoleChunks.mockImplementationOnce(
+      () => new Promise<undefined>((resolve) => (release = () => resolve(undefined))),
+    );
+    void signOut(services);
+    await vi.waitFor(() => expect(pwa.forgetRoleChunks).toHaveBeenCalledOnce());
+    expect(env.replace).not.toHaveBeenCalled();
+    release();
+    await vi.waitFor(() => expect(env.replace).toHaveBeenCalledWith('/login'));
+  });
+
+  it('keeps the cached code when sign-out fails', async () => {
+    const { services, api, pwa } = setup();
+    api.logout.mockResolvedValueOnce(offline());
+    await signOut(services);
+    expect(pwa.forgetRoleChunks).not.toHaveBeenCalled();
   });
 
   it('treats a 401 as signed out, without routing in-app meanwhile', async () => {

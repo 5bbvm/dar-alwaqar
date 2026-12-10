@@ -866,7 +866,7 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
   - Only `ui` imports `@base-ui/react` and `lucide-react`.
   - Nothing imports `testing/`, the entry or a test file, except tests.
 - **The import scanner reads JSX** in `.tsx` files: tags, attribute strings and text are skipped; every `{ … }` is code, so an import there is still found. Type parameters (`<T,>`, `<T extends …>`, `<T>(`) are read as code, not JSX. Closing tags must match their opening name, and skipped text may never contain `import`, `export` or `require`; anything else it cannot follow fails closed. `import.meta.glob` is refused, and in web runtime code `new URL('<path>', import.meta.url)` is checked like an import (P1 review).
-- **Two TypeScript projects for the web app:** `tsconfig.json` (browser code) and `tsconfig.node.json` (build scripts, Node tests, `vite.config.ts`). The node project sets `moduleDetection: "auto"` only so the ambient `scripts/subset-font-module.d.ts` declaration stays global.
+- **Three TypeScript projects for the web app:** `tsconfig.json` (browser code), `tsconfig.node.json` (build scripts, Node tests, `vite.config.ts` and `vite.sw.config.ts`) and `tsconfig.sw.json` (the service worker). The node project sets `moduleDetection: "auto"` only so the ambient `scripts/subset-font-module.d.ts` declaration stays global.
 - **Web devDependencies are for tests only:** runtime web code may import only `dependencies`; tests and `testing/` may also use devDependencies and the root's. Web tests are placed like their code, and `platform/pwa/constants.ts`, the one file the service worker may import, imports nothing.
 - **Source rules** (`scripts/check-web-source.ts`, part of `pnpm hygiene`):
   - no emoji in the UI (the D-091 condition);
@@ -888,14 +888,34 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
   - Biome parses Tailwind's directives (`css.parser.tailwindDirectives`).
 - **Coverage:**
   - The web thresholds are the API's: 90% for lines, functions and statements, 85% for branches (D-048).
-  - `main.tsx` is excluded and covered end to end; the service-worker listener shim will be too, when it lands in P3.
+  - `main.tsx` and the service-worker listener shim `sw/sw.ts` are excluded and covered end to end; every decision of the worker is in `sw/routing.ts`, which is covered.
 - **Strings:**
   - `platform/i18n/strings.ts` is the one catalogue.
   - `ProblemCode` and `PasswordIssueCode` from `@dar-alwaqar/shared` map to strings through exhaustive switches.
   - A code from the wire is narrowed first; an unknown one (a newer server) gets the generic message.
   - Strings that the approved design does not contain are marked "provisional" in the catalogue and listed in the batch report for approval.
 
-**Revert:** each item reverts on its own. The structure rules go with `architecture-web.ts`.
+- **The service worker** (T0.7 plan P3.3, R6, S12, S13):
+  - **Build:** a second Vite configuration, `vite.sw.config.ts`, runs after the app's build in the web `build` script. It writes only `dist/sw.js`, as one self-contained file at a stable name, and leaves the app's files and the Vite manifest alone. It reads that manifest for the precache list (`scripts/lib/precache.ts`). The list holds `/` and the entry's static closure, never a dynamic import, so no role chunk is in it. The version is a hash of that list and of `index.html`, so `sw.js` changes exactly when a deploy changes the app.
+  - **Types:** a third TypeScript project, `tsconfig.sw.json` (the WebWorker library), covers `sw/` and `platform/pwa/constants.ts`.
+  - **Rules:**
+    - The worker never answers the API, another origin or anything but GET.
+    - Navigations go to the network first. The cached shell answers only when the network fails, and the app then shows its error screen (no offline mode).
+    - Hashed files are served cache-first. A file fetched on first use is kept in a per-version runtime cache.
+    - Only a 200 `basic` response that is not HTML is stored. The app's not-found fallback answers a missing `/assets/*` file with `200 text/html`, so this rule keeps a page from ever being cached as a script.
+    - Install checks every shell file before storing any.
+    - A new version waits. The app shows «يتوفّر تحديث» and lets the new version take over at the next in-app navigation, then reloads. Only a change the page asked for reloads it.
+    - Sign-out deletes the runtime caches (role code) before the page is replaced, with a one-second limit.
+  - **Trusted Types:** `platform/pwa/register.ts` creates the one `dar-sw` policy once per page. The policy accepts only the literal `/sw.js`. Without Trusted Types, the plain address is used.
+  - **Verified** in headless Chrome under the CSP:
+    - the worker installs, precaches exactly the shell, and takes control after a reload;
+    - offline, a navigation gets the shell;
+    - `/api` is never cached;
+    - no policy or CSP violation was reported.
+
+    The Claude app's browser pane refuses service-worker scripts ("An unknown error occurred when fetching the script"), a limit of that embedded browser that Chrome does not show. The pane did confirm that Trusted Types refuse a plain-string registration and any other policy name.
+  - **Still open (R6):** the sinks used when a role's code loads lazily (dynamic `import()` and module preload) are checked in the P4 end-to-end tests, which can sign in a non-admin account. Until then R6 is not marked verified.
+    **Revert:** each item reverts on its own. The structure rules go with `architecture-web.ts`.
 
 ## D-101: The maintainer's answers on T0.7 (T3, decided by the maintainer on 2026-12-10)
 

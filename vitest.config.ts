@@ -101,6 +101,8 @@ export default defineConfig({
         '**/*.test.{ts,tsx}',
         // The web entry only mounts the app; the end-to-end tests cover it (D-100).
         'apps/web/src/main.tsx',
+        // The service worker's listener shim; its decisions are in sw/routing.ts, which is covered.
+        'apps/web/src/sw/sw.ts',
         // The Worker entry is a shim covered by the startup test, which runs it in workerd.
         'apps/api/src/index.ts',
         // Generated (D-059).

@@ -19,6 +19,7 @@ import type { RoleLayoutProps, ShellMessage } from '../features/shell/types.ts';
 import type { Api, ApiFailure, CurrentUser } from '../platform/api/client.ts';
 import { strings } from '../platform/i18n/strings.ts';
 import { ChunkLoadError } from '../platform/pwa/chunk.ts';
+import type { PwaUpdates } from '../platform/pwa/register.ts';
 import { RouterProvider, usePath } from '../platform/router/react.tsx';
 import type { RouterHistory } from '../platform/router/router.ts';
 import { ErrorScreen } from '../ui/error-screen.tsx';
@@ -34,6 +35,8 @@ export interface AppServices {
   readonly api: Api;
   readonly env: BrowserEnv;
   readonly layouts: LayoutLoaders;
+  /** The service worker's updates and cached code (plan P3.3). */
+  readonly pwa: PwaUpdates;
   /** The auth screens' wait before a silent retry; replaced in tests. */
   readonly wait?: Wait;
 }
@@ -89,7 +92,7 @@ function failureMessage(failure: ApiFailure): ShellMessage {
  * show the previous user's page (design V6). On failure nothing pretends to sign out (S8).
  */
 export async function signOut(services: AppServices): Promise<ShellMessage> {
-  const { api, session, env } = services;
+  const { api, session, env, pwa } = services;
   session.setLeaving(true);
   const result = await api.logout();
   const ended =
@@ -99,6 +102,8 @@ export async function signOut(services: AppServices): Promise<ShellMessage> {
     session.set({ status: 'leaving' });
     env.forgetRole();
     env.broadcast();
+    // The next person on a shared phone does not inherit this role's cached code.
+    await pwa.forgetRoleChunks();
     env.replace(LOGIN_PATH);
     return leavingPage();
   }
@@ -207,6 +212,13 @@ function Gate({ services }: { readonly services: AppServices }) {
   useEffect(() => {
     if (target !== null) history.replace(target);
   }, [target, history]);
+
+  // A new version is waiting: say so once; it takes over at the next navigation (V8).
+  const { pwa } = services;
+  const updateReady = useSyncExternalStore(pwa.subscribe, pwa.pending);
+  useEffect(() => {
+    if (updateReady) toast(strings.pwa.updateReady);
+  }, [updateReady, toast]);
 
   switch (session.status) {
     case 'loading':

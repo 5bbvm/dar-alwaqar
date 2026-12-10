@@ -123,6 +123,10 @@ export const strings = {
     announcements: 'ستظهر هنا الإعلانات.',
     settings: 'ستظهر هنا إعدادات المركز.',
   },
+  pwa: {
+    // The design's notice (V8); a new version takes over at the next in-app navigation.
+    updateReady: 'يتوفّر تحديث',
+  },
   roles: {
     // provisional: neutral labels for the role chip and the role sheet.
     admin: 'الإدارة',

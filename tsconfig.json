@@ -23,6 +23,9 @@
       "path": "./apps/web/tsconfig.node.json"
     },
     {
+      "path": "./apps/web/tsconfig.sw.json"
+    },
+    {
       "path": "./tsconfig.tooling.json"
     }
   ]

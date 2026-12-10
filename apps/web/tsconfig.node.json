@@ -8,5 +8,5 @@
     "outDir": ".tsbuild/node",
     "moduleDetection": "auto"
   },
-  "include": ["scripts", "src/**/*.node.test.ts", "vite.config.ts"]
+  "include": ["scripts", "src/**/*.node.test.ts", "vite.config.ts", "vite.sw.config.ts"]
 }

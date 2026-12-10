@@ -69,6 +69,9 @@ describe('a sheet that fails to load', () => {
     await press(strings.shell.cancel);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('button', { name: strings.errors.retry })).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: strings.shell.account }),
+    );
 
     // Opening again tries again; it fails once more, and the retry then loads the sheet.
     await press(strings.shell.account);

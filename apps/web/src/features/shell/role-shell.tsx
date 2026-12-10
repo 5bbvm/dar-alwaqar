@@ -388,9 +388,12 @@ export function RoleShell({
         onChunkFailure={onChunkFailure}
         onRetry={() => setAttempt((value) => value + 1)}
         onDismiss={() => {
-          // A new attempt resets the boundary, so the panel goes and the next open loads again.
+          // A new attempt resets the boundary, so the panel goes and the next open loads again;
+          // focus returns to the control that opened the sheet.
+          const trigger = sheet === 'role' ? roleRef.current : accountRef.current;
           setSheet(null);
           setAttempt((value) => value + 1);
+          trigger?.focus();
         }}
       >
         <Suspense fallback={null}>

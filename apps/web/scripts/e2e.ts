@@ -1,0 +1,131 @@
+// Usage: pnpm e2e [playwright args]   (after `pnpm build`; part of `pnpm check`)
+// Runs the end-to-end tests against the built app, served with the real API by `wrangler dev` on a
+// fresh local database (T0.7 plan P4.2, S2). Everything the run writes (the database, the
+// synthetic accounts' credentials, the Worker's settings, Playwright's output) lives in one new
+// private temporary folder, deleted at the end whatever happens. The API is run as a program,
+// never imported, so the apps stay separate.
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { createConnection } from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  CREDENTIALS_FILE,
+  devEnv,
+  E2E_PORT,
+  E2E_PROBE,
+  STATE_VARIABLE,
+  stopCommand,
+} from './lib/e2e-run.ts';
+
+const web = fileURLToPath(new URL('..', import.meta.url));
+const api = join(web, '..', 'api');
+const READY_TIMEOUT_MS = 60_000;
+
+const portInUse = (): Promise<boolean> =>
+  new Promise((resolve) => {
+    const socket = createConnection({ host: '127.0.0.1', port: E2E_PORT });
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once('error', () => resolve(false));
+  });
+
+async function waitUntilReady(server: ChildProcess): Promise<void> {
+  const deadline = Date.now() + READY_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if (server.exitCode !== null) throw new Error('the server stopped while starting');
+    try {
+      if ((await fetch(E2E_PROBE, { signal: AbortSignal.timeout(2_000) })).ok) return;
+    } catch {
+      // not listening yet
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`the server was not ready within ${READY_TIMEOUT_MS / 1000} s`);
+}
+
+function stop(server: ChildProcess): void {
+  if (server.pid === undefined || server.exitCode !== null) return;
+  const command = stopCommand(process.platform, server.pid);
+  try {
+    if (command.kind === 'taskkill') execFileSync('taskkill', command.args, { stdio: 'ignore' });
+    else process.kill(command.pid, 'SIGTERM');
+  } catch {
+    // already gone
+  }
+}
+
+if (!existsSync(join(web, 'dist', 'index.html'))) {
+  process.stderr.write('e2e: apps/web/dist not found. Run `pnpm build` first.\n');
+  process.exit(1);
+}
+if (await portInUse()) {
+  process.stderr.write(`e2e: port ${E2E_PORT} is in use; stop the other server first.\n`);
+  process.exit(1);
+}
+
+const folder = mkdtempSync(join(tmpdir(), 'dar-alwaqar-e2e-'));
+let server: ChildProcess | undefined;
+let status = 1;
+try {
+  const env = join(folder, 'dev.env');
+  writeFileSync(env, devEnv(), { mode: 0o600 });
+  const state = join(folder, 'state');
+  execFileSync(
+    process.execPath,
+    ['scripts/e2e-seed.ts', '--persist-to', state, '--out', join(folder, CREDENTIALS_FILE)],
+    { cwd: api, stdio: 'inherit' },
+  );
+
+  const wrangler = join(
+    dirname(createRequire(join(api, 'package.json')).resolve('wrangler')),
+    '..',
+    'bin',
+    'wrangler.js',
+  );
+  server = spawn(
+    process.execPath,
+    [
+      wrangler,
+      'dev',
+      '--persist-to',
+      state,
+      '--env-file',
+      env,
+      '--port',
+      String(E2E_PORT),
+      '--ip',
+      '127.0.0.1',
+      '--show-interactive-dev-session=false',
+    ],
+    {
+      cwd: api,
+      // Its own process group on Linux, so stopping it stops workerd too.
+      detached: process.platform !== 'win32',
+      stdio: ['ignore', 'ignore', 'inherit'],
+      env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+    },
+  );
+  await waitUntilReady(server);
+
+  const playwright = join(
+    dirname(createRequire(join(web, 'package.json')).resolve('@playwright/test/package.json')),
+    'cli.js',
+  );
+  const run = spawn(process.execPath, [playwright, 'test', ...process.argv.slice(2)], {
+    cwd: web,
+    stdio: 'inherit',
+    env: { ...process.env, [STATE_VARIABLE]: folder },
+  });
+  status = await new Promise<number>((resolve) => run.once('exit', (code) => resolve(code ?? 1)));
+} catch (error) {
+  process.stderr.write(`e2e: ${error instanceof Error ? error.message : String(error)}\n`);
+} finally {
+  if (server !== undefined) stop(server);
+  rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+}
+process.exitCode = status;

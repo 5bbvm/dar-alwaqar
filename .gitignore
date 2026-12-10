@@ -27,3 +27,7 @@ Thumbs.db
 !.vscode/extensions.json
 .idea/
 *.log
+
+# Playwright output, in case a run is started outside pnpm e2e (which writes to a temporary folder)
+test-results/
+playwright-report/

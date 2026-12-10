@@ -17,6 +17,7 @@ The product and engineering rules live in [`docs/`](docs/):
 | Node.js  | 26 LTS (from `.node-version`)        | A version manager that reads `.node-version`, such as [fnm](https://github.com/Schniz/fnm) with `--use-on-cd`, so other projects keep their own Node version                                                                                |
 | pnpm     | 12.23.0 (pinned in `packageManager`) | `npm install -g pnpm@12.23.0`                                                                                                                                                                                                               |
 | gitleaks | 8.30.1                               | Download from the [v8.30.1 release](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1), verify the SHA-256 against `gitleaks_8.30.1_checksums.txt`, extract it outside the repository and put it on `PATH` (or set `GITLEAKS_BIN`). |
+| Chrome   | Current stable                       | The end-to-end tests (`pnpm e2e`, part of `pnpm check`) drive the installed Google Chrome, so Playwright downloads no browser.                                                                                                              |
 
 ## Getting started
 

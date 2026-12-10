@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build && vite build --config vite.sw.config.ts"
+    "build": "vite build && vite build --config vite.sw.config.ts",
+    "e2e": "node scripts/e2e.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

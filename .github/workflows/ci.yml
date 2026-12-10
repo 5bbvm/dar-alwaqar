@@ -60,6 +60,9 @@ jobs:
           range="$(node scripts/check-ci-messages.ts range)"
           echo "CHECK_AUTHORS_RANGE=$range" >> "$GITHUB_ENV"
 
+      # The end-to-end tests drive the runner's installed Chrome, which floats (D-100, plan S22).
+      - name: Show the Chrome version the end-to-end tests use
+        run: google-chrome --version
       - name: Run the project-wide check
         run: pnpm check
 

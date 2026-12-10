@@ -82,17 +82,13 @@ describe('InstallCard (design §5.4, V7, V10)', () => {
 });
 
 describe('the collapsed card on the login screen (V7)', () => {
-  it.each(['ios', 'in-app'] as const)(
-    'shows for %s, collapsed, with the guidance inside',
-    (kind) => {
-      const { container } = render(<InstallCard install={fakeInstall(kind)} collapsed />);
-      const details = container.querySelector('details');
-      expect(details?.open).toBe(false);
-      expect(screen.getByText(copy.title).tagName).toBe('SUMMARY');
-    },
-  );
+  it('shows on iOS, collapsed, with the guidance inside', () => {
+    const { container } = render(<InstallCard install={fakeInstall('ios')} collapsed />);
+    expect(container.querySelector('details')?.open).toBe(false);
+    expect(screen.getByText(copy.title).tagName).toBe('SUMMARY');
+  });
 
-  it.each(['prompt', 'manual', 'none'] as const)('shows nothing for %s', (kind) => {
+  it.each(['prompt', 'manual', 'in-app', 'none'] as const)('shows nothing for %s', (kind) => {
     render(<InstallCard install={fakeInstall(kind)} collapsed />);
     expect(card()).toBeNull();
   });

@@ -26,8 +26,22 @@ function table(tables: ReadonlyMap<string, Uint8Array>, tag: string): DataView {
   return new DataView(data.buffer, data.byteOffset, data.byteLength);
 }
 
+/** Runs a reader, reporting a read past the end of a table as a FontError, not a RangeError. */
+function bounded<T>(read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof RangeError) throw new FontError('truncated font data');
+    throw error;
+  }
+}
+
 /** The glyph ID of `codePoint` from the Windows Unicode BMP (format 4) cmap subtable. */
 export function glyphId(cmap: DataView, codePoint: number): number {
+  return bounded(() => readGlyphId(cmap, codePoint));
+}
+
+function readGlyphId(cmap: DataView, codePoint: number): number {
   const count = cmap.getUint16(2);
   for (let index = 0; index < count; index += 1) {
     const record = 4 + index * 8;
@@ -57,6 +71,10 @@ export function glyphId(cmap: DataView, codePoint: number): number {
 
 /** The outline of `codePoint` in an sfnt TrueType font. */
 export function glyphOutline(font: Uint8Array, codePoint: number): GlyphOutline {
+  return bounded(() => readGlyphOutline(font, codePoint));
+}
+
+function readGlyphOutline(font: Uint8Array, codePoint: number): GlyphOutline {
   const tables = new Map(readSfntTables(font).tables.map(({ tag, data }) => [tag, data]));
   const id = glyphId(table(tables, 'cmap'), codePoint);
   if (id === 0) throw new FontError(`no glyph for U+${codePoint.toString(16).toUpperCase()}`);

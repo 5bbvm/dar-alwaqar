@@ -1,6 +1,5 @@
 // The service worker (T0.7 plan P3.3): wires the worker's events to routing.ts, which holds every
 // decision and is tested. Built on its own by vite.sw.config.ts, which injects the two constants.
-import { SKIP_WAITING } from '../platform/pwa/constants.ts';
 import {
   type Caches,
   handleAsset,
@@ -8,6 +7,7 @@ import {
   precache,
   route,
   shellCache,
+  shouldSkipWaiting,
   staleCaches,
 } from './routing.ts';
 
@@ -26,7 +26,7 @@ const cacheApi: Caches = {
     await (await caches.open(name)).put(request, response);
   },
 };
-const network = (request: Request): Promise<Response> => fetch(request);
+const network = (request: Request, init?: RequestInit): Promise<Response> => fetch(request, init);
 
 self.addEventListener('install', (event) => {
   // No skipWaiting here: a new version waits until the page asks (V8).
@@ -41,14 +41,20 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((names) => Promise.all(staleCaches(names, VERSION).map((name) => caches.delete(name)))),
+    Promise.all([
+      caches
+        .keys()
+        .then((names) =>
+          Promise.all(staleCaches(names, VERSION).map((name) => caches.delete(name))),
+        ),
+      // Navigations start while the worker wakes, so a cold worker adds no delay (review P3 item 7).
+      self.registration.navigationPreload?.enable(),
+    ]),
   );
 });
 
 self.addEventListener('message', (event) => {
-  if (event.origin === self.location.origin && event.data === SKIP_WAITING) {
+  if (shouldSkipWaiting(event.origin, event.data, self.location.origin)) {
     void self.skipWaiting();
   }
 });
@@ -57,7 +63,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   switch (route(request, self.location.origin)) {
     case 'navigate':
-      event.respondWith(handleNavigate(request, VERSION, network, cacheApi));
+      event.respondWith(handleNavigate(request, VERSION, network, cacheApi, event.preloadResponse));
       return;
     case 'asset':
       event.respondWith(handleAsset(request, VERSION, network, cacheApi));

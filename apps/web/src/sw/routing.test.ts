@@ -8,6 +8,7 @@ import {
   route,
   runtimeCache,
   shellCache,
+  shouldSkipWaiting,
   staleCaches,
 } from './routing.ts';
 
@@ -51,9 +52,10 @@ describe('route (the routing table)', () => {
   });
 });
 
-const response = (status: number, type: string, contentType?: string) => ({
+const response = (status: number, type: string, contentType?: string, redirected = false) => ({
   status,
   type,
+  redirected,
   headers: new Headers(contentType === undefined ? {} : { 'content-type': contentType }),
 });
 
@@ -71,6 +73,7 @@ describe('cacheable (what may be stored)', () => {
     ['a CORS answer', response(200, 'cors', 'text/javascript')],
     ['a partial answer', response(206, 'basic', 'font/woff2')],
     ['a redirect', response(301, 'basic')],
+    ['a followed redirect', response(200, 'basic', 'text/javascript', true)],
     ['an error', response(404, 'basic', 'text/javascript')],
     ['a server error', response(500, 'basic')],
   ])('refuses %s', (_, candidate) => {
@@ -120,11 +123,21 @@ function memoryCaches(seed: Record<string, Record<string, Response>> = {}) {
   return { caches, store };
 }
 
-const typed = (body: string, contentType: string, status = 200) => {
+const typed = (body: string, contentType: string, status = 200, redirected = false) => {
   const value = new Response(body, { status, headers: { 'content-type': contentType } });
   Object.defineProperty(value, 'type', { value: 'basic' });
+  Object.defineProperty(value, 'redirected', { value: redirected });
   return value;
 };
+
+describe('shouldSkipWaiting (the update flow)', () => {
+  it('takes over only on this app’s own message', () => {
+    expect(shouldSkipWaiting(ORIGIN, 'dar-skip-waiting', ORIGIN)).toBe(true);
+    expect(shouldSkipWaiting('https://evil.example.test', 'dar-skip-waiting', ORIGIN)).toBe(false);
+    expect(shouldSkipWaiting(ORIGIN, 'skip', ORIGIN)).toBe(false);
+    expect(shouldSkipWaiting(ORIGIN, { type: 'dar-skip-waiting' }, ORIGIN)).toBe(false);
+  });
+});
 
 describe('handleNavigate (network first)', () => {
   const request = new Request(`${ORIGIN}/students`);
@@ -149,6 +162,27 @@ describe('handleNavigate (network first)', () => {
       throw new TypeError('Failed to fetch');
     };
     expect(await handleNavigate(request, 'v', offline, caches)).toBe(shell);
+  });
+
+  it('uses the navigation preload when the browser made one', async () => {
+    const { caches } = memoryCaches();
+    const preloaded = typed('preloaded', 'text/html');
+    const network = vi.fn<(request: Request) => Promise<Response>>();
+    expect(await handleNavigate(request, 'v', network, caches, Promise.resolve(preloaded))).toBe(
+      preloaded,
+    );
+    expect(network).not.toHaveBeenCalled();
+    const fetched = typed('fetched', 'text/html');
+    expect(
+      await handleNavigate(request, 'v', async () => fetched, caches, Promise.resolve(undefined)),
+    ).toBe(fetched);
+  });
+
+  it('falls back to the shell when the preload fails offline', async () => {
+    const shell = typed('shell', 'text/html');
+    const { caches } = memoryCaches({ [shellCache('v')]: { [`${ORIGIN}/`]: shell } });
+    const preload = Promise.reject(new TypeError('Failed to fetch'));
+    expect(await handleNavigate(request, 'v', vi.fn(), caches, preload)).toBe(shell);
   });
 
   it('rethrows the network failure when there is no shell', async () => {
@@ -186,10 +220,12 @@ describe('handleAsset (cache first)', () => {
     expect(await handleAsset(new Request(url), 'v', async () => fresh, caches)).toBe(fresh);
   });
 
-  it('keeps a file fetched on first use in this version’s runtime cache', async () => {
+  it('keeps a file fetched on first use in this version’s runtime cache, past the HTTP cache', async () => {
     const { caches, store } = memoryCaches();
     const fetched = typed('chunk', 'text/javascript');
-    expect(await handleAsset(new Request(url), 'v', async () => fetched, caches)).toBe(fetched);
+    const network = vi.fn(async (_: Request, __?: RequestInit) => fetched);
+    expect(await handleAsset(new Request(url), 'v', network, caches)).toBe(fetched);
+    expect(network).toHaveBeenCalledWith(expect.any(Request), { cache: 'no-store' });
     expect(await store.get(runtimeCache('v'))?.get(url)?.text()).toBe('chunk');
     expect(await fetched.text()).toBe('chunk');
   });
@@ -249,10 +285,13 @@ describe('precache (install)', () => {
     expect(store).not.toHaveBeenCalled();
   });
 
-  it('fails the install when the shell itself is not a complete answer', async () => {
-    files['/'] = () => typed('busy', 'text/html', 503);
+  it.each([
+    ['an error', () => typed('busy', 'text/html', 503), '503'],
+    ['a redirected copy', () => typed('<!doctype html>', 'text/html', 200, true), '200'],
+  ])('fails the install when the shell is %s', async (_, answer, status) => {
+    files['/'] = answer;
     const store = vi.fn(async () => undefined);
-    await expect(precache(['/'], serve, store)).rejects.toThrow('precache: / answered 503');
+    await expect(precache(['/'], serve, store)).rejects.toThrow(`precache: / answered ${status}`);
     expect(store).not.toHaveBeenCalled();
   });
 });

@@ -77,6 +77,12 @@ describe('glyphId', () => {
     expect(() => glyphId(view(cmap([], [], [1, 0])), 0x41)).toThrow('no Windows Unicode cmap');
     expect(() => glyphId(view(cmap([], [], [3, 1], 12)), 0x41)).toThrow('not format 4');
   });
+
+  it('reports a truncated cmap as a font error', () => {
+    const cut = view(cmap([], [], [3, 1])).buffer.slice(0, 10);
+    expect(() => glyphId(new DataView(cut), 0x41)).toThrow('truncated font data');
+    expect(() => glyphId(new DataView(new ArrayBuffer(2)), 0x41)).toThrow(FontError);
+  });
 });
 
 /** An sfnt with cmap, head, loca and glyf; `glyphs` are the raw glyf records after glyph 0. */
@@ -177,6 +183,13 @@ describe('glyphOutline', () => {
     expect(() => glyphOutline(font([new Uint8Array(0)]), 0x41)).toThrow('the glyph is empty');
     const composite = bytes([16, 0xffff], u16(0), u16(0), u16(0), u16(0));
     expect(() => glyphOutline(font([composite]), 0x41)).toThrow('composite');
+  });
+
+  it('reports a glyph cut short as a font error', () => {
+    // One contour whose end-point list is missing.
+    expect(() =>
+      glyphOutline(font([bytes([16, 1], u16(0), u16(0), u16(0), u16(0))]), 0x41),
+    ).toThrow('truncated font data');
   });
 
   it('refuses a font without the tables it needs', () => {

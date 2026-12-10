@@ -5,6 +5,7 @@ import {
   CACHE_PREFIX,
   RUNTIME_CACHE_PREFIX,
   SHELL_CACHE_PREFIX,
+  SKIP_WAITING,
 } from '../platform/pwa/constants.ts';
 
 /** The shell's address. `/index.html` is never used, so there is one cached copy (S13). */
@@ -38,16 +39,18 @@ export function route(request: RequestInfo, origin: string): Route {
 export interface ResponseInfo {
   readonly status: number;
   readonly type: string;
+  /** True when fetch followed a redirect: the answer then shows as a 200 from the final URL. */
+  readonly redirected: boolean;
   readonly headers: { get(name: string): string | null };
 }
 
 /**
- * Only a complete same-origin answer is kept: status 200 and type `basic` (never opaque, never a
- * redirect, never a partial response). An asset answered with HTML is the app's not-found
+ * Only a complete same-origin answer is kept: status 200 and type `basic`, not reached through a
+ * redirect (never opaque, never a partial response). An asset answered with HTML is the app's not-found
  * fallback for a file that does not exist, and caching it would serve a page as a script.
  */
 export function cacheable(response: ResponseInfo): boolean {
-  if (response.status !== 200 || response.type !== 'basic') return false;
+  if (!isShell(response)) return false;
   const type = response.headers.get('content-type') ?? '';
   return !type.toLowerCase().startsWith('text/html');
 }
@@ -70,21 +73,24 @@ export interface Caches {
   readonly put: (cacheName: string, request: Request, response: Response) => Promise<void>;
 }
 
-export type Fetch = (request: Request) => Promise<Response>;
+export type Fetch = (request: Request, init?: RequestInit) => Promise<Response>;
 
 /**
- * Navigations: the network first, always, so a page is never older than the server's. The cached
- * shell is the answer only when the network fails outright (offline), and it holds no data: the
- * app then shows its offline error. An HTTP error from the server is passed on unchanged.
+ * Navigations: the network first, always, so a page is never older than the server's. The request
+ * the browser started while the worker woke up (navigation preload) is used when there is one, so a
+ * cold worker adds no delay. The cached shell is the answer only when the network fails outright
+ * (offline), and it holds no data: the app then shows its offline error. An HTTP error from the
+ * server is passed on unchanged.
  */
 export async function handleNavigate(
   request: Request,
   version: string,
   fetchFn: Fetch,
   caches: Caches,
+  preload: Promise<Response | undefined> = Promise.resolve(undefined),
 ): Promise<Response> {
   try {
-    return await fetchFn(request);
+    return (await preload) ?? (await fetchFn(request));
   } catch (error) {
     const shell = await caches.match(SHELL_PATH, { cacheName: shellCache(version) });
     if (shell !== undefined) return shell;
@@ -95,7 +101,9 @@ export async function handleNavigate(
 /**
  * Hashed files never change under one name, so a cached copy is always right: cache first. A file
  * fetched on first use (a role chunk) is kept in this version's runtime cache, so only a device
- * that used a role keeps that role's code (V8). A failed put never fails the request.
+ * that used a role keeps that role's code (V8). It bypasses the HTTP cache (`no-store`), so the
+ * worker's cache holds the only copy, which sign-out deletes, and a not-found page the server once
+ * gave for a missing file is never read back from the HTTP cache. A failed put never fails the request.
  */
 export async function handleAsset(
   request: Request,
@@ -107,7 +115,7 @@ export async function handleAsset(
     (await caches.match(request, { cacheName: shellCache(version) })) ??
     (await caches.match(request, { cacheName: runtimeCache(version) }));
   if (cached !== undefined) return cached;
-  const response = await fetchFn(request);
+  const response = await fetchFn(request, { cache: 'no-store' });
   if (cacheable(response)) {
     await caches.put(runtimeCache(version), request, response.clone()).catch(() => undefined);
   }
@@ -137,7 +145,18 @@ export async function precache(
   for (const [url, response] of responses) await store(url, response);
 }
 
-/** The shell itself is HTML: it is accepted as such, but only as a complete same-origin 200. */
+/**
+ * The shell itself is HTML: it is accepted as such, but only as a complete same-origin 200 that was
+ * not redirected. A redirected copy would be refused for a navigation, so offline would fail.
+ */
 function isShell(response: ResponseInfo): boolean {
-  return response.status === 200 && response.type === 'basic';
+  return response.status === 200 && response.type === 'basic' && !response.redirected;
+}
+
+/**
+ * The update flow (V8): a waiting version takes over only when a page of this app asks with the
+ * exact message, never on a message from anywhere else.
+ */
+export function shouldSkipWaiting(origin: string, data: unknown, selfOrigin: string): boolean {
+  return origin === selfOrigin && data === SKIP_WAITING;
 }

@@ -42,7 +42,7 @@ export function InstallCard({ install, collapsed = false }: InstallCardProps) {
   const { kind, dismissed } = useSyncExternalStore(install.subscribe, install.get);
   const titleId = useId();
   if (kind === 'none' || dismissed) return null;
-  if (collapsed && kind !== 'ios' && kind !== 'in-app') return null;
+  if (collapsed && kind !== 'ios') return null;
 
   const close = (
     <button

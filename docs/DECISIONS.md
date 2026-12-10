@@ -896,16 +896,16 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
   - Strings that the approved design does not contain are marked "provisional" in the catalogue and listed in the batch report for approval.
 
 - **The service worker** (T0.7 plan P3.3, R6, S12, S13):
-  - **Build:** a second Vite configuration, `vite.sw.config.ts`, runs after the app's build in the web `build` script. It writes only `dist/sw.js`, as one self-contained file at a stable name, and leaves the app's files and the Vite manifest alone. It reads that manifest for the precache list (`scripts/lib/precache.ts`). The list holds `/` and the entry's static closure, never a dynamic import, so no role chunk is in it. The version is a hash of that list and of `index.html`, so `sw.js` changes exactly when a deploy changes the app.
+  - **Build:** a second Vite configuration, `vite.sw.config.ts`, runs after the app's build in the web `build` script. It writes only `dist/sw.js`, as one self-contained file at a stable name, and leaves the app's files and the Vite manifest alone. It reads that manifest for the precache list (`scripts/lib/precache.ts`). The list holds `/` and the entry's static closure, never a dynamic import, so no role chunk is in it. Of the fonts, only the preloaded 400 weight is in it; the 600 weight loads on first use (V8). The version is a hash of that list, of `index.html` and of the worker's own source, so `sw.js` and its cache names change whenever a deploy changes the app or the caching rules.
   - **Types:** a third TypeScript project, `tsconfig.sw.json` (the WebWorker library), covers `sw/` and `platform/pwa/constants.ts`.
   - **Rules:**
     - The worker never answers the API, another origin or anything but GET.
-    - Navigations go to the network first. The cached shell answers only when the network fails, and the app then shows its error screen (no offline mode).
-    - Hashed files are served cache-first. A file fetched on first use is kept in a per-version runtime cache.
-    - Only a 200 `basic` response that is not HTML is stored. The app's not-found fallback answers a missing `/assets/*` file with `200 text/html`, so this rule keeps a page from ever being cached as a script.
+    - Navigations go to the network first, through navigation preload, so a sleeping worker adds no delay. The cached shell answers only when the network fails, and the app then shows its error screen (no offline mode).
+    - Hashed files are served cache-first. A file fetched on first use bypasses the HTTP cache (`no-store`) and is kept in a per-version runtime cache, so that cache holds the only copy.
+    - Only a 200 `basic` response that is not HTML and was not redirected is stored. Under `wrangler dev`, a missing `/assets/*` file is answered by the not-found fallback with `200 text/html` and the one-year `immutable` header, whatever the request's fetch mode (measured with `Sec-Fetch-Mode` navigate, cors and no-cors). This rule keeps such a page from ever being cached as a script, and because misses bypass the HTTP cache, a page under the worker never reads one back. **Open (provisional):** a page the worker does not yet control (the first visit) can still store that answer in the HTTP cache for a year if a deploy's versions are split across requests. The complete fix is a Worker answer of 404 for a missing `/assets/*` file, which changes the hosting configuration and per-request cost, so it is a question for the maintainer. Deployed behaviour is a T0.8 staging blocker.
     - Install checks every shell file before storing any.
-    - A new version waits. The app shows «يتوفّر تحديث» and lets the new version take over at the next in-app navigation, then reloads. Only a change the page asked for reloads it.
-    - Sign-out deletes the runtime caches (role code) before the page is replaced, with a one-second limit.
+    - A new version waits. It takes over only on the app's own message from its own origin (`shouldSkipWaiting`, tested). The app shows «يتوفّر تحديث» and lets the new version take over at the next in-app navigation, then reloads. Only a change the page asked for reloads it.
+    - Sign-out deletes the runtime caches (role code) before the page is replaced, with a one-second limit. A session that ends by expiry leaves them; they hold public code and no personal data. Role files the browser loaded before the worker took control can remain in the HTTP cache.
   - **Trusted Types:** `platform/pwa/register.ts` creates the one `dar-sw` policy once per page. The policy accepts only the literal `/sw.js`. Without Trusted Types, the plain address is used.
   - **Verified** in headless Chrome under the CSP:
     - the worker installs, precaches exactly the shell, and takes control after a reload;
@@ -915,7 +915,8 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
 
     The Claude app's browser pane refuses service-worker scripts ("An unknown error occurred when fetching the script"), a limit of that embedded browser that Chrome does not show. The pane did confirm that Trusted Types refuse a plain-string registration and any other policy name.
   - **Still open (R6):** the sinks used when a role's code loads lazily (dynamic `import()` and module preload) are checked in the P4 end-to-end tests, which can sign in a non-admin account. Until then R6 is not marked verified.
-    **Revert:** each item reverts on its own. The structure rules go with `architecture-web.ts`.
+
+**Revert:** each item reverts on its own. The structure rules go with `architecture-web.ts`.
 
 ## D-101: The maintainer's answers on T0.7 (T3, decided by the maintainer on 2026-12-10)
 

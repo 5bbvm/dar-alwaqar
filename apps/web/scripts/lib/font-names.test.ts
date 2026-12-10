@@ -205,6 +205,15 @@ describe('readNameTable', () => {
       'name 1 is out of bounds',
     );
   });
+
+  it('refuses a truncated header, record list or storage offset', () => {
+    expect(() => readNameTable(new Uint8Array(4))).toThrow('truncated name table');
+    const cut = table([[3, 1, 0x409, 1, 4, 0]], AB).slice(0, 10);
+    expect(() => readNameTable(cut)).toThrow('truncated name records');
+    const far = table([], AB);
+    new DataView(far.buffer).setUint16(4, 0xffff);
+    expect(() => readNameTable(far)).toThrow('name storage is out of bounds');
+  });
 });
 
 describe('readWoff2Tables', () => {
@@ -243,6 +252,10 @@ describe('readWoff2Tables', () => {
     expect(() => readWoff2Tables(woff2([5], 1), identity)).toThrow('truncated table directory');
     expect(() => readWoff2Tables(woff2([5, 0x80, 1], 1), identity)).toThrow('bad UIntBase128');
     expect(() => readWoff2Tables(woff2([5, 0xff, 0xff, 0xff, 0xff, 0xff], 1), identity)).toThrow(
+      'bad UIntBase128',
+    );
+    // Five bytes that end the number but exceed 2^32 - 1.
+    expect(() => readWoff2Tables(woff2([5, 0x9f, 0xff, 0xff, 0xff, 0x7f], 1), identity)).toThrow(
       'bad UIntBase128',
     );
     const short = woff2([5, 10], 1, new Uint8Array(4));

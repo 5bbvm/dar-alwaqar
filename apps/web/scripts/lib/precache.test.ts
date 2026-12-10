@@ -8,7 +8,7 @@ const MANIFEST: ViteManifest = {
     imports: ['_shared-b.js'],
     dynamicImports: ['src/roles/admin/layout.tsx', 'src/roles/parent/layout.tsx'],
     css: ['assets/index-c.css'],
-    assets: ['assets/waqar-arabic-400-d.woff2'],
+    assets: ['assets/waqar-arabic-400-d.woff2', 'assets/waqar-arabic-600-f.woff2'],
   },
   '_shared-b.js': {
     file: 'assets/shared-b.js',
@@ -39,6 +39,10 @@ describe('precacheList (plan P3.3, V8)', () => {
     ]);
   });
 
+  it('leaves the 600 font out, to load on first use (V8)', () => {
+    expect(precacheList(MANIFEST).join(' ')).not.toContain('600');
+  });
+
   it('never lists a role layout or anything only a dynamic import reaches', () => {
     const list = precacheList(MANIFEST).join(' ');
     expect(list).not.toMatch(/layout|admin|parent|sheets/);
@@ -60,13 +64,14 @@ describe('precacheVersion', () => {
   const list = precacheList(MANIFEST);
 
   it('is stable for the same build', () => {
-    expect(precacheVersion(list, '<html>')).toBe(precacheVersion([...list], '<html>'));
-    expect(precacheVersion(list, '<html>')).toMatch(/^[0-9a-f]{16}$/);
+    expect(precacheVersion(list, '<html>', 'sw')).toBe(precacheVersion([...list], '<html>', 'sw'));
+    expect(precacheVersion(list, '<html>', 'sw')).toMatch(/^[0-9a-f]{16}$/);
   });
 
-  it('changes when a file or the page changes', () => {
-    const base = precacheVersion(list, '<html>');
-    expect(precacheVersion([...list, '/assets/x.js'], '<html>')).not.toBe(base);
-    expect(precacheVersion(list, '<html lang="ar">')).not.toBe(base);
+  it('changes when a file, the page or the worker’s own code changes', () => {
+    const base = precacheVersion(list, '<html>', 'sw');
+    expect(precacheVersion([...list, '/assets/x.js'], '<html>', 'sw')).not.toBe(base);
+    expect(precacheVersion(list, '<html lang="ar">', 'sw')).not.toBe(base);
+    expect(precacheVersion(list, '<html>', 'sw2')).not.toBe(base);
   });
 });

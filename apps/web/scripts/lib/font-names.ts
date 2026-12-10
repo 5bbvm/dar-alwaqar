@@ -133,6 +133,7 @@ export function readWoff2Tables(
       const next = byte();
       if (index === 0 && next === 0x80) throw new FontError('bad UIntBase128');
       value = value * 128 + (next & 0x7f);
+      if (value > 0xffffffff) throw new FontError('bad UIntBase128');
       if ((next & 0x80) === 0) return value;
     }
     throw new FontError('bad UIntBase128');
@@ -164,9 +165,12 @@ export function readWoff2Tables(
 
 /** The Windows Unicode English names in a `name` table, by name ID. */
 export function readNameTable(table: Uint8Array): Map<number, string> {
+  if (table.length < 6) throw new FontError('truncated name table');
   const view = new DataView(table.buffer, table.byteOffset, table.byteLength);
   const count = view.getUint16(2);
   const storage = view.getUint16(4);
+  if (6 + count * 12 > table.length) throw new FontError('truncated name records');
+  if (storage > table.length) throw new FontError('name storage is out of bounds');
   const names = new Map<number, string>();
   for (let index = 0; index < count; index += 1) {
     const record = 6 + index * 12;

@@ -5,7 +5,16 @@
     "distDir": "apps/web/dist",
     "entries": {
       "index.html": { "initialJsGzipMaxBytes": 100000 }
-    }
+    },
+    "$rolesComment": "Each role's first load: the entry plus that role's layout (T0.7 plan P4.1). Admin has its own cap; every other lazy chunk is held to lazyChunkGzipMaxBytes.",
+    "roles": [
+      { "role": "student", "layout": "src/roles/student/layout.tsx", "maxBytes": 100000 },
+      { "role": "parent", "layout": "src/roles/parent/layout.tsx", "maxBytes": 100000 },
+      { "role": "teacher", "layout": "src/roles/teacher/layout.tsx", "maxBytes": 100000 },
+      { "role": "admin", "layout": "src/roles/admin/layout.tsx", "maxBytes": 150000 }
+    ],
+    "lazyChunkGzipMaxBytes": 50000,
+    "serviceWorker": "apps/web/dist/sw.js"
   },
   "api": {
     "distDir": "apps/api/dist",

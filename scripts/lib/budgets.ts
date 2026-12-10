@@ -42,6 +42,84 @@ export function initialJsFiles(manifest: Manifest, entryKey: string): string[] {
   return [...files].filter((file) => file.endsWith('.js'));
 }
 
+/** A role's path: the entry plus the role layout (D-064, T0.7 plan P4.1). */
+export interface RoleBudget {
+  readonly role: string;
+  /** The layout's manifest key, such as `src/roles/parent/layout.tsx`. */
+  readonly layout: string;
+  readonly maxBytes: number;
+}
+
+/**
+ * The JavaScript a role's first screen needs: the entry's static closure and the layout's. Lazy
+ * parts the layout loads later (its sheets) are not counted, as for the entry.
+ */
+export function roleFiles(manifest: Manifest, entryKey: string, layoutKey: string): string[] {
+  return [
+    ...new Set([...initialJsFiles(manifest, entryKey), ...initialJsFiles(manifest, layoutKey)]),
+  ];
+}
+
+export function evaluateRole(
+  manifest: Manifest,
+  entryKey: string,
+  budget: RoleBudget,
+  readFile: (file: string) => Uint8Array,
+): BudgetResult {
+  const files = roleFiles(manifest, entryKey, budget.layout);
+  const gzipBytes = files.reduce((total, file) => total + gzipSize(readFile(file)), 0);
+  return {
+    entry: `role ${budget.role}`,
+    files,
+    gzipBytes,
+    maxBytes: budget.maxBytes,
+    ok: gzipBytes <= budget.maxBytes,
+  };
+}
+
+/** Every JavaScript chunk that is not part of the entry's first load: each is held to a cap. */
+export function lazyJsFiles(manifest: Manifest, entryKey: string): string[] {
+  const initial = new Set(initialJsFiles(manifest, entryKey));
+  const all = new Set(Object.values(manifest).map((chunk) => chunk.file));
+  return [...all].filter((file) => file.endsWith('.js') && !initial.has(file)).sort();
+}
+
+/**
+ * The isolation rules (design V8): a role layout's own chunk is never part of another role's first
+ * load, and no role layout is in the service worker's precache, so admin code reaches a phone only
+ * when an admin uses it. `swSource` is the built service worker.
+ */
+export function isolationProblems(
+  manifest: Manifest,
+  entryKey: string,
+  roles: readonly RoleBudget[],
+  swSource: string,
+): string[] {
+  const problems: string[] = [];
+  const entry = initialJsFiles(manifest, entryKey);
+  const present = roles.filter((role) => manifest[role.layout] !== undefined);
+  const closures = new Map(
+    present.map((role) => [role, roleFiles(manifest, entryKey, role.layout)] as const),
+  );
+  for (const role of roles) {
+    const own = manifest[role.layout]?.file;
+    if (own === undefined) {
+      problems.push(`role ${role.role}: ${role.layout} is not in the Vite manifest`);
+      continue;
+    }
+    if (entry.includes(own)) {
+      problems.push(`role ${role.role}: its layout is in the entry's first load`);
+    }
+    for (const [other, files] of closures) {
+      if (other !== role && files.includes(own)) {
+        problems.push(`role ${role.role}: its layout is in role ${other.role}'s first load`);
+      }
+    }
+    if (swSource.includes(own)) problems.push(`role ${role.role}: its layout is precached`);
+  }
+  return problems;
+}
+
 /** Size in bytes after gzip at maximum compression, as a CDN would serve it. */
 export function gzipSize(content: Uint8Array): number {
   return gzipSync(content, { level: 9 }).byteLength;

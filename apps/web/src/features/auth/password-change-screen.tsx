@@ -14,6 +14,8 @@ import { Icon } from '../../ui/icon.tsx';
 import { Check, Circle, X } from '../../ui/icons.ts';
 import { InlineAlert } from '../../ui/inline-alert.tsx';
 import { PasswordField } from '../../ui/password-field.tsx';
+import { RequestReference } from '../../ui/request-reference.tsx';
+import type { SessionAction, ShellMessage } from '../shell/types.ts';
 import { FormMessage } from './form-message.tsx';
 import {
   type FormError,
@@ -28,8 +30,8 @@ import {
 export interface PasswordChangeScreenProps {
   readonly api: Pick<Api, 'changePassword' | 'reauth'>;
   readonly onChanged: (user: CurrentUser) => void;
-  /** The quiet way out: sign out instead of choosing a password now. */
-  readonly onSignOut: () => void;
+  /** The quiet way out: sign out instead of choosing a password now (D-101 item 7). */
+  readonly onSignOut: SessionAction;
   readonly wait?: Wait;
 }
 
@@ -73,6 +75,8 @@ export function PasswordChangeScreen({
   const [reauthNeeded, setReauthNeeded] = useState(false);
   const [current, setCurrent] = useState('');
   const [currentError, setCurrentError] = useState<string | undefined>();
+  const [leaving, setLeaving] = useState(false);
+  const [signOutError, setSignOutError] = useState<ShellMessage | null>(null);
   const countdown = useCountdown();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -127,7 +131,7 @@ export function PasswordChangeScreen({
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || countdown.remaining > 0) return;
+    if (busy || leaving || countdown.remaining > 0) return;
     countdown.reset();
     setIssues([]);
     setFormError(null);
@@ -153,7 +157,7 @@ export function PasswordChangeScreen({
 
   const submitReauth = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || countdown.remaining > 0 || current === '') return;
+    if (busy || leaving || countdown.remaining > 0 || current === '') return;
     countdown.reset();
     setFormError(null);
     setCurrentError(undefined);
@@ -276,8 +280,25 @@ export function PasswordChangeScreen({
           </Button>
         </form>
       )}
-      <div className="mt-6 flex justify-center">
-        <Button variant="quiet" disabled={busy} onClick={onSignOut}>
+      <div className="mt-6 flex flex-col items-center gap-2">
+        {signOutError === null ? null : (
+          <InlineAlert tone="error">
+            {signOutError.text}
+            {signOutError.requestId ? <RequestReference id={signOutError.requestId} /> : null}
+          </InlineAlert>
+        )}
+        <Button
+          variant="quiet"
+          disabled={busy}
+          busy={leaving}
+          busyLabel={strings.passwordChange.signOut}
+          onClick={async () => {
+            setLeaving(true);
+            setSignOutError(null);
+            setSignOutError(await onSignOut());
+            setLeaving(false);
+          }}
+        >
           {strings.passwordChange.signOut}
         </Button>
       </div>

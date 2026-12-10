@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiFailure, ApiResult, CurrentUser } from '../../platform/api/client.ts';
 import { strings } from '../../platform/i18n/strings.ts';
+import type { ShellMessage } from '../shell/types.ts';
 import { PasswordChangeScreen } from './password-change-screen.tsx';
 
 const USER: CurrentUser = {
@@ -32,11 +33,21 @@ const problem = (
 
 const NEW = 'a long fresh phrase';
 
-function setup(changes: ApiResult<CurrentUser>[] = [], reauths: ApiResult<CurrentUser>[] = []) {
+function setup(
+  changes: ApiResult<CurrentUser>[] = [],
+  reauths: ApiResult<CurrentUser>[] = [],
+  signOuts: ShellMessage[] = [],
+) {
   const changePassword = vi.fn(async () => changes.shift() ?? OK);
   const reauth = vi.fn(async () => reauths.shift() ?? OK);
   const onChanged = vi.fn();
-  const onSignOut = vi.fn();
+  // A sign-out that succeeds replaces the page, so its promise never settles.
+  const onSignOut = vi.fn(
+    (): Promise<ShellMessage> =>
+      signOuts.length > 0
+        ? Promise.resolve(signOuts.shift() as ShellMessage)
+        : new Promise(() => undefined),
+  );
   render(
     <PasswordChangeScreen
       api={{ changePassword, reauth }}
@@ -184,9 +195,24 @@ describe('PasswordChangeScreen', () => {
     expect(screen.queryByText(strings.passwordChange.mismatch)).toBeNull();
   });
 
-  it('offers a quiet sign-out', async () => {
+  it('offers a quiet sign-out that stays busy while the page is replaced', async () => {
     const { onSignOut, press } = setup();
     await press(strings.passwordChange.signOut);
+    expect(onSignOut).toHaveBeenCalledOnce();
+    const busy = document.querySelector('button[aria-busy="true"]');
+    expect(busy?.textContent).toContain(strings.passwordChange.signOut);
+  });
+
+  it('shows a failed sign-out on the screen, with its reference', async () => {
+    const failed = { text: strings.shell.signOutFailed, requestId: 'q'.repeat(32) };
+    const { onSignOut, press, fill, changePassword } = setup([], [], [failed]);
+    await press(strings.passwordChange.signOut);
+    expect(screen.getByRole('alert').textContent).toContain(strings.shell.signOutFailed);
+    expect(screen.getByText('q'.repeat(32))).toBeTruthy();
+    // The screen is usable again: the change can still be made.
+    fill();
+    await press(strings.passwordChange.submit);
+    expect(changePassword).toHaveBeenCalledOnce();
     expect(onSignOut).toHaveBeenCalledOnce();
   });
 });

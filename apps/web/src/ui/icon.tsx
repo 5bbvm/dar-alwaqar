@@ -2,6 +2,9 @@
 // the others are not. Icons are decorative: the control around them carries the Arabic name.
 import type { LucideIcon } from 'lucide-react';
 
+/** A glyph from ui/icons.ts; features name the type through ui, never through lucide-react. */
+export type IconGlyph = LucideIcon;
+
 export function Icon({
   icon: Glyph,
   directional = false,

@@ -33,7 +33,7 @@ export const strings = {
     intro: 'كلمة المرور الحالية مؤقتة. يُرجى اختيار كلمة مرور خاصة بك.',
     newPassword: 'كلمة المرور الجديدة', // provisional
     confirm: 'تأكيد كلمة المرور', // provisional
-    submit: 'حفظ', // provisional
+    submit: 'حفظ والمتابعة',
     submitting: 'جارٍ الحفظ…', // provisional
     ruleLength: `${PASSWORD_LIMITS.minCodePoints} أحرف على الأقل`,
     ruleCommon: 'غير شائعة',
@@ -72,6 +72,56 @@ export const strings = {
     common: 'كلمة المرور شائعة وسهلة التخمين.',
     rejected: 'كلمة المرور غير مقبولة.',
     containsContext: `كلمة المرور تحتوي رمز الدخول أو اسمك أو اسم المركز أو ${DIGIT_RUN_LENGTH} أرقام متتالية أو متكررة.`,
+  },
+  errorScreen: {
+    title: 'تعذّر تحميل الصفحة',
+    body: 'يُرجى التحقّق من الاتصال ثم المحاولة مرة أخرى.',
+  },
+  shell: {
+    loading: 'جارٍ التحميل…', // provisional: the skeleton's screen-reader text
+    navigation: 'التنقّل', // provisional: the tab bar's and the rail's name
+    notifications: 'الإشعارات', // provisional: the bell's name
+    notificationsEmpty: 'ستظهر هنا الإشعارات.', // provisional
+    account: 'الحساب', // provisional: the avatar's name and the account sheet's title
+    changeRole: 'تبديل الدور', // provisional: the role chip's name, before the current role
+    switchTo: 'التبديل إلى',
+    roleSwitchDenied: 'لا يمكنك التبديل إلى هذا الدور.',
+    signOut: 'تسجيل الخروج',
+    signOutConfirm: 'تسجيل الخروج؟',
+    signOutHint: 'يلزم رمز الدخول وكلمة المرور للعودة.',
+    signOutFailed: 'تعذّر تسجيل الخروج. يُرجى التحقّق من الاتصال والمحاولة مرة أخرى.', // provisional
+    cancel: 'إلغاء',
+    close: 'إغلاق',
+    more: 'المزيد',
+  },
+  tabs: {
+    home: 'الرئيسية',
+    record: 'السجل',
+    results: 'النتائج',
+    contact: 'التواصل',
+    sessions: 'الحصص',
+    exams: 'الاختبارات',
+    sections: 'الشعب',
+    people: 'الأشخاص',
+    reports: 'التقارير',
+    announcements: 'الإعلانات',
+    settings: 'الإعدادات',
+  },
+  empty: {
+    // provisional, except studentHome (design §5.3) and teacherSessions (the approved mockup).
+    studentHome: 'ستظهر هنا واجبات الطالب.',
+    results: 'ستظهر هنا نتائج الاختبارات والشهادات.',
+    parentHome: 'ستظهر هنا واجبات الأبناء وآخر حضورهم.',
+    record: 'سيظهر هنا سجل الحفظ والحضور.',
+    contact: 'ستظهر هنا طرق التواصل مع المركز.',
+    teacherSessions: 'ستظهر هنا حصص شعبتك حسب الجدول.',
+    exams: 'ستظهر هنا الاختبارات.',
+    adminHome: 'ستظهر هنا نظرة عامة على المركز.',
+    sections: 'ستظهر هنا الشعب.',
+    people: 'سيظهر هنا الطلاب والمعلّمون وأولياء الأمور.',
+    reports: 'ستظهر هنا التقارير.',
+    announcements: 'ستظهر هنا الإعلانات.',
+    settings: 'ستظهر هنا إعدادات المركز.',
   },
   roles: {
     // provisional: neutral labels for the role chip and the role sheet.

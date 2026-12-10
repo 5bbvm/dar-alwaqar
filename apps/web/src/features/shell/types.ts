@@ -1,0 +1,24 @@
+// What the app hands a role's layout (D-100): the signed-in user and the two session actions. The
+// layout never calls the API itself, so the session rules stay in one place (app/).
+import type { Role } from '@dar-alwaqar/shared';
+import type { CurrentUser } from '../../platform/api/client.ts';
+
+/** A message for the user after a failed action, with the request ID when the server gave one. */
+export interface ShellMessage {
+  readonly text: string;
+  readonly requestId?: string | undefined;
+}
+
+/**
+ * A session action resolves with the message to show when it failed. On success the page is
+ * replaced, so it never resolves (and the control stays busy until the new page loads).
+ */
+export type SessionAction = () => Promise<ShellMessage>;
+
+export interface RoleLayoutProps {
+  readonly user: CurrentUser;
+  readonly onSignOut: SessionAction;
+  readonly onSwitchRole: (role: Role) => Promise<ShellMessage>;
+  /** Called once the layout has mounted, so a later chunk failure may reload again (S7). */
+  readonly onLoaded: () => void;
+}

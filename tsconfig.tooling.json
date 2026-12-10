@@ -11,6 +11,7 @@
     "scripts/**/*.ts",
     "vitest.config.ts",
     "apps/web/vite.config.ts",
-    "apps/web/scripts/lib/font-preload.ts"
+    "apps/web/scripts/lib/font-preload.ts",
+    "apps/web/scripts/lib/module-map.ts"
   ]
 }

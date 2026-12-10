@@ -13,6 +13,7 @@ import {
   isolationProblems,
   lazyJsFiles,
   type Manifest,
+  type ModuleMap,
   type RoleBudget,
 } from './lib/budgets.ts';
 
@@ -24,14 +25,18 @@ interface BudgetsConfig {
     roles: RoleBudget[];
     lazyChunkGzipMaxBytes: number;
     serviceWorker: string;
+    modules: string;
   };
   api: { distDir: string; bundleGzipMaxBytes: number };
 }
 
 const config = JSON.parse(readFileSync('budgets.json', 'utf8')) as BudgetsConfig;
-const missing = [config.web.manifest, config.web.serviceWorker, config.api.distDir].filter(
-  (path) => !existsSync(path),
-);
+const missing = [
+  config.web.manifest,
+  config.web.modules,
+  config.web.serviceWorker,
+  config.api.distDir,
+].filter((path) => !existsSync(path));
 if (missing.length > 0) {
   process.stderr.write(
     `Budget check: ${missing.join(', ')} not found. Run \`pnpm build\` first.\n`,
@@ -68,6 +73,7 @@ for (const file of lazyJsFiles(manifest, 'index.html')) {
 // No role's layout reaches another role's first load, the entry or the precache (design V8).
 const isolation = isolationProblems(
   manifest,
+  JSON.parse(readFileSync(config.web.modules, 'utf8')) as ModuleMap,
   'index.html',
   config.web.roles,
   readFileSync(config.web.serviceWorker, 'utf8'),

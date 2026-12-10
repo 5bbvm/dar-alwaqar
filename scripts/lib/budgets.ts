@@ -84,13 +84,29 @@ export function lazyJsFiles(manifest: Manifest, entryKey: string): string[] {
   return [...all].filter((file) => file.endsWith('.js') && !initial.has(file)).sort();
 }
 
+/** Each chunk's app source modules (apps/web/scripts/lib/module-map.ts). */
+export type ModuleMap = Record<string, readonly string[]>;
+
 /**
- * The isolation rules (design V8): a role layout's own chunk is never part of another role's first
- * load, and no role layout is in the service worker's precache, so admin code reaches a phone only
- * when an admin uses it. `swSource` is the built service worker.
+ * The chunks holding any module of a role's folder (the layout's folder, `src/roles/<role>/`),
+ * so code moved out of the layout chunk into a shared one is still traced (T0.7 plan S15).
+ */
+export function roleChunks(modules: ModuleMap, layoutKey: string): string[] {
+  const folder = layoutKey.slice(0, layoutKey.lastIndexOf('/') + 1);
+  return Object.entries(modules)
+    .filter(([, ids]) => ids.some((id) => id.startsWith(folder)))
+    .map(([file]) => file)
+    .sort();
+}
+
+/**
+ * The isolation rules (design V8, plan S15): no chunk holding a role's code is part of the entry's
+ * first load, of another role's first load, or of the service worker's precache, so admin code
+ * reaches a phone only when an admin uses it. `swSource` is the built service worker.
  */
 export function isolationProblems(
   manifest: Manifest,
+  modules: ModuleMap,
   entryKey: string,
   roles: readonly RoleBudget[],
   swSource: string,
@@ -102,20 +118,25 @@ export function isolationProblems(
     present.map((role) => [role, roleFiles(manifest, entryKey, role.layout)] as const),
   );
   for (const role of roles) {
-    const own = manifest[role.layout]?.file;
-    if (own === undefined) {
+    if (manifest[role.layout] === undefined) {
       problems.push(`role ${role.role}: ${role.layout} is not in the Vite manifest`);
       continue;
     }
-    if (entry.includes(own)) {
-      problems.push(`role ${role.role}: its layout is in the entry's first load`);
+    const owned = roleChunks(modules, role.layout);
+    if (!owned.includes(manifest[role.layout]?.file ?? '')) {
+      problems.push(`role ${role.role}: its layout chunk is not in the module map`);
     }
-    for (const [other, files] of closures) {
-      if (other !== role && files.includes(own)) {
-        problems.push(`role ${role.role}: its layout is in role ${other.role}'s first load`);
+    for (const own of owned) {
+      if (entry.includes(own)) {
+        problems.push(`role ${role.role}: ${own} is in the entry's first load`);
       }
+      for (const [other, files] of closures) {
+        if (other !== role && files.includes(own)) {
+          problems.push(`role ${role.role}: ${own} is in role ${other.role}'s first load`);
+        }
+      }
+      if (swSource.includes(own)) problems.push(`role ${role.role}: ${own} is precached`);
     }
-    if (swSource.includes(own)) problems.push(`role ${role.role}: its layout is precached`);
   }
   return problems;
 }

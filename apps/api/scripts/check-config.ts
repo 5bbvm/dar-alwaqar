@@ -1,6 +1,7 @@
 // Usage: node scripts/check-config.ts   (from apps/api; part of `pnpm check`)
 import { unstable_readConfig } from 'wrangler';
 import {
+  assetsProblems,
   configProblems,
   crossEnvironmentProblems,
   type DeployedEnvironment,
@@ -31,6 +32,7 @@ for (const env of ENVIRONMENTS) {
   resolved.set(label, config);
   report(label, [
     ...configProblems(config),
+    ...assetsProblems(config.assets),
     ...d1Check(config.d1_databases, env),
     ...(env === 'production' ? productionExposureProblems(config) : []),
     ...(env === 'staging' ? stagingExposureProblems(config) : []),

@@ -100,7 +100,7 @@ Prerequisites: Node.js 26, pnpm 12.23.0, and gitleaks 8.30.1 on `PATH` (see READ
 | `pnpm generate`                  | Regenerates `apps/api/openapi.json`, `apps/api/worker-configuration.d.ts` and `packages/api-client/src/schema.gen.ts`                                                                               |
 | `pnpm test`                      | Vitest, all projects; the API runs in workerd (D-057)                                                                                                                                               |
 | `pnpm test:coverage`             | Vitest with Istanbul and the coverage thresholds (D-048, D-057)                                                                                                                                     |
-| `pnpm build`                     | Builds every package that has a `build` script; the API's is `wrangler deploy --dry-run`, which uploads nothing                                                                                     |
+| `pnpm build`                     | Builds the web app first (the Worker serves its files), then every other package with a `build` script; the API's is `wrangler deploy --dry-run`, which uploads nothing                             |
 | `pnpm budgets`                   | Checks each web entry's initial JS and the API Worker bundle against `budgets.json` (gzip); run it after `pnpm build`                                                                               |
 | `pnpm hygiene`                   | Rejects per-file `@ts-nocheck`, disallowed commit identities (D-051, D-052, D-056), and lockfile entries that are not registry resolutions (D-054)                                                  |
 | `pnpm supply-chain`              | Proves pnpm's supply-chain refusals against a local mock registry, offline (D-054)                                                                                                                  |
@@ -110,7 +110,7 @@ Database: write a migration in `apps/api/migrations/`, then lock it with `pnpm -
 
 First admin (local database): `pnpm --filter @dar-alwaqar/api bootstrap:admin` prompts for the admin's name and gender, prints a login code and a temporary password once, and does nothing if an admin exists. Breached-password list: `pnpm --filter @dar-alwaqar/api blocklist -- <wordlist> --sha256 <hex> --source <name> --out migrations/NNNN_password_blocklist_data.sql` (D-076, D-085). Admin login stays refused until T0.5b.
 
-Run the API locally with `pnpm --filter @dar-alwaqar/api dev` (`wrangler dev`; optional overrides in `apps/api/.dev.vars`, see `.dev.vars.example`).
+Run the app and the API locally with `pnpm build`, then `pnpm --filter @dar-alwaqar/api dev` (`wrangler dev` serves the built web app and the API on one origin; optional overrides in `apps/api/.dev.vars`, see `.dev.vars.example`).
 
 **Git hooks** (installed by `pnpm install`):
 

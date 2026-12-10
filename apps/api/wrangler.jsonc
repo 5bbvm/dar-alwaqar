@@ -16,6 +16,11 @@
   "preview_urls": false,
   // D-033, D-077: twice the measured cold login CPU (about 32 ms plus overhead), in every environment.
   "limits": { "cpu_ms": 80 },
+  "assets": {
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
   // D-060: only our own structured logs; automatic invocation logs record full URLs.
   "observability": {
     "enabled": true,

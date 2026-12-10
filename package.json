@@ -16,7 +16,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "build": "pnpm -r --if-present build",
+    "build": "pnpm --filter @dar-alwaqar/web build && pnpm -r --filter !@dar-alwaqar/web --if-present build",
     "budgets": "node scripts/check-budgets.ts",
     "hygiene": "node scripts/check-ts-nocheck.ts && node scripts/check-authors.ts && node scripts/check-lockfile.ts && node scripts/check-web-source.ts",
     "supply-chain": "node scripts/verify-supply-chain.ts",

@@ -21,4 +21,9 @@ export interface RoleLayoutProps {
   readonly onSwitchRole: (role: Role) => Promise<ShellMessage>;
   /** Called once the layout has mounted, so a later chunk failure may reload again (S7). */
   readonly onLoaded: () => void;
+  /**
+   * A lazy part failed to download. Returns true when the app reloads to fetch the current version
+   * (online, and not already that reload, S7); false means the caller shows its own retry.
+   */
+  readonly onChunkFailure: () => boolean;
 }

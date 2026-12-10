@@ -12,7 +12,7 @@ import {
   useState,
 } from 'react';
 import { strings } from '../../platform/i18n/strings.ts';
-import { loadChunk } from '../../platform/pwa/chunk.ts';
+import { ChunkLoadError, loadChunk } from '../../platform/pwa/chunk.ts';
 import { Link, usePath, useRouter } from '../../platform/router/react.tsx';
 import { Button } from '../../ui/button.tsx';
 import { EmptyState } from '../../ui/empty-state.tsx';
@@ -72,30 +72,67 @@ function useSheets(attempt: number) {
   );
 }
 
-/** A sheet that failed to load: a message with a retry, never a page reload. */
+/** The panel shown when a sheet failed to load; focus moves to its retry button. */
+function SheetLoadError({
+  onRetry,
+  onDismiss,
+}: {
+  readonly onRetry: () => void;
+  readonly onDismiss: () => void;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    panelRef.current?.querySelector('button')?.focus();
+  }, []);
+  return (
+    <div
+      ref={panelRef}
+      className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex flex-col gap-2 rounded-card bg-surface-raised p-3 shadow-card lg:bottom-8"
+    >
+      <InlineAlert tone="error">
+        {strings.errorScreen.title}
+        <span className="block">{strings.errorScreen.body}</span>
+      </InlineAlert>
+      <div className="flex gap-2">
+        <Button onClick={onRetry}>{strings.errors.retry}</Button>
+        <Button variant="secondary" onClick={onDismiss}>
+          {strings.shell.cancel}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A sheet that failed to load. A chunk that failed to download while online is most likely gone
+ * after a deploy, so the app reloads once (S7); otherwise (offline, or already that reload) a
+ * message offers a retry in place. Nothing shows while the choice is made.
+ */
 class SheetBoundary extends Component<
-  { readonly onRetry: () => void; readonly onDismiss: () => void; readonly children: ReactNode },
-  { readonly failed: boolean }
+  {
+    readonly onChunkFailure: () => boolean;
+    readonly onRetry: () => void;
+    readonly onDismiss: () => void;
+    readonly children: ReactNode;
+  },
+  { readonly state: 'ok' | 'caught' | 'failed' }
 > {
-  override state = { failed: false };
+  override state: { readonly state: 'ok' | 'caught' | 'failed' } = { state: 'ok' };
 
   static getDerivedStateFromError() {
-    return { failed: true };
+    return { state: 'caught' as const };
+  }
+
+  override componentDidCatch(error: unknown): void {
+    const reloading = error instanceof ChunkLoadError && this.props.onChunkFailure();
+    if (!reloading) this.setState({ state: 'failed' });
   }
 
   override render(): ReactNode {
-    if (!this.state.failed) return this.props.children;
-    return (
-      <div className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex flex-col gap-2 rounded-card bg-surface-raised p-3 shadow-card lg:bottom-8">
-        <InlineAlert tone="error">{strings.errors.offline}</InlineAlert>
-        <div className="flex gap-2">
-          <Button onClick={this.props.onRetry}>{strings.errors.retry}</Button>
-          <Button variant="secondary" onClick={this.props.onDismiss}>
-            {strings.shell.cancel}
-          </Button>
-        </div>
-      </div>
-    );
+    const { state } = this.state;
+    if (state === 'ok') return this.props.children;
+    if (state === 'caught') return null;
+    return <SheetLoadError onRetry={this.props.onRetry} onDismiss={this.props.onDismiss} />;
   }
 }
 
@@ -156,6 +193,7 @@ export function RoleShell({
   onSignOut,
   onSwitchRole,
   onLoaded,
+  onChunkFailure,
   destinations,
   wide,
   phoneTabs = destinations.length,
@@ -347,8 +385,13 @@ export function RoleShell({
       </div>
       <SheetBoundary
         key={attempt}
+        onChunkFailure={onChunkFailure}
         onRetry={() => setAttempt((value) => value + 1)}
-        onDismiss={() => setSheet(null)}
+        onDismiss={() => {
+          // A new attempt resets the boundary, so the panel goes and the next open loads again.
+          setSheet(null);
+          setAttempt((value) => value + 1);
+        }}
       >
         <Suspense fallback={null}>
           {sheet === 'account' ? (

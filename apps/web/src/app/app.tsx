@@ -135,33 +135,37 @@ interface BoundaryProps {
   readonly children: ReactNode;
 }
 
-type BoundaryState = { readonly state: 'ok' | 'reloading' | 'failed' };
+/**
+ * After a chunk failed to download: one reload fetches the current version after a deploy (S7),
+ * but only online (offline, a reload lands on the browser's own error page) and only once.
+ */
+export const reloadForChunk = (env: BrowserEnv): boolean => env.online() && env.reloadOnce();
 
-/** Only a chunk that failed to download while online is worth the one reload. */
-const reloadable = (error: unknown, env: BrowserEnv): boolean =>
-  error instanceof ChunkLoadError && env.online();
+/** `caught`: an error arrived and its handling is being decided; nothing is shown meanwhile. */
+type BoundaryState = { readonly state: 'ok' | 'caught' | 'reloading' | 'failed' };
 
 /**
- * A role layout that failed. A chunk that failed to load gets one reload, which fetches the current
- * version after a deploy (S7). If this page already is that reload, or the error is anything else
- * (offline, or a bug in a screen), the error screen shows, so nothing can loop.
+ * A role layout that failed. A chunk that failed to load gets the one reload. If this page already
+ * is that reload, or the error is anything else (offline, or a bug in a screen), the error screen
+ * shows, so nothing can loop, and it never flashes before a reload.
  */
 class LayoutBoundary extends Component<BoundaryProps, BoundaryState> {
   override state: BoundaryState = { state: 'ok' };
 
   static getDerivedStateFromError(): BoundaryState {
-    return { state: 'failed' };
+    return { state: 'caught' };
   }
 
   override componentDidCatch(error: unknown): void {
-    const { env } = this.props;
-    if (reloadable(error, env) && env.reloadOnce()) this.setState({ state: 'reloading' });
+    const reloading = error instanceof ChunkLoadError && reloadForChunk(this.props.env);
+    this.setState({ state: reloading ? 'reloading' : 'failed' });
   }
 
   override render(): ReactNode {
-    if (this.state.state === 'ok') return this.props.children;
-    if (this.state.state === 'reloading') return <Skeleton />;
-    return <ErrorScreen onRetry={this.props.env.reload} />;
+    const { state } = this.state;
+    if (state === 'ok') return this.props.children;
+    if (state === 'failed') return <ErrorScreen onRetry={this.props.env.reload} />;
+    return <Skeleton />;
   }
 }
 
@@ -186,6 +190,7 @@ function RoleView({
           onSignOut={() => signOut(services)}
           onSwitchRole={(next) => switchRole(services, next)}
           onLoaded={env.clearReloadMarker}
+          onChunkFailure={() => reloadForChunk(env)}
         />
       </Suspense>
     </LayoutBoundary>

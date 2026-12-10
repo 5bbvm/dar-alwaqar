@@ -37,6 +37,7 @@ function setup(
         onSignOut={onSignOut}
         onSwitchRole={onSwitchRole}
         onLoaded={onLoaded}
+        onChunkFailure={() => false}
       />
     </RouterProvider>,
   );

@@ -1,5 +1,5 @@
 import type { Role } from '@dar-alwaqar/shared';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { RoleLayoutProps } from '../features/shell/types.ts';
@@ -284,6 +284,21 @@ describe('the role layout load', () => {
     await start();
     expect(await screen.findByRole('heading', { name: strings.errorScreen.title })).toBeTruthy();
     expect(env.reloadOnce).not.toHaveBeenCalled();
+  });
+
+  it('gives the layout the same one-reload rule for its own lazy parts', async () => {
+    const online = setup();
+    await online.start();
+    await screen.findByRole('heading', { name: 'layout:parent' });
+    expect(layoutProps?.onChunkFailure()).toBe(true);
+    expect(online.env.reloadOnce).toHaveBeenCalledOnce();
+    cleanup();
+
+    const offline = setup({ online: false });
+    await offline.start();
+    await screen.findByRole('heading', { name: 'layout:parent' });
+    expect(layoutProps?.onChunkFailure()).toBe(false);
+    expect(offline.env.reloadOnce).not.toHaveBeenCalled();
   });
 
   it('never loads the admin layout from a stored admin hint (S9)', async () => {

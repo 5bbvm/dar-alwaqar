@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
 import { signIn } from './support/accounts.ts';
+import { afterRestart } from './support/server.ts';
 
 const navigation = (page: Page) =>
   page.getByRole('navigation', { name: strings.shell.navigation }).locator('visible=true').first();
@@ -133,6 +134,9 @@ test('a parent never loads admin code, even after an admin role hint (S9)', asyn
 test.describe('a new version (V8)', () => {
   const worker = new URL('../dist/sw.js', import.meta.url);
 
+  /** A deploy: writes the built worker, then waits out the server's restart. */
+  const deploy = (source: string) => afterRestart(() => writeFileSync(worker, source));
+
   test('is announced, then takes over at the next in-app navigation', async ({ page }) => {
     const original = readFileSync(worker, 'utf8');
     try {
@@ -140,21 +144,25 @@ test.describe('a new version (V8)', () => {
       await signIn(page, 'student');
       await expect(navigation(page)).toBeVisible();
       // A deploy: the worker script changes byte for byte.
-      writeFileSync(worker, `${original}\n// e2e: a new version ${Date.now()}\n`);
+      await deploy(`${original}\n// e2e: a new version ${Date.now()}\n`);
       await page.evaluate(async () => {
         await (await navigator.serviceWorker.ready).update();
       });
       await expect(page.getByText(strings.pwa.updateReady)).toBeVisible();
-      const reloaded = page.waitForEvent('load');
-      await navigation(page).getByRole('link').nth(1).click();
-      await reloaded;
+      // The link loads its page as a new document under the new version (D-101 item 10).
+      const link = navigation(page).getByRole('link').nth(1);
+      const target = await link.getAttribute('href');
+      const loaded = page.waitForEvent('load', { timeout: 15_000 });
+      await link.click();
+      await loaded;
+      expect(new URL(page.url()).pathname).toBe(target);
       await expect(navigation(page)).toBeVisible();
       await expect(page.getByText(strings.pwa.updateReady)).toHaveCount(0);
       expect(
         await page.evaluate(async () => (await navigator.serviceWorker.ready).waiting === null),
       ).toBe(true);
     } finally {
-      writeFileSync(worker, original);
+      await deploy(original);
     }
   });
 });

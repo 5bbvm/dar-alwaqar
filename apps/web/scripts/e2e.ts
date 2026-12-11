@@ -5,7 +5,7 @@
 // private temporary folder, deleted at the end whatever happens. The API is run as a program,
 // never imported, so the apps stay separate.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -16,6 +16,7 @@ import {
   devEnv,
   E2E_PORT,
   E2E_PROBE,
+  SERVER_LOG_FILE,
   STATE_VARIABLE,
   stopCommand,
 } from './lib/e2e-run.ts';
@@ -87,6 +88,9 @@ try {
     'bin',
     'wrangler.js',
   );
+  // The server's output goes to the run's folder: the tests read it to know when wrangler dev has
+  // finished restarting after a built file changed (e2e/support/server.ts).
+  const log = openSync(join(folder, SERVER_LOG_FILE), 'a', 0o600);
   server = spawn(
     process.execPath,
     [
@@ -106,10 +110,11 @@ try {
       cwd: api,
       // Its own process group on Linux, so stopping it stops workerd too.
       detached: process.platform !== 'win32',
-      stdio: ['ignore', 'ignore', 'inherit'],
+      stdio: ['ignore', log, 'inherit'],
       env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
     },
   );
+  closeSync(log);
   await waitUntilReady(server);
 
   const playwright = join(

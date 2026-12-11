@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RUNTIME_CACHE_PREFIX, SKIP_WAITING, SW_URL } from './constants.ts';
 import {
+  APPLY_TIMEOUT_MS,
   FORGET_TIMEOUT_MS,
   POLICY_NAME,
   type PwaHost,
@@ -63,6 +64,7 @@ function setup({
   };
   let loaded: (() => void) | undefined;
   const reload = vi.fn();
+  const navigate = vi.fn();
   const tt = trustedTypes();
   const host = {
     serviceWorker: supported ? container : undefined,
@@ -72,6 +74,7 @@ function setup({
       loaded = start;
     },
     reload,
+    navigate,
   } as unknown as PwaHost;
   const pwa = startPwa(host);
   const load = async () => {
@@ -79,7 +82,7 @@ function setup({
     await vi.waitFor(() => expect(container.register).toHaveBeenCalled());
     await Promise.resolve();
   };
-  return { pwa, container, registration, reload, load, tt };
+  return { pwa, container, registration, reload, navigate, load, tt };
 }
 
 describe('workerScriptUrl (R6)', () => {
@@ -143,6 +146,7 @@ describe('startPwa', () => {
       caches: undefined,
       afterLoad: (start: () => void) => start(),
       reload: vi.fn(),
+      navigate: vi.fn(),
     } as unknown as PwaHost;
     expect(() => startPwa(host)).not.toThrow();
     expect(host.serviceWorker?.register).not.toHaveBeenCalled();
@@ -189,25 +193,87 @@ describe('startPwa', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it('lets the waiting version take over at a navigation, then reloads once it controls', async () => {
-    const { pwa, load, registration, container, reload } = setup({ waiting: true });
+  it('takes a navigation over: the new version is asked first, then the target loads', async () => {
+    const { pwa, load, registration, container, navigate, reload } = setup({ waiting: true });
     await load();
-    pwa.applyIfPending();
-    pwa.applyIfPending();
+    expect(pwa.applyIfPending('/results')).toBe(true);
+    // A second navigation while the handover runs: no second message, and its target wins.
+    expect(pwa.applyIfPending('/record')).toBe(true);
     expect(registration.waiting?.postMessage).toHaveBeenCalledOnce();
     expect(registration.waiting?.postMessage).toHaveBeenCalledWith(SKIP_WAITING);
-    expect(reload).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
     container.fire('controllerchange');
-    expect(reload).toHaveBeenCalledOnce();
+    container.fire('controllerchange');
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith('/record');
+    expect(reload).not.toHaveBeenCalled();
+    expect(pwa.applyIfPending('/later')).toBe(true);
+    expect(navigate).toHaveBeenCalledOnce();
   });
 
-  it('does nothing at a navigation when no version is waiting', async () => {
-    const { pwa, load, container } = setup();
+  it('reloads in place after back or forward, whose address already changed', async () => {
+    const { pwa, load, container, navigate, reload } = setup({ waiting: true });
     await load();
-    pwa.applyIfPending();
+    expect(pwa.applyIfPending()).toBe(true);
+    container.fire('controllerchange');
+    expect(reload).toHaveBeenCalledOnce();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('loads the target anyway when the new version does not take over in time, and never reloads after', async () => {
+    vi.useFakeTimers();
+    try {
+      const { pwa, load, container, navigate, reload } = setup({ waiting: true });
+      await load();
+      pwa.applyIfPending('/results');
+      vi.advanceTimersByTime(APPLY_TIMEOUT_MS - 1);
+      expect(navigate).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(navigate).toHaveBeenCalledWith('/results');
+      container.fire('controllerchange');
+      expect(navigate).toHaveBeenCalledOnce();
+      expect(reload).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('follows a version another tab applied at the next navigation, never at once', async () => {
+    for (const waiting of [true, false]) {
+      const { pwa, load, registration, container, navigate, reload } = setup({ waiting });
+      await load();
+      const listener = vi.fn();
+      pwa.subscribe(listener);
+      registration.waiting = null;
+      container.fire('controllerchange');
+      expect(pwa.pending()).toBe(true);
+      expect(listener).toHaveBeenCalledTimes(waiting ? 0 : 1);
+      expect(reload).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(pwa.applyIfPending('/results')).toBe(true);
+      expect(navigate).toHaveBeenCalledWith('/results');
+    }
+  });
+
+  it('leaves a navigation alone when nothing is pending, or the waiting version is gone', async () => {
+    const idle = setup();
+    await idle.load();
+    expect(idle.pwa.applyIfPending('/results')).toBe(false);
+    const gone = setup({ waiting: true });
+    await gone.load();
+    gone.registration.waiting = null;
+    expect(gone.pwa.applyIfPending('/results')).toBe(false);
+    for (const { navigate, reload } of [idle, gone]) {
+      expect(navigate).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
+    }
+  });
+
+  it('watches for a new controller only on a page a worker controls', async () => {
+    const { load, container } = setup({ controller: false });
+    await load();
     expect(container.addEventListener).not.toHaveBeenCalledWith(
       'controllerchange',
-      expect.anything(),
       expect.anything(),
     );
   });
@@ -220,6 +286,7 @@ describe('forgetRoleChunks (shared phones)', () => {
     caches,
     afterLoad: () => undefined,
     reload: () => undefined,
+    navigate: () => undefined,
   });
 
   it('deletes only the runtime caches', async () => {

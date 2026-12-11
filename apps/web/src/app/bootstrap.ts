@@ -1,8 +1,13 @@
 // Wires the app's services to the real browser (D-100): the entry only calls this and renders.
 import { createApi } from '../platform/api/client.ts';
 import { createInstall, type InstallHost, type PromptEvent } from '../platform/pwa/install.ts';
-import { type PwaHost, startPwa, type TrustedTypesLike } from '../platform/pwa/register.ts';
-import { createBrowserHistory } from '../platform/router/router.ts';
+import {
+  type PwaHost,
+  type PwaUpdates,
+  startPwa,
+  type TrustedTypesLike,
+} from '../platform/pwa/register.ts';
+import { createBrowserHistory, isAppPath, type RouterHistory } from '../platform/router/router.ts';
 import type { AppServices } from './app.tsx';
 import { type BrowserWindow, createBrowserEnv } from './browser.ts';
 import { roleLayouts, shareLoads } from './role-layouts.ts';
@@ -19,7 +24,25 @@ export function pwaHost(win: BrowserWindow): PwaHost {
       else win.addEventListener('load', start, { once: true });
     },
     reload: () => win.location.reload(),
+    navigate: (path) => win.location.assign(path),
   };
+}
+
+/**
+ * A waiting version takes over at the next in-app navigation (V8, D-101 item 10). A link or a
+ * redirect asks first, before the address changes, so nothing loads while the old worker hands over;
+ * back and forward have already changed it, so they apply it after.
+ */
+export function updatingHistory(
+  router: RouterHistory,
+  pwa: Pick<PwaUpdates, 'applyIfPending'>,
+): RouterHistory {
+  router.subscribe(() => pwa.applyIfPending());
+  const change = (method: 'push' | 'replace') => (path: string) => {
+    if (isAppPath(path) && path !== router.path() && pwa.applyIfPending(path)) return;
+    router[method](path);
+  };
+  return { ...router, push: change('push'), replace: change('replace') };
 }
 
 /** The browser facts and events the install guidance reads (design §5.4). */
@@ -49,10 +72,8 @@ export function installHost(win: BrowserWindow): InstallHost {
 
 export function createServices(win: BrowserWindow): AppServices {
   const session = createSessionStore();
-  const history = createBrowserHistory(win);
   const pwa = startPwa(pwaHost(win));
-  // A waiting version takes over at the next in-app navigation (V8).
-  history.subscribe(() => pwa.applyIfPending());
+  const history = updatingHistory(createBrowserHistory(win), pwa);
   return {
     session,
     // Same origin only (the plan's P2.1): the API is served by the same Worker as the app.

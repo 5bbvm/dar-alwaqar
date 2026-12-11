@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createServices, installHost, pwaHost } from './bootstrap.ts';
+import type { RouterHistory } from '../platform/router/router.ts';
+import { createServices, installHost, pwaHost, updatingHistory } from './bootstrap.ts';
 import type { BrowserWindow } from './browser.ts';
 
 describe('createServices', () => {
@@ -11,12 +12,68 @@ describe('createServices', () => {
     expect(services.pwa.pending()).toBe(false);
   });
 
-  it('offers a waiting version the next in-app navigation', () => {
+  it('offers a waiting version the next in-app navigation, before the address changes', () => {
     const services = createServices(window);
     const apply = vi.spyOn(services.pwa, 'applyIfPending');
     services.history.push('/somewhere-else');
-    expect(apply).toHaveBeenCalledOnce();
+    expect(apply).toHaveBeenNthCalledWith(1, '/somewhere-else');
+    expect(services.history.path()).toBe('/somewhere-else');
     services.history.replace('/');
+  });
+});
+
+describe('updatingHistory (V8, D-101 item 10)', () => {
+  const setup = (takesOver: boolean) => {
+    let changed: (() => void) | undefined;
+    let path = '/';
+    const router: RouterHistory = {
+      path: () => path,
+      push: vi.fn((next: string) => {
+        path = next;
+        changed?.();
+      }),
+      replace: vi.fn((next: string) => {
+        path = next;
+        changed?.();
+      }),
+      subscribe: (listener) => {
+        changed = listener;
+        return () => undefined;
+      },
+    };
+    const pwa = { applyIfPending: vi.fn((_?: string) => takesOver) };
+    return { router, pwa, history: updatingHistory(router, pwa), popstate: () => changed?.() };
+  };
+
+  it('leaves the address alone when the update takes the navigation over', () => {
+    const { router, pwa, history } = setup(true);
+    history.push('/results');
+    history.replace('/record');
+    expect(pwa.applyIfPending.mock.calls).toEqual([['/results'], ['/record']]);
+    expect(router.push).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('navigates as usual when there is nothing to apply', () => {
+    const { router, history } = setup(false);
+    history.push('/results');
+    history.replace('/record');
+    expect(router.push).toHaveBeenCalledWith('/results');
+    expect(router.replace).toHaveBeenCalledWith('/record');
+  });
+
+  it('never offers the router a path it refuses or the current one', () => {
+    const { router, pwa, history } = setup(true);
+    history.push('/');
+    history.push('//evil.example');
+    expect(pwa.applyIfPending).not.toHaveBeenCalledWith(expect.any(String));
+    expect(vi.mocked(router.push).mock.calls).toEqual([['/'], ['//evil.example']]);
+  });
+
+  it('applies it after back and forward, whose address already changed', () => {
+    const { pwa, popstate } = setup(true);
+    popstate();
+    expect(pwa.applyIfPending).toHaveBeenCalledWith();
   });
 });
 
@@ -65,10 +122,14 @@ describe('pwaHost', () => {
     expect(later).toHaveBeenCalledOnce();
   });
 
-  it('reloads the page', () => {
-    const { win, raw } = fakeWindow('complete');
+  it('reloads the page, or loads another', () => {
+    const { win, raw } = fakeWindow('complete', { location: { reload: vi.fn(), assign: vi.fn() } });
     pwaHost(win).reload();
     expect(raw.location.reload).toHaveBeenCalledOnce();
+    pwaHost(win).navigate('/results');
+    expect((raw.location as unknown as { assign: () => void }).assign).toHaveBeenCalledWith(
+      '/results',
+    );
   });
 });
 

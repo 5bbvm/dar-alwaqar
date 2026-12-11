@@ -10,6 +10,8 @@ export const E2E_PROBE = `http://127.0.0.1:${E2E_PORT}/`;
 /** The variable that tells the tests where this run's private folder is. */
 export const STATE_VARIABLE = 'DAR_E2E_STATE';
 export const CREDENTIALS_FILE = 'credentials.json';
+/** wrangler dev's output, in the run's folder (read by e2e/support/server.ts). */
+export const SERVER_LOG_FILE = 'server.log';
 
 /** The Worker's local settings for this run, with a throttle key made for it alone (D-058). */
 export function devEnv(key = randomBytes(32).toString('base64')): string {

@@ -834,7 +834,7 @@ The maintainer created both databases (`jurisdiction=eu`, D-071), and the bindin
 
 **Revert:** restore the parking list and remove the rules; `pnpm contract` shows what depends on them.
 
-## D-100: The web app's structure and toolchain (T0.7; T2, recorded before first use, provisional until the T0.7 merge)
+## D-100: The web app's structure and toolchain (T0.7; T2, recorded before first use, final with the T0.7 merge, D-102)
 
 D-062 left `apps/web` to the import rules until T0.7 recorded its structure. This is that record, and `pnpm architecture` enforces it (`scripts/lib/architecture-web.ts`).
 
@@ -968,7 +968,7 @@ All the recommendations in the T0.7 report were approved.
 7. **The forced-change screen keeps its quiet sign-out link** (an addition to design §5.2 that V6 already listed; approved by the maintainer on 2026-12-10). A failed sign-out there shows its error on that screen.
 8. **The login screen's collapsed install card also shows in an app's built-in browser** (WhatsApp and similar; an addition to design V7, which named iOS only; the maintainer delegated the choice on 2026-12-11). Such a browser keeps its own cookies and cannot install the app, so a sign-in there is lost once the person moves to Safari or Chrome; the card asks them to move before signing in. It costs nothing in size, since the card is already in the first load. Detection limit: an iOS in-app browser built on SFSafariViewController reports Safari's user agent, so it gets the iOS steps.
 9. **A missing `/assets/*` file keeps the static answer; the Worker does not take those requests** (the maintainer delegated the choice on 2026-12-11). Under `wrangler dev` such a request gets the not-found fallback, `200 text/html` with the one-year `immutable` header, in every fetch mode (D-100). Routing `/assets/*` through the Worker to answer 404 was rejected: it adds a Worker invocation, its latency and its billing to every file of every first visit. The remaining risk is closed in the client instead: the service worker never stores HTML for an asset and fetches misses with `no-store`, and a chunk that fails on a page the worker does not yet control gets the one reload (S7), after which the worker controls the page and fetches past the HTTP cache. The end-to-end tests prove that path; the deployed answer is a T0.8 staging check.
-10. **Provisional (T2, the implementer's choice, for the maintainer's retroactive veto): a new version takes over before the next in-app navigation changes the address, and that navigation loads its page as a new document.** V8 is unchanged in what the user sees: the notice, then the new version at the next in-app navigation.
+10. **Approved by the maintainer on 2026-12-11 (D-102; proposed as T2, raised to the maintainer as a behaviour change): a new version takes over before the next in-app navigation changes the address, and that navigation loads its page as a new document.** V8 is unchanged in what the user sees: the notice, then the new version at the next in-app navigation.
     - **Found by the end-to-end test.** About one handover in ten stalled in Chrome. The page asked the waiting worker to take over and then changed the address. The address change made Chrome fetch the page icon again, and that fetch woke the old worker in the middle of the handover. The new worker then stayed waiting until the old one stopped; stopping the old worker by hand let it activate at once. The old flow then reloaded the page whenever the handover finally happened, which could be in the middle of use.
     - **Now:** a link or a redirect asks first, before the address changes (`updatingHistory` in `app/bootstrap.ts`), so nothing loads while the old worker hands over. Once the new version controls the page, the target loads as a new document.
       - **Back and forward:** they have already changed the address, so the page reloads in place.
@@ -981,3 +981,23 @@ All the recommendations in the T0.7 report were approved.
     - **Evidence:** the update flow passed 50 runs in a row, against about one failure in ten before.
 
 **Revert:** item 1 re-adds the router library when the budget allows. Item 10 reverts by restoring the reload on `controllerchange` in `platform/pwa/register.ts` and the subscription to the router in `app/bootstrap.ts`. Item 9 reverts by adding `/assets/*` to `run_worker_first` with a 404 for a missing file. The rest revert with their tickets.
+
+## D-102: The maintainer's answers on the T0.7 batch report (T3, decided by the maintainer on 2026-12-11)
+
+All three recommendations in the report were approved.
+
+1. **The provisional copy is approved as written.** This covers every string that was marked provisional in `platform/i18n/strings.ts`:
+   - the password-change labels and checklist states;
+   - the shell's labels, the sign-out failure message and the empty states;
+   - the install button and its steps;
+   - the problem-code messages.
+
+   The markers are removed.
+2. **Two differences from the mockup are accepted:**
+   - a role switch shows a busy button in the sheet, and the skeleton comes after the reload;
+   - the role labels use the neutral form (الإدارة، التدريس، ولي الأمر، الطالب).
+3. **D-101 item 10, the update handover, is kept.** It is no longer provisional.
+
+D-100 becomes final with the T0.7 merge.
+
+**Revert:** item 1 changes the strings in `strings.ts`. Item 2 follows a new design approval. Item 3 reverts as D-101 item 10 describes.

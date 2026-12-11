@@ -1,6 +1,6 @@
 // Every user-facing string of the app, in one place (CLAUDE.md conventions, T0.7 design V2/V3).
-// Copy uses neutral address (D-091). Strings marked "provisional" were not in the approved design
-// and wait for the maintainer's approval in the batch report.
+// Copy uses neutral address (D-091). Strings beyond the approved design were approved by the
+// maintainer with the T0.7 batch report (D-102).
 import {
   assertNever,
   DIGIT_RUN_LENGTH,
@@ -19,8 +19,8 @@ export const strings = {
     title: 'تسجيل الدخول',
     code: 'رمز الدخول',
     password: 'كلمة المرور',
-    showPassword: 'إظهار كلمة المرور', // provisional
-    hidePassword: 'إخفاء كلمة المرور', // provisional
+    showPassword: 'إظهار كلمة المرور',
+    hidePassword: 'إخفاء كلمة المرور',
     submit: 'دخول',
     submitting: 'جارٍ الدخول…',
     help: 'نسيت رمز الدخول أو كلمة المرور؟ يُرجى التواصل مع إدارة المركز.',
@@ -29,24 +29,24 @@ export const strings = {
     throttleOver: 'يمكنك المحاولة الآن',
   },
   passwordChange: {
-    title: 'كلمة مرور جديدة', // provisional: the design's heading was not in neutral address
+    title: 'كلمة مرور جديدة', // The design's heading was not in neutral address
     intro: 'كلمة المرور الحالية مؤقتة. يُرجى اختيار كلمة مرور خاصة بك.',
-    newPassword: 'كلمة المرور الجديدة', // provisional
-    confirm: 'تأكيد كلمة المرور', // provisional
+    newPassword: 'كلمة المرور الجديدة',
+    confirm: 'تأكيد كلمة المرور',
     submit: 'حفظ والمتابعة',
-    submitting: 'جارٍ الحفظ…', // provisional
+    submitting: 'جارٍ الحفظ…',
     ruleLength: `${PASSWORD_LIMITS.minCodePoints} أحرف على الأقل`,
     ruleCommon: 'غير شائعة',
     ruleContext: `لا تحتوي رمز الدخول أو اسمك أو اسم المركز أو ${DIGIT_RUN_LENGTH} أرقام متتالية أو متكررة`,
     mismatch: 'كلمتا المرور غير متطابقتين. يُرجى إعادة كتابتها.',
     reauthPrompt: 'يُرجى إدخال كلمة المرور المؤقتة مرة أخرى',
     reauthWrong: 'كلمة المرور المؤقتة غير صحيحة.',
-    reauthField: 'كلمة المرور المؤقتة', // provisional
-    reauthSubmit: 'متابعة', // provisional
-    rules: 'شروط كلمة المرور', // provisional
-    ruleMet: 'محقق', // provisional: the screen-reader state of a checklist line
-    ruleFailed: 'غير محقق', // provisional
-    signOut: 'تسجيل الخروج', // provisional
+    reauthField: 'كلمة المرور المؤقتة',
+    reauthSubmit: 'متابعة',
+    rules: 'شروط كلمة المرور',
+    ruleMet: 'محقق', // The screen-reader state of a checklist line
+    ruleFailed: 'غير محقق',
+    signOut: 'تسجيل الخروج',
     done: 'تم تغيير كلمة المرور',
   },
   errors: {
@@ -57,7 +57,7 @@ export const strings = {
     reference: 'رقم المرجع:',
     offline: 'تعذّر الاتصال. يُرجى التحقّق من الاتصال بالإنترنت.',
     sessionEnded: 'انتهت الجلسة، يُرجى تسجيل الدخول من جديد.',
-    // provisional: codes the approved design gives no wording for.
+    // Codes the approved design gives no wording for.
     forbidden: 'هذا الإجراء غير مسموح.',
     tooManyAttempts: 'محاولات كثيرة. يُرجى المحاولة لاحقاً.',
     notFound: 'لم يُعثر على المطلوب.',
@@ -66,7 +66,7 @@ export const strings = {
     retry: 'إعادة المحاولة',
   },
   passwordIssues: {
-    // provisional: the design names the rules but not the refusal sentences.
+    // The design names the rules but not the refusal sentences.
     tooShort: `كلمة المرور أقصر من ${PASSWORD_LIMITS.minCodePoints} أحرف.`,
     tooLong: 'كلمة المرور أطول من المسموح.',
     common: 'كلمة المرور شائعة وسهلة التخمين.',
@@ -78,18 +78,18 @@ export const strings = {
     body: 'يُرجى التحقّق من الاتصال ثم المحاولة مرة أخرى.',
   },
   shell: {
-    loading: 'جارٍ التحميل…', // provisional: the skeleton's screen-reader text
-    navigation: 'التنقّل', // provisional: the tab bar's and the rail's name
-    notifications: 'الإشعارات', // provisional: the bell's name
-    notificationsEmpty: 'ستظهر هنا الإشعارات.', // provisional
-    account: 'الحساب', // provisional: the avatar's name and the account sheet's title
-    changeRole: 'تبديل الدور', // provisional: the role chip's name, before the current role
+    loading: 'جارٍ التحميل…', // The skeleton's screen-reader text
+    navigation: 'التنقّل', // The tab bar's and the rail's name
+    notifications: 'الإشعارات', // The bell's name
+    notificationsEmpty: 'ستظهر هنا الإشعارات.',
+    account: 'الحساب', // The avatar's name and the account sheet's title
+    changeRole: 'تبديل الدور', // The role chip's name, before the current role
     switchTo: 'التبديل إلى',
     roleSwitchDenied: 'لا يمكنك التبديل إلى هذا الدور.',
     signOut: 'تسجيل الخروج',
     signOutConfirm: 'تسجيل الخروج؟',
     signOutHint: 'يلزم رمز الدخول وكلمة المرور للعودة.',
-    signOutFailed: 'تعذّر تسجيل الخروج. يُرجى التحقّق من الاتصال والمحاولة مرة أخرى.', // provisional
+    signOutFailed: 'تعذّر تسجيل الخروج. يُرجى التحقّق من الاتصال والمحاولة مرة أخرى.',
     cancel: 'إلغاء',
     close: 'إغلاق',
     more: 'المزيد',
@@ -108,7 +108,8 @@ export const strings = {
     settings: 'الإعدادات',
   },
   empty: {
-    // provisional, except studentHome (design §5.3) and teacherSessions (the approved mockup).
+    // Approved with the T0.7 batch report (D-102); studentHome is design §5.3 and teacherSessions
+    // the approved mockup.
     studentHome: 'ستظهر هنا واجبات الطالب.',
     results: 'ستظهر هنا نتائج الاختبارات والشهادات.',
     parentHome: 'ستظهر هنا واجبات الأبناء وآخر حضورهم.',
@@ -132,15 +133,15 @@ export const strings = {
     title: 'تثبيت التطبيق لتصلك الإشعارات',
     lead: 'إضافته إلى الشاشة الرئيسية تستغرق لحظات.',
     close: 'إغلاق',
-    install: 'تثبيت', // provisional: the button that opens the browser's install prompt
-    steps: 'خطوات التثبيت', // provisional: the steps list's name
-    // provisional: the design names the steps (V7) but not their wording.
+    install: 'تثبيت', // The button that opens the browser's install prompt
+    steps: 'خطوات التثبيت', // The steps list's name
+    // The design names the steps (V7) but not their wording.
     iosSteps: [
       'اضغط «مشاركة» في شريط المتصفّح، أو «…» ثم «مشاركة».',
       'اختر «إضافة إلى الشاشة الرئيسية».',
       'افتح التطبيق من الشاشة الرئيسية.',
     ],
-    // provisional: Android browsers without an install prompt (V7).
+    // Android browsers without an install prompt (V7).
     manualSteps: [
       'افتح قائمة المتصفّح.',
       'اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».',
@@ -152,7 +153,7 @@ export const strings = {
     inApp: 'يُرجى فتح الرابط في Safari أو Chrome.',
   },
   roles: {
-    // provisional: neutral labels for the role chip and the role sheet.
+    // Neutral labels for the role chip and the role sheet.
     admin: 'الإدارة',
     teacher: 'التدريس',
     parent: 'ولي الأمر',

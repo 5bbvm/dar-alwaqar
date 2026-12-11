@@ -925,7 +925,7 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
       - no sideways scroll at 320 px;
       - a keyboard-only pass.
     - **The session and install flows:** `flows.spec.ts`. It covers R9, S8 (a second tab), S9, V7, V8 and V10, and D-101 items 8 and 10.
-    - **Back and the back/forward cache:** `bfcache.spec.ts`. Playwright turns that cache off, so this file turns it back on. Chrome then refuses to keep the app's pages, because their HTML is `no-store`, and the test asserts that reason. Back therefore always loads a fresh page, which checks the session. The second defence, a reload on `pageshow` with `persisted`, is covered by unit tests, since Chrome cannot be made to take that path.
+    - **Back and the back/forward cache:** `bfcache.spec.ts`. Playwright turns that cache off, so this file turns it back on. Chrome then refuses to keep the app's pages, because their HTML is `no-store`, and the test asserts that reason. While Chrome refuses such pages, back loads a fresh page, which checks the session. If Chrome starts keeping `no-store` pages, this test fails, which is the safe direction. The second defence, a reload on `pageshow` with `persisted`, is covered by unit tests, since Chrome cannot be made to take that path.
     - **Performance evidence:** `perf.spec.ts` measures LCP and CLS on Lighthouse's slow-4G profile, recorded and not gated. The gates are the bundle budgets; field data comes with T0.8.
   - **The two kinds of browser context:**
     - axe is injected, so the accessibility tests run with the CSP bypassed;

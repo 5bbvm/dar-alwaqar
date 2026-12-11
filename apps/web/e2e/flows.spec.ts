@@ -119,6 +119,7 @@ test.describe('a new version (V8)', () => {
       const link = navigation(page).getByRole('link').nth(1);
       const target = await link.getAttribute('href');
       const before = new URL(page.url()).pathname;
+      await page.evaluate(() => sessionStorage.removeItem('e2e.tookOverAt'));
       const loaded = page.waitForEvent('load', { timeout: 15_000 });
       await link.click();
       await loaded;

@@ -42,7 +42,14 @@ export function updatingHistory(
   router: RouterHistory,
   pwa: Pick<PwaUpdates, 'applyIfPending'>,
 ): RouterHistory {
-  router.subscribe(() => pwa.applyIfPending());
+  // Back and forward: only a change of page applies it, never a change of the fragment alone.
+  let shown = router.path();
+  router.subscribe(() => {
+    const now = router.path();
+    if (now === shown) return;
+    shown = now;
+    pwa.applyIfPending();
+  });
   const change = (method: 'push' | 'replace') => (path: string) => {
     const samePage =
       isAppPath(path) && new URL(path, 'http://app.invalid').pathname === router.path();

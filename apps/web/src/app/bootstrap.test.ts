@@ -27,7 +27,8 @@ describe('updatingHistory (V8, D-101 item 10)', () => {
     let changed: (() => void) | undefined;
     let path = '/';
     const router: RouterHistory = {
-      path: () => path,
+      // Like the real router: the pathname only.
+      path: () => new URL(path, 'http://app.invalid').pathname,
       push: vi.fn((next: string) => {
         path = next;
         changed?.();
@@ -42,7 +43,11 @@ describe('updatingHistory (V8, D-101 item 10)', () => {
       },
     };
     const pwa = { applyIfPending: vi.fn((_?: string) => takesOver) };
-    return { router, pwa, history: updatingHistory(router, pwa), popstate: () => changed?.() };
+    const popstate = (to: string) => {
+      path = to;
+      changed?.();
+    };
+    return { router, pwa, history: updatingHistory(router, pwa), popstate };
   };
 
   it('leaves the address alone when the update takes the navigation over', () => {
@@ -70,20 +75,22 @@ describe('updatingHistory (V8, D-101 item 10)', () => {
     const { router, pwa, history } = setup(true);
     history.push('/');
     history.push('//evil.example');
-    expect(pwa.applyIfPending).not.toHaveBeenCalledWith(expect.any(String));
+    expect(pwa.applyIfPending).not.toHaveBeenCalled();
     expect(vi.mocked(router.push).mock.calls).toEqual([['/'], ['//evil.example']]);
   });
 
   it('keeps a change of the fragment alone in the document', () => {
     const { router, pwa, history } = setup(true);
     history.push('/#notes');
-    expect(pwa.applyIfPending).not.toHaveBeenCalledWith(expect.any(String), expect.anything());
     expect(router.push).toHaveBeenCalledWith('/#notes');
+    expect(pwa.applyIfPending).not.toHaveBeenCalled();
   });
 
   it('applies it after back and forward, whose address already changed', () => {
     const { pwa, popstate } = setup(true);
-    popstate();
+    popstate('/#top');
+    expect(pwa.applyIfPending).not.toHaveBeenCalled();
+    popstate('/results');
     expect(pwa.applyIfPending).toHaveBeenCalledWith();
   });
 });

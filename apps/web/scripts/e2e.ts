@@ -85,14 +85,19 @@ if (await portInUse()) {
 // below do nothing, and the per-user temporary folder's access list protects it instead.
 const folder = mkdtempSync(join(tmpdir(), 'dar-alwaqar-e2e-'));
 let server: ChildProcess | undefined;
+let run: ChildProcess | undefined;
 // Interrupted (Ctrl+C, or stopped by CI): the finally below never runs, so stop and delete here.
 for (const [signal, code] of [
   ['SIGINT', 130],
   ['SIGTERM', 143],
 ] as const) {
   process.once(signal, () => {
-    if (server !== undefined) stop(server);
-    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    for (const child of [run, server]) if (child !== undefined) stop(child);
+    try {
+      rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    } catch {
+      process.stderr.write(`e2e: could not delete ${folder}; delete it by hand.\n`);
+    }
     process.exit(code);
   });
 }
@@ -114,8 +119,9 @@ try {
     'bin',
     'wrangler.js',
   );
-  // The server's output goes to the run's folder: the tests read it to know when wrangler dev has
-  // finished restarting after a built file changed (e2e/support/server.ts).
+  // The server's output, both streams, goes to the run's folder: the tests read it to know when
+  // wrangler dev has finished restarting after a built file changed (e2e/support/server.ts), and
+  // it is checked for secrets before anything of it is printed.
   const log = openSync(join(folder, SERVER_LOG_FILE), 'a', 0o600);
   server = spawn(
     process.execPath,
@@ -136,7 +142,7 @@ try {
       cwd: api,
       // Its own process group on Linux, so stopping it stops workerd too.
       detached: process.platform !== 'win32',
-      stdio: ['ignore', log, 'inherit'],
+      stdio: ['ignore', log, log],
       env: { ...localEnv(process.env), WRANGLER_SEND_METRICS: 'false' },
     },
   );
@@ -147,21 +153,28 @@ try {
     dirname(createRequire(join(web, 'package.json')).resolve('@playwright/test/package.json')),
     'cli.js',
   );
-  const run = spawn(process.execPath, [playwright, 'test', ...process.argv.slice(2)], {
+  run = spawn(process.execPath, [playwright, 'test', ...process.argv.slice(2)], {
     cwd: web,
     stdio: 'inherit',
     env: { ...localEnv(process.env), [STATE_VARIABLE]: folder },
   });
-  status = await new Promise<number>((resolve) => run.once('exit', (code) => resolve(code ?? 1)));
+  const playwrightRun = run;
+  status = await new Promise<number>((resolve) =>
+    playwrightRun.once('exit', (code) => resolve(code ?? 1)),
+  );
   // The server's output must hold none of the run's secrets (review P4 item 13).
   const secrets = [
     throttleKey,
     ...credentialSecrets(readFileSync(join(folder, CREDENTIALS_FILE), 'utf8')),
   ];
-  const leaked = leakedSecrets(readFileSync(join(folder, SERVER_LOG_FILE), 'utf8'), secrets);
+  const serverLog = readFileSync(join(folder, SERVER_LOG_FILE), 'utf8');
+  const leaked = leakedSecrets(serverLog, secrets);
   if (leaked > 0) {
     process.stderr.write(`e2e: the server output holds ${leaked} of the run's secrets.\n`);
     status = 1;
+  } else if (status !== 0) {
+    // A failed run shows the end of the server's output, now known to hold no secret.
+    process.stderr.write(`e2e: the server's output ends with:\n${serverLog.slice(-20_000)}\n`);
   }
 } catch (error) {
   process.stderr.write(`e2e: ${error instanceof Error ? error.message : String(error)}\n`);

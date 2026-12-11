@@ -31,9 +31,9 @@
     "commit-msg": "node scripts/check-commit-msg.ts \"$1\""
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.8",
-    "@cloudflare/vitest-plugin": "1.10.0",
-    "@types/node": "26.6.6",
+    "@biomejs/biome": "2.6.10",
+    "@cloudflare/vitest-plugin": "1.10.3",
+    "@types/node": "26.6.11",
     "@vitest/coverage-istanbul": "5.1.2",
     "happy-dom": "21.0.4",
     "simple-git-hooks": "2.14.0",

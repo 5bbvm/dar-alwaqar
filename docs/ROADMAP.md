@@ -114,6 +114,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - The budgets in ARCHITECTURE.md are met.
   - Installability is proven by automated checks; the install on real Android and iOS phones moves to staging (T0.8).
   - The login screen passes the automated accessibility audit; the manual TalkBack and VoiceOver pass moves to staging (T0.8).
+- **Evidence (D-100):** `pnpm e2e` runs the end-to-end tests in Chrome against the built app and the real API. They cover the headers and the CSP, chunk recovery, the accessibility audit of every screen at four sizes, and the session, update and install flows. They also record LCP and CLS on slow 4G.
 
 ### ☐ T0.7b Admin MFA screens (D-101, after T0.5b and T0.7; blocks Phase 1)
 
@@ -126,7 +127,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
 
 ### ☐ T0.8 Production
 
-- **Carried in by D-101:** browser error reporting (ARCHITECTURE §Operations); on staging, the PWA install on real Android and iOS phones (with the manifest fetched through Cloudflare Access) and the manual TalkBack and VoiceOver pass; confirm that the security headers reach the single-page fallback responses.
+- **Carried in by D-101:** browser error reporting (ARCHITECTURE §Operations); on staging, the PWA install on real Android and iOS phones (with the manifest fetched through Cloudflare Access) and the manual TalkBack and VoiceOver pass; confirm that the security headers reach the single-page fallback responses; confirm the answer for a missing `/assets/*` file (D-101 item 9); field Web Vitals against the budgets (the T0.7 slow-4G numbers are lab evidence only).
 
 - **Goal:** set up the staging and production environments in one Cloudflare account (D-092), with:
   - deployment through the protected GitHub environment, with rollback;

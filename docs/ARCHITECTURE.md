@@ -84,9 +84,20 @@ apps/api/src/
   testing/              test-only helpers, imported only by tests (*.setup.ts: Vitest setup files; *.workerd.ts: helpers that need workerd, D-084; may import vitest, D-089). Module fixtures for erasure sit next to the module as *.fixture.workerd.ts (D-089)
 apps/api/migrations/    forward-only SQL migrations, migrations.lock.json and a README (D-072)
 apps/api/scripts/       build-time checks, generators and maintenance commands (scripts/maintenance is not checked by pnpm architecture; it may import only platform/crypto, platform/db/sql and Node built-ins, D-084)
+apps/web/src/
+  main.tsx              entry: mounts the app and registers the service worker
+  app/                  the router table, the session gate, the root and the browser wiring
+  platform/<area>/      cross-cutting code with no screens (api, i18n, router, pwa)
+  ui/                   design-system components, tokens, the font and the one icon set
+  features/<name>/      one folder per screen area (auth, shell, ...)
+  roles/<role>/         one layout per role, loaded only for that role; never imports another role
+  sw/                   the service worker, its own TypeScript program
+  testing/              test-only helpers
+apps/web/scripts/       build, budget and end-to-end tooling
+apps/web/e2e/           Playwright end-to-end tests (pnpm e2e)
 ```
 
-A layer may become a folder of the same name when it grows. `packages/*` have a free layout. `apps/web` follows the import rules only, until T0.7 records its structure. The rules are an allowlist: any import that is not allowed is denied, including type-only imports and re-exports (D-062).
+A layer may become a folder of the same name when it grows. `packages/*` have a free layout. `apps/web`'s places and import allowlist are recorded in D-100. The rules are an allowlist: any import that is not allowed is denied, including type-only imports and re-exports (D-062).
 
 - **Dependency direction:** `routes → service → repository → platform/db`. No reverse imports and no skipped layers. Every layer may use its module's `model` and the rest of `platform`. Only `index.ts`, tests and Vitest setup files (`testing/*.setup.ts`) may import `cloudflare:*`.
 - **Between modules:** only through the other module's `index.ts`, only from a service, and with no cycles between modules.

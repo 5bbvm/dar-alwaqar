@@ -866,7 +866,7 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
   - Only `ui` imports `@base-ui/react` and `lucide-react`.
   - Nothing imports `testing/`, the entry or a test file, except tests.
 - **The import scanner reads JSX** in `.tsx` files: tags, attribute strings and text are skipped; every `{ … }` is code, so an import there is still found. Type parameters (`<T,>`, `<T extends …>`, `<T>(`) are read as code, not JSX. Closing tags must match their opening name, and skipped text may never contain `import`, `export` or `require`; anything else it cannot follow fails closed. `import.meta.glob` is refused, and in web runtime code `new URL('<path>', import.meta.url)` is checked like an import (P1 review).
-- **Three TypeScript projects for the web app:** `tsconfig.json` (browser code), `tsconfig.node.json` (build scripts, Node tests, `vite.config.ts` and `vite.sw.config.ts`) and `tsconfig.sw.json` (the service worker). The node project sets `moduleDetection: "auto"` only so the ambient `scripts/subset-font-module.d.ts` declaration stays global.
+- **Four TypeScript projects for the web app:** `tsconfig.json` (browser code), `tsconfig.node.json` (build scripts, Node tests, `vite.config.ts` and `vite.sw.config.ts`), `tsconfig.sw.json` (the service worker) and `tsconfig.e2e.json` (the end-to-end tests, below). The node project sets `moduleDetection: "auto"` only so the ambient `scripts/subset-font-module.d.ts` declaration stays global.
 - **Web devDependencies are for tests only:** runtime web code may import only `dependencies`; tests and `testing/` may also use devDependencies and the root's. Web tests are placed like their code, and `platform/pwa/constants.ts`, the one file the service worker may import, imports nothing.
 - **Source rules** (`scripts/check-web-source.ts`, part of `pnpm hygiene`):
   - no emoji in the UI (the D-091 condition);
@@ -916,6 +916,21 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
     The Claude app's browser pane refuses service-worker scripts ("An unknown error occurred when fetching the script"), a limit of that embedded browser that Chrome does not show. The pane did confirm that Trusted Types refuse a plain-string registration and any other policy name.
   - **R6 verified (P4 end-to-end tests, `e2e/csp.spec.ts`):** in Chrome under the served CSP, with nothing injected into the page, signing in as each non-admin role, the lazy load of that role's code (dynamic `import()` and module preload), the sheets, a role switch and the worker's registration report no CSP or Trusted Types violation. The admin layout cannot be signed into until T0.7b; its code uses the same lazy-load path.
 - **End-to-end tests** (T0.7 plan P4.2): `pnpm e2e` (`apps/web/scripts/e2e.ts`) runs Playwright from `apps/web/e2e/` against the built app and the real API, as described in CLAUDE.md. `e2e/` has its own TypeScript project, `tsconfig.e2e.json`: the tests run in Node and the callbacks they pass to the page run in the browser, so it has both the Node and the DOM types, which the build scripts' project keeps out.
+  - **What they cover** (53 tests):
+    - **Headers and the CSP:** headers.spec.ts and csp.spec.ts, which prove R6.
+    - **Chunk recovery:**
+      ecovery.spec.ts, which proves D-101 item 9.
+    - **Accessibility:** 11y.spec.ts. On every reachable screen, at 360, 390, 768 and 1280 px wide:
+      - axe at WCAG 2.2 AA;
+      - every visible control at least 44×44, where the dialog's hidden focus guards are the only exclusion;
+      - no sideways scroll at 320 px;
+      - a keyboard-only pass.
+    - **The session and install flows:** lows.spec.ts. It covers R9, S8, S9, V7, V8 and V10, and D-101 items 8 and 10.
+    - **Performance evidence:** perf.spec.ts measures LCP and CLS on Lighthouse's slow-4G profile, recorded and not gated. The gates are the bundle budgets; field data comes with T0.8.
+  - **The two kinds of browser context:**
+    - axe is injected, so the accessibility tests run with the CSP bypassed;
+    - every other test runs under the served policy.
+  - **wrangler dev restarts** whenever a served file changes. The runner therefore writes the server's output to the run's folder (server.log), and a test that rewrites a built file waits for the restart to finish (e2e/support/server.ts).
 
 **Revert:** each item reverts on its own. The structure rules go with `architecture-web.ts`.
 

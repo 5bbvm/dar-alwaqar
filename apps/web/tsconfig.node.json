@@ -8,13 +8,5 @@
     "outDir": ".tsbuild/node",
     "moduleDetection": "auto"
   },
-  "include": [
-    "scripts",
-    "e2e",
-    "src/**/*.node.test.ts",
-    "src/platform/i18n/strings.ts",
-    "playwright.config.ts",
-    "vite.config.ts",
-    "vite.sw.config.ts"
-  ]
+  "include": ["scripts", "src/**/*.node.test.ts", "vite.config.ts", "vite.sw.config.ts"]
 }

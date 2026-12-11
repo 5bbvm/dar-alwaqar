@@ -914,7 +914,8 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
     - no policy or CSP violation was reported.
 
     The Claude app's browser pane refuses service-worker scripts ("An unknown error occurred when fetching the script"), a limit of that embedded browser that Chrome does not show. The pane did confirm that Trusted Types refuse a plain-string registration and any other policy name.
-  - **Still open (R6):** the sinks used when a role's code loads lazily (dynamic `import()` and module preload) are checked in the P4 end-to-end tests, which can sign in a non-admin account. Until then R6 is not marked verified.
+  - **R6 verified (P4 end-to-end tests, `e2e/csp.spec.ts`):** in Chrome under the served CSP, with nothing injected into the page, signing in as each non-admin role, the lazy load of that role's code (dynamic `import()` and module preload), the sheets, a role switch and the worker's registration report no CSP or Trusted Types violation. The admin layout cannot be signed into until T0.7b; its code uses the same lazy-load path.
+- **End-to-end tests** (T0.7 plan P4.2): `pnpm e2e` (`apps/web/scripts/e2e.ts`) runs Playwright from `apps/web/e2e/` against the built app and the real API, as described in CLAUDE.md. `e2e/` has its own TypeScript project, `tsconfig.e2e.json`: the tests run in Node and the callbacks they pass to the page run in the browser, so it has both the Node and the DOM types, which the build scripts' project keeps out.
 
 **Revert:** each item reverts on its own. The structure rules go with `architecture-web.ts`.
 

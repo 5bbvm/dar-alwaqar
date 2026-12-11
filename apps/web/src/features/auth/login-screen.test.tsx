@@ -187,13 +187,13 @@ describe('LoginScreen', () => {
 
 describe('the install guidance on the login screen (design V7)', () => {
   const card = () => screen.queryByRole('region', { name: strings.install.title });
-  const show = (kind: 'ios' | 'prompt') =>
+  const show = (kind: 'ios' | 'in-app' | 'prompt') =>
     render(
       <LoginScreen api={{ login: vi.fn() }} onSignedIn={vi.fn()} install={fakeInstall(kind)} />,
     );
 
-  it('shows collapsed on iOS, so people install before signing in', () => {
-    show('ios');
+  it.each(['ios', 'in-app'] as const)('shows collapsed for %s, before signing in', (kind) => {
+    show(kind);
     expect(card()?.querySelector('details')?.open).toBe(false);
   });
 

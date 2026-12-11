@@ -29,7 +29,7 @@ export interface LoginScreenProps {
   readonly notice?: string | undefined;
   /** Waits between the 503 answer and the silent retry; replaced in tests. */
   readonly wait?: Wait;
-  /** Install guidance, collapsed, for iOS (design V7). */
+  /** Install guidance, collapsed, for iOS and in-app browsers (design V7, D-101 item 8). */
   readonly install?: InstallStore | undefined;
 }
 

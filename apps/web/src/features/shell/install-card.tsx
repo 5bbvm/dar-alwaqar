@@ -1,7 +1,8 @@
 // The install card (T0.7 design §5.4, V7, V10; the approved mockup): the browser's prompt where it
 // has one, otherwise the steps for this browser. Closing it is remembered on the device, and it never
-// shows inside the installed app. On the login screen it is collapsed, for iOS only, so people
-// install before signing in and sign in once (V7).
+// shows inside the installed app. On the login screen it is collapsed, for iOS and for an app's
+// built-in browser, so people install (or move to their browser) before signing in, and sign in once
+// (V7, D-101 item 8).
 import { useId, useSyncExternalStore } from 'react';
 import { strings } from '../../platform/i18n/strings.ts';
 import type { InstallKind, InstallStore } from '../../platform/pwa/install.ts';
@@ -42,7 +43,7 @@ export function InstallCard({ install, collapsed = false }: InstallCardProps) {
   const { kind, dismissed } = useSyncExternalStore(install.subscribe, install.get);
   const titleId = useId();
   if (kind === 'none' || dismissed) return null;
-  if (collapsed && kind !== 'ios') return null;
+  if (collapsed && kind !== 'ios' && kind !== 'in-app') return null;
 
   const close = (
     <button

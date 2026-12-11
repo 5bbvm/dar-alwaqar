@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2024", "webworker"],
+    "types": [],
+    "rootDir": "src",
+    "outDir": ".tsbuild/sw"
+  },
+  "include": ["src/sw", "src/platform/pwa/constants.ts"]
+}

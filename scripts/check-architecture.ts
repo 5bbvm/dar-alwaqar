@@ -1,4 +1,5 @@
-// The agreed structure (D-062): placement and import rules over every project's src.
+// The agreed structure (D-062): placement and import rules over every project's src, and over the
+// web app's tooling folders (D-100).
 // Usage: node scripts/check-architecture.ts   (part of `pnpm check`)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,12 +16,11 @@ interface Manifest {
 const readManifest = (dir: string): Manifest =>
   JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Manifest;
 
-const names = (manifest: Manifest): Set<string> =>
-  new Set([
-    ...Object.keys(manifest.dependencies ?? {}),
-    ...Object.keys(manifest.devDependencies ?? {}),
-    ...Object.keys(manifest.peerDependencies ?? {}),
-  ]);
+const runtimeNames = (manifest: Manifest): string[] => [
+  ...Object.keys(manifest.dependencies ?? {}),
+  ...Object.keys(manifest.peerDependencies ?? {}),
+];
+const devNames = (manifest: Manifest): string[] => Object.keys(manifest.devDependencies ?? {});
 
 function walk(dir: string, into: string[]): void {
   for (const entry of readdirSync(dir)) {
@@ -43,9 +43,16 @@ for (const group of ['apps', 'packages']) {
     projects.push({
       dir,
       name: manifest.name,
-      dependencies: names(manifest),
+      // The web app ships what its runtime code imports, so there devDependencies are for tests
+      // only (D-100); elsewhere they are declared dependencies like the others.
+      dependencies: new Set(
+        dir === 'apps/web'
+          ? runtimeNames(manifest)
+          : [...runtimeNames(manifest), ...devNames(manifest)],
+      ),
+      devDependencies: new Set(devNames(manifest)),
       exports: new Set(exports),
-      structure: dir === 'apps/api' ? 'api' : 'imports',
+      structure: dir === 'apps/api' ? 'api' : dir === 'apps/web' ? 'web' : 'imports',
     });
     const sources: string[] = [];
     try {
@@ -55,6 +62,17 @@ for (const group of ['apps', 'packages']) {
     }
     for (const file of sources) files.set(file, readFileSync(file, 'utf8'));
   }
+}
+
+// The web app's tooling folders are checked too (T0.7 plan S14); e2e/ may not exist yet.
+for (const dir of ['apps/web/scripts', 'apps/web/e2e']) {
+  const tooling: string[] = [];
+  try {
+    walk(dir, tooling);
+  } catch {
+    continue;
+  }
+  for (const file of tooling) files.set(file, readFileSync(file, 'utf8'));
 }
 
 // The API's migrations folder has its own placement rule (D-072); only names matter there.

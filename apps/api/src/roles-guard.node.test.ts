@@ -1,7 +1,8 @@
 // Source scan (D-086): a change of roles is a change of privilege, so every writer of `account_roles`
 // must delete the account's sessions in the same batch. The only writers allowed are the three
-// repository members that do (`grantRole`, `revokeRole`, `eraseAccount`) and the first-admin
-// bootstrap, which creates the account (no session exists yet). A future second writer fails here
+// repository members that do (`grantRole`, `revokeRole`, `eraseAccount`), and the two creators of
+// new accounts where no session can exist yet: the first-admin bootstrap, and the end-to-end seed,
+// which writes only to a fresh local database (T0.7 plan R2, S1). A future second writer fails here
 // until it is added to this list in review. `testing/` and tests seed rows directly and are not scanned.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,8 @@ const scriptsRoot = fileURLToPath(new URL('../scripts/', import.meta.url));
 const REPOSITORY = 'modules/accounts/repository.ts';
 /** Repository members allowed to write `account_roles`; each must also delete the account's sessions. */
 const ALLOWED_MEMBERS = ['grantRole', 'revokeRole', 'eraseAccount'];
+/** Scripts that create accounts, so no session exists to end (named here, reviewed one by one). */
+const CREATORS = ['scripts/lib/bootstrap.ts', 'scripts/lib/e2e-seed.ts'];
 const SESSIONS_DELETE = /DELETE\s+FROM\s+sessions\s+WHERE\s+person_id\s*=/i;
 
 interface Offence {
@@ -28,7 +31,7 @@ export function roleWriterOffences(
   const offences: Offence[] = [];
   for (const { file, source } of files) {
     for (const write of accountRoleWrites(source)) {
-      if (file === 'scripts/lib/bootstrap.ts') continue; // creation: no session exists yet
+      if (CREATORS.includes(file)) continue; // creation: no session exists yet
       if (file !== `src/${REPOSITORY}`) {
         offences.push({ file, reason: `${write.statement} outside the accounts repository` });
         continue;
@@ -61,7 +64,7 @@ function read(root: string, label: string): { file: string; source: string }[] {
 }
 
 describe('writers of account_roles', () => {
-  it('are only the repository members that end the sessions, and the bootstrap', () => {
+  it('are only the repository members that end the sessions, and the two creators', () => {
     const files = [...read(srcRoot, 'src'), ...read(scriptsRoot, 'scripts')];
     const writers = files.flatMap((file) =>
       accountRoleWrites(file.source).map((write) => `${file.file} ${write.statement}`),
@@ -69,6 +72,7 @@ describe('writers of account_roles', () => {
     // Not vacuous: the writers that exist are found.
     expect(writers.sort()).toEqual([
       'scripts/lib/bootstrap.ts INSERT INTO account_roles',
+      'scripts/lib/e2e-seed.ts INSERT INTO account_roles',
       `src/${REPOSITORY} DELETE FROM account_roles`,
       `src/${REPOSITORY} DELETE FROM account_roles`,
       `src/${REPOSITORY} INSERT INTO account_roles`,

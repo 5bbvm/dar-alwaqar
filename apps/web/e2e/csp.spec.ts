@@ -1,0 +1,64 @@
+// No CSP or Trusted Types violation anywhere a user goes (T0.7 plan R6, S4, S5): signing in, the
+// lazy load of each role's code (dynamic import and module preload), the sheets, a role switch and
+// the service worker's registration. A clean context: nothing is injected into the page.
+import { expect, type Page, test } from '@playwright/test';
+import { strings } from '../src/platform/i18n/strings.ts';
+import { type AccountKey, signIn } from './support/accounts.ts';
+import { watchViolations } from './support/violations.ts';
+
+const shell = (page: Page) =>
+  page.getByRole('navigation', { name: strings.shell.navigation }).first();
+
+/** Signs in and waits for the role's code, which arrives as its own lazy chunk. */
+async function enter(page: Page, key: AccountKey): Promise<void> {
+  const layout = page.waitForResponse((response) =>
+    /\/assets\/layout-[\w-]+\.js$/.test(response.url()),
+  );
+  await signIn(page, key);
+  expect((await layout).status()).toBe(200);
+  await expect(shell(page)).toBeVisible();
+}
+
+for (const key of ['student', 'parent', 'teacher'] as const) {
+  test(`the ${key}'s code loads lazily without a violation`, async ({ page }) => {
+    const violations = watchViolations(page);
+    await enter(page, key);
+    // The sheets load on first open, through another lazy chunk.
+    await page.getByRole('button', { name: strings.shell.account, exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByRole('link', { name: strings.shell.notifications }).click();
+    await expect(page.getByText(strings.shell.notificationsEmpty)).toBeVisible();
+    expect(violations).toEqual([]);
+  });
+}
+
+test('a role switch loads the other role’s code without a violation', async ({ page }) => {
+  const violations = watchViolations(page);
+  await enter(page, 'parentTeacher');
+  const chip = page.getByRole('button', { name: new RegExp(strings.shell.changeRole) });
+  const before = (await chip.getAttribute('aria-label')) ?? '';
+  const target = before.startsWith(strings.roles.teacher) ? 'parent' : 'teacher';
+  await chip.click();
+  const reload = page.waitForEvent('load');
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: strings.roles[target], exact: true })
+    .click();
+  await reload;
+  await expect(shell(page)).toBeVisible();
+  await expect(chip).toHaveAttribute('aria-label', new RegExp(`^${strings.roles[target]}`));
+  expect(violations).toEqual([]);
+});
+
+test('the service worker registers under Trusted Types', async ({ page }) => {
+  const violations = watchViolations(page);
+  await page.goto('/login');
+  const state = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    return registration.active?.scriptURL;
+  });
+  expect(state).toMatch(/\/sw\.js$/);
+  expect(violations).toEqual([]);
+});

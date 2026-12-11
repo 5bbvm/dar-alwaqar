@@ -79,6 +79,61 @@ describe('checkArchitecture: the agreed tree', () => {
   });
 });
 
+describe('the web tooling folders (T0.7 plan S14)', () => {
+  const tooling = (files: Record<string, string>): string[] =>
+    checkArchitecture({
+      projects: [{ ...web, devDependencies: new Set(['@playwright/test']) }],
+      files: new Map(Object.entries({ 'apps/web/src/platform/i18n/strings.ts': '', ...files })),
+      rootDevDependencies: new Set(['vitest']),
+    }).map(formatViolation);
+
+  it('accepts scripts, tests, the icon sources and the allowed imports', () => {
+    expect(
+      tooling({
+        'apps/web/scripts/lib/a.ts':
+          "import { b } from './b.ts';\nimport { join } from 'node:path';",
+        'apps/web/scripts/lib/b.ts': "import { chromium } from '@playwright/test';",
+        'apps/web/scripts/lib/a.test.ts':
+          "import { it } from 'vitest';\nimport { a } from './a.ts';",
+        'apps/web/scripts/icon/mark.svg': '<svg/>',
+        'apps/web/e2e/login.spec.ts':
+          "import { test } from '@playwright/test';\nimport { strings } from '../src/platform/i18n/strings.ts';\nimport { c } from './support/c.ts';",
+        'apps/web/e2e/support/c.ts': '',
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['a non-TypeScript file', { 'apps/web/e2e/notes.md': '' }, 'only .ts files'],
+    ['an SVG outside icon/', { 'apps/web/scripts/x.svg': '' }, 'only .ts files'],
+    [
+      'a script reaching into src',
+      { 'apps/web/scripts/a.ts': "import { x } from '../src/app/app.tsx';" },
+      'stay in apps/web/scripts/',
+    ],
+    [
+      'a test reaching other source',
+      { 'apps/web/e2e/a.spec.ts': "import { x } from '../src/platform/api/client.ts';" },
+      'stay in apps/web/e2e/',
+    ],
+    [
+      'the tests reaching the scripts',
+      { 'apps/web/e2e/a.spec.ts': "import { x } from '../scripts/lib/a.ts';" },
+      'stay in apps/web/e2e/',
+    ],
+    ['a missing file', { 'apps/web/e2e/a.ts': "import { x } from './gone.ts';" }, 'existing file'],
+    [
+      'an imported test',
+      { 'apps/web/e2e/a.ts': "import { x } from './b.test.ts';", 'apps/web/e2e/b.test.ts': '' },
+      'never imported',
+    ],
+    ['an undeclared package', { 'apps/web/e2e/a.ts': "import x from 'left-pad';" }, 'not declared'],
+    ['a path alias', { 'apps/web/e2e/a.ts': "import x from '@/x';" }, 'path aliases'],
+  ])('refuses %s', (_, files, rule) => {
+    expect(tooling(files).join('\n')).toContain(rule);
+  });
+});
+
 describe('placement', () => {
   it.each([
     'apps/api/src/utils.ts',

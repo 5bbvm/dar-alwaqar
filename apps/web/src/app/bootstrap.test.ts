@@ -16,7 +16,7 @@ describe('createServices', () => {
     const services = createServices(window);
     const apply = vi.spyOn(services.pwa, 'applyIfPending');
     services.history.push('/somewhere-else');
-    expect(apply).toHaveBeenNthCalledWith(1, '/somewhere-else');
+    expect(apply).toHaveBeenNthCalledWith(1, '/somewhere-else', false);
     expect(services.history.path()).toBe('/somewhere-else');
     services.history.replace('/');
   });
@@ -49,7 +49,11 @@ describe('updatingHistory (V8, D-101 item 10)', () => {
     const { router, pwa, history } = setup(true);
     history.push('/results');
     history.replace('/record');
-    expect(pwa.applyIfPending.mock.calls).toEqual([['/results'], ['/record']]);
+    // A redirect keeps replacing the current entry (review P4 item 1).
+    expect(pwa.applyIfPending.mock.calls).toEqual([
+      ['/results', false],
+      ['/record', true],
+    ]);
     expect(router.push).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
   });
@@ -68,6 +72,13 @@ describe('updatingHistory (V8, D-101 item 10)', () => {
     history.push('//evil.example');
     expect(pwa.applyIfPending).not.toHaveBeenCalledWith(expect.any(String));
     expect(vi.mocked(router.push).mock.calls).toEqual([['/'], ['//evil.example']]);
+  });
+
+  it('keeps a change of the fragment alone in the document', () => {
+    const { router, pwa, history } = setup(true);
+    history.push('/#notes');
+    expect(pwa.applyIfPending).not.toHaveBeenCalledWith(expect.any(String), expect.anything());
+    expect(router.push).toHaveBeenCalledWith('/#notes');
   });
 
   it('applies it after back and forward, whose address already changed', () => {
@@ -123,13 +134,14 @@ describe('pwaHost', () => {
   });
 
   it('reloads the page, or loads another', () => {
-    const { win, raw } = fakeWindow('complete', { location: { reload: vi.fn(), assign: vi.fn() } });
+    const location = { reload: vi.fn(), assign: vi.fn(), replace: vi.fn() };
+    const { win, raw } = fakeWindow('complete', { location });
     pwaHost(win).reload();
     expect(raw.location.reload).toHaveBeenCalledOnce();
-    pwaHost(win).navigate('/results');
-    expect((raw.location as unknown as { assign: () => void }).assign).toHaveBeenCalledWith(
-      '/results',
-    );
+    pwaHost(win).navigate('/results', false);
+    expect(location.assign).toHaveBeenCalledWith('/results');
+    pwaHost(win).navigate('/', true);
+    expect(location.replace).toHaveBeenCalledWith('/');
   });
 });
 

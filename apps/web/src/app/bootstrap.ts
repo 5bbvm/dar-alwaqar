@@ -24,14 +24,19 @@ export function pwaHost(win: BrowserWindow): PwaHost {
       else win.addEventListener('load', start, { once: true });
     },
     reload: () => win.location.reload(),
-    navigate: (path) => win.location.assign(path),
+    navigate: (path, replace) => {
+      if (replace) win.location.replace(path);
+      else win.location.assign(path);
+    },
   };
 }
 
 /**
  * A waiting version takes over at the next in-app navigation (V8, D-101 item 10). A link or a
  * redirect asks first, before the address changes, so nothing loads while the old worker hands over;
- * back and forward have already changed it, so they apply it after.
+ * back and forward have already changed it, so they apply it after. A redirect keeps replacing
+ * the current entry, so back never returns to the page that redirected. A link that changes only
+ * the fragment stays in the document, as the router keeps it.
  */
 export function updatingHistory(
   router: RouterHistory,
@@ -39,7 +44,9 @@ export function updatingHistory(
 ): RouterHistory {
   router.subscribe(() => pwa.applyIfPending());
   const change = (method: 'push' | 'replace') => (path: string) => {
-    if (isAppPath(path) && path !== router.path() && pwa.applyIfPending(path)) return;
+    const samePage =
+      isAppPath(path) && new URL(path, 'http://app.invalid').pathname === router.path();
+    if (isAppPath(path) && !samePage && pwa.applyIfPending(path, method === 'replace')) return;
     router[method](path);
   };
   return { ...router, push: change('push'), replace: change('replace') };

@@ -140,3 +140,14 @@ export function localD1Args(persistTo: string, args: readonly string[]): string[
   }
   return [...args, '--local', '--persist-to', persistTo];
 }
+
+/**
+ * The environment a local wrangler run gets: the caller's, without any Cloudflare account,
+ * token or environment setting (wrangler reads CLOUDFLARE_ENV like --env), so a shell set up for a
+ * deploy cannot point the end-to-end run at a real account's configuration.
+ */
+export function localEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => !/^(CLOUDFLARE_|CF_)/i.test(name)),
+  );
+}

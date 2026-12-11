@@ -5,7 +5,16 @@
 // private temporary folder, deleted at the end whatever happens. The API is run as a program,
 // never imported, so the apps stay separate.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import {
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -13,9 +22,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CREDENTIALS_FILE,
+  credentialSecrets,
   devEnv,
   E2E_PORT,
   E2E_PROBE,
+  leakedSecrets,
+  localEnv,
   SERVER_LOG_FILE,
   STATE_VARIABLE,
   stopCommand,
@@ -69,17 +81,31 @@ if (await portInUse()) {
   process.exit(1);
 }
 
+// The folder holds the synthetic credentials and the run's throttle key. On Windows the file modes
+// below do nothing, and the per-user temporary folder's access list protects it instead.
 const folder = mkdtempSync(join(tmpdir(), 'dar-alwaqar-e2e-'));
 let server: ChildProcess | undefined;
+// Interrupted (Ctrl+C, or stopped by CI): the finally below never runs, so stop and delete here.
+for (const [signal, code] of [
+  ['SIGINT', 130],
+  ['SIGTERM', 143],
+] as const) {
+  process.once(signal, () => {
+    if (server !== undefined) stop(server);
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    process.exit(code);
+  });
+}
 let status = 1;
 try {
   const env = join(folder, 'dev.env');
-  writeFileSync(env, devEnv(), { mode: 0o600 });
+  const throttleKey = randomBytes(32).toString('base64');
+  writeFileSync(env, devEnv(throttleKey), { mode: 0o600 });
   const state = join(folder, 'state');
   execFileSync(
     process.execPath,
     ['scripts/e2e-seed.ts', '--persist-to', state, '--out', join(folder, CREDENTIALS_FILE)],
-    { cwd: api, stdio: 'inherit' },
+    { cwd: api, stdio: 'inherit', env: localEnv(process.env) },
   );
 
   const wrangler = join(
@@ -111,7 +137,7 @@ try {
       // Its own process group on Linux, so stopping it stops workerd too.
       detached: process.platform !== 'win32',
       stdio: ['ignore', log, 'inherit'],
-      env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+      env: { ...localEnv(process.env), WRANGLER_SEND_METRICS: 'false' },
     },
   );
   closeSync(log);
@@ -124,9 +150,19 @@ try {
   const run = spawn(process.execPath, [playwright, 'test', ...process.argv.slice(2)], {
     cwd: web,
     stdio: 'inherit',
-    env: { ...process.env, [STATE_VARIABLE]: folder },
+    env: { ...localEnv(process.env), [STATE_VARIABLE]: folder },
   });
   status = await new Promise<number>((resolve) => run.once('exit', (code) => resolve(code ?? 1)));
+  // The server's output must hold none of the run's secrets (review P4 item 13).
+  const secrets = [
+    throttleKey,
+    ...credentialSecrets(readFileSync(join(folder, CREDENTIALS_FILE), 'utf8')),
+  ];
+  const leaked = leakedSecrets(readFileSync(join(folder, SERVER_LOG_FILE), 'utf8'), secrets);
+  if (leaked > 0) {
+    process.stderr.write(`e2e: the server output holds ${leaked} of the run's secrets.\n`);
+    status = 1;
+  }
 } catch (error) {
   process.stderr.write(`e2e: ${error instanceof Error ? error.message : String(error)}\n`);
 } finally {

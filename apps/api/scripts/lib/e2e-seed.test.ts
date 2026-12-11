@@ -5,6 +5,7 @@ import {
   buildSeedStatements,
   E2E_ACCOUNTS,
   localD1Args,
+  localEnv,
   makeSeed,
   renderSeedSql,
 } from './e2e-seed.ts';
@@ -96,5 +97,20 @@ describe('localD1Args (plan R2)', () => {
     for (const flag of ['--remote', '--preview', '--env', '--env=production']) {
       expect(() => localD1Args('/tmp/run', ['d1', flag])).toThrow('only runs against the local');
     }
+  });
+});
+
+describe('localEnv', () => {
+  it('drops every Cloudflare account, token and environment setting, and keeps the rest', () => {
+    expect(
+      localEnv({
+        PATH: '/bin',
+        CLOUDFLARE_ENV: 'production',
+        CLOUDFLARE_API_TOKEN: 'x',
+        CLOUDFLARE_ACCOUNT_ID: 'y',
+        cf_api_key: 'z',
+        HOME: '/home',
+      }),
+    ).toEqual({ PATH: '/bin', HOME: '/home' });
   });
 });

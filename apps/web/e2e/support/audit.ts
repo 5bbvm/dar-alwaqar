@@ -52,7 +52,12 @@ export function smallTargets(page: Page): Promise<string[]> {
     return [...document.querySelectorAll<HTMLElement>(selector)].flatMap((element) => {
       // A dialog's focus guards: visually hidden, aria-hidden spans that only send Tab back into
       // the dialog (Base UI's FocusGuard). Nobody taps them, so they are not targets.
-      if (element.hasAttribute('data-base-ui-focus-guard')) return [];
+      if (
+        element.hasAttribute('data-base-ui-focus-guard') &&
+        element.getAttribute('aria-hidden') === 'true'
+      ) {
+        return [];
+      }
       const box = element.getBoundingClientRect();
       const style = getComputedStyle(element);
       const visible =

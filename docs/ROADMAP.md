@@ -123,6 +123,9 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - Every answer of the T0.5b routes has a designed state.
   - End-to-end tests complete the admin login through the real API, including real-browser WebAuthn vectors through Chromium's virtual authenticator (moved from T0.7, D-101).
   - `docs/security/webauthn-checklist.md` rows 7.1-s2 and 7.2-s2 point to this ticket.
+  - **Admin code stays out of the other roles' downloads, wherever it lives** (from the T0.7 P4 review). Today the check finds admin code only under `roles/admin/` and follows only static imports. It must:
+    - decide which role owns each module from the import graph, dynamic imports included;
+    - or rely on an architecture rule that admin-only screens live under `roles/admin/`.
   - The headers allow exactly what these screens need (`publickey-credentials-get` and `-create` for the app's own origin, `data:` images only if the QR code needs them).
 
 ### ☐ T0.8 Production

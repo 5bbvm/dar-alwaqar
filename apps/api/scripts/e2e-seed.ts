@@ -15,6 +15,7 @@ import {
   buildSeedStatements,
   E2E_ACCOUNTS,
   localD1Args,
+  localEnv,
   makeSeed,
   renderSeedSql,
 } from './lib/e2e-seed.ts';
@@ -39,7 +40,7 @@ const d1 = (args: readonly string[]): void => {
   execFileSync(process.execPath, [wranglerBin, ...localD1Args(persistTo, args)], {
     cwd: process.cwd(),
     stdio: ['ignore', 'ignore', 'inherit'],
-    env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: 'true' },
+    env: { ...localEnv(process.env), WRANGLER_SEND_METRICS: 'false', CI: 'true' },
   });
 };
 

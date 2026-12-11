@@ -22,11 +22,18 @@ test.describe('a first visit, before the worker controls the page', () => {
         await route.continue();
       }
     });
-    const reloaded = page.waitForEvent('load', { predicate: () => failed === 1 });
+    // Documents started after the failure: exactly one (the reload), never a loop.
+    let afterFailure = 0;
+    page.on('request', (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame() && failed === 1) {
+        afterFailure += 1;
+      }
+    });
     await signIn(page, 'parent');
-    await reloaded;
     await expect(page.getByRole('navigation', { name: shell }).first()).toBeVisible();
+    await page.waitForTimeout(1_000); // room for a second reload, which must not come
     expect(failed).toBe(1);
+    expect(afterFailure).toBe(1);
   });
 });
 
@@ -54,7 +61,8 @@ test.describe('a page the worker controls', () => {
     await expect(page.getByRole('navigation', { name: shell }).first()).toBeVisible();
 
     await expect.poll(() => fromWorker.length).toBeGreaterThan(0);
-    // fetch(…, { cache: 'no-store' }) neither reads nor writes the HTTP cache; Chrome marks it so.
+    // The worker bypasses the HTTP cache: Chrome marks such a request no-cache. The exact mode
+    // (no-store, so nothing is written either) is asserted by the routing unit tests.
     expect(fromWorker[0]?.headers['cache-control']).toBe('no-cache');
     const cached = await page.evaluate(async () => {
       const names = await caches.keys();

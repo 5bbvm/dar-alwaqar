@@ -917,20 +917,24 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
   - **R6 verified (P4 end-to-end tests, `e2e/csp.spec.ts`):** in Chrome under the served CSP, with nothing injected into the page, signing in as each non-admin role, the lazy load of that role's code (dynamic `import()` and module preload), the sheets, a role switch and the worker's registration report no CSP or Trusted Types violation. The admin layout cannot be signed into until T0.7b; its code uses the same lazy-load path.
 - **End-to-end tests** (T0.7 plan P4.2): `pnpm e2e` (`apps/web/scripts/e2e.ts`) runs Playwright from `apps/web/e2e/` against the built app and the real API, as described in CLAUDE.md. `e2e/` has its own TypeScript project, `tsconfig.e2e.json`: the tests run in Node and the callbacks they pass to the page run in the browser, so it has both the Node and the DOM types, which the build scripts' project keeps out.
   - **What they cover** (53 tests):
-    - **Headers and the CSP:** headers.spec.ts and csp.spec.ts, which prove R6.
-    - **Chunk recovery:**
-      ecovery.spec.ts, which proves D-101 item 9.
-    - **Accessibility:** 11y.spec.ts. On every reachable screen, at 360, 390, 768 and 1280 px wide:
+    - **Headers and the CSP:** `headers.spec.ts` and `csp.spec.ts`, which prove R6.
+    - **Chunk recovery:** `recovery.spec.ts`, which proves D-101 item 9.
+    - **Accessibility:** `a11y.spec.ts`. On every reachable screen, at 360, 390, 768 and 1280 px wide:
       - axe at WCAG 2.2 AA;
-      - every visible control at least 44×44, where the dialog's hidden focus guards are the only exclusion;
+      - every visible control at least 44×44, where the dialog's hidden, `aria-hidden` focus guards are the only exclusion;
       - no sideways scroll at 320 px;
       - a keyboard-only pass.
-    - **The session and install flows:** lows.spec.ts. It covers R9, S8, S9, V7, V8 and V10, and D-101 items 8 and 10.
-    - **Performance evidence:** perf.spec.ts measures LCP and CLS on Lighthouse's slow-4G profile, recorded and not gated. The gates are the bundle budgets; field data comes with T0.8.
+    - **The session and install flows:** `flows.spec.ts`. It covers R9, S8 (a second tab), S9, V7, V8 and V10, and D-101 items 8 and 10.
+    - **Back and the back/forward cache:** `bfcache.spec.ts`. Playwright turns that cache off, so this file turns it back on. Chrome then refuses to keep the app's pages, because their HTML is `no-store`, and the test asserts that reason. Back therefore always loads a fresh page, which checks the session. The second defence, a reload on `pageshow` with `persisted`, is covered by unit tests, since Chrome cannot be made to take that path.
+    - **Performance evidence:** `perf.spec.ts` measures LCP and CLS on Lighthouse's slow-4G profile, recorded and not gated. The gates are the bundle budgets; field data comes with T0.8.
   - **The two kinds of browser context:**
     - axe is injected, so the accessibility tests run with the CSP bypassed;
     - every other test runs under the served policy.
-  - **wrangler dev restarts** whenever a served file changes. The runner therefore writes the server's output to the run's folder (server.log), and a test that rewrites a built file waits for the restart to finish (e2e/support/server.ts).
+  - **wrangler dev restarts** whenever a served file changes. The runner therefore writes the server's output to the run's folder (`server.log`), and a test that rewrites a built file waits for the restart to finish (`e2e/support/server.ts`).
+  - **The run's own safeguards:**
+    - The child processes never get a Cloudflare account, token or environment setting (`localEnv`), since wrangler reads `CLOUDFLARE_ENV` like `--env`.
+    - An interrupted run still stops the server and deletes the folder.
+    - The run fails if the server's output holds the throttle key or a synthetic password. Only the count is printed, never the value.
 
 **Revert:** each item reverts on its own. The structure rules go with `architecture-web.ts`.
 
@@ -970,6 +974,10 @@ All the recommendations in the T0.7 report were approved.
       - **Back and forward:** they have already changed the address, so the page reloads in place.
       - **Time limit:** if the handover takes longer than 3 seconds, the target loads anyway under the old version, which stays waiting.
       - **No reload outside a navigation:** a takeover that comes late, or from another tab, never reloads the page. It is applied at the next in-app navigation, which also ends the notice another tab's update used to leave up for good.
+        - **One exception:** S7's single chunk recovery. Such a page runs the old code under the new worker, which has deleted the old caches. A lazy load that is not a navigation, such as a sheet, can then fail and get that one reload.
+      - **A redirect stays a redirect:** it replaces the current history entry, so back never returns to the page that redirected.
+      - **Same page:** a change of the fragment alone stays in the document.
+      - **Only the app's own paths:** a target outside the app is never taken over.
     - **Evidence:** the update flow passed 50 runs in a row, against about one failure in ten before.
 
 **Revert:** item 1 re-adds the router library when the budget allows. Item 10 reverts by restoring the reload on `controllerchange` in `platform/pwa/register.ts` and the subscription to the router in `app/bootstrap.ts`. Item 9 reverts by adding `/assets/*` to `run_worker_first` with a 404 for a missing file. The rest revert with their tickets.

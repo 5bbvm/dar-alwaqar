@@ -35,3 +35,31 @@ export function stopCommand(
     ? { kind: 'taskkill', args: ['/T', '/F', '/PID', String(pid)] }
     : { kind: 'group', pid: -pid };
 }
+
+/**
+ * The environment a local wrangler run gets: the caller's, without any Cloudflare account,
+ * token or environment setting (wrangler reads CLOUDFLARE_ENV like --env), so a shell set up for a
+ * deploy cannot point the end-to-end run at a real account's configuration.
+ */
+export function localEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => !/^(CLOUDFLARE_|CF_)/i.test(name)),
+  );
+}
+
+/**
+ * How many of the run's secrets (the throttle key and the synthetic passwords) appear in the
+ * server's output. Only the count is reported, never the value.
+ */
+export function leakedSecrets(log: string, secrets: readonly string[]): number {
+  return secrets.filter((secret) => secret.length >= 6 && log.includes(secret)).length;
+}
+
+/**
+ * The passwords in the run's credentials file. Login codes are identifiers, not secrets, and eight
+ * digits can turn up by chance inside a request ID.
+ */
+export function credentialSecrets(credentials: string): string[] {
+  const parsed = JSON.parse(credentials) as Record<string, { password: string }>;
+  return Object.values(parsed).map(({ password }) => password);
+}

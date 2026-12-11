@@ -205,7 +205,7 @@ describe('startPwa', () => {
     container.fire('controllerchange');
     container.fire('controllerchange');
     expect(navigate).toHaveBeenCalledOnce();
-    expect(navigate).toHaveBeenCalledWith('/record');
+    expect(navigate).toHaveBeenCalledWith('/record', false);
     expect(reload).not.toHaveBeenCalled();
     expect(pwa.applyIfPending('/later')).toBe(true);
     expect(navigate).toHaveBeenCalledOnce();
@@ -229,7 +229,7 @@ describe('startPwa', () => {
       vi.advanceTimersByTime(APPLY_TIMEOUT_MS - 1);
       expect(navigate).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1);
-      expect(navigate).toHaveBeenCalledWith('/results');
+      expect(navigate).toHaveBeenCalledWith('/results', false);
       container.fire('controllerchange');
       expect(navigate).toHaveBeenCalledOnce();
       expect(reload).not.toHaveBeenCalled();
@@ -251,7 +251,7 @@ describe('startPwa', () => {
       expect(reload).not.toHaveBeenCalled();
       expect(navigate).not.toHaveBeenCalled();
       expect(pwa.applyIfPending('/results')).toBe(true);
-      expect(navigate).toHaveBeenCalledWith('/results');
+      expect(navigate).toHaveBeenCalledWith('/results', false);
     }
   });
 
@@ -267,6 +267,33 @@ describe('startPwa', () => {
       expect(navigate).not.toHaveBeenCalled();
       expect(reload).not.toHaveBeenCalled();
     }
+  });
+
+  it('keeps a redirect in place of the current entry', async () => {
+    const { pwa, load, container, navigate } = setup({ waiting: true });
+    await load();
+    pwa.applyIfPending('/', true);
+    container.fire('controllerchange');
+    expect(navigate).toHaveBeenCalledWith('/', true);
+  });
+
+  it('never takes over a navigation that leaves the app', async () => {
+    const { pwa, load, registration, navigate } = setup({ waiting: true });
+    await load();
+    for (const path of ['//evil.example/', 'https://evil.example/', 'results']) {
+      expect(pwa.applyIfPending(path)).toBe(false);
+    }
+    expect(registration.waiting?.postMessage).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('notices a takeover by another tab even before its own registration', async () => {
+    const { pwa, load, container, navigate } = setup();
+    container.fire('controllerchange');
+    expect(pwa.pending()).toBe(true);
+    await load();
+    expect(pwa.applyIfPending('/results')).toBe(true);
+    expect(navigate).toHaveBeenCalledWith('/results', false);
   });
 
   it('watches for a new controller only on a page a worker controls', async () => {

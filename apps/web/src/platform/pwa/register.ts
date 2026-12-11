@@ -2,6 +2,7 @@
 // Trusted Types policy, reports a waiting new version, lets it take over at the next in-app
 // navigation, and removes the cached role code at sign-out. Every browser object is injected, so
 // each path is tested, including browsers without service workers or Trusted Types.
+import { isAppPath } from '../router/router.ts';
 import { RUNTIME_CACHE_PREFIX, SKIP_WAITING, SW_URL } from './constants.ts';
 
 /** The one Trusted Types policy the CSP allows (`trusted-types dar-sw`). */
@@ -29,8 +30,8 @@ export interface PwaHost {
   /** Runs `start` once the page has loaded, so registering never competes with the first load. */
   readonly afterLoad: (start: () => void) => void;
   readonly reload: () => void;
-  /** Loads path as a new document. */
-  readonly navigate: (path: string) => void;
+  /** Loads `path` as a new document, as a new history entry or in place of the current one. */
+  readonly navigate: (path: string, replace: boolean) => void;
 }
 
 export interface PwaUpdates {
@@ -43,7 +44,7 @@ export interface PwaUpdates {
    * Returns true when it took the navigation over, so the router must not change the address:
    * nothing then loads while the old worker hands over (D-101 item 10).
    */
-  readonly applyIfPending: (path?: string) => boolean;
+  readonly applyIfPending: (path?: string, replace?: boolean) => boolean;
   /** Removes the role code cached on this device (shared-phone hygiene); never rejects. */
   readonly forgetRoleChunks: () => Promise<void>;
 }
@@ -81,34 +82,24 @@ export function startPwa(host: PwaHost): PwaUpdates {
   let left = false;
   /** Where the navigation that applies the update goes; undefined reloads the current address. */
   let target: string | undefined;
+  let replacing = false;
   const setPending = (): void => {
     if (pending) return;
     pending = true;
     for (const listener of listeners) listener();
   };
-  // A new worker waiting while another controls the page is an update; with no controller it is
-  // the first install, which needs no notice.
   /** Leaves this document once, for the navigation's target. */
   const leave = (): void => {
     if (left) return;
     left = true;
     if (target === undefined) host.reload();
-    else host.navigate(target);
+    else host.navigate(target, replacing);
   };
+  // A new worker waiting while another controls the page is an update; with no controller it is
+  // the first install, which needs no notice.
   const watch = (found: Registration): void => {
     registration = found;
     const container = host.serviceWorker;
-    if (container?.controller) {
-      // Asked for by this page: go. Otherwise (another tab, or after the time limit) never reload
-      // outside a navigation: the next in-app navigation loads a new document instead.
-      container.addEventListener('controllerchange', () => {
-        if (applying) leave();
-        else {
-          changed = true;
-          setPending();
-        }
-      });
-    }
     if (found.waiting !== null && container?.controller) setPending();
     found.addEventListener('updatefound', () => {
       const installing = found.installing;
@@ -119,6 +110,18 @@ export function startPwa(host: PwaHost): PwaUpdates {
   };
 
   const container = host.serviceWorker;
+  if (container?.controller) {
+    // Watched from the start, so another tab's takeover is never missed. Asked for by this page:
+    // go. Otherwise (another tab, or after the time limit) never reload outside a navigation: the
+    // next in-app navigation loads a new document instead.
+    container.addEventListener('controllerchange', () => {
+      if (applying) leave();
+      else {
+        changed = true;
+        setPending();
+      }
+    });
+  }
   if (container !== undefined) {
     host.afterLoad(() => {
       try {
@@ -139,14 +142,14 @@ export function startPwa(host: PwaHost): PwaUpdates {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    applyIfPending: (path) => {
+    applyIfPending: (path, replace = false) => {
       if (!pending || container === undefined) return false;
+      if (path !== undefined && !isAppPath(path)) return false;
       if (left) return true;
-      if (applying) {
-        target = path; // a later navigation while the handover runs: its target wins
-        return true;
-      }
+      // A later navigation while the handover runs: its target wins.
       target = path;
+      replacing = replace;
+      if (applying) return true;
       if (changed) {
         leave();
         return true;

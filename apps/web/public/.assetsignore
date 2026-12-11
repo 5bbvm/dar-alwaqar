@@ -1,0 +1,2 @@
+# Build files that are never served (plan S17): Vite's manifest and module map.
+.vite

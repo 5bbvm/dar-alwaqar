@@ -833,3 +833,171 @@ The maintainer created both databases (`jurisdiction=eu`, D-071), and the bindin
 **Deferred to T0.8:** verifying the trigger migration on the remote staging database. Remote migrations run only from CI (D-072, D-092), and CI gets its token in T0.8.
 
 **Revert:** restore the parking list and remove the rules; `pnpm contract` shows what depends on them.
+
+## D-100: The web app's structure and toolchain (T0.7; T2, recorded before first use, final with the T0.7 merge, D-102)
+
+D-062 left `apps/web` to the import rules until T0.7 recorded its structure. This is that record, and `pnpm architecture` enforces it (`scripts/lib/architecture-web.ts`).
+
+- **Places under `apps/web/src`:**
+  - `main.tsx`, the entry: mounts the app and registers the service worker;
+  - `app/`: the router table, the session gate and the root;
+  - `platform/<area>/`: cross-cutting code with no screens (`api`, `i18n`, `router`, `pwa`);
+  - `ui/`: design-system components and the design tokens;
+  - `features/<name>/`: one folder per screen area (`auth`, `shell`, …);
+  - `roles/<role>/`: one folder per role (`admin`, `teacher`, `parent`, `student`), loaded only for that role;
+  - `sw/`: the service worker, with its own TypeScript program (the WebWorker library);
+  - `testing/`: test-only helpers.
+
+  Tests (`*.test.ts`, `*.test.tsx`) sit next to their code; `*.node.test.ts` run in Node.
+- **Amends D-062:** besides `.ts`/`.tsx`, only stylesheets in `ui/` (`ui/*.css`) and the app font with its licence (`ui/fonts/*.woff2`, `ui/fonts/OFL.txt`, D-101 item 2) may sit under `apps/web/src`. The font is referenced from CSS, so Vite hashes its name and it is cached as immutable.
+- **Import rules (allowlist):**
+
+  | From           | May import                                                                                                      |
+  | -------------- | --------------------------------------------------------------------------------------------------------------- |
+  | `main.tsx`     | `app`, `ui`, `platform/pwa`                                                                                     |
+  | `app`          | `app`, `features`, `ui`, `platform`; a role only through a literal lazy `import()` of `roles/<role>/layout.tsx` |
+  | `features/<f>` | its own feature, `features/shell`, `ui`, `platform`                                                             |
+  | `roles/<r>`    | its own role, `features/shell`, `ui`, `platform`; never another role                                            |
+  | `ui`           | `ui`, `platform/i18n`                                                                                           |
+  | `platform/*`   | `platform` only                                                                                                 |
+  | `sw`           | `sw` and `platform/pwa/constants.ts` only, and no package                                                       |
+  | `testing`      | anything under `src`                                                                                            |
+  - Only `platform/api` imports `@dar-alwaqar/api-client`.
+  - Only `ui` imports `@base-ui/react` and `lucide-react`.
+  - Nothing imports `testing/`, the entry or a test file, except tests.
+- **The import scanner reads JSX** in `.tsx` files: tags, attribute strings and text are skipped; every `{ … }` is code, so an import there is still found. Type parameters (`<T,>`, `<T extends …>`, `<T>(`) are read as code, not JSX. Closing tags must match their opening name, and skipped text may never contain `import`, `export` or `require`; anything else it cannot follow fails closed. `import.meta.glob` is refused, and in web runtime code `new URL('<path>', import.meta.url)` is checked like an import (P1 review).
+- **Four TypeScript projects for the web app:** `tsconfig.json` (browser code), `tsconfig.node.json` (build scripts, Node tests, `vite.config.ts` and `vite.sw.config.ts`), `tsconfig.sw.json` (the service worker) and `tsconfig.e2e.json` (the end-to-end tests, below). The node project sets `moduleDetection: "auto"` only so the ambient `scripts/subset-font-module.d.ts` declaration stays global.
+- **Web devDependencies are for tests only:** runtime web code may import only `dependencies`; tests and `testing/` may also use devDependencies and the root's. Web tests are placed like their code, and `platform/pwa/constants.ts`, the one file the service worker may import, imports nothing.
+- **Source rules** (`scripts/check-web-source.ts`, part of `pnpm hygiene`):
+  - no emoji in the UI (the D-091 condition);
+  - no physical left/right utilities or CSS properties, so RTL stays native.
+- **Dependencies** (each pinned and at least 7 days old; none has an install script):
+  - runtime: `react` and `react-dom` 19.3.1, `@base-ui/react` (D-022), and `lucide-react` (ISC), the one icon set (the D-091 icon choice). TanStack Query joins with the first screen that loads data: no T0.7 screen does, and on the role path it would cost about 10 KB for nothing (T1);
+  - build: `vite`, `@vitejs/plugin-react`, `tailwindcss` 4 with `@tailwindcss/vite`, and `subset-font` (the font subset script);
+  - test: `@testing-library/react`, `@testing-library/user-event`, `@testing-library/dom`, `happy-dom` (at the root too, beside Vitest), `@playwright/test`, and `axe-core` (MPL-2.0, test-only).
+
+  Two packages are MPL-2.0 and used only at build or test time: `axe-core`, and `lightningcss` (via Tailwind). Every other licence is permissive.
+- **Not taken:**
+  - TanStack Router (see D-101);
+  - the shadcn CLI, `class-variance-authority` and `tailwind-merge`: variants are plain typed maps;
+  - a form library and an i18n library;
+  - Workbox: a hand-written service worker is small and auditable.
+- **Tokens:**
+  - `ui/tokens.css` holds the colours, type scale and motion of the approved design. `ui/tokens.node.test.ts` checks every text pair at 4.5:1 and every UI pair at 3:1.
+  - Reduced motion sets the duration tokens to 0, so no `!important` is needed.
+  - Biome parses Tailwind's directives (`css.parser.tailwindDirectives`).
+- **Coverage:**
+  - The web thresholds are the API's: 90% for lines, functions and statements, 85% for branches (D-048).
+  - `main.tsx` and the service-worker listener shim `sw/sw.ts` are excluded and covered end to end; every decision of the worker is in `sw/routing.ts`, which is covered.
+- **Strings:**
+  - `platform/i18n/strings.ts` is the one catalogue.
+  - `ProblemCode` and `PasswordIssueCode` from `@dar-alwaqar/shared` map to strings through exhaustive switches.
+  - A code from the wire is narrowed first; an unknown one (a newer server) gets the generic message.
+  - Strings that the approved design does not contain are marked "provisional" in the catalogue and listed in the batch report for approval.
+
+- **The service worker** (T0.7 plan P3.3, R6, S12, S13):
+  - **Build:** a second Vite configuration, `vite.sw.config.ts`, runs after the app's build in the web `build` script. It writes only `dist/sw.js`, as one self-contained file at a stable name, and leaves the app's files and the Vite manifest alone. It reads that manifest for the precache list (`scripts/lib/precache.ts`). The list holds `/` and the entry's static closure, never a dynamic import, so no role chunk is in it. Of the fonts, only the preloaded 400 weight is in it; the 600 weight loads on first use (V8). The version is a hash of that list, of `index.html` and of the worker's own source, so `sw.js` and its cache names change whenever a deploy changes the app or the caching rules.
+  - **Types:** a third TypeScript project, `tsconfig.sw.json` (the WebWorker library), covers `sw/` and `platform/pwa/constants.ts`.
+  - **Rules:**
+    - The worker never answers the API, another origin or anything but GET.
+    - Navigations go to the network first, through navigation preload, so a sleeping worker adds no delay. The cached shell answers only when the network fails, and the app then shows its error screen (no offline mode).
+    - Hashed files are served cache-first. A file fetched on first use bypasses the HTTP cache (`no-store`) and is kept in a per-version runtime cache, so that cache holds the only copy.
+    - Only a 200 `basic` response that is not HTML and was not redirected is stored. Under `wrangler dev`, a missing `/assets/*` file is answered by the not-found fallback with `200 text/html` and the one-year `immutable` header, whatever the request's fetch mode (measured with `Sec-Fetch-Mode` navigate, cors and no-cors). This rule keeps such a page from ever being cached as a script, and because misses bypass the HTTP cache, a page under the worker never reads one back. A page the worker does not yet control (a first visit) could still keep that answer in the HTTP cache; D-101 item 9 records how the client recovers. Deployed behaviour is a T0.8 staging blocker.
+    - Install checks every shell file before storing any.
+    - A new version waits. It takes over only on the app's own message from its own origin (`shouldSkipWaiting`, tested). The app shows «يتوفّر تحديث» and lets the new version take over at the next in-app navigation, then reloads. Only a change the page asked for reloads it.
+    - Sign-out deletes the runtime caches (role code) before the page is replaced, with a one-second limit. A session that ends by expiry leaves them; they hold public code and no personal data. Role files the browser loaded before the worker took control can remain in the HTTP cache.
+  - **Trusted Types:** `platform/pwa/register.ts` creates the one `dar-sw` policy once per page. The policy accepts only the literal `/sw.js`. Without Trusted Types, the plain address is used.
+  - **Verified** in headless Chrome under the CSP:
+    - the worker installs, precaches exactly the shell, and takes control after a reload;
+    - offline, a navigation gets the shell;
+    - `/api` is never cached;
+    - no policy or CSP violation was reported.
+
+    The Claude app's browser pane refuses service-worker scripts ("An unknown error occurred when fetching the script"), a limit of that embedded browser that Chrome does not show. The pane did confirm that Trusted Types refuse a plain-string registration and any other policy name.
+  - **R6 verified (P4 end-to-end tests, `e2e/csp.spec.ts`):** in Chrome under the served CSP, with nothing injected into the page, signing in as each non-admin role, the lazy load of that role's code (dynamic `import()` and module preload), the sheets, a role switch and the worker's registration report no CSP or Trusted Types violation. The admin layout cannot be signed into until T0.7b; its code uses the same lazy-load path.
+- **End-to-end tests** (T0.7 plan P4.2): `pnpm e2e` (`apps/web/scripts/e2e.ts`) runs Playwright from `apps/web/e2e/` against the built app and the real API, as described in CLAUDE.md. `e2e/` has its own TypeScript project, `tsconfig.e2e.json`: the tests run in Node and the callbacks they pass to the page run in the browser, so it has both the Node and the DOM types, which the build scripts' project keeps out.
+  - **What they cover** (53 tests):
+    - **Headers and the CSP:** `headers.spec.ts` and `csp.spec.ts`, which prove R6.
+    - **Chunk recovery:** `recovery.spec.ts`, which proves D-101 item 9.
+    - **Accessibility:** `a11y.spec.ts`. On every reachable screen, at 360, 390, 768 and 1280 px wide:
+      - axe at WCAG 2.2 AA;
+      - every visible control at least 44×44, where the dialog's hidden, `aria-hidden` focus guards are the only exclusion;
+      - no sideways scroll at 320 px;
+      - a keyboard-only pass.
+    - **The session and install flows:** `flows.spec.ts`. It covers R9, S8 (a second tab), S9, V7, V8 and V10, and D-101 items 8 and 10.
+    - **Back and the back/forward cache:** `bfcache.spec.ts`. Playwright turns that cache off, so this file turns it back on. Chrome then refuses to keep the app's pages, because their HTML is `no-store`, and the test asserts that reason. While Chrome refuses such pages, back loads a fresh page, which checks the session. If Chrome starts keeping `no-store` pages, this test fails, which is the safe direction. The second defence, a reload on `pageshow` with `persisted`, is covered by unit tests, since Chrome cannot be made to take that path.
+    - **Performance evidence:** `perf.spec.ts` measures LCP and CLS on Lighthouse's slow-4G profile, recorded and not gated. The gates are the bundle budgets; field data comes with T0.8.
+  - **The two kinds of browser context:**
+    - axe is injected, so the accessibility tests run with the CSP bypassed;
+    - every other test runs under the served policy.
+  - **wrangler dev restarts** whenever a served file changes. The runner therefore writes the server's output to the run's folder (`server.log`), and a test that rewrites a built file waits for the restart to finish (`e2e/support/server.ts`).
+  - **The run's own safeguards:**
+    - The child processes never get a Cloudflare account, token or environment setting (`localEnv`), since wrangler reads `CLOUDFLARE_ENV` like `--env`.
+    - An interrupted run still stops the server and deletes the folder.
+    - The run fails if the server's output holds the throttle key or a synthetic password. Only the count is printed, never the value.
+
+**Revert:** each item reverts on its own. The structure rules go with `architecture-web.ts`.
+
+## D-101: The maintainer's answers on T0.7 (T3, decided by the maintainer on 2026-12-10)
+
+All the recommendations in the T0.7 report were approved.
+
+1. **No TanStack Router; a small in-house router (amends the ARCHITECTURE stack table).**
+   - **Measured** with Vite 8, production build, gzip:
+     - React 19.3 alone: 68.6 KB;
+     - TanStack Router: +26.3 KB;
+     - TanStack Query: +10.3 KB;
+     - a Base UI Dialog: +20.6 KB;
+     - Toast: +7.9 KB;
+     - all of them on the first load: 127.2 KB, against D-064's 100 KB.
+   - **The choice:** keep React and drop the router library for a small, fully tested router in `platform/router`, with literal lazy imports of each role's layout.
+     - Query is added with the first screen that loads data, in that screen's lazy chunk.
+     - Heavy Base UI parts (the sheets) load on first open.
+   - **Rejected:**
+     - Preact with compat (68 KB with every library), because of the compatibility risk with Base UI;
+     - raising the cap.
+2. **Font: IBM Plex Sans Arabic 1.1.0 was downloaded.** The file is `ibm-plex-sans-arabic.zip`, 3,898,251 bytes, SHA-256 `f03915581aea37d82792c188b08064023a73494d679b8e19f85f5971db714013`, from the official release.
+   - Subset (`apps/web/scripts/subset-font.ts`) to standard Arabic, Western digits and the punctuation the copy uses: 27.4 KB (400) and 29.1 KB (600), within the approved ~30 KB per weight.
+   - The OFL makes a subset a Modified Version, so the Reserved Font Name "Plex" must not be used for it (OFL-FAQ 2.6, 3.1, 5.3). The subset is renamed "Waqar Arabic", in the font's name table and in CSS.
+   - **Name fields (maintainer, option (a)):** the subset drops the designer and other individual-name fields, which the OFL does not require and the repository may not hold (D-036). It keeps IBM's copyright notice, which names no individual, and the full OFL text is committed beside the files. A test fails if the licence file is missing or "Plex" appears in the subset's names.
+3. **The admin MFA screens move to a new ticket, T0.7b,** with its own design for approval. The client-drawn TOTP QR code and the real-browser vectors through Chromium's virtual authenticator that the T0.5b design assigned to T0.7 move with them; they are moved, not dropped. Until T0.7b, the admin step shows a neutral holding screen.
+   - **Consequence:** once T0.5b merges, no admin can sign in to the web app until T0.7b, so T0.7b comes before Phase 1.
+4. **Installability is proven by automated checks in T0.7.** The install on real Android and iOS phones and the manual TalkBack and VoiceOver pass move to staging, as T0.8 acceptance items. This changes ROADMAP's T0.7 acceptance.
+5. **Browser error reporting is deferred to T0.8** (ARCHITECTURE §Operations). Until then nothing leaves the browser; the error screen shows the request ID.
+6. **Provisional copy** (strings outside the approved design, such as the admin holding screen, the logout-failure message, and the messages for some problem codes) ships marked provisional and is shown in the batch report for approval.
+7. **The forced-change screen keeps its quiet sign-out link** (an addition to design §5.2 that V6 already listed; approved by the maintainer on 2026-12-10). A failed sign-out there shows its error on that screen.
+8. **The login screen's collapsed install card also shows in an app's built-in browser** (WhatsApp and similar; an addition to design V7, which named iOS only; the maintainer delegated the choice on 2026-12-11). Such a browser keeps its own cookies and cannot install the app, so a sign-in there is lost once the person moves to Safari or Chrome; the card asks them to move before signing in. It costs nothing in size, since the card is already in the first load. Detection limit: an iOS in-app browser built on SFSafariViewController reports Safari's user agent, so it gets the iOS steps.
+9. **A missing `/assets/*` file keeps the static answer; the Worker does not take those requests** (the maintainer delegated the choice on 2026-12-11). Under `wrangler dev` such a request gets the not-found fallback, `200 text/html` with the one-year `immutable` header, in every fetch mode (D-100). Routing `/assets/*` through the Worker to answer 404 was rejected: it adds a Worker invocation, its latency and its billing to every file of every first visit. The remaining risk is closed in the client instead: the service worker never stores HTML for an asset and fetches misses with `no-store`, and a chunk that fails on a page the worker does not yet control gets the one reload (S7), after which the worker controls the page and fetches past the HTTP cache. The end-to-end tests prove that path; the deployed answer is a T0.8 staging check.
+10. **Approved by the maintainer on 2026-12-11 (D-102; proposed as T2, raised to the maintainer as a behaviour change): a new version takes over before the next in-app navigation changes the address, and that navigation loads its page as a new document.** V8 is unchanged in what the user sees: the notice, then the new version at the next in-app navigation.
+    - **Found by the end-to-end test.** About one handover in ten stalled in Chrome. The page asked the waiting worker to take over and then changed the address. The address change made Chrome fetch the page icon again, and that fetch woke the old worker in the middle of the handover. The new worker then stayed waiting until the old one stopped; stopping the old worker by hand let it activate at once. The old flow then reloaded the page whenever the handover finally happened, which could be in the middle of use.
+    - **Now:** a link or a redirect asks first, before the address changes (`updatingHistory` in `app/bootstrap.ts`), so nothing loads while the old worker hands over. Once the new version controls the page, the target loads as a new document.
+      - **Back and forward:** they have already changed the address, so the page reloads in place.
+      - **Time limit:** if the handover takes longer than 3 seconds, the target loads anyway under the old version, which stays waiting.
+      - **No reload outside a navigation:** a takeover that comes late, or from another tab, never reloads the page. It is applied at the next in-app navigation, which also ends the notice another tab's update used to leave up for good.
+        - **One exception:** S7's single chunk recovery. Such a page runs the old code under the new worker, which has deleted the old caches. A lazy load that is not a navigation, such as a sheet, can then fail and get that one reload.
+      - **A redirect stays a redirect:** it replaces the current history entry, so back never returns to the page that redirected.
+      - **Same page:** a change of the fragment alone stays in the document.
+      - **Only the app's own paths:** a target outside the app is never taken over.
+    - **Evidence:** the update flow passed 50 runs in a row, against about one failure in ten before.
+
+**Revert:** item 1 re-adds the router library when the budget allows. Item 10 reverts by restoring the reload on `controllerchange` in `platform/pwa/register.ts` and the subscription to the router in `app/bootstrap.ts`. Item 9 reverts by adding `/assets/*` to `run_worker_first` with a 404 for a missing file. The rest revert with their tickets.
+
+## D-102: The maintainer's answers on the T0.7 batch report (T3, decided by the maintainer on 2026-12-11)
+
+All three recommendations in the report were approved.
+
+1. **The provisional copy is approved as written.** This covers every string that was marked provisional in `platform/i18n/strings.ts`:
+   - the password-change labels and checklist states;
+   - the shell's labels, the sign-out failure message and the empty states;
+   - the install button and its steps;
+   - the problem-code messages.
+
+   The markers are removed.
+2. **Two differences from the mockup are accepted:**
+   - a role switch shows a busy button in the sheet, and the skeleton comes after the reload;
+   - the role labels use the neutral form (الإدارة، التدريس، ولي الأمر، الطالب).
+3. **D-101 item 10, the update handover, is kept.** It is no longer provisional.
+
+D-100 becomes final with the T0.7 merge.
+
+**Revert:** item 1 changes the strings in `strings.ts`. Item 2 follows a new design approval. Item 3 reverts as D-101 item 10 describes.

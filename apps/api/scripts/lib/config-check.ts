@@ -56,6 +56,45 @@ export function configProblems(config: ResolvedWorkerConfig): string[] {
   return problems;
 }
 
+/** How the Worker serves the web app (T0.7, D-100): its built files, the API before them. */
+export const EXPECTED_ASSETS = {
+  directory: '../web/dist',
+  not_found_handling: 'single-page-application',
+  run_worker_first: ['/api/*'],
+} as const;
+
+/** The parts of the resolved `assets` setting this check reads. */
+export interface AssetsConfig {
+  readonly directory?: string | undefined;
+  readonly binding?: string | undefined;
+  readonly not_found_handling?: string | undefined;
+  readonly html_handling?: string | undefined;
+  readonly run_worker_first?: boolean | readonly string[] | undefined;
+}
+
+/**
+ * Every environment serves the same app the same way: the web build, unknown paths answered with
+ * the app (its router decides), and only `/api/*` reaching the Worker first, so the API keeps its
+ * own headers and the app's files bypass the Worker. No binding: the Worker never reads the files.
+ */
+export function assetsProblems(assets: AssetsConfig | undefined): string[] {
+  if (assets === undefined) return ['assets must serve the web app (D-100)'];
+  const problems: string[] = [];
+  if (assets.directory !== EXPECTED_ASSETS.directory) {
+    problems.push(`assets.directory must be "${EXPECTED_ASSETS.directory}"`);
+  }
+  if (assets.not_found_handling !== EXPECTED_ASSETS.not_found_handling) {
+    problems.push(`assets.not_found_handling must be "${EXPECTED_ASSETS.not_found_handling}"`);
+  }
+  const first = assets.run_worker_first;
+  if (!Array.isArray(first) || first.length !== 1 || first[0] !== '/api/*') {
+    problems.push('assets.run_worker_first must be exactly ["/api/*"]');
+  }
+  if (assets.binding !== undefined) problems.push('assets must not have a binding');
+  if (assets.html_handling !== undefined) problems.push('assets.html_handling must stay default');
+  return problems;
+}
+
 /** The D1 entry for local development and tests: never a real database (D-072). */
 export const LOCAL_D1_ID = '00000000-0000-0000-0000-000000000000';
 

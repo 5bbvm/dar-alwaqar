@@ -110,12 +110,27 @@ Status: ☐ todo · ◐ in progress · ☑ done
 ### ☐ T0.7 Web foundation
 
 - **Goal:** build the RTL, mobile-first app shell: design tokens, the Arabic font, the login and password-change screens, a separate layout per role that is loaded only for that role, and the installable PWA.
-- **Acceptance:**
+- **Acceptance (amended by D-101):**
   - The budgets in ARCHITECTURE.md are met.
-  - The app installs on Android and iOS.
-  - The login screen passes an accessibility audit.
+  - Installability is proven by automated checks; the install on real Android and iOS phones moves to staging (T0.8).
+  - The login screen passes the automated accessibility audit; the manual TalkBack and VoiceOver pass moves to staging (T0.8).
+- **Evidence (D-100):** `pnpm e2e` runs the end-to-end tests in Chrome against the built app and the real API. They cover the headers and the CSP, chunk recovery, the accessibility audit of every screen at four sizes, and the session, update and install flows. They also record LCP and CLS on slow 4G.
+
+### ☐ T0.7b Admin MFA screens (D-101, after T0.5b and T0.7; blocks Phase 1)
+
+- **Goal:** the web screens for the admin second step: verify with a passkey, a TOTP code or a recovery code; first enrolment (TOTP with a client-drawn QR code, or a passkey); showing the recovery codes once; the peer reset; and the security notices. The UI design goes to the maintainer before it is built.
+- **Acceptance:**
+  - Every answer of the T0.5b routes has a designed state.
+  - End-to-end tests complete the admin login through the real API, including real-browser WebAuthn vectors through Chromium's virtual authenticator (moved from T0.7, D-101).
+  - `docs/security/webauthn-checklist.md` rows 7.1-s2 and 7.2-s2 point to this ticket.
+  - **Admin code stays out of the other roles' downloads, wherever it lives** (from the T0.7 P4 review). Today the check finds admin code only under `roles/admin/` and follows only static imports. It must:
+    - decide which role owns each module from the import graph, dynamic imports included;
+    - or rely on an architecture rule that admin-only screens live under `roles/admin/`.
+  - The headers allow exactly what these screens need (`publickey-credentials-get` and `-create` for the app's own origin, `data:` images only if the QR code needs them).
 
 ### ☐ T0.8 Production
+
+- **Carried in by D-101:** browser error reporting (ARCHITECTURE §Operations); on staging, the PWA install on real Android and iOS phones (with the manifest fetched through Cloudflare Access) and the manual TalkBack and VoiceOver pass; confirm that the security headers reach the single-page fallback responses; confirm the answer for a missing `/assets/*` file (D-101 item 9); field Web Vitals against the budgets (the T0.7 slow-4G numbers are lab evidence only).
 
 - **Goal:** set up the staging and production environments in one Cloudflare account (D-092), with:
   - deployment through the protected GitHub environment, with rollback;

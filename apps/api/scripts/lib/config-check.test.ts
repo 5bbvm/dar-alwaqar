@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assetsProblems,
   CPU_MS_MAX,
   configProblems,
   crossEnvironmentProblems,
   type DeployedEnvironment,
   d1Check,
+  EXPECTED_ASSETS,
   LOCAL_D1_ID,
   productionExposureProblems,
   type ResolvedWorkerConfig,
@@ -239,5 +241,39 @@ describe('crossEnvironmentProblems (D-092, D-093)', () => {
       'DB.database_id must differ: missing in staging',
       'rate-limit namespace_id must differ (account-wide, D-092): missing in staging',
     ]);
+  });
+});
+
+describe('assetsProblems (D-100)', () => {
+  it('accepts the web app served before nothing but the API', () => {
+    expect(assetsProblems({ ...EXPECTED_ASSETS, run_worker_first: ['/api/*'] })).toEqual([]);
+  });
+
+  it('requires the web app to be served', () => {
+    expect(assetsProblems(undefined)).toEqual(['assets must serve the web app (D-100)']);
+  });
+
+  it('refuses another directory, another fallback, a binding or custom HTML handling', () => {
+    expect(
+      assetsProblems({
+        directory: 'dist',
+        not_found_handling: '404-page',
+        run_worker_first: ['/api/*'],
+        binding: 'ASSETS',
+        html_handling: 'none',
+      }),
+    ).toEqual([
+      'assets.directory must be "../web/dist"',
+      'assets.not_found_handling must be "single-page-application"',
+      'assets must not have a binding',
+      'assets.html_handling must stay default',
+    ]);
+  });
+
+  it('refuses anything but exactly /api/* reaching the Worker first', () => {
+    const rule = 'assets.run_worker_first must be exactly ["/api/*"]';
+    for (const run_worker_first of [undefined, true, false, [], ['/*'], ['/api/*', '/x']]) {
+      expect(assetsProblems({ ...EXPECTED_ASSETS, run_worker_first })).toEqual([rule]);
+    }
   });
 });

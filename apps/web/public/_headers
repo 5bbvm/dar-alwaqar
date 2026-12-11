@@ -1,0 +1,33 @@
+# Response headers for the web app's files (T0.7 plan P3.1, R5, R6, R7, S10). They apply to every
+# static file Cloudflare serves; /api/* reaches the Worker first and keeps the API's own headers.
+# Rules matching one path combine in file order; "! Name" removes a header an earlier rule set.
+# apps/web/scripts/lib/headers.test.ts checks the effective headers of each kind of path.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types dar-sw
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin
+  Permissions-Policy: accelerometer=(), autoplay=(), camera=(), display-capture=(), fullscreen=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(), usb=()
+  X-XSS-Protection: 0
+  Cache-Control: no-store
+
+# Hashed build output never changes under one name.
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+# The service worker and the manifest are checked for updates on every load.
+/sw.js
+  ! Cache-Control
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  ! Cache-Control
+  Cache-Control: no-cache
+
+/icons/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400

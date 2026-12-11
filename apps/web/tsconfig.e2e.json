@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    // The tests run in Node, and the callbacks they hand to the page run in the browser (D-100).
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": ".tsbuild/e2e",
+    "moduleDetection": "auto"
+  },
+  "include": ["e2e", "playwright.config.ts", "src/platform/i18n/strings.ts"]
+}

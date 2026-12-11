@@ -2,9 +2,11 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["es2024", "dom", "dom.iterable"],
+    "jsx": "react-jsx",
     "types": ["vite/client"],
     "rootDir": "src",
-    "outDir": ".tsbuild"
+    "outDir": ".tsbuild/app"
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/sw", "src/**/*.node.test.ts"]
 }

@@ -7,8 +7,10 @@ import { defineConfig } from 'vitest/config';
 // generated for this run satisfies it without writing a secret anywhere (D-058).
 process.env['AUTH_THROTTLE_KEY'] ??= randomBytes(32).toString('base64');
 
-// Coverage thresholds (D-048), measured with Istanbul (D-057). Web thresholds are set in T0.7.
+// Coverage thresholds (D-048), measured with Istanbul (D-057). The web app uses the same values
+// (D-100); its entry and service-worker shims are covered by the end-to-end tests instead.
 const backendThresholds = { lines: 90, functions: 90, statements: 90, branches: 85 };
+const webThresholds = backendThresholds;
 
 const apiWrangler = fileURLToPath(new URL('./apps/api/wrangler.jsonc', import.meta.url));
 // Applied to each test file's isolated D1 by the setup file (D-072).
@@ -63,6 +65,25 @@ export default defineConfig({
         },
       },
       { test: { name: 'scripts', include: ['scripts/**/*.test.ts'] } },
+      {
+        // The web app's components and logic, in a simulated DOM (D-100).
+        oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
+        test: {
+          name: 'web',
+          environment: 'happy-dom',
+          include: ['apps/web/src/**/*.test.{ts,tsx}'],
+          exclude: ['apps/web/src/**/*.node.test.ts'],
+          setupFiles: ['apps/web/src/testing/setup.ts'],
+          sequence: { shuffle: true },
+        },
+      },
+      {
+        // Web checks that read files (the token contrast, the headers file) and the web scripts.
+        test: {
+          name: 'web-node',
+          include: ['apps/web/src/**/*.node.test.ts', 'apps/web/scripts/**/*.test.ts'],
+        },
+      },
     ],
     coverage: {
       provider: 'istanbul',
@@ -73,9 +94,15 @@ export default defineConfig({
         'packages/api-client/src/**/*.ts',
         'packages/api-client/scripts/lib/**/*.ts',
         'scripts/lib/**/*.ts',
+        'apps/web/src/**/*.{ts,tsx}',
+        'apps/web/scripts/lib/**/*.ts',
       ],
       exclude: [
-        '**/*.test.ts',
+        '**/*.test.{ts,tsx}',
+        // The web entry only mounts the app; the end-to-end tests cover it (D-100).
+        'apps/web/src/main.tsx',
+        // The service worker's listener shim; its decisions are in sw/routing.ts, which is covered.
+        'apps/web/src/sw/sw.ts',
         // The Worker entry is a shim covered by the startup test, which runs it in workerd.
         'apps/api/src/index.ts',
         // Generated (D-059).
@@ -90,6 +117,8 @@ export default defineConfig({
         'apps/api/scripts/lib/**': backendThresholds,
         'packages/api-client/**': backendThresholds,
         'scripts/lib/**': backendThresholds,
+        'apps/web/src/**': webThresholds,
+        'apps/web/scripts/lib/**': webThresholds,
       },
     },
   },

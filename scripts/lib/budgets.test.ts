@@ -2,11 +2,18 @@ import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   evaluateEntry,
+  evaluateRole,
   evaluateWorkerBundle,
   formatResult,
   gzipSize,
   initialJsFiles,
+  isolationProblems,
+  lazyJsFiles,
   type Manifest,
+  type ModuleMap,
+  type RoleBudget,
+  roleChunks,
+  roleFiles,
   workerBundleFiles,
 } from './budgets.ts';
 
@@ -107,5 +114,131 @@ describe('evaluateWorkerBundle', () => {
     expect(() => evaluateWorkerBundle('api', ['README.md'], 1, read)).toThrow(
       'api: the bundle has no code files.',
     );
+  });
+});
+
+/** An app with an entry, a shared shell chunk and two role layouts that load a sheets chunk. */
+const app: Manifest = {
+  'index.html': {
+    file: 'assets/index.js',
+    isEntry: true,
+    imports: ['_vendor.js'],
+    dynamicImports: ['src/roles/admin/layout.tsx', 'src/roles/parent/layout.tsx'],
+  },
+  '_vendor.js': { file: 'assets/vendor.js' },
+  '_shell.js': { file: 'assets/shell.js', imports: ['index.html'], dynamicImports: ['_sheets.js'] },
+  '_sheets.js': { file: 'assets/sheets.js' },
+  'src/roles/admin/layout.tsx': { file: 'assets/admin.js', imports: ['_shell.js', 'index.html'] },
+  'src/roles/parent/layout.tsx': { file: 'assets/parent.js', imports: ['_shell.js'] },
+};
+const ROLES: RoleBudget[] = [
+  { role: 'admin', layout: 'src/roles/admin/layout.tsx', maxBytes: 150_000 },
+  { role: 'parent', layout: 'src/roles/parent/layout.tsx', maxBytes: 100_000 },
+];
+
+describe('roleFiles (T0.7 plan P4.1)', () => {
+  it('is the entry’s first load plus the layout’s static closure, without the lazy sheets', () => {
+    expect(roleFiles(app, 'index.html', 'src/roles/parent/layout.tsx').sort()).toEqual([
+      'assets/index.js',
+      'assets/parent.js',
+      'assets/shell.js',
+      'assets/vendor.js',
+    ]);
+  });
+
+  it('sums the role path against its budget', () => {
+    const sizes: Record<string, number> = { 'assets/index.js': 100, 'assets/vendor.js': 100 };
+    const read = (file: string) => randomBytes(sizes[file] ?? 10);
+    const result = evaluateRole(app, 'index.html', ROLES[1] as RoleBudget, read);
+    expect(result.entry).toBe('role parent');
+    expect(result.files).toHaveLength(4);
+    expect(result.ok).toBe(true);
+    expect(
+      evaluateRole(app, 'index.html', { ...(ROLES[1] as RoleBudget), maxBytes: 10 }, read).ok,
+    ).toBe(false);
+  });
+});
+
+describe('lazyJsFiles', () => {
+  it('lists every chunk outside the entry’s first load', () => {
+    expect(lazyJsFiles(app, 'index.html')).toEqual([
+      'assets/admin.js',
+      'assets/parent.js',
+      'assets/sheets.js',
+      'assets/shell.js',
+    ]);
+  });
+});
+
+const modules: ModuleMap = {
+  'assets/index.js': ['src/main.tsx'],
+  'assets/vendor.js': [],
+  'assets/shell.js': ['src/features/shell/role-shell.tsx'],
+  'assets/sheets.js': ['src/features/shell/sheets.tsx'],
+  'assets/admin.js': ['src/roles/admin/layout.tsx'],
+  'assets/parent.js': ['src/roles/parent/layout.tsx'],
+};
+
+describe('roleChunks (plan S15)', () => {
+  it('finds every chunk holding a module of the role’s folder, and only that role’s', () => {
+    const hoisted = { ...modules, 'assets/shell.js': ['src/roles/admin/rail.tsx'] };
+    expect(roleChunks(hoisted, 'src/roles/admin/layout.tsx')).toEqual([
+      'assets/admin.js',
+      'assets/shell.js',
+    ]);
+    expect(roleChunks(hoisted, 'src/roles/parent/layout.tsx')).toEqual(['assets/parent.js']);
+  });
+});
+
+describe('isolationProblems (design V8, plan S15)', () => {
+  const check = (m: Manifest, map: ModuleMap, sw = '', roles = ROLES) =>
+    isolationProblems(m, map, 'index.html', roles, sw);
+
+  it('passes when each role’s code loads only for that role and nothing is precached', () => {
+    expect(check(app, modules, 'precache ["/","/assets/index.js"]')).toEqual([]);
+  });
+
+  it('fails when admin code is hoisted into a chunk another role loads', () => {
+    const hoisted = { ...modules, 'assets/shell.js': ['src/roles/admin/rail.tsx'] };
+    expect(check(app, hoisted)).toEqual([
+      "role admin: assets/shell.js is in role parent's first load",
+    ]);
+  });
+
+  it('fails when a role’s layout reaches another role, the entry or the precache', () => {
+    const leaky: Manifest = {
+      ...app,
+      'src/roles/parent/layout.tsx': {
+        file: 'assets/parent.js',
+        imports: ['src/roles/admin/layout.tsx'],
+      },
+    };
+    expect(check(leaky, modules, '"/assets/admin.js"')).toEqual([
+      "role admin: assets/admin.js is in role parent's first load",
+      'role admin: assets/admin.js is precached',
+    ]);
+    const inEntry: Manifest = {
+      ...app,
+      'index.html': {
+        file: 'assets/index.js',
+        isEntry: true,
+        imports: ['src/roles/parent/layout.tsx'],
+      },
+    };
+    expect(check(inEntry, modules)).toContain(
+      "role parent: assets/parent.js is in the entry's first load",
+    );
+  });
+
+  it('fails when a layout is missing from the manifest or the module map', () => {
+    const roles = [
+      ...ROLES,
+      { role: 'teacher', layout: 'src/roles/teacher/layout.tsx', maxBytes: 1 },
+    ];
+    expect(check(app, modules, '', roles)).toEqual([
+      'role teacher: src/roles/teacher/layout.tsx is not in the Vite manifest',
+    ]);
+    const { 'assets/admin.js': _, ...unmapped } = modules;
+    expect(check(app, unmapped)).toEqual(['role admin: its layout chunk is not in the module map']);
   });
 });

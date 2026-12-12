@@ -76,6 +76,8 @@ export default defineConfig({
           include: ['apps/web/src/**/*.test.{ts,tsx}'],
           exclude: ['apps/web/src/**/*.node.test.ts'],
           setupFiles: ['apps/web/src/testing/setup.ts'],
+          // Room for the on-demand transform of lazy chunks under a fully parallel run (see setup.ts).
+          testTimeout: 20_000,
           sequence: { shuffle: true },
         },
       },

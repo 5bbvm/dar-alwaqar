@@ -1,7 +1,8 @@
 // Every route is declared through defineRoute (D-062, D-086): it states who may call it, a request
 // body is always required (an optional body would skip validation), and the standard problem
-// response is part of the contract. Access is deny-by-default: `public`, or an object that names the
-// roles allowed and the ownership rule, and omitting either is a type error. The register lets the
+// response is part of the contract. Access is deny-by-default: `public`, an object that names the
+// roles allowed and the ownership rule (omitting either is a type error), or `{ pending: purpose }`
+// for a second-factor step, which is reachable with a `__Host-mfa` step only, never with a session. The register lets the
 // route-inventory test and the access-matrix helper check every route.
 //
 // GET and HEAD never change state: that rule is enforced by the route-inventory test, which records
@@ -11,6 +12,7 @@ import { ROLES, type Role } from '@dar-alwaqar/shared';
 import { createRoute, type RouteConfig } from '@hono/zod-openapi';
 import { accessGuard } from './auth.ts';
 import { type OwnershipPolicyRef, POLICY_NAME } from './ownership.ts';
+import { PENDING_PURPOSES, type PendingPurpose, pendingGuard } from './pending.ts';
 import { PROBLEM_CONTENT_TYPE, ProblemSchema } from './problem.ts';
 
 /** A route that needs no ownership rule, with the reason (for example "reads the caller's own session"). */
@@ -30,7 +32,12 @@ export interface RouteAccessRule {
   readonly reauthWithinMs?: number;
 }
 
-export type RouteAccess = 'public' | RouteAccessRule;
+/** A second-factor route (T0.5b): only a live pending step of this purpose reaches it. */
+export interface PendingAccessRule {
+  readonly pending: PendingPurpose;
+}
+
+export type RouteAccess = 'public' | RouteAccessRule | PendingAccessRule;
 
 /** What a route declares on top of its OpenAPI definition. */
 export interface RouteGuards {
@@ -40,6 +47,7 @@ export interface RouteGuards {
 /** What the register keeps about a route, for the inventory and the access matrix. */
 export type RouteDeclaration =
   | { readonly access: 'public' }
+  | { readonly access: 'pending'; readonly purpose: PendingPurpose }
   | {
       readonly access: 'authenticated';
       readonly roles: readonly Role[];
@@ -74,6 +82,12 @@ function pathParams(path: string): string[] {
 
 function declare(key: string, path: string, access: RouteAccess): RouteDeclaration {
   if (access === 'public') return { access: 'public' };
+  if ('pending' in access) {
+    if (!PENDING_PURPOSES.includes(access.pending) || Object.keys(access).length !== 1) {
+      throw new Error(`${key}: a pending route names one purpose and nothing else (T0.5b)`);
+    }
+    return { access: 'pending', purpose: access.pending };
+  }
   // Runtime checks as well as the types: a route built from loose data still fails to load.
   if (!Array.isArray(access.roles) || access.roles.length === 0) {
     throw new Error(`${key}: an authenticated route needs at least one role (D-086)`);
@@ -137,7 +151,9 @@ export function defineRoute<const R extends RouteConfig>(
             reauthWithinMs: declaration.reauthWithinMs,
           }),
         ]
-      : [];
+      : declaration.access === 'pending'
+        ? [pendingGuard(declaration.purpose)]
+        : [];
   return createRoute({
     ...route,
     middleware,

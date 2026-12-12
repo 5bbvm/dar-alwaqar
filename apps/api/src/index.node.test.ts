@@ -28,11 +28,13 @@ const LIMITER = {
   simple: { limit: 60, period: 60 },
 };
 
-/** Valid vars and a throttle key generated for this run (as a var: the test config has no secrets store). */
+/** Valid vars and keys generated for this run (as a var: the test config has no secrets store). */
 const validVars = (): Record<string, string> => ({
   ENVIRONMENT: 'production',
   APP_ORIGIN: 'https://app.example.com',
   AUTH_THROTTLE_KEY: randomBytes(32).toString('base64'),
+  MFA_TOTP_KEYS: `t1:${randomBytes(32).toString('base64')}`,
+  MFA_RECOVERY_KEYS: `r1:${randomBytes(32).toString('base64')}`,
 });
 
 function writeConfig(

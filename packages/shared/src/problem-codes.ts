@@ -19,6 +19,8 @@ export const PROBLEM_CODES = [
   'service_busy',
   // Deprecated by T0.5b, never removed (a code is never reused).
   'admin_login_unavailable',
+  // Admin MFA (T0.5b): an admin account with no MFA grant cannot start a second-factor step.
+  'mfa_grant_required',
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];

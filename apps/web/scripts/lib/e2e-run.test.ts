@@ -5,19 +5,29 @@ import {
   E2E_ORIGIN,
   leakedSecrets,
   localEnv,
+  newRunSecrets,
+  secretValues,
   stopCommand,
 } from './e2e-run.ts';
 
 describe('devEnv (plan S2)', () => {
-  it('serves the app on its one origin with a fresh throttle key', () => {
+  it('serves the app on its one origin with the run’s own keys', () => {
     expect(E2E_ORIGIN).toBe('http://localhost:8787');
-    expect(devEnv('k')).toBe(
-      'ENVIRONMENT=development\nAPP_ORIGIN=http://localhost:8787\nAUTH_THROTTLE_KEY=k\n',
+    expect(devEnv({ throttleKey: 'k', totpKey: 't', recoveryKey: 'r' })).toBe(
+      'ENVIRONMENT=development\nAPP_ORIGIN=http://localhost:8787\nAUTH_THROTTLE_KEY=k\n' +
+        'MFA_TOTP_KEYS=t1:t\nMFA_RECOVERY_KEYS=r1:r\n',
     );
+  });
+
+  it('makes three separate 32-byte keys, fresh for every run, and checks the log for each', () => {
+    const first = newRunSecrets();
+    const keys = secretValues(first);
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(3);
+    for (const key of keys) expect(Buffer.from(key, 'base64')).toHaveLength(32);
+    expect(secretValues(newRunSecrets())).not.toContain(first.throttleKey);
     const key = (text: string) => /AUTH_THROTTLE_KEY=(.+)/.exec(text)?.[1] ?? '';
-    const first = key(devEnv());
-    expect(Buffer.from(first, 'base64')).toHaveLength(32);
-    expect(key(devEnv())).not.toBe(first);
+    expect(key(devEnv())).not.toBe(key(devEnv()));
   });
 });
 

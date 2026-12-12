@@ -7,6 +7,7 @@ import { getPersonSummary } from '../modules/people/index.ts';
 import { requirePrincipal } from '../platform/http/auth.ts';
 import { defineRoute } from '../platform/http/define-route.ts';
 import { ownershipPolicy, requireOwned } from '../platform/http/ownership.ts';
+import { requirePending } from '../platform/http/pending.ts';
 import { AppError } from '../platform/http/problem.ts';
 import type { ApiModule } from '../platform/http/types.ts';
 
@@ -100,6 +101,24 @@ const recordRoute = defineRoute({
   },
 });
 
+// A second-factor route (T0.5b): only a live `verify` step reaches it. It drives the pending guard and
+// the matrix's pending mode until the real verify routes exist (phase 3).
+const pendingVerifyRoute = defineRoute({
+  method: 'post',
+  path: '/api/test/pending/verify',
+  access: { pending: 'verify' },
+  responses: {
+    200: {
+      description: 'The step',
+      content: {
+        'application/json': {
+          schema: z.object({ personId: z.string(), purpose: z.string() }),
+        },
+      },
+    },
+  },
+});
+
 export const testModule: ApiModule = {
   name: 'test',
   register(app, deps) {
@@ -114,6 +133,10 @@ export const testModule: ApiModule = {
     app.openapi(guardedRoute, (c) => c.json({ personId: requirePrincipal(c).personId }, 200));
     app.openapi(duringChangeRoute, (c) => c.json({ personId: requirePrincipal(c).personId }, 200));
     app.openapi(sensitiveRoute, (c) => c.json(c.req.valid('json'), 200));
+    app.openapi(pendingVerifyRoute, (c) => {
+      const { personId, purpose } = requirePending(c);
+      return c.json({ personId, purpose }, 200);
+    });
     app.openapi(failureRoute, (c) => {
       const { kind } = c.req.valid('param');
       if (kind === 'app-error') throw new AppError(404, 'not_found');

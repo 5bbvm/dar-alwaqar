@@ -57,6 +57,11 @@ export interface SeedSessionOptions {
   readonly absoluteExpiresAt?: number;
   /** `null` means the password was never proven in this session. */
   readonly reauthAt?: number | null;
+  /**
+   * When the second factor was completed. Defaults to now for an admin session and to null for any
+   * other, as sign-in writes them; an admin holder active in another role must pass it (T0.5b).
+   */
+  readonly mfaAt?: number | null;
 }
 
 const DAY = 86_400_000;
@@ -66,12 +71,47 @@ export async function seedSession(db: Database, options: SeedSessionOptions): Pr
   const now = Date.now();
   const token = randomToken();
   await db.run(
-    sql`INSERT INTO sessions (id_hash, person_id, active_role, created_at, last_seen_at, idle_expires_at, absolute_expires_at, reauth_at)
+    sql`INSERT INTO sessions (id_hash, person_id, active_role, created_at, last_seen_at, idle_expires_at, absolute_expires_at, reauth_at, mfa_at)
         VALUES (${await sha256Hex(token)}, ${options.personId}, ${options.role}, ${options.createdAt ?? now},
                 ${options.lastSeenAt ?? now}, ${options.idleExpiresAt ?? now + 30 * DAY},
-                ${options.absoluteExpiresAt ?? now + 90 * DAY}, ${options.reauthAt === undefined ? now : options.reauthAt})`,
+                ${options.absoluteExpiresAt ?? now + 90 * DAY}, ${options.reauthAt === undefined ? now : options.reauthAt},
+                ${options.mfaAt === undefined ? (options.role === 'admin' ? now : null) : options.mfaAt})`,
   );
   return token;
+}
+
+/** Seeds a second-factor step (T0.5b) and returns its `__Host-mfa` token. */
+export async function seedPending(
+  db: Database,
+  options: {
+    readonly personId: string;
+    readonly purpose: 'verify' | 'enroll';
+    readonly createdAt?: number;
+    readonly expiresAt?: number;
+  },
+): Promise<string> {
+  const now = Date.now();
+  const token = randomToken();
+  await db.run(
+    sql`INSERT INTO mfa_pending (id_hash, person_id, purpose, created_at, expires_at)
+        VALUES (${await sha256Hex(token)}, ${options.personId}, ${options.purpose},
+                ${options.createdAt ?? now}, ${options.expiresAt ?? now + 600_000})`,
+  );
+  return token;
+}
+
+/** Seeds the person's MFA state in a phase, with a clean throttle (T0.5b). */
+export async function seedMfaState(
+  db: Database,
+  personId: string,
+  phase: 'active' | 'recovering' | 'awaiting_first_enrolment',
+): Promise<void> {
+  const now = Date.now();
+  await db.run(
+    sql`INSERT INTO mfa_state (person_id, phase, activated_at, consecutive_failures, delay_until,
+                               window_started_at, window_failures, alerted_at, updated_at)
+        VALUES (${personId}, ${phase}, ${phase === 'active' ? now : null}, 0, 0, ${now}, 0, NULL, ${now})`,
+  );
 }
 
 export interface RequestOptions {
@@ -79,6 +119,8 @@ export interface RequestOptions {
   readonly body?: unknown;
   /** The session token to send as the `__Host-session` cookie. */
   readonly token?: string | null;
+  /** The second-factor step's token to send as the `__Host-mfa` cookie. */
+  readonly pendingToken?: string | null;
   readonly headers?: Readonly<Record<string, string>>;
   /** Defaults to the app origin; `null` sends none. */
   readonly origin?: string | null;
@@ -90,9 +132,14 @@ export function send(app: ApiApp, path: string, options: RequestOptions = {}): P
   const origin = options.origin === undefined ? TEST_APP_ORIGIN : options.origin;
   if (origin !== null) headers['Origin'] = origin;
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  const cookies: string[] = [];
   if (options.token !== undefined && options.token !== null) {
-    headers['Cookie'] = `__Host-session=${options.token}`;
+    cookies.push(`__Host-session=${options.token}`);
   }
+  if (options.pendingToken !== undefined && options.pendingToken !== null) {
+    cookies.push(`__Host-mfa=${options.pendingToken}`);
+  }
+  if (cookies.length > 0) headers['Cookie'] = cookies.join('; ');
   const method = options.method ?? (options.body === undefined ? 'GET' : 'POST');
   return Promise.resolve(
     app.request(`${TEST_APP_ORIGIN}${path}`, {
@@ -103,12 +150,22 @@ export function send(app: ApiApp, path: string, options: RequestOptions = {}): P
   );
 }
 
-/** The session token a response installs, or null when it sets none or clears the cookie. */
-export function tokenFrom(response: Response): string | null {
-  const cookie = response.headers.get('set-cookie') ?? '';
-  const match = /^__Host-session=([A-Za-z0-9_-]+);/.exec(cookie);
-  return match?.[1] ?? null;
+/** The token a response installs in a cookie, or null when it sets none or only clears it. */
+function cookieToken(response: Response, name: string): string | null {
+  for (const cookie of response.headers.getSetCookie()) {
+    const match = new RegExp(`^${name}=([A-Za-z0-9_-]+);`).exec(cookie);
+    if (match?.[1] !== undefined) return match[1];
+  }
+  return null;
 }
+
+/** The session token a response installs, or null when it sets none or clears the cookie. */
+export const tokenFrom = (response: Response): string | null =>
+  cookieToken(response, '__Host-session');
+
+/** The second-factor step's token a response installs (T0.5b), or null. */
+export const pendingTokenFrom = (response: Response): string | null =>
+  cookieToken(response, '__Host-mfa');
 
 /**
  * Whether a statement changes data or state: a write, DDL or PRAGMA keyword anywhere outside string
@@ -146,9 +203,11 @@ export function recordingDatabase(db: Database): {
         note(statement.text);
         return db.run(statement);
       },
-      commit: (statements) => {
+      // Recorded once committed: a batch is atomic, so one that aborts (a guard) wrote nothing.
+      commit: async (statements) => {
+        const changes = await db.commit(statements);
         for (const statement of statements) note(statement.text);
-        return db.commit(statements);
+        return changes;
       },
     },
   };

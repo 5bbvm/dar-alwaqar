@@ -7,14 +7,19 @@
 // - from the table: one allowed (or own) case per declared role, and on a policy route a foreign case
 //   per role whose 404 body equals the body for a resource that does not exist.
 //
+// - for every session route: an account holding the admin role whose session never completed the
+//   second factor (`mfa_at` NULL) gives 401, whatever its active role (T0.5b);
+// - for a pending route (T0.5b): no cookie, a session cookie alone, a stale, expired or non-admin
+//   step give 401; a step of the other purpose gives 403; the table's one case gets through.
+//
 // The runner fails the table if it omits any of that, or names a route nobody declared. Denied and
 // foreign requests that are not GETs must not write (the sliding-expiry touch aside, D-080).
-// An admin session is refused (401) until T0.5b adds MFA: T0.5b updates those expectations.
 import { ROLES, type Role } from '@dar-alwaqar/shared';
 import { describe, expect, it } from 'vitest';
 import { randomId } from '../platform/crypto/tokens.ts';
 import { clearedSessionCookie } from '../platform/http/auth.ts';
 import { declaredRoutes } from '../platform/http/define-route.ts';
+import { clearedPendingCookie } from '../platform/http/pending.ts';
 import {
   type AccessCase,
   type CaseRequest,
@@ -24,7 +29,7 @@ import {
   withoutRequestFields,
 } from './access-matrix.ts';
 import { type Fixture, PASSWORD } from './accounts-fixture.workerd.ts';
-import { type recordingDatabase, seedSession, send } from './harness.ts';
+import { type recordingDatabase, seedMfaState, seedPending, seedSession, send } from './harness.ts';
 
 const MINUTE = 60_000;
 const TOUCH = /^UPDATE sessions SET last_seen_at/;
@@ -76,9 +81,11 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
 
     const resolve = async (request: CaseRequest | undefined, who: Caller | null) => {
       const other = await fixture.account({ roles: ['student'] });
+      const peer = await fixture.account({ roles: ['admin'] });
       const vars = {
         self: who?.personId ?? randomId(),
         other: other.personId,
+        peer: peer.personId,
         missing: randomId(),
         role: who?.role ?? 'student',
         password: PASSWORD,
@@ -90,13 +97,19 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
       };
     };
 
-    const call = async (request: CaseRequest | undefined, who: Caller | null, token?: string) => {
+    const call = async (
+      request: CaseRequest | undefined,
+      who: Caller | null,
+      token?: string,
+      pendingToken?: string,
+    ) => {
       const filled = await resolve(request, who);
       recorder.writes.length = 0;
       const response = await send(fixture.app, filled.path, {
         method,
         ...(filled.body === undefined ? {} : { body: filled.body }),
         token: token ?? who?.token ?? null,
+        pendingToken: pendingToken ?? null,
       });
       return { response, filled };
     };
@@ -110,6 +123,80 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
       (candidate): candidate is Extract<AccessCase, { kind: 'allowed' | 'own' | 'public' }> =>
         candidate.kind === 'allowed' || candidate.kind === 'own' || candidate.kind === 'public',
     );
+
+    if (declaration.access === 'pending') {
+      const pendingCase = table.cases.find(
+        (candidate): candidate is Extract<AccessCase, { kind: 'pending' }> =>
+          candidate.kind === 'pending',
+      );
+      const request = pendingCase?.request;
+      const other = declaration.purpose === 'verify' ? 'enroll' : 'verify';
+      const admin = async () => (await fixture.account({ roles: ['admin'] })).personId;
+
+      it('answers 401 with no cookie, and does not set one', async () => {
+        const { response } = await call(request, null);
+        expect(response.status).toBe(401);
+        expect(response.headers.get('set-cookie')).toBeNull();
+        unchanged('an anonymous request');
+      });
+      it('answers 401 for a session cookie alone: a session is never a pending step', async () => {
+        const personId = await admin();
+        const token = await seedSession(fixture.db, { personId, role: 'admin' });
+        const { response } = await call(request, null, token);
+        expect(response.status).toBe(401);
+        unchanged('a session cookie');
+      });
+      it('answers 401 for a live session token sent in the pending cookie', async () => {
+        const personId = await admin();
+        const token = await seedSession(fixture.db, { personId, role: 'admin' });
+        const { response } = await call(request, null, undefined, token);
+        expect(response.status).toBe(401);
+        unchanged('a session token in the pending cookie');
+      });
+      it('answers 401 for a pending cookie that does not resolve, and clears it', async () => {
+        const { response } = await call(request, null, undefined, 'E'.repeat(43));
+        expect(response.status).toBe(401);
+        expect(response.headers.get('set-cookie')).toBe(clearedPendingCookie());
+        unchanged('a stale pending cookie');
+      });
+      it('answers 401 for an expired step, and for a step whose account no longer holds admin', async () => {
+        const expired = await seedPending(fixture.db, {
+          personId: await admin(),
+          purpose: declaration.purpose,
+          createdAt: Date.now() - 20 * MINUTE,
+          expiresAt: Date.now() - 1,
+        });
+        expect((await call(request, null, undefined, expired)).response.status).toBe(401);
+        const teacher = await fixture.account({ roles: ['teacher'] });
+        const notAdmin = await seedPending(fixture.db, {
+          personId: teacher.personId,
+          purpose: declaration.purpose,
+        });
+        expect((await call(request, null, undefined, notAdmin)).response.status).toBe(401);
+        unchanged('an expired or non-admin step');
+      });
+      it(`answers 403 for a ${other} step, and clears it`, async () => {
+        const token = await seedPending(fixture.db, { personId: await admin(), purpose: other });
+        const { response } = await call(request, null, undefined, token);
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({ code: 'forbidden' });
+        expect(response.headers.get('set-cookie')).toBe(clearedPendingCookie());
+        unchanged(`a ${other} step`);
+      });
+      it(`lets a live ${declaration.purpose} step through`, async () => {
+        const personId = await admin();
+        if (pendingCase?.phase !== undefined) {
+          await seedMfaState(fixture.db, personId, pendingCase.phase);
+        }
+        const token = await seedPending(fixture.db, { personId, purpose: declaration.purpose });
+        const { response } = await call(request, null, undefined, token);
+        expect(response.status).toBe(pendingCase?.status ?? -1);
+        if (pendingCase?.code !== undefined) {
+          expect(await response.json()).toMatchObject({ code: pendingCase.code });
+        }
+      });
+      return;
+    }
 
     if (declaration.access === 'public') {
       it('reaches the handler without a session and is never refused for lack of one', async () => {
@@ -137,17 +224,39 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
       unchanged('a stale cookie');
     });
 
+    it('answers 401 for a live pending token sent in the session cookie', async () => {
+      const account = await fixture.account({ roles: ['admin'] });
+      const pending = await seedPending(fixture.db, {
+        personId: account.personId,
+        purpose: 'verify',
+      });
+      const { response } = await call(firstAllowed?.request, null, pending);
+      expect(response.status).toBe(401);
+      unchanged('a pending token in the session cookie');
+    });
+
+    it('answers 401 for an admin holder whose session never completed the second factor, and clears it', async () => {
+      const role = declaration.roles[0] ?? 'admin';
+      const account = await fixture.account({
+        roles: role === 'admin' ? ['admin'] : ['admin', role],
+      });
+      const token = await seedSession(fixture.db, {
+        personId: account.personId,
+        role,
+        mfaAt: null,
+      });
+      const { response } = await call(firstAllowed?.request, null, token);
+      expect(response.status).toBe(401);
+      expect(response.headers.get('set-cookie')).toBe(clearedSessionCookie());
+      unchanged('a session without the second factor');
+    });
+
     for (const role of ROLES.filter((candidate) => !declaration.roles.includes(candidate))) {
       it(`refuses ${role}, which the route does not allow`, async () => {
         const who = await caller(role);
         const { response } = await call(firstAllowed?.request, who);
-        // An admin session is refused until T0.5b (the resolver), so it never reaches the role check.
-        if (role === 'admin') {
-          expect(response.status).toBe(401);
-        } else {
-          expect(response.status).toBe(403);
-          expect(await response.json()).toMatchObject({ code: 'forbidden' });
-        }
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({ code: 'forbidden' });
         unchanged(`${role}`);
       });
     }
@@ -156,19 +265,21 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
     // active in a denied one is refused, and the same account active in the allowed role gets through.
     const allowedCase = table.cases.find(
       (candidate): candidate is Extract<AccessCase, { kind: 'allowed' | 'own' }> =>
-        (candidate.kind === 'allowed' || candidate.kind === 'own') && candidate.role !== 'admin',
+        candidate.kind === 'allowed' || candidate.kind === 'own',
     );
     if (allowedCase !== undefined) {
-      const deniedRoles = ROLES.filter(
-        (candidate) => candidate !== 'admin' && !declaration.roles.includes(candidate),
-      );
+      const deniedRoles = ROLES.filter((candidate) => !declaration.roles.includes(candidate));
       for (const denied of deniedRoles) {
         it(`refuses an account holding ${allowedCase.role} while it is active as ${denied}`, async () => {
           const account = await fixture.account({ roles: [allowedCase.role, denied] });
           const asDenied: Caller = {
             role: denied,
             personId: account.personId,
-            token: await seedSession(fixture.db, { personId: account.personId, role: denied }),
+            token: await seedSession(fixture.db, {
+              personId: account.personId,
+              role: denied,
+              mfaAt: Date.now(),
+            }),
           };
           const refused = await call(allowedCase.request, asDenied);
           expect(refused.response.status).toBe(403);
@@ -180,6 +291,7 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
             token: await seedSession(fixture.db, {
               personId: account.personId,
               role: allowedCase.role,
+              mfaAt: Date.now(),
             }),
           };
           expect((await call(allowedCase.request, asAllowed)).response.status).toBe(
@@ -189,7 +301,7 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
       }
     }
 
-    const probeRole = declaration.roles.find((role) => role !== 'admin');
+    const probeRole = declaration.roles[0];
     if (probeRole !== undefined) {
       it(
         declaration.duringPasswordChange
@@ -226,27 +338,28 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
 
     for (const accessCase of table.cases) {
       if (accessCase.kind === 'allowed' || accessCase.kind === 'own') {
-        it(`${accessCase.role === 'admin' ? 'refuses the admin session (until T0.5b) for' : 'lets'} ${accessCase.role} ${accessCase.role === 'admin' ? 'on' : 'through'}${accessCase.kind === 'own' ? ' their own resource' : ''}`, async () => {
+        it(`lets ${accessCase.role} through${accessCase.kind === 'own' ? ' to their own resource' : ''}`, async () => {
           const who = await caller(accessCase.role);
           const { response } = await call(accessCase.request, who);
-          // An admin session is refused until T0.5b adds MFA (D-079).
-          expect(response.status).toBe(accessCase.role === 'admin' ? 401 : accessCase.status);
+          expect(response.status).toBe(accessCase.status);
         });
       }
       if (accessCase.kind === 'foreign') {
         it(`gives ${accessCase.role} the same 404 for a foreign resource as for a missing one`, async () => {
           const who = await caller(accessCase.role);
-          if (accessCase.role === 'admin') {
-            expect((await call(accessCase.request, who)).response.status).toBe(401);
-            return;
-          }
           const foreign = await call(accessCase.request, who);
           expect(foreign.response.status).toBe(404);
           unchanged('a foreign resource');
           const missing = await call(
             {
-              ...accessCase.request,
               path: (accessCase.request.path ?? routePath).replaceAll('{other}', '{missing}'),
+              ...(accessCase.request.body === undefined
+                ? {}
+                : {
+                    body: JSON.parse(
+                      JSON.stringify(accessCase.request.body).replaceAll('{other}', '{missing}'),
+                    ) as unknown,
+                  }),
             },
             who,
           );

@@ -13,12 +13,37 @@ export const CREDENTIALS_FILE = 'credentials.json';
 /** wrangler dev's output, in the run's folder (read by e2e/support/server.ts). */
 export const SERVER_LOG_FILE = 'server.log';
 
-/** The Worker's local settings for this run, with a throttle key made for it alone (D-058). */
-export function devEnv(key = randomBytes(32).toString('base64')): string {
+/** The Worker's secrets for one run: 32 random bytes each, base64, never shared between keys. */
+export interface RunSecrets {
+  readonly throttleKey: string;
+  readonly totpKey: string;
+  readonly recoveryKey: string;
+}
+
+const newKey = (): string => randomBytes(32).toString('base64');
+
+export function newRunSecrets(): RunSecrets {
+  return { throttleKey: newKey(), totpKey: newKey(), recoveryKey: newKey() };
+}
+
+/** The values the server's output must never contain. */
+export const secretValues = (secrets: RunSecrets): string[] => [
+  secrets.throttleKey,
+  secrets.totpKey,
+  secrets.recoveryKey,
+];
+
+/**
+ * The Worker's local settings for this run, with keys made for it alone (D-058). The MFA keyrings
+ * (T0.5b, design §3.6) hold one current key each.
+ */
+export function devEnv(secrets: RunSecrets = newRunSecrets()): string {
   return [
     'ENVIRONMENT=development',
     `APP_ORIGIN=${E2E_ORIGIN}`,
-    `AUTH_THROTTLE_KEY=${key}`,
+    `AUTH_THROTTLE_KEY=${secrets.throttleKey}`,
+    `MFA_TOTP_KEYS=t1:${secrets.totpKey}`,
+    `MFA_RECOVERY_KEYS=r1:${secrets.recoveryKey}`,
     '',
   ].join('\n');
 }

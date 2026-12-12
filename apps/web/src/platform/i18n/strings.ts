@@ -175,6 +175,9 @@ export function problemMessage(code: ProblemCode): string {
     case 'too_many_attempts':
       return strings.errors.tooManyAttempts;
     case 'forbidden':
+    // An admin without an MFA grant (T0.5b). Admins cannot sign in on the web until T0.7b (D-101
+    // item 3), which gives this its own wording.
+    case 'mfa_grant_required':
       return strings.errors.forbidden;
     case 'password_change_required':
       return strings.passwordChange.intro;

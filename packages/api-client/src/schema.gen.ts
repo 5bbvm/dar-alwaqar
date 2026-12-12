@@ -1,6 +1,149 @@
 // GENERATED from apps/api/openapi.json by `pnpm generate`. Do not edit (D-059).
 
 export type paths = {
+    "/api/admin/mfa/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset another admin's second factor and issue a one-time enrolment code */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaPeerResetRequest"];
+                };
+            };
+            responses: {
+                /** @description Reset: every session, step, factor and code of the admin ended. The enrolment code is shown once, for a face-to-face handover. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaPeerReset"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The unseen security notices, oldest first (at most 50) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The unseen notices after the caller’s mark */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SecurityNoticePage"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/notices/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark the notices seen up to an ID (clamped to what could have been served) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SecurityNoticesSeenRequest"];
+                };
+            };
+            responses: {
+                /** @description Where the caller’s mark now stands */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SecurityNoticesSeen"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -33,6 +176,15 @@ export type paths = {
                         "application/json": components["schemas"]["CurrentUser"];
                     };
                 };
+                /** @description The account holds the admin role: a second-factor step was opened and its cookie set. No session yet. */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PendingLogin"];
+                    };
+                };
                 /** @description An error, as RFC 9457 problem details */
                 default: {
                     headers: {
@@ -59,7 +211,7 @@ export type paths = {
         };
         get?: never;
         put?: never;
-        /** End the current session (idempotent; always clears the cookie) */
+        /** End the current session and second-factor step (idempotent; always clears both cookies) */
         post: {
             parameters: {
                 query?: never;
@@ -132,6 +284,386 @@ export type paths = {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Use a recovery code (or an enrolment code from a peer reset): every factor and session ends and an enrolment step opens */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description An enrolment step was opened and its cookie set. No session yet. */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaEnrolStep"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/enroll/passkey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register the passkey */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PasskeyRegistrationRequest"];
+                };
+            };
+            responses: {
+                /** @description The factor was set up. Either the other factor is still needed, or MFA is now active: then the session cookie is set, the step cookie cleared, and the recovery codes are shown, once. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaEnrolProgress"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/enroll/passkey/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start registering a passkey: the WebAuthn creation options */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The WebAuthn creation options */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PasskeyCreationOptions"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/enroll/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start setting up the authenticator app: a new secret, shown once */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The secret and its otpauth URI */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TotpEnrolment"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/enroll/totp/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the authenticator app with one of its codes */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaTotpCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description The factor was set up. Either the other factor is still needed, or MFA is now active: then the session cookie is set, the step cookie cleared, and the recovery codes are shown, once. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaEnrolProgress"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/passkey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete the second factor with a passkey */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PasskeyAssertionRequest"];
+                };
+            };
+            responses: {
+                /** @description The second factor was right: the session cookie is set and the step cookie cleared. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaSignedInUser"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/passkey/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a passkey sign-in: a single-use challenge and the allowed credentials */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The WebAuthn request options */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PasskeyRequestOptions"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/mfa/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete the second factor with a code from the authenticator app */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaTotpCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description The second factor was right: the session cookie is set and the step cookie cleared. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaSignedInUser"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -355,6 +887,130 @@ export type components = {
             code: string;
             password: string;
         };
+        MfaCodeRequest: {
+            code: string;
+        };
+        MfaEnrolProgress: {
+            remaining: ("totp" | "passkey")[];
+            /** @enum {string} */
+            stage: "enroll";
+        } | {
+            recoveryCodes: string[];
+            /** @enum {string} */
+            stage: "complete";
+            user: components["schemas"]["MfaSignedInUser"];
+        };
+        MfaEnrolStep: {
+            factors: ("totp" | "passkey")[];
+            /** @enum {string} */
+            stage: "enroll";
+        };
+        MfaPeerReset: {
+            enrolmentCode: string;
+            expiresAt: number;
+        };
+        MfaPeerResetRequest: {
+            personId: string;
+        };
+        MfaSignedInUser: {
+            /** @enum {string} */
+            activeRole: "admin" | "teacher" | "parent" | "student";
+            fullName: string | null;
+            /** @enum {string|null} */
+            gender: "male" | "female" | null;
+            mustChangePassword: boolean;
+            personId: string;
+            roles: ("admin" | "teacher" | "parent" | "student")[];
+        };
+        MfaTotpCodeRequest: {
+            code: string;
+        };
+        PasskeyAssertionRequest: {
+            credential: {
+                /** @enum {string|null} */
+                authenticatorAttachment?: "platform" | "cross-platform" | null;
+                clientExtensionResults?: Record<string, never>;
+                id: string;
+                rawId: string;
+                response: {
+                    authenticatorData: string;
+                    clientDataJSON: string;
+                    signature: string;
+                    userHandle?: string | null;
+                };
+                /** @enum {string} */
+                type: "public-key";
+            };
+        };
+        PasskeyCreationOptions: {
+            /** @enum {string} */
+            attestation: "none";
+            authenticatorSelection: {
+                /** @enum {string} */
+                residentKey: "discouraged";
+                /** @enum {string} */
+                userVerification: "required";
+            };
+            challenge: string;
+            excludeCredentials: {
+                id: string;
+                transports?: ("ble" | "cable" | "hybrid" | "internal" | "nfc" | "smart-card" | "usb")[];
+                /** @enum {string} */
+                type: "public-key";
+            }[];
+            pubKeyCredParams: {
+                alg: number;
+                /** @enum {string} */
+                type: "public-key";
+            }[];
+            rp: {
+                id: string;
+                name: string;
+            };
+            timeout: number;
+            user: {
+                displayName: string;
+                id: string;
+                name: string;
+            };
+        };
+        PasskeyRegistrationRequest: {
+            credential: {
+                /** @enum {string|null} */
+                authenticatorAttachment?: "platform" | "cross-platform" | null;
+                clientExtensionResults?: Record<string, never>;
+                id: string;
+                rawId: string;
+                response: {
+                    attestationObject: string;
+                    authenticatorData?: string;
+                    clientDataJSON: string;
+                    publicKey?: string;
+                    publicKeyAlgorithm?: number;
+                    transports?: ("ble" | "cable" | "hybrid" | "internal" | "nfc" | "smart-card" | "usb")[];
+                };
+                /** @enum {string} */
+                type: "public-key";
+            };
+        };
+        PasskeyRequestOptions: {
+            allowCredentials: {
+                id: string;
+                transports?: ("ble" | "cable" | "hybrid" | "internal" | "nfc" | "smart-card" | "usb")[];
+                /** @enum {string} */
+                type: "public-key";
+            }[];
+            challenge: string;
+            rpId: string;
+            timeout: number;
+            /** @enum {string} */
+            userVerification: "required";
+        };
+        PendingLogin: {
+            factors: ("totp" | "passkey" | "code")[];
+            /** @enum {string} */
+            stage: "verify" | "enroll";
+        };
         Problem: {
             code: string;
             issues?: {
@@ -370,9 +1026,106 @@ export type components = {
         ReauthRequest: {
             password: string;
         };
+        SecurityNoticePage: {
+            more: boolean;
+            notices: ({
+                /** @enum {string} */
+                action: "account.failure_pattern";
+                actorId: string | null;
+                details: {
+                    windowFailures: number;
+                    windowStartedAt: number;
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "mfa.login_totp";
+                actorId: string | null;
+                details: Record<string, never>;
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "mfa.reset_by_peer";
+                actorId: string | null;
+                details: Record<string, never>;
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "mfa.break_glass";
+                actorId: string | null;
+                details: {
+                    /** @enum {string} */
+                    origin: "maintenance";
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "mfa.enrolled";
+                actorId: string | null;
+                details: {
+                    passkeys: number;
+                    totp: boolean;
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "mfa.recovery_used";
+                actorId: string | null;
+                details: {
+                    /** @enum {string} */
+                    kind: "recovery" | "enrolment";
+                    remaining: number;
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "mfa.failure_pattern";
+                actorId: string | null;
+                details: {
+                    /** @enum {string} */
+                    factor: "totp" | "code";
+                    windowFailures: number;
+                    windowStartedAt: number;
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | components["schemas"]["UnreadableSecurityNotice"])[];
+        };
+        SecurityNoticesSeen: {
+            seenUpTo: number;
+        };
+        SecurityNoticesSeenRequest: {
+            upToId: number;
+        };
         SwitchRoleRequest: {
             /** @enum {string} */
             role: "admin" | "teacher" | "parent" | "student";
+        };
+        TotpEnrolment: {
+            secret: string;
+            uri: string;
+        };
+        UnreadableSecurityNotice: {
+            /** @enum {string} */
+            action: "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.break_glass" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern";
+            actorId: string | null;
+            details: null;
+            id: number;
+            occurredAt: number;
+            subjectId: string;
         };
     };
     responses: never;

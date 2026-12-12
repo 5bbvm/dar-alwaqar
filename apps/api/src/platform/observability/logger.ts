@@ -30,15 +30,55 @@ export type LogEvent =
   // The failure-pattern audit entry could not be written; the 401 still goes out (D-075 note).
   | {
       readonly event: 'audit.write_failed';
-      readonly action: 'account.failure_pattern';
+      readonly action: 'account.failure_pattern' | 'mfa.failure_pattern';
       readonly personId: string;
     }
+  // A stored notice no longer matches its action's details schema: it is served without details.
+  | { readonly event: 'audit.notice_unreadable'; readonly auditId: number }
   | {
       readonly event: 'auth.session_rotated';
       readonly personId: string;
       readonly cause: SessionRotationCause;
     }
   | { readonly event: 'auth.logged_out'; readonly personId: string | null }
+  // Admin MFA (T0.5b): the password was right and a second-factor step was opened (or refused).
+  | {
+      readonly event: 'auth.mfa_pending';
+      readonly personId: string;
+      readonly stage: 'verify' | 'enroll';
+    }
+  | { readonly event: 'auth.mfa_grant_missing'; readonly personId: string }
+  // The second-factor step (T0.5b). Never a code, a secret, a challenge or credential bytes: the person
+  // ID, the factor and a closed reason (with the verifier's closed code for a failed ceremony).
+  | {
+      readonly event: 'auth.mfa_succeeded';
+      readonly personId: string;
+      readonly factor: 'totp' | 'passkey';
+    }
+  | {
+      readonly event: 'auth.mfa_failed';
+      readonly personId: string | null;
+      readonly reason: MfaFailureReason;
+      readonly webauthn?: string;
+    }
+  | { readonly event: 'auth.mfa_failure_pattern'; readonly personId: string }
+  | { readonly event: 'auth.passkey_counter_rollback'; readonly personId: string }
+  | {
+      readonly event: 'auth.mfa_recovery_used';
+      readonly personId: string;
+      readonly kind: 'recovery' | 'enrolment';
+    }
+  | {
+      readonly event: 'auth.mfa_factor_staged';
+      readonly personId: string;
+      readonly factor: 'totp' | 'passkey';
+    }
+  | { readonly event: 'auth.mfa_enrolled'; readonly personId: string }
+  | {
+      readonly event: 'auth.mfa_reset_by_peer';
+      readonly actorId: string;
+      readonly personId: string;
+    }
   // Erasure (T0.6). The opaque person ID, the mode and a count: never a name, a code or any detail.
   | {
       readonly event: 'person.erased';
@@ -54,8 +94,21 @@ export type LoginFailureReason =
   | 'throttled'
   | 'busy'
   | 'unknown_account'
-  | 'bad_password'
-  | 'admin_refused';
+  | 'bad_password';
+
+/** Why a second-factor request did not succeed (T0.5b). */
+export type MfaFailureReason =
+  | 'ip_limited'
+  | 'throttled'
+  | 'malformed'
+  | 'wrong_code'
+  | 'no_factor'
+  | 'step_gone'
+  | 'phase_mismatch'
+  | 'challenge_invalid'
+  | 'credential_unknown'
+  | 'credential_taken'
+  | 'ceremony_failed';
 
 export type SessionRotationCause = 'role_switch' | 'reauth' | 'password_change';
 
@@ -69,8 +122,19 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'auth.login_failed': ['reason'],
   'auth.failure_pattern': ['personId'],
   'audit.write_failed': ['action', 'personId'],
+  'audit.notice_unreadable': ['auditId'],
   'auth.session_rotated': ['personId', 'cause'],
   'auth.logged_out': ['personId'],
+  'auth.mfa_pending': ['personId', 'stage'],
+  'auth.mfa_grant_missing': ['personId'],
+  'auth.mfa_succeeded': ['personId', 'factor'],
+  'auth.mfa_failed': ['personId', 'reason', 'webauthn'],
+  'auth.mfa_failure_pattern': ['personId'],
+  'auth.passkey_counter_rollback': ['personId'],
+  'auth.mfa_recovery_used': ['personId', 'kind'],
+  'auth.mfa_factor_staged': ['personId', 'factor'],
+  'auth.mfa_enrolled': ['personId'],
+  'auth.mfa_reset_by_peer': ['actorId', 'personId'],
   'person.erased': ['personId', 'mode', 'statements'],
 };
 

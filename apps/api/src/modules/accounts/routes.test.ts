@@ -120,19 +120,6 @@ describe('POST /api/auth/login', () => {
     expect(await sessionsOf(fx.db, account.personId)).toHaveLength(1);
   });
 
-  it('refuses an account holding the admin role until MFA exists, whatever its other roles (D-079)', async () => {
-    for (const roles of [['admin'], ['admin', 'teacher']] as const) {
-      const account = await fx.account({ roles });
-      fx.spy.calls.verify = 0;
-      const response = await fx.login(account.loginCode, PASSWORD);
-      expect(response.status).toBe(403);
-      expect(await json(response)).toMatchObject({ code: 'admin_login_unavailable' });
-      expect(response.headers.get('set-cookie')).toBeNull();
-      expect(await sessionsOf(fx.db, account.personId)).toEqual([]);
-      expect(fx.spy.calls.verify).toBe(1);
-    }
-  });
-
   it('gives an unknown account, a disabled account and a wrong password the same answer, one hash each', async () => {
     const real = await fx.account();
     const corrupt = await fx.account({ passwordHash: 'not-a-hash' });
@@ -650,10 +637,14 @@ describe('authorization of every authenticated endpoint', () => {
     ['an admin who is also a teacher, active as admin', ['admin', 'teacher'], 'admin'],
     ['an admin who is also a teacher, active as teacher', ['admin', 'teacher'], 'teacher'],
   ] as const)(
-    'every endpoint refuses a session of %s with 401 until T0.5b (B5)',
+    'every endpoint refuses a session of %s with 401 while the second factor is missing (B5, T0.5b)',
     async (_label, roles, active) => {
       const account = await fx.account({ roles });
-      const token = await seedSession(fx.db, { personId: account.personId, role: active });
+      const token = await seedSession(fx.db, {
+        personId: account.personId,
+        role: active,
+        mfaAt: null,
+      });
       for (const { path, method, body } of endpoints) {
         const response = await send(fx.app, path, {
           method,
@@ -797,6 +788,35 @@ describe('a session that ends while a request is in flight', () => {
       await fx.db.run(
         sql`UPDATE accounts SET status = 'disabled' WHERE person_id = ${account.personId}`,
       );
+    };
+    try {
+      const response = await send(fx.app, '/api/auth/password', {
+        body: { newPassword: NEW_PASSWORD },
+        token,
+      });
+      expect(response.status).toBe(401);
+      expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+    } finally {
+      fx.spy.beforeHash = null;
+    }
+    const after = await fx.db.first(
+      sql`SELECT password_hash AS h FROM accounts WHERE person_id = ${account.personId}`,
+      z.object({ h: z.string() }),
+    );
+    expect(after).toEqual(before);
+    expect(await sessionsOf(fx.db, account.personId)).toEqual([]);
+  });
+
+  it('changes nothing and issues no session when the session is ended during /password (D-096)', async () => {
+    const account = await fx.account();
+    const token = await fx.signIn(account);
+    const before = await fx.db.first(
+      sql`SELECT password_hash AS h FROM accounts WHERE person_id = ${account.personId}`,
+      z.object({ h: z.string() }),
+    );
+    // A revocation (a peer reset, a recovery) that commits while the new password is hashed.
+    fx.spy.beforeHash = async () => {
+      await fx.db.run(sql`DELETE FROM sessions WHERE person_id = ${account.personId}`);
     };
     try {
       const response = await send(fx.app, '/api/auth/password', {

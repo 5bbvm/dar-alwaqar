@@ -5,11 +5,17 @@ import { ConfigError, parseConfig, parseVars } from './schema.ts';
 
 const SECRET = 'S3CRET-value-never-logged';
 /** 32 bytes of a fixed pattern: a test value, not a key (real keys are generated per run). */
-const KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index + 65)));
+const pattern = (start: number): string =>
+  btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, index) => index + start)));
+const KEY = pattern(65);
+const TOTP_KEY = pattern(97);
+const RECOVERY_KEY = pattern(129);
 const GOOD = {
   ENVIRONMENT: 'production',
   APP_ORIGIN: 'https://app.example.com',
   AUTH_THROTTLE_KEY: KEY,
+  MFA_TOTP_KEYS: `t1:${TOTP_KEY}`,
+  MFA_RECOVERY_KEYS: `r1:${RECOVERY_KEY}`,
 };
 
 function configErrorOf(env: unknown): ConfigError {
@@ -30,6 +36,8 @@ describe('parseConfig', () => {
       environment,
       appOrigin,
       authThrottleKey: KEY,
+      mfaTotpKeys: `t1:${TOTP_KEY}`,
+      mfaRecoveryKeys: `r1:${RECOVERY_KEY}`,
     });
   });
 
@@ -42,6 +50,8 @@ describe('parseConfig', () => {
       { path: 'ENVIRONMENT', code: 'invalid_value' },
       { path: 'APP_ORIGIN', code: 'invalid_type' },
       { path: 'AUTH_THROTTLE_KEY', code: 'invalid_type' },
+      { path: 'MFA_TOTP_KEYS', code: 'invalid_type' },
+      { path: 'MFA_RECOVERY_KEYS', code: 'invalid_type' },
     ]);
   });
 
@@ -61,6 +71,11 @@ describe('parseConfig', () => {
     ['a wrong scheme', 'ftp://app.example.com'],
     ['text', SECRET],
     ['plain http outside development', 'http://app.example.com'],
+    ['localhost outside development', 'https://localhost'],
+    ['a localhost subdomain outside development', 'https://app.localhost'],
+    ['an IPv4 host outside development', 'https://192.0.2.10'],
+    ['an IPv6 host outside development', 'https://[2001:db8::1]'],
+    ['a single-label host outside development', 'https://intranet'],
   ])('rejects an APP_ORIGIN with %s', (_label, origin) => {
     const error = configErrorOf({ ...GOOD, APP_ORIGIN: origin });
     expect(error.issues.map((issue) => issue.path)).toEqual(['APP_ORIGIN']);
@@ -75,6 +90,34 @@ describe('parseConfig', () => {
   ])('rejects an AUTH_THROTTLE_KEY that is %s', (_label, key) => {
     const error = configErrorOf({ ...GOOD, AUTH_THROTTLE_KEY: key });
     expect(error.issues).toEqual([{ path: 'AUTH_THROTTLE_KEY', code: 'custom' }]);
+  });
+
+  it.each([
+    ['MFA_TOTP_KEYS', 'a bare key without an ID', KEY],
+    ['MFA_TOTP_KEYS', 'a key that is not 32 bytes', `t1:${btoa('x'.repeat(48))}`],
+    ['MFA_TOTP_KEYS', 'text', SECRET],
+    ['MFA_RECOVERY_KEYS', 'a short key', `r1:${btoa('x'.repeat(31))}`],
+    ['MFA_RECOVERY_KEYS', 'a duplicate key ID', `r1:${KEY},r1:${KEY}`],
+  ])('rejects a %s with %s, naming only the path', (path, _label, value) => {
+    const error = configErrorOf({ ...GOOD, [path]: value });
+    expect(error.issues).toEqual([{ path, code: 'custom' }]);
+    expect(error.message).not.toContain(value);
+  });
+});
+
+describe('key separation', () => {
+  it.each([
+    ['a TOTP key reused as a recovery key', { MFA_RECOVERY_KEYS: `r1:${TOTP_KEY}` }],
+    ['the throttle key reused as a TOTP key', { MFA_TOTP_KEYS: `t1:${KEY}` }],
+    [
+      'an older recovery key equal to the throttle key',
+      { MFA_RECOVERY_KEYS: `r2:${RECOVERY_KEY},r1:${KEY}` },
+    ],
+    ['one key twice in a ring under two IDs', { MFA_TOTP_KEYS: `t2:${TOTP_KEY},t1:${TOTP_KEY}` }],
+  ])('refuses %s, naming no value', (_label, override) => {
+    const error = configErrorOf({ ...GOOD, ...override });
+    expect(error.issues).toEqual([{ path: 'MFA_KEYS_SEPARATE', code: 'custom' }]);
+    for (const key of [KEY, TOTP_KEY, RECOVERY_KEY]) expect(error.message).not.toContain(key);
   });
 });
 

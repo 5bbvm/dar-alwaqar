@@ -7,8 +7,9 @@ import type { RouteDeclaration } from '../platform/http/define-route.ts';
 
 /**
  * A request in a case. String values may use placeholders the runner fills in: `{self}` (the
- * caller's person ID), `{other}` (another person's ID), `{missing}` (an ID nobody has), `{role}` (the
- * caller's role) and `{password}` (the seeded account's password).
+ * caller's person ID), `{other}` (another person's ID), `{peer}` (another admin's ID), `{missing}`
+ * (an ID nobody has), `{role}` (the caller's role) and `{password}` (the seeded account's password).
+ * A foreign case's `{other}` becomes `{missing}` in the path and the body alike.
  */
 export interface CaseRequest {
   /** Defaults to the route's path. */
@@ -34,7 +35,20 @@ export type AccessCase =
       readonly status: number;
     }
   /** A policy route: the same role asks for someone else's resource and gets the 404 a missing one gets. */
-  | { readonly kind: 'foreign'; readonly role: Role; readonly request: CaseRequest };
+  | { readonly kind: 'foreign'; readonly role: Role; readonly request: CaseRequest }
+  /**
+   * A pending route (T0.5b): a live step of the route's purpose gets through. `phase` seeds the
+   * person's MFA state first; `code`, when given, is the problem code the handler must answer with,
+   * so a refusal by the handler is told apart from the guard's.
+   */
+  | {
+      readonly kind: 'pending';
+      readonly purpose: 'verify' | 'enroll';
+      readonly phase?: 'active' | 'recovering';
+      readonly request?: CaseRequest;
+      readonly status: number;
+      readonly code?: string;
+    };
 
 /** One route's cases, as a module exports them. */
 export interface RouteAccessCases {
@@ -71,7 +85,20 @@ export function tableProblems(
     return problems;
   }
 
+  if (declaration.access === 'pending') {
+    const pending = table.cases.filter((candidate) => candidate.kind === 'pending');
+    if (pending.length !== 1 || table.cases.length !== 1) {
+      problems.push(`${where}: a pending route takes exactly one pending case`);
+    }
+    if (pending.some((candidate) => candidate.purpose !== declaration.purpose)) {
+      problems.push(`${where}: the pending case names another purpose`);
+    }
+    return problems;
+  }
+
   if (count('public') > 0) problems.push(`${where}: a public case on a route that needs a session`);
+  if (count('pending') > 0)
+    problems.push(`${where}: a pending case on a route that needs a session`);
   const policy = declaration.ownership.kind === 'policy';
   for (const role of declaration.roles) {
     if (policy) {

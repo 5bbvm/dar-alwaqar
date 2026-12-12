@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config';
 // The plugin looks for the Worker's required secrets in the environment (or .dev.vars / .env). A key
 // generated for this run satisfies it without writing a secret anywhere (D-058).
 process.env['AUTH_THROTTLE_KEY'] ??= randomBytes(32).toString('base64');
+process.env['MFA_TOTP_KEYS'] ??= `t1:${randomBytes(32).toString('base64')}`;
+process.env['MFA_RECOVERY_KEYS'] ??= `r1:${randomBytes(32).toString('base64')}`;
 
 // Coverage thresholds (D-048), measured with Istanbul (D-057). The web app uses the same values
 // (D-100); its entry and service-worker shims are covered by the end-to-end tests instead.
@@ -74,6 +76,8 @@ export default defineConfig({
           include: ['apps/web/src/**/*.test.{ts,tsx}'],
           exclude: ['apps/web/src/**/*.node.test.ts'],
           setupFiles: ['apps/web/src/testing/setup.ts'],
+          // Room for the on-demand transform of lazy chunks under a fully parallel run (see setup.ts).
+          testTimeout: 20_000,
           sequence: { shuffle: true },
         },
       },

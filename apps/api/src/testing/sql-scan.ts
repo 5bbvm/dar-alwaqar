@@ -79,3 +79,70 @@ export function enclosingMember(
   const next = starts.find((start) => start.at > current.at);
   return { name: current.name, text: source.slice(current.at, next?.at ?? source.length) };
 }
+
+/**
+ * Writes of `mfa_state` that could set a phase other than `active` or `recovering` (T0.5b R5 S1).
+ * Every UPDATE must set `phase` only to one of those quoted literals, and every INSERT must name one
+ * of them literally; a phase taken from a bound value is an offence. Returns each offending template.
+ */
+export function mfaPhaseWriteOffences(source: string): { text: string; index: number }[] {
+  const allowed = /^'(?:active|recovering)'/;
+  return extractSqlTemplates(source).filter(({ text }) => {
+    const update = /(?<!\bDO\s+)\bUPDATE(?:\s+OR\s+\w+)?\s+mfa_state\b/i.test(text);
+    const insert = /\bINSERT(?:\s+OR\s+\w+)?\s+INTO\s+mfa_state\b/i.test(text);
+    if (!update && !insert) return false;
+    if (update) {
+      const assignments = [...text.matchAll(/\bphase\s*=\s*/gi)].map((match) =>
+        text.slice((match.index ?? 0) + match[0].length),
+      );
+      // The SET clause is the first assignment; later ones may be WHERE conditions, which read.
+      const set = text.split(/\bWHERE\b/i)[0] ?? '';
+      const sets = [...set.matchAll(/\bphase\s*=\s*/gi)].map((match) =>
+        set.slice((match.index ?? 0) + match[0].length),
+      );
+      return assignments.length > 0 && sets.some((rest) => !allowed.test(rest));
+    }
+    // The inserted row itself must carry the literal: a literal only in the DO UPDATE clause would
+    // let the INSERT bind any phase.
+    const inserted = text.split(/\bON\s+CONFLICT\b/i)[0] ?? '';
+    if (!/'(?:active|recovering)'/.test(inserted) || /'awaiting_first_enrolment'/.test(text))
+      return true;
+    // An upsert's DO UPDATE clause is a write too: it may set the phase only to a literal.
+    const upsert = /\bDO\s+UPDATE\s+SET\b/i.exec(text);
+    if (upsert === null) return false;
+    const clause = text.slice(upsert.index + upsert[0].length).split(/\bWHERE\b/i)[0] ?? '';
+    return [...clause.matchAll(/\bphase\s*=\s*/gi)].some(
+      (match) => !allowed.test(clause.slice((match.index ?? 0) + match[0].length)),
+    );
+  });
+}
+
+/**
+ * Every table a source file's SQL writes, with the template's index: INSERT (with any `OR <action>`),
+ * UPDATE (likewise, but not an upsert's `DO UPDATE`) and DELETE, with or without a schema prefix or
+ * quotes. A target that is not a known table name is still returned, so a caller can fail closed.
+ */
+export function tableWrites(source: string): { table: string; index: number }[] {
+  const writes: { table: string; index: number }[] = [];
+  const write =
+    /\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|DELETE\s+FROM|(?<!\bDO\s+)UPDATE(?:\s+OR\s+\w+)?)\s+(?:["`[]?\w+["`\]]?\s*\.\s*)?["`[]?(\w+)/gi;
+  for (const { text, index } of extractSqlTemplates(source)) {
+    for (const match of text.matchAll(write)) {
+      writes.push({ table: (match[1] ?? '').toLowerCase(), index });
+    }
+  }
+  return writes;
+}
+
+/**
+ * The one file allowed to write a table (T0.5b S6), or null for a table this rule does not cover.
+ * Another module adds to a batch only through statements the owner builds and exports.
+ */
+export function tableOwner(table: string): string | null {
+  if (table.startsWith('mfa_')) return 'modules/mfa/repository.ts';
+  if (['sessions', 'accounts', 'account_roles'].includes(table)) {
+    return 'modules/accounts/repository.ts';
+  }
+  if (['audit_log', 'audit_notice_marks'].includes(table)) return 'modules/audit/repository.ts';
+  return null;
+}

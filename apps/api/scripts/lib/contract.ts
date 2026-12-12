@@ -27,6 +27,8 @@ export function buildContract(): string {
       environment: 'production',
       appOrigin: 'https://app.example.com',
       authThrottleKey: '',
+      mfaTotpKeys: '',
+      mfaRecoveryKeys: '',
     },
     db: UNAVAILABLE_DATABASE,
     passwordHasher: UNAVAILABLE_PASSWORD_HASHER,

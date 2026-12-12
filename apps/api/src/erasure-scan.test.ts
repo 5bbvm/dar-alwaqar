@@ -84,6 +84,12 @@ describe.each([
         'sessions',
         'login_throttle',
         'audit_log',
+        'audit_notice_marks',
+        'mfa_state',
+        'mfa_pending',
+        'mfa_totp',
+        'mfa_passkeys',
+        'mfa_codes',
         'zz_test_attendance',
       ]),
     );
@@ -193,7 +199,7 @@ describe.each([
         action: mode === 'anonymise' ? 'person.anonymised' : 'person.deleted',
         actor_id: planted.actorId,
         subject_id: planted.subjectId,
-        details: '{"participants":["accounts","audit"]}',
+        details: '{"participants":["accounts","audit","mfa"]}',
       },
     ]);
     // The audit table holds IDs only: no name, code or hash ever reached it.

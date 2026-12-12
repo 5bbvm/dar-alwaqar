@@ -109,7 +109,7 @@ Prerequisites: Node.js 26, pnpm 12.23.0, gitleaks 8.30.1 on `PATH`, and an insta
 
 Database: write a migration in `apps/api/migrations/`, then lock it with `pnpm --filter @dar-alwaqar/api migrations:lock`; apply locally with `pnpm --filter @dar-alwaqar/api db:migrate:local` (D-072).
 
-First admin (local database): `pnpm --filter @dar-alwaqar/api bootstrap:admin` prompts for the admin's name and gender, prints a login code and a temporary password once, and does nothing if an admin exists. Breached-password list: `pnpm --filter @dar-alwaqar/api blocklist -- <wordlist> --sha256 <hex> --source <name> --out migrations/NNNN_password_blocklist_data.sql` (D-076, D-085). Admin login stays refused until T0.5b.
+First admin (local database): `pnpm --filter @dar-alwaqar/api bootstrap:admin` prompts for the admin's name and gender, prints a login code and a temporary password once, and does nothing if an admin exists. MFA break-glass (local database only; production waits for T0.8): `pnpm --filter @dar-alwaqar/api break-glass:mfa`, after checking the admin's identity face to face, following `docs/operations/mfa-break-glass.md` (D-097). Breached-password list: `pnpm --filter @dar-alwaqar/api blocklist -- <wordlist> --sha256 <hex> --source <name> --out migrations/NNNN_password_blocklist_data.sql` (D-076, D-085).
 
 Run the app and the API locally with `pnpm build`, then `pnpm --filter @dar-alwaqar/api dev` (`wrangler dev` serves the built web app and the API on one origin; optional overrides in `apps/api/.dev.vars`, see `.dev.vars.example`).
 

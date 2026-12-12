@@ -3,7 +3,9 @@
 // the app serves, and `access-matrix.test.ts` runs exactly these tables, so nothing else can create
 // matrix tests.
 import { accountsAccessCases } from '../modules/accounts/access.cases.ts';
+import { auditAccessCases } from '../modules/audit/access.cases.ts';
 import { healthAccessCases } from '../modules/health/access.cases.ts';
+import { mfaAccessCases } from '../modules/mfa/access.cases.ts';
 import type { RouteAccessCases } from './access-matrix.ts';
 
 /** The reference endpoint of the matrix: teacher and student, policy `test-records.self`. */
@@ -22,13 +24,24 @@ export const testRecordAccessCases: readonly RouteAccessCases[] = [
   },
 ];
 
+/** The test second-factor route (T0.5b): a live verify step gets through. */
+export const testPendingAccessCases: readonly RouteAccessCases[] = [
+  {
+    route: 'POST /api/test/pending/verify',
+    cases: [{ kind: 'pending', purpose: 'verify', status: 200 }],
+  },
+];
+
 /** The tables of the routes the production app serves. */
 export const PRODUCTION_ACCESS_CASES: readonly RouteAccessCases[] = [
   ...healthAccessCases,
   ...accountsAccessCases,
+  ...mfaAccessCases,
+  ...auditAccessCases,
 ];
 
 export const ALL_ACCESS_CASES: readonly RouteAccessCases[] = [
   ...PRODUCTION_ACCESS_CASES,
   ...testRecordAccessCases,
+  ...testPendingAccessCases,
 ];

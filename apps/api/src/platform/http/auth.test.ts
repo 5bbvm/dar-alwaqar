@@ -1,7 +1,7 @@
 // The session cookie, the lazy session lookup and the guards of `authenticated` routes (D-080).
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../../app.ts';
-import { createFixture, sharedDb } from '../../testing/accounts-fixture.workerd.ts';
+import { createFixture, sharedDb, TEST_ACCOUNTS } from '../../testing/accounts-fixture.workerd.ts';
 import { recordingDatabase, seedSession, send } from '../../testing/harness.ts';
 import { testModule } from '../../testing/test-modules.ts';
 import {
@@ -13,7 +13,7 @@ import {
 } from './auth.ts';
 import type { Principal } from './principal.ts';
 
-const fx = createFixture({ maxHashesInFlight: 16 }, [testModule]);
+const fx = createFixture(TEST_ACCOUNTS, [testModule]);
 const MINUTE = 60_000;
 
 describe('cookies', () => {
@@ -128,6 +128,7 @@ describe('requireRecentReauth (D-040)', () => {
     mustChangePassword: false,
     sessionKey: 'k'.repeat(64),
     absoluteExpiresAt: Date.now() + 1000,
+    mfaAt: null,
     reauthAt,
   });
 

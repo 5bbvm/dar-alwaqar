@@ -9,12 +9,17 @@ import { UNAVAILABLE_RATE_LIMITER } from '../platform/ratelimit/binding.ts';
 /** The one origin the test apps accept state-changing requests from. */
 export const TEST_APP_ORIGIN = 'https://app.test';
 
-/** A configuration with a throttle key generated for this run: no secret is ever committed. */
+const randomKey = (): string =>
+  btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+
+/** A configuration with keys generated for this run: no secret is ever committed. */
 export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     environment: 'production',
     appOrigin: TEST_APP_ORIGIN,
     authThrottleKey: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))),
+    mfaTotpKeys: `t1:${randomKey()}`,
+    mfaRecoveryKeys: `r1:${randomKey()}`,
     ...overrides,
   };
 }

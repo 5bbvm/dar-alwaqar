@@ -5,7 +5,6 @@
 // private temporary folder, deleted at the end whatever happens. The API is run as a program,
 // never imported, so the apps stay separate.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import {
   closeSync,
   existsSync,
@@ -28,8 +27,10 @@ import {
   E2E_PROBE,
   leakedSecrets,
   localEnv,
+  newRunSecrets,
   SERVER_LOG_FILE,
   STATE_VARIABLE,
+  secretValues,
   stopCommand,
 } from './lib/e2e-run.ts';
 
@@ -101,11 +102,39 @@ for (const [signal, code] of [
     process.exit(code);
   });
 }
+const runSecrets = newRunSecrets();
+
+/**
+ * The server's output must hold none of the run's secrets (review P4 item 13). When it holds none,
+ * a failed run (or a server that stopped while starting) shows its end. Returns false on a leak.
+ */
+function checkServerLog(failed: boolean): boolean {
+  let serverLog: string;
+  try {
+    serverLog = readFileSync(join(folder, SERVER_LOG_FILE), 'utf8');
+  } catch {
+    return true; // The server never started, so it wrote nothing.
+  }
+  let credentials: string[] = [];
+  try {
+    credentials = credentialSecrets(readFileSync(join(folder, CREDENTIALS_FILE), 'utf8'));
+  } catch {
+    // No credentials file yet: only the keys can leak.
+  }
+  const leaked = leakedSecrets(serverLog, [...secretValues(runSecrets), ...credentials]);
+  if (leaked > 0) {
+    process.stderr.write(`e2e: the server output holds ${leaked} of the run's secrets.\n`);
+    return false;
+  }
+  if (failed)
+    process.stderr.write(`e2e: the server's output ends with:\n${serverLog.slice(-20_000)}\n`);
+  return true;
+}
+
 let status = 1;
 try {
   const env = join(folder, 'dev.env');
-  const throttleKey = randomBytes(32).toString('base64');
-  writeFileSync(env, devEnv(throttleKey), { mode: 0o600 });
+  writeFileSync(env, devEnv(runSecrets), { mode: 0o600 });
   const state = join(folder, 'state');
   execFileSync(
     process.execPath,
@@ -162,22 +191,11 @@ try {
   status = await new Promise<number>((resolve) =>
     playwrightRun.once('exit', (code) => resolve(code ?? 1)),
   );
-  // The server's output must hold none of the run's secrets (review P4 item 13).
-  const secrets = [
-    throttleKey,
-    ...credentialSecrets(readFileSync(join(folder, CREDENTIALS_FILE), 'utf8')),
-  ];
-  const serverLog = readFileSync(join(folder, SERVER_LOG_FILE), 'utf8');
-  const leaked = leakedSecrets(serverLog, secrets);
-  if (leaked > 0) {
-    process.stderr.write(`e2e: the server output holds ${leaked} of the run's secrets.\n`);
-    status = 1;
-  } else if (status !== 0) {
-    // A failed run shows the end of the server's output, now known to hold no secret.
-    process.stderr.write(`e2e: the server's output ends with:\n${serverLog.slice(-20_000)}\n`);
-  }
+  if (!checkServerLog(status !== 0)) status = 1;
 } catch (error) {
   process.stderr.write(`e2e: ${error instanceof Error ? error.message : String(error)}\n`);
+  status = 1;
+  checkServerLog(true);
 } finally {
   if (server !== undefined) stop(server);
   rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });

@@ -14,6 +14,8 @@ export interface Principal {
   readonly absoluteExpiresAt: number;
   /** When the password was last proven in this session, for `requireRecentReauth`. */
   readonly reauthAt: number | null;
+  /** When the second factor was completed (T0.5b); null for a session that never needed it. */
+  readonly mfaAt: number | null;
 }
 
 /** Resolves a session token to its principal, or null when the session is not valid. */

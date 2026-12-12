@@ -8,31 +8,26 @@ import { AppError } from '../../../platform/http/problem.ts';
 import type { AppDeps, RequestScope } from '../../../platform/http/types.ts';
 import { auditEntry } from '../../audit/index.ts';
 import { getPersonSummary } from '../../people/index.ts';
-import { type CurrentUser, LIFETIMES, TOUCH_INTERVAL_MS } from '../model.ts';
+import { type CurrentUser, DEFAULT_ROLE_ORDER, LIFETIMES, TOUCH_INTERVAL_MS } from '../model.ts';
 import {
   type AccountsRepository,
+  type BatchStatement,
   createAccountsRepository,
   type SessionRow,
 } from '../repository.ts';
 import type { AccountsContext } from './context.ts';
 
-export interface ResolverOptions {
-  /**
-   * Whether a session of an account that holds the admin role resolves. False until T0.5b adds MFA:
-   * it also covers an admin role granted after the session was created (B5).
-   */
-  readonly allowAdmin?: boolean;
-}
-
 /** The lifetimes that apply to an account's roles: the admin ones as soon as it holds the role. */
 export const lifetimesFor = (roles: readonly Role[]) =>
   roles.includes('admin') ? LIFETIMES.admin : LIFETIMES.standard;
 
-/** The `SessionResolver` the composition root hands to the platform's session middleware. */
-export function createSessionResolver(
-  deps: Pick<AppDeps, 'db'>,
-  options: ResolverOptions = {},
-): SessionResolver {
+/**
+ * The `SessionResolver` the composition root hands to the platform's session middleware. A session
+ * of an account that holds the admin role resolves only once its second factor was completed
+ * (`mfa_at` set, T0.5b), whatever created it: that also covers an admin role granted after the
+ * session was created (B5). Its absolute life then runs from the second factor, not the rotation.
+ */
+export function createSessionResolver(deps: Pick<AppDeps, 'db'>): SessionResolver {
   const repo: AccountsRepository = createAccountsRepository(deps.db);
   return {
     async resolve(token, now) {
@@ -41,12 +36,14 @@ export function createSessionResolver(
       // The active role must still be held: a revoked role ends the session at once.
       if (!stored.roles.includes(stored.activeRole)) return null;
       const isAdmin = stored.roles.includes('admin');
-      if (isAdmin && options.allowAdmin !== true) return null;
+      if (isAdmin && stored.mfaAt === null) return null;
       const lifetimes = lifetimesFor(stored.roles);
-      // Admin limits apply on top of whatever expiry was stored: the lower one wins.
-      const absolute = isAdmin
-        ? Math.min(stored.absoluteExpiresAt, stored.createdAt + lifetimes.absoluteMs)
-        : stored.absoluteExpiresAt;
+      // Admin limits apply on top of whatever expiry was stored: the lower one wins. Every rotation
+      // copies `mfa_at`, so rotating never extends an admin session.
+      const absolute =
+        isAdmin && stored.mfaAt !== null
+          ? Math.min(stored.absoluteExpiresAt, stored.mfaAt + lifetimes.absoluteMs)
+          : stored.absoluteExpiresAt;
       const idle = isAdmin
         ? Math.min(stored.idleExpiresAt, stored.lastSeenAt + lifetimes.idleMs)
         : stored.idleExpiresAt;
@@ -63,6 +60,7 @@ export function createSessionResolver(
         sessionKey: stored.idHash,
         absoluteExpiresAt: absolute,
         reauthAt: stored.reauthAt,
+        mfaAt: stored.mfaAt,
       };
     },
   };
@@ -89,6 +87,8 @@ export async function mintSession(
     readonly now: number;
     readonly absoluteExpiresAt: number;
     readonly reauthAt: number | null;
+    /** When the second factor was completed; rotations carry it over (T0.5b). */
+    readonly mfaAt: number | null;
   },
 ): Promise<NewSession> {
   const token = randomToken();
@@ -104,13 +104,14 @@ export async function mintSession(
       idleExpiresAt: Math.min(times.now + idleMs, times.absoluteExpiresAt),
       absoluteExpiresAt: times.absoluteExpiresAt,
       reauthAt: times.reauthAt,
+      mfaAt: times.mfaAt,
     },
   };
 }
 
 /** Wraps a minted session with its cookie lifetime and the user it belongs to. */
 export async function issued(
-  context: AccountsContext,
+  context: { readonly deps: Pick<AppDeps, 'db'> },
   minted: NewSession,
   account: { readonly roles: readonly Role[]; readonly mustChangePassword: boolean },
   now: number,
@@ -129,7 +130,7 @@ export async function issued(
 
 /** The signed-in user's view. The name comes from the people module (S8). */
 export async function currentUser(
-  context: AccountsContext,
+  context: { readonly deps: Pick<AppDeps, 'db'> },
   who: Pick<Principal, 'personId' | 'activeRole' | 'roles' | 'mustChangePassword'>,
 ): Promise<CurrentUser> {
   const person = await getPersonSummary(context.deps, who.personId);
@@ -143,14 +144,42 @@ export async function currentUser(
   };
 }
 
-/** Ends the presented session, if any. Idempotent: the caller always clears the cookie. */
+/**
+ * Ends the presented session and the presented second-factor step, if any. Idempotent: the caller
+ * always clears both cookies.
+ */
 export async function logout(
   context: AccountsContext,
   scope: RequestScope,
   token: string | null,
+  pendingToken: string | null,
 ): Promise<void> {
   const personId = token === null ? null : await context.repo.deleteSession(await sha256Hex(token));
+  if (pendingToken !== null) {
+    await context.repo.commit([await context.secondFactor.endPending(pendingToken)]);
+  }
   scope.logger.info({ event: 'auth.logged_out', personId });
+}
+
+/** The active account a person signs in with, without its secrets; null when there is none. */
+export interface SignInAccount {
+  readonly personId: string;
+  readonly roles: readonly Role[];
+  readonly mustChangePassword: boolean;
+}
+
+export async function findSignInAccount(
+  deps: Pick<AppDeps, 'db'>,
+  personId: string,
+): Promise<SignInAccount | null> {
+  const account = await createAccountsRepository(deps.db).findByPersonId(personId);
+  return account === null
+    ? null
+    : {
+        personId: account.personId,
+        roles: account.roles,
+        mustChangePassword: account.mustChangePassword,
+      };
 }
 
 /** Switches the active role to another the account holds, rotating the token (S6). */
@@ -166,6 +195,7 @@ export async function switchRole(
     now,
     absoluteExpiresAt: principal.absoluteExpiresAt,
     reauthAt: principal.reauthAt,
+    mfaAt: principal.mfaAt,
   });
   const rotation = context.repo.rotateSession(principal.sessionKey, minted.row, role);
   // Written only while the new session exists, so a concurrent logout leaves no entry (D-088).
@@ -190,4 +220,70 @@ export async function switchRole(
     cause: 'role_switch',
   });
   return issued(context, minted, principal, now);
+}
+
+/**
+ * The session a completed second factor opens (T0.5b, design R2), prepared for the mfa module's own
+ * batch: accounts still writes every `sessions` row. Admin lifetimes from now, `mfa_at` and
+ * `reauth_at` now (the first-login password change may follow at once, design §1.5 step 6).
+ */
+export interface SecondFactorSession {
+  /**
+   * The INSERT, with the person taken from `personFrom` (a parenthesised scalar subselect). Without
+   * `onlyIf`, a NULL person aborts the batch; with it, nothing is inserted while it is false.
+   */
+  insert(personFrom: BatchStatement, onlyIf?: BatchStatement): BatchStatement;
+  /** A condition: the new session row exists. */
+  readonly exists: BatchStatement;
+  /** After the batch committed with the row in it: the cookie's token and life, and the user. */
+  issue(): Promise<IssuedSession>;
+}
+
+/** Prepares that session for an active account holding the admin role; null for any other. */
+export async function prepareSecondFactorSession(
+  deps: Pick<AppDeps, 'db'>,
+  personId: string,
+  now: number,
+): Promise<SecondFactorSession | null> {
+  const repo = createAccountsRepository(deps.db);
+  const account = await repo.findByPersonId(personId);
+  if (account === null || !account.roles.includes('admin')) return null;
+  const activeRole = DEFAULT_ROLE_ORDER.find((role) => account.roles.includes(role)) ?? 'admin';
+  const minted = await mintSession(personId, activeRole, account.roles, {
+    now,
+    absoluteExpiresAt: now + LIFETIMES.admin.absoluteMs,
+    reauthAt: now,
+    mfaAt: now,
+  });
+  const { personId: _person, ...row } = minted.row;
+  return {
+    insert: (personFrom, onlyIf) => repo.insertSessionFrom(row, personFrom, onlyIf),
+    exists: repo.sessionExists(minted.row.idHash),
+    issue: () => issued({ deps }, minted, account, now),
+  };
+}
+
+/**
+ * The guard subselect of a peer reset (T0.5b): the target while it is an active admin other than the
+ * caller, the caller is still an active admin, and the caller's session still exists; NULL otherwise,
+ * which aborts the batch.
+ */
+export function activeAdminPeerSubject(
+  deps: Pick<AppDeps, 'db'>,
+  targetId: string,
+  caller: { readonly personId: string; readonly sessionKey: string },
+): BatchStatement {
+  return createAccountsRepository(deps.db).activeAdminPeer(
+    targetId,
+    caller.personId,
+    caller.sessionKey,
+  );
+}
+
+/** Ends every session of the person, for the mfa module's recovery batch (T0.5b). */
+export function endAllSessionsStatement(
+  deps: Pick<AppDeps, 'db'>,
+  personId: string,
+): BatchStatement {
+  return createAccountsRepository(deps.db).endAllSessions(personId);
 }

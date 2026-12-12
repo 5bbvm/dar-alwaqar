@@ -28,6 +28,9 @@ export function getPersonSummary(
 /**
  * The names of the active people among `personIds`, in one statement, in no particular order.
  * Unknown and erased people are left out. An empty list reads nothing.
+ *
+ * It authorizes nothing: the caller must already be allowed to see every ID it passes, and must
+ * never pass IDs taken from the request. Children's names come through here too.
  */
 export async function getPersonNames(
   deps: Pick<AppDeps, 'db'>,

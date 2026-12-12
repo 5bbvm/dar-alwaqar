@@ -1,6 +1,7 @@
 // The centre's active admins (T0.7b): the accounts module knows who holds the role, and the people
 // module supplies the names (modules never read each other's tables, D-062). An admin whose person
-// is no longer active has no name and is left out.
+// is no longer active has no name and is left out. The list is uncapped because a centre has only a
+// handful of admins: never copy this onto a list that grows with the centre (students, parents).
 import { getPersonNames } from '../../people/index.ts';
 import type { AdminList } from '../model.ts';
 import type { AccountsContext } from './context.ts';

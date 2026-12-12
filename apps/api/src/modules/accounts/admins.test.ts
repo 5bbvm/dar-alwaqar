@@ -129,6 +129,7 @@ describe('the query plans (T0.7b)', () => {
     // account_roles has no index on the role: it is walked through its primary key (a few hundred
     // rows at one centre), and each account is then found by its primary key.
     expect(plan).toMatch(/SEARCH a USING INDEX sqlite_autoindex_accounts_1 \(person_id=\?\)/);
+    expect(plan).toMatch(/SCAN r(?: USING COVERING INDEX sqlite_autoindex_account_roles_1)?\b/);
   });
 
   it('reads the names by primary key, never the whole people table', async () => {

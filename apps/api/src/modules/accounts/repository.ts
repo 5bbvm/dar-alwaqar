@@ -93,6 +93,8 @@ const ChargeSchema = z.object({
 });
 
 const DelaySchema = z.object({ delayUntil: z.number().int() });
+
+const AdminIdRowSchema = z.object({ personId: z.string() });
 const PersonOnly = z.object({ personId: z.string() });
 const LoginCodeOnly = z.object({ loginCode: z.string() });
 const Present = z.object({ present: z.literal(1) });
@@ -135,6 +137,21 @@ export function createAccountsRepository(db: Database) {
       const changes = await db.commit(statements);
       return (changes[statements.indexOf(guarded)] ?? 0) > 0;
     },
+
+    /**
+     * The person IDs of the active accounts holding the admin role (T0.7b). There is no index on the
+     * role: the read walks `account_roles` through its primary key, which at one centre is a few
+     * hundred rows (the query plan is pinned in admins.test.ts).
+     */
+    activeAdminIds: async (): Promise<string[]> =>
+      (
+        await db.all(
+          sql`SELECT a.person_id AS personId FROM accounts a
+              JOIN account_roles r ON r.person_id = a.person_id AND r.role = 'admin'
+              WHERE a.status = 'active'`,
+          AdminIdRowSchema,
+        )
+      ).map((row) => row.personId),
 
     /** The active account with this login code and its roles; an account with no role is unknown. */
     findByLoginCode: (code: string) => accountWhere(sql`a.login_code = ${code}`),

@@ -2,6 +2,38 @@
   "components": {
     "parameters": {},
     "schemas": {
+      "AdminList": {
+        "additionalProperties": false,
+        "properties": {
+          "admins": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "fullName": {
+                  "type": "string"
+                },
+                "personId": {
+                  "type": "string"
+                },
+                "self": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "personId",
+                "fullName",
+                "self"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "admins"
+        ],
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "newPassword": {
@@ -1272,6 +1304,33 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/admins": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminList"
+                }
+              }
+            },
+            "description": "The active admins; `self` marks the caller"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "The active admins, by name (ID and name only)"
+      }
+    },
     "/api/admin/mfa/reset": {
       "post": {
         "requestBody": {

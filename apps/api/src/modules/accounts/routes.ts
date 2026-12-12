@@ -9,6 +9,7 @@ import { clearedPendingCookie, pendingCookie } from '../../platform/http/pending
 import { AppError } from '../../platform/http/problem.ts';
 import type { ApiApp, ApiModule } from '../../platform/http/types.ts';
 import {
+  AdminListSchema,
   BUSY_RETRY_AFTER_SECONDS,
   ChangePasswordRequestSchema,
   CurrentUserSchema,
@@ -18,6 +19,7 @@ import {
   ReauthRequestSchema,
   SwitchRoleRequestSchema,
 } from './model.ts';
+import { listActiveAdmins } from './service/admins.ts';
 import {
   type AccountsContext,
   type AccountsOptions,
@@ -118,6 +120,24 @@ export const reauthRoute = defineRoute({
   responses: signedIn,
 });
 
+export const adminsRoute = defineRoute({
+  method: 'get',
+  path: '/api/admin/admins',
+  access: {
+    roles: ['admin'],
+    ownership: {
+      none: "the centre's admins (ID and name only) are listed to every admin; no person in the request",
+    },
+  },
+  summary: 'The active admins, by name (ID and name only)',
+  responses: {
+    200: {
+      description: 'The active admins; `self` marks the caller',
+      content: { 'application/json': { schema: AdminListSchema } },
+    },
+  },
+});
+
 /** The client address Cloudflare sets; null when absent (local development only). */
 const clientIp = (c: RouteContext): string | null => c.req.header('cf-connecting-ip') ?? null;
 
@@ -208,6 +228,11 @@ export function registerAccountsRoutes(app: ApiApp, context: AccountsContext): v
       reauthenticate(context, c.var.scope, requirePrincipal(c), password, clientIp(c)),
     );
     return c.json(install(c, session), 200);
+  });
+
+  app.openapi(adminsRoute, async (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json(await listActiveAdmins(context, requirePrincipal(c).personId), 200);
   });
 }
 

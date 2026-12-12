@@ -2,7 +2,7 @@
 // reach people through the module's index.
 import { randomId } from '../../../platform/crypto/tokens.ts';
 import type { AppDeps } from '../../../platform/http/types.ts';
-import { type NewPerson, NewPersonSchema, type PersonSummary } from '../model.ts';
+import { type NewPerson, NewPersonSchema, type PersonName, type PersonSummary } from '../model.ts';
 import { createPeopleRepository } from '../repository.ts';
 
 /** Creates an active person and returns their ID. Invalid input throws (callers validate first). */
@@ -23,4 +23,16 @@ export function getPersonSummary(
   personId: string,
 ): Promise<PersonSummary | null> {
   return createPeopleRepository(deps.db).findSummary(personId);
+}
+
+/**
+ * The names of the active people among `personIds`, in one statement, in no particular order.
+ * Unknown and erased people are left out. An empty list reads nothing.
+ */
+export async function getPersonNames(
+  deps: Pick<AppDeps, 'db'>,
+  personIds: readonly string[],
+): Promise<PersonName[]> {
+  if (personIds.length === 0) return [];
+  return createPeopleRepository(deps.db).namesOf(personIds);
 }

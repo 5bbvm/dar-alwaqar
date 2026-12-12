@@ -126,7 +126,7 @@ describe('DER signature parser', () => {
   });
 
   it.each<[string, string]>([
-    ['not a SEQUENCE', '3106020101020101'.replace(/^31/, '31')],
+    ['not a SEQUENCE', '3106020101020101'],
     ['a long-form length', '30810602010102010101'],
     ['a length that disagrees with the input', '3007020101020101'],
     ['trailing bytes', '300602010102010100'],

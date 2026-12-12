@@ -4,7 +4,6 @@
 // the local database, and prints nothing unless the stored state is confirmed. Synthetic data only.
 
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
@@ -592,10 +591,12 @@ describe('the prompts', () => {
 // The command's logic end to end against node:sqlite through an injected runner that behaves as
 // `wrangler d1 execute --local --json` does: what would run is visible to the test.
 describe('the command logic, with an injected runner', () => {
+  // A fast stand-in for the real hasher: a reversible tag, not a hash, so nothing here looks like
+  // password storage. The command's own hashing is tested with the real hasher elsewhere.
   const fakeHasher = async (): Promise<PasswordHasher> => ({
-    hash: async (password) => `$fake$${createHash('sha256').update(password).digest('hex')}`,
+    hash: async (password) => `$fake$${Buffer.from(password).toString('hex')}`,
     verify: async (encoded, password) =>
-      encoded === `$fake$${createHash('sha256').update(password).digest('hex')}`,
+      encoded === `$fake$${Buffer.from(password).toString('hex')}`,
   });
 
   interface Call {

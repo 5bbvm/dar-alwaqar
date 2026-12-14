@@ -183,6 +183,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
 - **Acceptance:**
   - Temporary passwords are never retrievable after they are issued.
   - Disabling an account ends its sessions immediately.
+- **Carried in (D-103, answer 4):** an index on `account_roles (role)`, in a migration, with a test that the admin-list and role lookups use it.
 
 ### ☐ T1.4 Enrollment
 

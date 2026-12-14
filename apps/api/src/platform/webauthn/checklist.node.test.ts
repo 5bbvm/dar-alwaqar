@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const SRC = new URL('../../', import.meta.url);
+// The client's steps (T0.7b): cited from the repository root as `apps/web/src/...`.
+const WEB = 'apps/web/src/';
+const ROOT = new URL('../../../../../', import.meta.url);
 const CHECKLIST = new URL('../../../../../docs/security/webauthn-checklist.md', import.meta.url);
 const STEP_COUNTS = { '7.1': 29, '7.2': 25 } as const;
 const STEP = /^L3-7\.[12]-s\d+$/;
@@ -37,13 +40,16 @@ function tableRows(): Row[] {
     });
 }
 
-const read = (path: string): string => readFileSync(new URL(path, SRC), 'utf8');
+const read = (path: string): string =>
+  readFileSync(new URL(path, path.startsWith(WEB) ? ROOT : SRC), 'utf8');
 
-/** Every TypeScript file under src, relative to it; tests are split out from code. */
-const sources = readdirSync(fileURLToPath(SRC), { recursive: true, encoding: 'utf8' })
-  .map((entry) => entry.replaceAll('\\', '/'))
-  .filter((path) => path.endsWith('.ts'));
-const isTest = (path: string): boolean => /\.test\.ts$/.test(path);
+/** Every TypeScript file under the API's src, and the web app's under `apps/web/src/`. */
+const listed = (root: URL, prefix: string): string[] =>
+  readdirSync(fileURLToPath(root), { recursive: true, encoding: 'utf8' })
+    .map((entry) => `${prefix}${entry.replaceAll('\\', '/')}`)
+    .filter((path) => /\.tsx?$/.test(path));
+const sources = [...listed(SRC, ''), ...listed(new URL(WEB, ROOT), WEB)];
+const isTest = (path: string): boolean => /\.test\.tsx?$/.test(path);
 
 /** Where each marker (`webauthn:<step>` or `webauthn:<step>:caller`) appears in non-test code. */
 function markerLocations(): Map<string, string[]> {

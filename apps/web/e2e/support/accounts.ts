@@ -15,7 +15,10 @@ export type AccountKey =
   | 'signOut'
   | 'restored'
   | 'twoTabs'
-  | 'isolation';
+  | 'isolation'
+  | 'mfaA'
+  | 'mfaB'
+  | 'mfaC';
 
 export interface Credential {
   readonly loginCode: string;

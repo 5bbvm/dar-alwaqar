@@ -1,6 +1,51 @@
 // GENERATED from apps/api/openapi.json by `pnpm generate`. Do not edit (D-059).
 
 export type paths = {
+    "/api/admin/admins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The active admins, by name (ID and name only) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The active admins; `self` marks the caller */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminList"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/mfa/reset": {
         parameters: {
             query?: never;
@@ -866,6 +911,13 @@ export type paths = {
 export type webhooks = Record<string, never>;
 export type components = {
     schemas: {
+        AdminList: {
+            admins: {
+                fullName: string;
+                personId: string;
+                self: boolean;
+            }[];
+        };
         ChangePasswordRequest: {
             newPassword: string;
         };

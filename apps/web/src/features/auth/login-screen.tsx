@@ -2,7 +2,7 @@
 // English text is never shown, and the message never says which field was wrong.
 
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import type { Api, ApiFailure, CurrentUser } from '../../platform/api/client.ts';
+import type { Api, ApiFailure, CurrentUser, PendingStep } from '../../platform/api/client.ts';
 import { LOGIN_CODE_PATTERN, normaliseLoginCode } from '../../platform/i18n/format.ts';
 import { problemMessage, strings } from '../../platform/i18n/strings.ts';
 import type { InstallStore } from '../../platform/pwa/install.ts';
@@ -25,6 +25,8 @@ import {
 export interface LoginScreenProps {
   readonly api: Pick<Api, 'login'>;
   readonly onSignedIn: (user: CurrentUser) => void;
+  /** An admin account: the password was right and a second-factor step opened (T0.7b). */
+  readonly onStep: (step: PendingStep) => void;
   /** Shown once when the app arrived here because a session ended (design V2). */
   readonly notice?: string | undefined;
   /** Waits between the 503 answer and the silent retry; replaced in tests. */
@@ -33,7 +35,14 @@ export interface LoginScreenProps {
   readonly install?: InstallStore | undefined;
 }
 
-export function LoginScreen({ api, onSignedIn, notice, wait = sleep, install }: LoginScreenProps) {
+export function LoginScreen({
+  api,
+  onSignedIn,
+  onStep,
+  notice,
+  wait = sleep,
+  install,
+}: LoginScreenProps) {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [codeError, setCodeError] = useState<string | undefined>();
@@ -56,7 +65,7 @@ export function LoginScreen({ api, onSignedIn, notice, wait = sleep, install }: 
       setCodeError(strings.login.codeLength);
       setFormError(null);
       codeRef.current?.focus();
-    } else if (code === 'admin_login_unavailable') {
+    } else if (code === 'admin_login_unavailable' || code === 'mfa_grant_required') {
       setFormError({ kind: 'message', text: problemMessage(code) });
     } else {
       const error = genericFailure(failure);
@@ -82,8 +91,9 @@ export function LoginScreen({ api, onSignedIn, notice, wait = sleep, install }: 
     setBusy(true);
     const result = await withSilentRetry(() => api.login(normalised, password), wait);
     setBusy(false);
-    if (result.ok) onSignedIn(result.data);
-    else showFailure(result.failure);
+    if (!result.ok) showFailure(result.failure);
+    else if (result.data.kind === 'step') onStep(result.data.step);
+    else onSignedIn(result.data.user);
   };
 
   const filled = code.trim() !== '' && password !== '';

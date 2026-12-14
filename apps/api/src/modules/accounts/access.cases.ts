@@ -35,4 +35,6 @@ export const accountsAccessCases: readonly RouteAccessCases[] = [
     cases: forEveryRole(200, { body: { password: '{password}' } }),
   },
   { route: 'POST /api/auth/role', cases: forEveryRole(200, { body: { role: '{role}' } }) },
+  // T0.7b: admins only; the list holds no person from the request, so there is no other-user case.
+  { route: 'GET /api/admin/admins', cases: [{ kind: 'allowed', role: 'admin', status: 200 }] },
 ];

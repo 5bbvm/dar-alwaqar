@@ -73,6 +73,9 @@ async function dispose(worker: Worker | undefined): Promise<void> {
 }
 
 /** Collects everything wrangler and the runtime print. */
+/** How long a refusal's log line may lag behind the refusal itself (T0.7b, D-103). */
+const LOG_WAIT = { timeout: 10_000, interval: 50 };
+
 function captureOutput(): string[] {
   const output: string[] = [];
   const capture = (chunk: unknown): boolean => {
@@ -129,8 +132,12 @@ describe('Worker startup (D-058)', () => {
     worker = await start(writeConfig('invalid', { ...validVars(), ENVIRONMENT: secret }));
     expect(await outcome(worker)).toBe('refused');
 
+    // The refusal can be seen before its log line arrives under a busy run, so wait for the line.
+    await vi.waitFor(
+      () => expect(output.join('\n')).toContain('"event":"config_invalid"'),
+      LOG_WAIT,
+    );
     const text = output.join('\n');
-    expect(text).toContain('"event":"config_invalid"');
     expect(text).toContain('Invalid configuration: ENVIRONMENT (invalid_value)');
     expect(text).not.toContain(secret);
   });
@@ -140,9 +147,11 @@ describe('Worker startup (D-058)', () => {
     worker = await start(writeConfig('no-db', validVars(), { db: false }));
     expect(await outcome(worker)).toBe('refused');
 
-    const text = output.join('\n');
-    expect(text).toContain('"event":"config_invalid"');
-    expect(text).toContain('"code":"binding_missing"');
+    await vi.waitFor(
+      () => expect(output.join('\n')).toContain('"code":"binding_missing"'),
+      LOG_WAIT,
+    );
+    expect(output.join('\n')).toContain('"event":"config_invalid"');
   });
 
   it('refuses to load without the login rate limit binding (D-025)', async () => {

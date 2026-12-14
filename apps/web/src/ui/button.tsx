@@ -1,8 +1,9 @@
-// Button (T0.7 design §6): primary, secondary and quiet variants. At least 44×44 (D-063). A
+// Button (T0.7 design §6): primary, secondary and quiet variants, and danger for an action that
+// cannot be undone (T0.7b design 4.7). At least 44×44 (D-063). A
 // disabled or busy button keeps focus and its width: it is aria-disabled and ignores activation.
 import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from 'react';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'quiet';
+export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger';
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
@@ -10,6 +11,8 @@ const VARIANTS: Record<ButtonVariant, string> = {
   secondary:
     'border border-line-strong bg-surface-raised text-ink active:bg-surface aria-disabled:text-ink-muted',
   quiet: 'text-primary underline-offset-4 hover:underline aria-disabled:text-ink-muted',
+  danger:
+    'bg-danger text-primary-ink active:brightness-90 aria-disabled:bg-ink-muted aria-disabled:active:brightness-100',
 };
 
 export interface ButtonProps

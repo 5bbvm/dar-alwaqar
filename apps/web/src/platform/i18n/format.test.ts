@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   formatCountdown,
   formatDate,
+  formatDateTime,
   formatNumber,
+  isolate,
   LOGIN_CODE_PATTERN,
   normaliseLoginCode,
   passwordLength,
@@ -48,10 +50,25 @@ describe('digits and formats', () => {
     expect(date).not.toMatch(/[\u0660-\u0669]/);
   });
 
+  it('formats a date and a 24-hour time in the centre timezone (T0.7b)', () => {
+    // 06:14Z is 09:14 in Amman; the afternoon stays on a 24-hour clock.
+    const morning = formatDateTime(new Date('2026-12-11T06:14:00Z'));
+    expect(morning).toContain('11');
+    expect(morning).toContain('12');
+    expect(morning).toContain('2026');
+    expect(morning).toContain('09:14');
+    expect(formatDateTime(new Date('2026-12-11T14:05:00Z'))).toContain('17:05');
+    expect(morning).not.toMatch(/[\u0660-\u0669]/);
+  });
+
   it('formats a countdown as m:ss and never below zero', () => {
     expect(formatCountdown(240)).toBe('4:00');
     expect(formatCountdown(65.2)).toBe('1:06');
     expect(formatCountdown(-3)).toBe('0:00');
+    // An hour or more (the step's longest throttle, T0.7b).
+    expect(formatCountdown(3600)).toBe('1:00:00');
+    expect(formatCountdown(3599)).toBe('59:59');
+    expect(formatCountdown(3725)).toBe('1:02:05');
   });
 });
 
@@ -59,5 +76,12 @@ describe('normaliseLoginCode: invisible format characters', () => {
   it.each(['200B', '061C', '202B', '2060'])('removes U+%s', (hex) => {
     const mark = String.fromCodePoint(Number.parseInt(hex, 16));
     expect(normaliseLoginCode(`1234${mark}5678`)).toBe('12345678');
+  });
+});
+
+describe('isolate', () => {
+  it('wraps a name in a first-strong isolate, written as escapes so no hidden character sits in source', () => {
+    expect(isolate('word')).toBe('\u2068word\u2069');
+    expect(isolate('word')).toHaveLength(6);
   });
 });

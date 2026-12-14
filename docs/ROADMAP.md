@@ -116,7 +116,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - Two erasures of the same person in the same millisecond and mode would record two audit entries (no data survives, no transition is bypassed; no route can trigger it). Fix it with the `anonymised → deleted` ticket, inside the audit module so `people` never reads `audit_log`.
   - The `(subject_id, action)` index above also serves the failure-pattern dedup query, which scans `audit_log` today (at most once per account per day).
 
-### ☐ T0.7 Web foundation
+### ☑ T0.7 Web foundation
 
 - **Goal:** build the RTL, mobile-first app shell: design tokens, the Arabic font, the login and password-change screens, a separate layout per role that is loaded only for that role, and the installable PWA.
 - **Acceptance (amended by D-101):**
@@ -125,9 +125,9 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - The login screen passes the automated accessibility audit; the manual TalkBack and VoiceOver pass moves to staging (T0.8).
 - **Evidence (D-100):** `pnpm e2e` runs the end-to-end tests in Chrome against the built app and the real API. They cover the headers and the CSP, chunk recovery, the accessibility audit of every screen at four sizes, and the session, update and install flows. They also record LCP and CLS on slow 4G.
 
-### ☐ T0.7b Admin MFA screens (D-101, after T0.5b and T0.7; blocks Phase 1)
+### ☑ T0.7b Admin MFA screens (D-101, after T0.5b and T0.7; blocks Phase 1)
 
-- **Goal:** the web screens for the admin second step: verify with a passkey, a TOTP code or a recovery code; first enrolment (TOTP with a client-drawn QR code, or a passkey); showing the recovery codes once; the peer reset; and the security notices. The UI design goes to the maintainer before it is built.
+- **Goal:** the web screens for the admin second step: verify with a passkey, a TOTP code or a recovery code; first enrolment (a passkey and the authenticator app, both required, D-098; the app's QR code drawn by the client); showing the recovery codes once; the peer reset; and the security notices. The UI design goes to the maintainer before it is built.
 - **Acceptance:**
   - Every answer of the T0.5b routes has a designed state.
   - End-to-end tests complete the admin login through the real API, including real-browser WebAuthn vectors through Chromium's virtual authenticator (moved from T0.7, D-101).
@@ -136,6 +136,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
     - decide which role owns each module from the import graph, dynamic imports included;
     - or rely on an architecture rule that admin-only screens live under `roles/admin/`.
   - The headers allow exactly what these screens need (`publickey-credentials-get` and `-create` for the app's own origin, `data:` images only if the QR code needs them).
+- **Done:** D-103. **Evidence:** `mfa.spec.ts` runs every flow in Chrome with virtual authenticators against the real API (first enrolment, passkey and app-code sign-in, a wrong code, a recovery code, the peer reset, a dead step), with axe at 360 and 1280 px; `csp.spec.ts` runs an admin under the served CSP; `flows.spec.ts` S9 proves a parent never loads admin code; the budget check places the QR library in the sign-in chunk. The QR code needs no `data:` image.
 
 ### ☐ T0.8 Production
 

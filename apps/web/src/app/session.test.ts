@@ -81,6 +81,12 @@ describe('requiredPath', () => {
     expect(requiredPath(out, '/login')).toBeNull();
   });
 
+  it('keeps an open second-factor step on the login address (T0.7b)', () => {
+    const step: Session = { status: 'step', step: { stage: 'verify', factors: ['totp'] } };
+    expect(requiredPath(step, '/results')).toBe('/login');
+    expect(requiredPath(step, '/login')).toBeNull();
+  });
+
   it('keeps a user who must change the password on that screen, with no skip', () => {
     const due = signedIn({ mustChangePassword: true });
     for (const path of ['/', '/login', '/results', '/inbox']) {

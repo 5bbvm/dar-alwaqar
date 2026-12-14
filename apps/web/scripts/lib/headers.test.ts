@@ -97,14 +97,16 @@ describe('the web app headers file (plan R5, S10)', () => {
     });
   });
 
-  it('denies every listed browser feature, passkeys included until T0.7b (S10)', () => {
+  it('denies every listed browser feature but passkeys, for this origin only (S10, T0.7b)', () => {
     const features = (headersOf('/').get('permissions-policy') ?? '')
       .split(',')
       .map((f) => f.trim());
     expect(features.length).toBeGreaterThan(10);
-    for (const feature of features) expect(feature).toMatch(/^[a-z-]+=\(\)$/);
-    expect(features).toContain('publickey-credentials-get=()');
-    expect(features).toContain('publickey-credentials-create=()');
+    const passkeys = ['publickey-credentials-create=(self)', 'publickey-credentials-get=(self)'];
+    for (const feature of features) {
+      if (!passkeys.includes(feature)) expect(feature).toMatch(/^[a-z-]+=\(\)$/);
+    }
+    for (const feature of passkeys) expect(features).toContain(feature);
   });
 });
 

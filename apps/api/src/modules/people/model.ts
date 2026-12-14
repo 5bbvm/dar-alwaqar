@@ -36,3 +36,7 @@ export const PersonSummarySchema = z.object({
   status: z.enum(PERSON_STATUSES),
 });
 export type PersonSummary = z.infer<typeof PersonSummarySchema>;
+
+/** An active person's name, for the modules that list people (T0.7b). */
+export const PersonNameSchema = z.object({ id: z.string(), fullName: z.string() });
+export type PersonName = z.infer<typeof PersonNameSchema>;

@@ -1105,3 +1105,69 @@ All three recommendations in the report were approved.
 D-100 becomes final with the T0.7 merge.
 
 **Revert:** item 1 changes the strings in `strings.ts`. Item 2 follows a new design approval. Item 3 reverts as D-101 item 10 describes.
+
+## D-103: The admin MFA screens (T0.7b; T2 unless marked, recorded with the T0.7b merge)
+
+T0.7b builds the web screens for the admin second step on the T0.5b routes, under the design the maintainer approved on 2026-12-12 (the design and its wording, one small QR library, the admin list, and the merge once green and reviewed). These are its plan decisions and what the build changed.
+
+- **P-1, admin-only code under `roles/admin/`:** `pnpm architecture` fails when a web module is reachable only from one role's folder and lives elsewhere. It follows the source import graph, static and dynamic imports included, and **type-only edges too**, which is stricter than the plan. The second-factor step is a second literal lazy entry, `roles/admin/sign-in/entry.tsx`, which only `app/` may import (amends D-100, which allowed only `layout.tsx`). The budget isolation check is folder-based, so it now covers every admin module.
+- **P-2:** `roles/<r>` may also import `features/auth`, to reuse the T0.7 request flow and form messages (amends D-100's table).
+- **P-3, the QR library:** `lean-qr` 2.7.4 (MIT, no dependencies, no install script), measured smaller than `uqr` in the sign-in chunk. Its module matrix is drawn as one SVG `<path>` through React: no markup string, no `data:` URL, so the CSP and Trusted Types are untouched. `budgets.json` places it: the module map now also records each chunk's packages (`npm:<name>`), and the budget check fails if `lean-qr` is anywhere but the sign-in chunk.
+- **P-4, Permissions-Policy:** `publickey-credentials-create=(self)` and `publickey-credentials-get=(self)`, moved from P4 into P2 because the first end-to-end ceremony needed it. API responses still deny every feature.
+- **P-5, the e2e seed:** granted admins get the MFA grant through the bootstrap's own statement. The seed refuses any other `mfa_state` insert. There are three: `mfaA` and `mfaB` for the MFA flows, and `mfaC` for the CSP run, which runs before them.
+- **P-6, the admin list:** `GET /api/admin/admins`, as planned (P1).
+- **The design's questions:**
+  - **Q1:** a code throttle disables only the app code and the recovery code, never the passkey. One countdown is shared by the verify and code screens (P2 review).
+  - **Q2:** recovery codes are lost if the tab closes before «متابعة». A `beforeunload` prompt guards them; re-issuing them would need a new route.
+  - **Q3:** notices are marked seen only by «تعليم الكل كمقروء», never on opening.
+- **The step's safety (T1, P2 review):**
+  - **Settled steps:** the app ignores step events once the step is no longer the current one. A sign-in that the server accepted after «إلغاء» is ended with a logout, but only while the app is still signed out.
+  - **Ceremonies:** passkey ceremonies take an `AbortSignal` and are aborted when their screen goes away.
+  - **The "already registered here" answer** (`InvalidStateError`) is believed once, and only while the app is still owed. Refuted, it is an error, so it can never stage the app secret again.
+  - **«إلغاء» uses the plain logout,** which is public and always answers 204. The store moves to signed-out before the request is sent, and the order is tested.
+- **The web pieces:**
+  - **The API instance:** `RoleLayoutProps` gains `api`, the app's one API instance with the session signal wired.
+  - **Shell slots (T1):** the shell takes two optional slots, the bell's page content with its dot, and content per page by path. The shell holds no role's code.
+  - **A back-gesture guard:** `platform/router` gains `holdBack`, a new pattern. It adds one same-path history entry, re-arms it on back, and is idempotent, so StrictMode never stacks guards. It holds the one-time enrolment code's sheet.
+  - **Small additions (T1):** `Sheet` gains `dismissible={false}`, and `Button` gains a `danger` variant (white on danger is 6.93:1).
+  - **The step indicator:** the current step's number is ink on the surface, inside an accent ring. White on accent was 3.79:1, below the 4.5:1 text minimum.
+- **From the P3 review (T1):**
+  - **Focus:**
+    - A sheet without a close button focuses its title on arrival, never its only action, so one stray Enter cannot discard the one-time code.
+    - The password step takes focus when it appears.
+    - The empty notices page is a status, so marking everything seen is announced.
+  - **The bell's dot** is the link's description (`aria-describedby`), because `aria-label` hides the link's contents.
+  - **After a successful re-authentication,** the sheet goes back to the confirmation, so a failed reset is retried without sending the password again.
+  - **Names inside sentences** are isolated with U+2068 and U+2069 (`isolate()` in `platform/i18n/format.ts`), which is what `<bdi>` does, so only the name is isolated, not the whole sentence.
+  - **A busy or disabled danger button** turns `ink-muted`, a tested 4.5:1 pair. Its 70% opacity fell to about 3.4:1.
+  - **The enrolment code** is 15 px, so its 30 characters stay on one line at 320 px.
+- **The 44×44 audit (D-063, T1):** a checkbox or radio is measured by the label that contains it and controls it (`label.control`), because a tap anywhere on that label toggles it. The recovery codes' checkbox is a real `<input>` (design §6) inside a full-row label at least 44 px high.
+- **From the whole-PR review (T1):**
+  - **No passkeys, no code:** a browser without passkeys is not offered a recovery or enrolment code. A code is spent on use, a recovery code also ends both factors, and the enrolment it opens needs a passkey, so the admin would be locked out until another peer reset. The code screen shows the enrolment's "this browser cannot" message instead.
+  - **The admin list is read lazily,** once, when the notices or the settings page first opens. Every other admin screen keeps one read for its own data, plus the notices for the bell.
+  - **The empty notices** render inside a status region that stays mounted, so marking everything seen is announced.
+  - **Accepted, not changed:**
+    - Copied secrets (the app key, the recovery codes) stay on the clipboard, as the design accepts; the operating system may keep them in its clipboard history.
+    - A factor accepted after «إلغاء», when a new login's step has already begun, leaves the old session cookie until that step ends. Signing it out would also end the new step. Changing this is a session decision, so it is a follow-up.
+- **The gitleaks rule tests get 30 s (T1, approved by the maintainer):** each runs the real binary, and under the fully parallel `pnpm check` two of them passed the default 5 s limit on two runs in a row. The limit is set in `scripts/lib/gitleaks.test.ts` only, like the API tooling tests' 60 s. Revert: remove the `timeout` option.
+- **The Worker startup test waits for the refusal's log line (T1, approved by the maintainer):** under the fully parallel `pnpm check` the line could arrive after the test had read its output. `apps/api/src/index.node.test.ts` now waits up to 10 s for it; the assertions are unchanged. Revert: read the output at once again.
+- **TanStack Query stays deferred (provisional, T2):** these screens make two small reads and one mutation, with no shared cache. It would add about 10 KB to the admin first load for nothing they use. It joins with the first T1 data screen.
+- **Deviations from the plan or design:**
+  - **Credential JSON:** the client builds it member by member instead of calling `toJSON()`. The server's schemas are strict, and key-set tests guard both option sets.
+  - **The e2e TOTP helper** never sends the previous step (`max(now, last + 1)`), so a code picked late in its period cannot miss the server's window (P2 review).
+  - **Plan flow 8:** the new screens are audited with axe and the 44×44 rule at 360 and 1280 px inline in `mfa.spec.ts`, not in `a11y.spec.ts`, which runs before any admin has enrolled.
+  - **Plan flow 9** is the existing S9 test in `flows.spec.ts`. It now also proves that the sign-in and reset-sheet chunks are among the admin files it forbids.
+- **Strings:**
+  - The Latin-text check exempts the product names that the approved wording uses (Edge, Google Authenticator, Microsoft Authenticator, QR).
+  - Six strings that the design does not contain are marked "Provisional (T0.7b)" in the catalogue, for approval.
+- **Budgets:**
+  - The entry grew from 84.2 KB to 88.6 KB gzip (cap 100 KB), because all strings live in the one catalogue.
+  - The admin first load is 96.2 KB (cap 150 KB). The sign-in chunk is 11.0 KB, and the reset sheet 1.5 KB.
+  - `budgets.json` gains `paths`: the "admin sign-in" path, which is the entry plus the sign-in chunk's closure, held to the admin cap.
+- **The WebAuthn checklist:** rows L3-7.1-s2 and L3-7.2-s2 are done in `apps/web/src/roles/admin/sign-in/webauthn/ceremony.ts`. `checklist.node.test.ts` now reads the web sources too.
+
+**Revert:**
+
+- P-1 to P-4 each revert with their rule, header or library.
+- `holdBack`, the shell slots and `RoleLayoutProps.api` revert with the screens that use them.
+- TanStack Query is adopted when the first data screen needs it.

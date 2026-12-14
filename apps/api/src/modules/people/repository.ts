@@ -1,7 +1,13 @@
 // Persistence for the `people` table.
 import type { Database } from '../../platform/db/database.ts';
 import { type SqlStatement, sql } from '../../platform/db/sql.ts';
-import { type Gender, type PersonSummary, PersonSummarySchema } from './model.ts';
+import {
+  type Gender,
+  type PersonName,
+  PersonNameSchema,
+  type PersonSummary,
+  PersonSummarySchema,
+} from './model.ts';
 
 export interface PersonRow {
   readonly id: string;
@@ -49,6 +55,18 @@ export function createPeopleRepository(db: Database) {
       return db.first(
         sql`SELECT id, full_name AS fullName, gender, status FROM people WHERE id = ${id}`,
         PersonSummarySchema,
+      );
+    },
+
+    /**
+     * The names of the active people among these IDs, in one statement (the IDs travel as one JSON
+     * array). Erased people have no name, so they are left out.
+     */
+    namesOf(ids: readonly string[]): Promise<PersonName[]> {
+      return db.all(
+        sql`SELECT id, full_name AS fullName FROM people
+            WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)})) AND status = 'active'`,
+        PersonNameSchema,
       );
     },
   };

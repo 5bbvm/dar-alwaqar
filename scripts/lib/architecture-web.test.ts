@@ -36,7 +36,8 @@ const BASE: Record<string, string> = {
     "import { Button } from '../../ui/button.tsx';\nimport { api } from '../../platform/api/client.ts';\nimport { Bar } from '../shell/bar.tsx';\nimport type { ProblemCode } from '@dar-alwaqar/shared';",
   'apps/web/src/features/billing/y.tsx': '',
   'apps/web/src/ui/button.test.tsx': '',
-  'apps/web/src/features/shell/bar.tsx': "import { t } from '../../platform/i18n/strings.ts';",
+  'apps/web/src/features/shell/bar.tsx':
+    "import { t } from '../../platform/i18n/strings.ts';\nimport { Empty } from '../../ui/empty.tsx';",
   'apps/web/src/roles/admin/layout.tsx':
     "import { Bar } from '../../features/shell/bar.tsx';\nimport { Home } from './home.tsx';",
   'apps/web/src/roles/admin/home.tsx': "import { Empty } from '../../ui/empty.tsx';",
@@ -245,5 +246,84 @@ describe('apps/web import.meta.url', () => {
     ).toEqual([
       "apps/web/src/ui/x.tsx → import.meta.url: only new URL('<path>', import.meta.url) is allowed (D-062)",
     ]);
+  });
+});
+
+describe('apps/web role-only code (T0.7b, D-103)', () => {
+  it('lets the app load the admin sign-in step through its literal lazy entry only', () => {
+    const app = { kind: 'app' } as const;
+    const admin = { kind: 'role', role: 'admin' } as const;
+    expect(webEdgeAllowed(app, admin, 'roles/admin/sign-in/entry.tsx', true)).toBe(true);
+    expect(webEdgeAllowed(app, admin, 'roles/admin/sign-in/entry.tsx', false)).toBe(false);
+    expect(webEdgeAllowed(app, admin, 'roles/admin/sign-in/step.tsx', true)).toBe(false);
+    const feature = { kind: 'feature', feature: 'auth' } as const;
+    expect(webEdgeAllowed(feature, admin, 'roles/admin/sign-in/entry.tsx', true)).toBe(false);
+    const parent = { kind: 'role', role: 'parent' } as const;
+    expect(webEdgeAllowed(parent, admin, 'roles/admin/sign-in/entry.tsx', true)).toBe(false);
+  });
+
+  it('lets a role reuse the auth helpers and the shell, and no other feature', () => {
+    const admin = { kind: 'role', role: 'admin' } as const;
+    expect(webEdgeAllowed(admin, { kind: 'feature', feature: 'auth' }, '', false)).toBe(true);
+    expect(webEdgeAllowed(admin, { kind: 'feature', feature: 'shell' }, '', false)).toBe(true);
+    expect(webEdgeAllowed(admin, { kind: 'feature', feature: 'billing' }, '', false)).toBe(false);
+  });
+
+  it('accepts code a role reaches in its own folder, through the layout or the sign-in entry', () => {
+    expect(
+      check({
+        'apps/web/src/app/app.tsx':
+          "const a = () => import('../roles/admin/layout.tsx');\nconst s = () => import('../roles/admin/sign-in/entry.tsx');\nimport { Login } from './../features/auth/login.tsx';\nimport { Button } from '../ui/button.tsx';",
+        'apps/web/src/roles/admin/sign-in/entry.tsx':
+          "import { qr } from './qr.tsx';\nimport { f } from '../../../features/auth/login.tsx';",
+        'apps/web/src/roles/admin/sign-in/qr.tsx': '',
+      }),
+    ).toEqual([]);
+  });
+
+  it('refuses a file outside the folder that only one role reaches, statically', () => {
+    expect(
+      check({
+        'apps/web/src/roles/admin/home.tsx':
+          "import { Empty } from '../../ui/empty.tsx';\nimport { c } from '../../platform/webauthn/codec.ts';",
+        'apps/web/src/platform/webauthn/codec.ts': "import { b } from './bytes.ts';",
+        'apps/web/src/platform/webauthn/bytes.ts': '',
+      }),
+    ).toEqual([
+      'apps/web/src/platform/webauthn/bytes.ts: only roles/admin/ reaches this file: move it under roles/admin/ (D-103) (D-062)',
+      'apps/web/src/platform/webauthn/codec.ts: only roles/admin/ reaches this file: move it under roles/admin/ (D-103) (D-062)',
+    ]);
+  });
+
+  it('refuses one reached only through a role’s dynamic import, and through a type import', () => {
+    expect(
+      check({
+        'apps/web/src/roles/parent/layout.tsx':
+          "const x = () => import('../../platform/report/view.tsx');\nimport type { T } from '../../platform/report/types.ts';",
+        'apps/web/src/app/app.tsx':
+          "import { Login } from './../features/auth/login.tsx';\nconst a = () => import('../roles/admin/layout.tsx');\nconst p = () => import('../roles/parent/layout.tsx');\nimport { Button } from '../ui/button.tsx';",
+        'apps/web/src/platform/report/view.tsx': '',
+        'apps/web/src/platform/report/types.ts': '',
+      }),
+    ).toEqual([
+      'apps/web/src/platform/report/types.ts: only roles/parent/ reaches this file: move it under roles/parent/ (D-103) (D-062)',
+      'apps/web/src/platform/report/view.tsx: only roles/parent/ reaches this file: move it under roles/parent/ (D-103) (D-062)',
+    ]);
+  });
+
+  it('accepts a file two roles share, and ignores tests and testing helpers', () => {
+    expect(
+      check({
+        'apps/web/src/roles/parent/layout.tsx':
+          "import { v } from '../../platform/report/view.tsx';",
+        'apps/web/src/roles/admin/home.tsx':
+          "import { Empty } from '../../ui/empty.tsx';\nimport { v } from '../../platform/report/view.tsx';",
+        'apps/web/src/app/app.tsx':
+          "import { Login } from './../features/auth/login.tsx';\nconst a = () => import('../roles/admin/layout.tsx');\nconst p = () => import('../roles/parent/layout.tsx');\nimport { Button } from '../ui/button.tsx';",
+        'apps/web/src/platform/report/view.tsx': '',
+        'apps/web/src/platform/report/view.test.tsx':
+          "import { h } from '../../roles/admin/home.tsx';",
+      }),
+    ).toEqual([]);
   });
 });

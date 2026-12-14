@@ -94,6 +94,20 @@ export const CurrentUserSchema = z
 export type CurrentUser = z.infer<typeof CurrentUserSchema>;
 
 /**
+ * The centre's active admins (T0.7b): the peer reset picks from them, and the security notices name
+ * them. ID and name only (data minimisation); `self` marks the caller.
+ */
+export const AdminListSchema = z
+  .object({
+    admins: z.array(
+      z.object({ personId: z.string(), fullName: z.string(), self: z.boolean() }).strict(),
+    ),
+  })
+  .strict()
+  .openapi('AdminList');
+export type AdminList = z.infer<typeof AdminListSchema>;
+
+/**
  * The password was right and the account holds the admin role: a second-factor step was opened
  * (T0.5b). `verify` lists the factors that can complete it, `enroll` the factors to set up. No
  * session exists yet.

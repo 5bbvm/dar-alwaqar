@@ -38,10 +38,13 @@ describe('the string catalogue', () => {
     expect(asPasswordIssueCode('toString')).toBeUndefined();
   });
 
-  it('holds Western digits only, and no Latin text but the browser names (design V10)', () => {
+  it('holds Western digits only, and no Latin text but product names (design V10, T0.7b 4.3)', () => {
+    // Browsers, authenticator apps and «QR», named as their users see them.
+    const PRODUCT_NAMES =
+      /\b(Safari|Chrome|Edge|Google Authenticator|Microsoft Authenticator|QR)\b/g;
     for (const text of leaves(strings)) {
       expect(text).not.toMatch(/[\u0660-\u0669\u06f0-\u06f9]/);
-      expect(text.replace(/\b(Safari|Chrome)\b/g, '')).not.toMatch(/[A-Za-z]/);
+      expect(text.replace(PRODUCT_NAMES, '')).not.toMatch(/[A-Za-z]/);
     }
   });
 });

@@ -7,6 +7,7 @@ import {
   type ReactNode,
   Suspense,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -155,6 +156,13 @@ export interface RoleShellProps extends RoleLayoutProps {
   readonly wide: 'rail' | 'tabs';
   /** On phones, how many destinations get a tab before «المزيد» holds the rest (admin: 3). */
   readonly phoneTabs?: number;
+  /**
+   * The bell's page content and its dot, when the role has one (admin: the security notices,
+   * T0.7b). The shell holds no role's code: the layout passes it in.
+   */
+  readonly inbox?: { readonly unseen: boolean; readonly content: ReactNode };
+  /** Content shown above a destination's empty state, by path (admin: the security settings). */
+  readonly pages?: Readonly<Record<string, ReactNode>>;
 }
 
 export const INBOX_PATH = '/inbox';
@@ -199,12 +207,15 @@ export function RoleShell({
   destinations,
   wide,
   phoneTabs = destinations.length,
+  inbox,
+  pages,
 }: RoleShellProps) {
   const path = usePath();
   const history = useRouter();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const accountRef = useRef<HTMLButtonElement>(null);
   const roleRef = useRef<HTMLButtonElement>(null);
+  const unseenId = useId();
   const [sheet, setSheet] = useState<'account' | 'role' | null>(null);
   const [attempt, setAttempt] = useState(0);
   const sheets = useSheets(attempt);
@@ -232,7 +243,9 @@ export function RoleShell({
     path === INBOX_PATH
       ? {
           title: strings.shell.notifications,
-          body: <EmptyState icon={Bell}>{strings.shell.notificationsEmpty}</EmptyState>,
+          body: inbox?.content ?? (
+            <EmptyState icon={Bell}>{strings.shell.notificationsEmpty}</EmptyState>
+          ),
         }
       : path === MORE_PATH
         ? {
@@ -258,6 +271,7 @@ export function RoleShell({
             body: (
               <>
                 {path === '/' ? <InstallCard install={install} /> : null}
+                {pages?.[(current ?? destinations[0])?.path ?? '/'] ?? null}
                 <EmptyState icon={DESTINATION_ICONS[(current ?? destinations[0])?.icon ?? 'home']}>
                   {(current ?? destinations[0])?.empty}
                 </EmptyState>
@@ -323,10 +337,23 @@ export function RoleShell({
             <Link
               to={INBOX_PATH}
               aria-label={strings.shell.notifications}
+              // The dot's words are the link's description: aria-label hides its contents (P3 review).
+              aria-describedby={inbox?.unseen ? unseenId : undefined}
               aria-current={path === INBOX_PATH ? 'page' : undefined}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-ink-muted aria-[current=page]:text-primary"
+              className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-ink-muted aria-[current=page]:text-primary"
             >
               <Icon icon={Bell} />
+              {inbox?.unseen ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2 end-2 size-2.5 rounded-full bg-danger ring-2 ring-surface-raised"
+                  />
+                  <span id={unseenId} className="sr-only">
+                    {strings.shell.newNotifications}
+                  </span>
+                </>
+              ) : null}
             </Link>
             <button
               ref={accountRef}

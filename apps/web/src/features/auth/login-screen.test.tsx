@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ApiFailure, ApiResult, CurrentUser } from '../../platform/api/client.ts';
+import type { ApiFailure, ApiResult, CurrentUser, LoginResult } from '../../platform/api/client.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { fakeInstall } from '../../testing/install.ts';
 import { LoginScreen } from './login-screen.tsx';
@@ -13,11 +13,12 @@ const USER: CurrentUser = {
   roles: ['parent'],
   mustChangePassword: false,
 };
+const SIGNED_IN: LoginResult = { kind: 'user', user: USER };
 const problem = (
   status: number,
   code: string | undefined,
   extra: Partial<Extract<ApiFailure, { kind: 'problem' }>> = {},
-): ApiResult<CurrentUser> => ({
+): ApiResult<LoginResult> => ({
   ok: false,
   failure: {
     kind: 'problem',
@@ -30,11 +31,12 @@ const problem = (
   },
 });
 
-function setup(...answers: ApiResult<CurrentUser>[]) {
-  const login = vi.fn(async () => answers.shift() ?? { ok: true as const, data: USER });
+function setup(...answers: ApiResult<LoginResult>[]) {
+  const login = vi.fn(async () => answers.shift() ?? { ok: true as const, data: SIGNED_IN });
   const onSignedIn = vi.fn();
+  const onStep = vi.fn();
   const wait = vi.fn(async () => {});
-  render(<LoginScreen api={{ login }} onSignedIn={onSignedIn} wait={wait} />);
+  render(<LoginScreen api={{ login }} onSignedIn={onSignedIn} onStep={onStep} wait={wait} />);
   const code = screen.getByLabelText(strings.login.code) as HTMLInputElement;
   const password = screen.getByLabelText(strings.login.password) as HTMLInputElement;
   const button = screen.getByRole('button', { name: strings.login.submit });
@@ -47,7 +49,7 @@ function setup(...answers: ApiResult<CurrentUser>[]) {
       fireEvent.click(button);
     });
   };
-  return { login, onSignedIn, wait, code, password, button, fill, submit };
+  return { login, onSignedIn, onStep, wait, code, password, button, fill, submit };
 }
 
 afterEach(() => {
@@ -161,6 +163,7 @@ describe('LoginScreen', () => {
   it.each([
     ['validation_failed', strings.login.codeLength],
     ['admin_login_unavailable', strings.errors.adminUnavailable],
+    ['mfa_grant_required', strings.mfa.grantRequired],
   ])('maps %s to its designed message', async (code, text) => {
     const { fill, submit } = setup(problem(code === 'validation_failed' ? 422 : 403, code));
     fill('12345678');
@@ -168,11 +171,24 @@ describe('LoginScreen', () => {
     expect(screen.getByText(text)).toBeTruthy();
   });
 
+  it('hands an opened second-factor step to the app, never as a user (T0.7b)', async () => {
+    const step = { stage: 'verify' as const, factors: ['passkey' as const, 'totp' as const] };
+    const { fill, submit, onStep, onSignedIn } = setup({
+      ok: true,
+      data: { kind: 'step', step },
+    });
+    fill('12345678');
+    await submit();
+    expect(onStep).toHaveBeenCalledWith(step);
+    expect(onSignedIn).not.toHaveBeenCalled();
+  });
+
   it('shows a notice passed by the app and lets the password be revealed', () => {
     render(
       <LoginScreen
         api={{ login: vi.fn() }}
         onSignedIn={vi.fn()}
+        onStep={vi.fn()}
         notice={strings.errors.sessionEnded}
       />,
     );
@@ -189,7 +205,12 @@ describe('the install guidance on the login screen (design V7)', () => {
   const card = () => screen.queryByRole('region', { name: strings.install.title });
   const show = (kind: 'ios' | 'in-app' | 'prompt') =>
     render(
-      <LoginScreen api={{ login: vi.fn() }} onSignedIn={vi.fn()} install={fakeInstall(kind)} />,
+      <LoginScreen
+        api={{ login: vi.fn() }}
+        onSignedIn={vi.fn()}
+        onStep={vi.fn()}
+        install={fakeInstall(kind)}
+      />,
     );
 
   it.each(['ios', 'in-app'] as const)('shows collapsed for %s, before signing in', (kind) => {

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import {
   type BudgetResult,
   evaluateEntry,
+  evaluatePath,
   evaluateRole,
   evaluateWorkerBundle,
   formatResult,
@@ -14,6 +15,9 @@ import {
   lazyJsFiles,
   type Manifest,
   type ModuleMap,
+  type PathBudget,
+  type Placement,
+  placementProblems,
   type RoleBudget,
 } from './lib/budgets.ts';
 
@@ -23,6 +27,8 @@ interface BudgetsConfig {
     distDir: string;
     entries: Record<string, { initialJsGzipMaxBytes: number }>;
     roles: RoleBudget[];
+    paths: PathBudget[];
+    placements: Placement[];
     lazyChunkGzipMaxBytes: number;
     serviceWorker: string;
     modules: string;
@@ -58,6 +64,10 @@ const read = (file: string) => readFileSync(join(config.web.distDir, file));
 for (const role of config.web.roles) {
   results.push(evaluateRole(manifest, 'index.html', role, read));
 }
+// A path through a lazy chunk, and the libraries that must stay in one chunk (T0.7b).
+for (const path of config.web.paths) {
+  results.push(evaluatePath(manifest, 'index.html', path, read));
+}
 for (const file of lazyJsFiles(manifest, 'index.html')) {
   const gzipBytes = gzipSize(read(file));
   const maxBytes = config.web.lazyChunkGzipMaxBytes;
@@ -71,14 +81,22 @@ for (const file of lazyJsFiles(manifest, 'index.html')) {
   });
 }
 // No role's layout reaches another role's first load, the entry or the precache (design V8).
+const modules = JSON.parse(readFileSync(config.web.modules, 'utf8')) as ModuleMap;
 const isolation = isolationProblems(
   manifest,
-  JSON.parse(readFileSync(config.web.modules, 'utf8')) as ModuleMap,
+  modules,
   'index.html',
   config.web.roles,
   readFileSync(config.web.serviceWorker, 'utf8'),
 );
 for (const problem of isolation) process.stderr.write(`FAIL isolation: ${problem}\n`);
+const placement = placementProblems(manifest, modules, config.web.placements);
+for (const problem of placement) process.stderr.write(`FAIL placement: ${problem}\n`);
+for (const { package: name } of config.web.placements) {
+  if (!placement.some((problem) => problem.startsWith(`${name}:`))) {
+    process.stdout.write(`OK   placement ${name}\n`);
+  }
+}
 results.push(
   evaluateWorkerBundle(
     'api worker bundle',
@@ -89,4 +107,5 @@ results.push(
 );
 
 for (const result of results) process.stdout.write(`${formatResult(result)}\n`);
-process.exitCode = results.every((result) => result.ok) && isolation.length === 0 ? 0 : 1;
+process.exitCode =
+  results.every((result) => result.ok) && isolation.length === 0 && placement.length === 0 ? 0 : 1;

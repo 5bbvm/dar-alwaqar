@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sql } from '../../src/platform/db/sql.ts';
+import { mfaGrantStatement } from './bootstrap.ts';
 import {
   assertSeedOnly,
   buildSeedStatements,
@@ -23,7 +24,20 @@ describe('E2E_ACCOUNTS', () => {
     const roles = new Set(E2E_ACCOUNTS.flatMap((seed) => seed.roles));
     expect([...roles].sort()).toEqual(['admin', 'parent', 'student', 'teacher']);
     expect(E2E_ACCOUNTS.some((seed) => seed.roles.length > 1)).toBe(true);
-    expect(E2E_ACCOUNTS.filter((seed) => seed.mustChangePassword)).toHaveLength(1);
+    expect(E2E_ACCOUNTS.filter((seed) => seed.mustChangePassword && !seed.mfaGrant)).toHaveLength(
+      1,
+    );
+  });
+
+  it('grants first enrolment to three admins only, each with a password change owed (T0.7b)', () => {
+    const granted = E2E_ACCOUNTS.filter((seed) => seed.mfaGrant);
+    expect(granted.map((seed) => seed.key)).toEqual(['mfaA', 'mfaB', 'mfaC']);
+    for (const seed of granted) {
+      expect(seed.roles).toEqual(['admin']);
+      expect(seed.mustChangePassword).toBe(true);
+    }
+    // The plain admin keeps no grant: its login is the mfa_grant_required case.
+    expect(E2E_ACCOUNTS.find((seed) => seed.key === 'admin')?.mfaGrant).toBe(false);
   });
 });
 
@@ -65,9 +79,31 @@ describe('the seed SQL (plan S1)', () => {
     expect(text).toContain("'حساب تجريبي 6', 'female'");
   });
 
+  it('writes the grant for a granted admin, with the bootstrap statement itself', async () => {
+    const seed = await makeSeed(
+      E2E_ACCOUNTS.filter((account) => account.key === 'mfaA'),
+      fakeHash,
+    );
+    const statements = buildSeedStatements(seed.rows, 1_000);
+    const personId = seed.rows[0]?.personId ?? '';
+    expect(statements.at(-1)).toEqual(mfaGrantStatement(personId, 1_000));
+    const text = renderSeedSql(statements);
+    expect([...text.matchAll(/INSERT INTO (\w+)/g)].map((match) => match[1])).toEqual([
+      'people',
+      'accounts',
+      'account_roles',
+      'mfa_state',
+    ]);
+    expect(text).not.toMatch(/mfa_totp|mfa_passkeys|mfa_codes|sessions/);
+  });
+
   it.each([
     ['a session', sql`INSERT INTO sessions (id_hash) VALUES (${'x'})`],
     ['an MFA row', sql`INSERT INTO mfa_totp (person_id) VALUES (${'x'})`],
+    [
+      'an MFA state other than the grant',
+      sql`INSERT INTO mfa_state (person_id, phase) VALUES (${'x'}, 'active')`,
+    ],
     ['an audit entry', sql`INSERT INTO audit_log (action) VALUES (${'x'})`],
     ['an update', sql`UPDATE accounts SET must_change_password = 0`],
     ['a delete', sql`DELETE FROM people`],

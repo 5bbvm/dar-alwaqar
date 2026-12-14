@@ -73,7 +73,8 @@ const ACCOUNT_CREATED_DETAILS = '{"roles":["admin"],"mustChangePassword":true}';
  *
  * The MFA grant (T0.5b, design R5 S1) is an `mfa_state` row in phase `awaiting_first_enrolment`: with
  * the forced password change, it is what lets this admin's first login enrol both factors. Only the
- * maintenance commands write that phase; no API path can (a source scan proves it).
+ * maintenance commands and the local end-to-end seed write that phase, both through
+ * `mfaGrantStatement`; no API path can (a source scan proves it).
  */
 export function buildBootstrapStatements(input: BootstrapInput): SqlStatement[] {
   // One condition shared by all three inserts: no admin yet, and the login code was never issued.
@@ -97,14 +98,23 @@ export function buildBootstrapStatements(input: BootstrapInput): SqlStatement[] 
         WHERE EXISTS (SELECT 1 FROM account_roles WHERE person_id = ${input.personId} AND role = 'admin')
           AND NOT EXISTS (SELECT 1 FROM audit_log
                           WHERE action = 'account.created' AND subject_id = ${input.personId})`,
-    sql`INSERT INTO mfa_state (person_id, phase, activated_at, consecutive_failures, delay_until,
-                           window_started_at, window_failures, alerted_at, updated_at)
-        SELECT ${input.personId}, 'awaiting_first_enrolment', NULL, 0, 0, ${input.now}, 0, NULL, ${input.now}
-        WHERE EXISTS (SELECT 1 FROM account_roles WHERE person_id = ${input.personId} AND role = 'admin')
-          AND EXISTS (SELECT 1 FROM accounts
-                      WHERE person_id = ${input.personId} AND must_change_password = 1)
-          AND NOT EXISTS (SELECT 1 FROM mfa_state WHERE person_id = ${input.personId})`,
+    mfaGrantStatement(input.personId, input.now),
   ];
+}
+
+/**
+ * The first-enrolment MFA grant (T0.5b, design R5 S1): an `mfa_state` row in phase
+ * `awaiting_first_enrolment`, written only for an admin whose password change is still owed and who
+ * has no MFA state yet. The bootstrap and the local end-to-end seed (T0.7b, D-103) both use it.
+ */
+export function mfaGrantStatement(personId: string, now: number): SqlStatement {
+  return sql`INSERT INTO mfa_state (person_id, phase, activated_at, consecutive_failures, delay_until,
+                           window_started_at, window_failures, alerted_at, updated_at)
+        SELECT ${personId}, 'awaiting_first_enrolment', NULL, 0, 0, ${now}, 0, NULL, ${now}
+        WHERE EXISTS (SELECT 1 FROM account_roles WHERE person_id = ${personId} AND role = 'admin')
+          AND EXISTS (SELECT 1 FROM accounts
+                      WHERE person_id = ${personId} AND must_change_password = 1)
+          AND NOT EXISTS (SELECT 1 FROM mfa_state WHERE person_id = ${personId})`;
 }
 
 export function renderBootstrapSql(input: BootstrapInput): string {

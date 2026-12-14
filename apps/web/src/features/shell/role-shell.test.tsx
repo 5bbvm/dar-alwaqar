@@ -9,6 +9,7 @@ import AdminLayout from '../../roles/admin/layout.tsx';
 import ParentLayout from '../../roles/parent/layout.tsx';
 import StudentLayout from '../../roles/student/layout.tsx';
 import TeacherLayout from '../../roles/teacher/layout.tsx';
+import { fakeApi } from '../../testing/api.ts';
 import { fakeInstall } from '../../testing/install.ts';
 import { createMemoryHistory } from '../../testing/memory-history.ts';
 import type { RoleLayoutProps, ShellMessage } from './types.ts';
@@ -39,6 +40,7 @@ function setup(
     <RouterProvider history={history}>
       <Layout
         user={{ ...USER, ...user }}
+        api={fakeApi()}
         onSignOut={onSignOut}
         onSwitchRole={onSwitchRole}
         onLoaded={onLoaded}

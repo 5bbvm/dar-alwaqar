@@ -4,6 +4,7 @@ import { posix } from 'node:path';
 import {
   classifyWeb,
   describeWeb,
+  roleOnlyFiles,
   SW_SHARED_FILE,
   type WebPlace,
   webAssetAllowed,
@@ -263,6 +264,8 @@ function checkWebTooling(
 export function checkArchitecture(input: ArchitectureInput): Violation[] {
   const violations: Violation[] = [];
   const moduleEdges = new Map<string, Set<string>>();
+  /** The web app's runtime import graph, by path under `src` (T0.7b, D-103). */
+  const webGraph = new Map<string, string[]>();
   const workspace = new Map(input.projects.map((project) => [project.name, project]));
 
   for (const [file, source] of [...input.files].sort(([a], [b]) => a.localeCompare(b))) {
@@ -369,6 +372,11 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
           }
           const to = classifyWeb(targetRelative);
           if (to === undefined || webPlace === undefined) continue; // tests, or reported on the target
+          if (webPlace.kind !== 'testing' && to.kind !== 'testing') {
+            const targets = webGraph.get(relative) ?? [];
+            targets.push(targetRelative);
+            webGraph.set(relative, targets);
+          }
           if (!webEdgeAllowed(webPlace, to, targetRelative, kind === 'dynamic')) {
             add(specifier, `import not allowed: ${describeWeb(webPlace)} → ${describeWeb(to)}`);
           }
@@ -459,6 +467,17 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
         const subpath = specifier === name ? '.' : `.${specifier.slice(name.length)}`;
         if (!target.exports.has(subpath)) add(specifier, `${name} does not export ${subpath}`);
       }
+    }
+  }
+
+  const webProject = input.projects.find((project) => project.structure === 'web');
+  if (webProject !== undefined && webGraph.size > 0) {
+    for (const [file, role] of roleOnlyFiles(webGraph)) {
+      violations.push({
+        file: `${webProject.dir}/src/${file}`,
+        specifier: '',
+        rule: `only roles/${role}/ reaches this file: move it under roles/${role}/ (D-103)`,
+      });
     }
   }
 

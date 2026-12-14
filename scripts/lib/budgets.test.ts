@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   evaluateEntry,
+  evaluatePath,
   evaluateRole,
   evaluateWorkerBundle,
   formatResult,
@@ -11,6 +12,7 @@ import {
   lazyJsFiles,
   type Manifest,
   type ModuleMap,
+  placementProblems,
   type RoleBudget,
   roleChunks,
   roleFiles,
@@ -240,5 +242,45 @@ describe('isolationProblems (design V8, plan S15)', () => {
     ]);
     const { 'assets/admin.js': _, ...unmapped } = modules;
     expect(check(app, unmapped)).toEqual(['role admin: its layout chunk is not in the module map']);
+  });
+});
+
+describe('the admin sign-in path and the QR library placement (T0.7b)', () => {
+  const signIn: Manifest = {
+    ...app,
+    'src/roles/admin/sign-in/entry.tsx': { file: 'assets/entry.js', imports: ['_qr-step.js'] },
+    '_qr-step.js': { file: 'assets/qr-step.js' },
+  };
+  const placed = [{ package: 'lean-qr', chunk: 'src/roles/admin/sign-in/entry.tsx' }];
+
+  it('sums the entry and the sign-in chunk’s closure against the path’s cap', () => {
+    const read = (file: string) => randomBytes(file === 'assets/qr-step.js' ? 400 : 10);
+    const budget = {
+      name: 'admin sign-in',
+      chunk: 'src/roles/admin/sign-in/entry.tsx',
+      maxBytes: 10_000,
+    };
+    const result = evaluatePath(signIn, 'index.html', budget, read);
+    expect(result.entry).toBe('path admin sign-in');
+    expect(result.files.sort()).toEqual([
+      'assets/entry.js',
+      'assets/index.js',
+      'assets/qr-step.js',
+      'assets/vendor.js',
+    ]);
+    expect(result.ok).toBe(true);
+    expect(evaluatePath(signIn, 'index.html', { ...budget, maxBytes: 100 }, read).ok).toBe(false);
+  });
+
+  it('passes only when the library is in its chunk and nowhere else', () => {
+    const inPlace = { 'assets/entry.js': ['src/roles/admin/sign-in/qr.tsx', 'npm:lean-qr'] };
+    expect(placementProblems(signIn, inPlace, placed)).toEqual([]);
+    expect(placementProblems(signIn, { 'assets/vendor.js': ['npm:lean-qr'] }, placed)).toEqual([
+      'lean-qr: not in assets/entry.js',
+      'lean-qr: also in assets/vendor.js',
+    ]);
+    expect(placementProblems(app, inPlace, placed)).toEqual([
+      'lean-qr: src/roles/admin/sign-in/entry.tsx is not in the Vite manifest',
+    ]);
   });
 });

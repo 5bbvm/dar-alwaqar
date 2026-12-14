@@ -1,0 +1,196 @@
+// The security notices on the bell's page (T0.7b design 4.6): oldest first, as sent; opening the
+// page reads them again and marks nothing. Only «تعليم الكل كمقروء» marks, and only what is shown.
+import { useEffect, useState } from 'react';
+import type { ShellMessage } from '../../features/shell/types.ts';
+import type { AdminList, SecurityNotice } from '../../platform/api/client.ts';
+import { formatDateTime, isolate } from '../../platform/i18n/format.ts';
+import { strings } from '../../platform/i18n/strings.ts';
+import { Button } from '../../ui/button.tsx';
+import { EmptyState } from '../../ui/empty-state.tsx';
+import { Icon, type IconGlyph } from '../../ui/icon.tsx';
+import { LifeBuoy, RotateCcw, ShieldAlert, ShieldCheck, Smartphone } from '../../ui/icons.ts';
+import { InlineAlert } from '../../ui/inline-alert.tsx';
+import { RequestReference } from '../../ui/request-reference.tsx';
+import { Skeleton } from '../../ui/skeleton.tsx';
+import type { Loaded, NoticesState } from './admin-data.ts';
+import { personName } from './names.ts';
+
+export function MessageAlert({ message }: { readonly message: ShellMessage }) {
+  return (
+    <InlineAlert tone="error">
+      {message.text}
+      {message.requestId ? <RequestReference id={message.requestId} /> : null}
+    </InlineAlert>
+  );
+}
+
+const ICONS: Record<SecurityNotice['action'], IconGlyph> = {
+  'account.failure_pattern': ShieldAlert,
+  'mfa.failure_pattern': ShieldAlert,
+  'mfa.login_totp': Smartphone,
+  'mfa.enrolled': ShieldCheck,
+  'mfa.recovery_used': LifeBuoy,
+  'mfa.reset_by_peer': RotateCcw,
+  'mfa.break_glass': RotateCcw,
+};
+
+/** The title and the detail line of a notice, from its action and details (design 4.6). */
+export function describeNotice(
+  notice: SecurityNotice,
+  name: (id: string | null) => string,
+): { readonly title: string; readonly detail: string | null } {
+  if (notice.details === null) {
+    return { title: strings.admin.unreadableTitle, detail: strings.admin.unreadableDetail };
+  }
+  const titles = strings.admin.noticeTitles;
+  switch (notice.action) {
+    case 'account.failure_pattern':
+      return {
+        title: titles[notice.action],
+        detail: strings.admin.failures(notice.details.windowFailures),
+      };
+    case 'mfa.failure_pattern':
+      return {
+        title: titles[notice.action],
+        detail: `${strings.admin.failures(notice.details.windowFailures)} · ${strings.admin.failuresFactor[notice.details.factor]}`,
+      };
+    case 'mfa.recovery_used':
+      return notice.details.kind === 'enrolment'
+        ? { title: strings.admin.enrolmentCodeUsed, detail: null }
+        : {
+            title: titles[notice.action],
+            detail: strings.admin.codesRemaining(notice.details.remaining),
+          };
+    case 'mfa.reset_by_peer':
+      return {
+        title: titles[notice.action],
+        detail: strings.admin.noticeBy(isolate(name(notice.actorId))),
+      };
+    default:
+      return { title: titles[notice.action], detail: null };
+  }
+}
+
+type NoticesPanelProps = {
+  readonly state: NoticesState;
+  /** Needed to name the admins in the notices; a failed read fails the page, never misnames. */
+  readonly admins: Loaded<AdminList>;
+  readonly reloadAdmins: () => Promise<void>;
+  /** Reads the admins if they were never read. */
+  readonly ensureAdmins: () => void;
+  readonly selfId: string;
+};
+
+/**
+ * The notices page. Its status region stays mounted and the empty state is put into it, so marking
+ * everything seen is announced: a live region that arrives with its text is often not (§6).
+ */
+export function NoticesPanel(props: NoticesPanelProps) {
+  const { notices } = props.state;
+  const empty =
+    notices.status === 'ready' &&
+    notices.data.notices.length === 0 &&
+    props.admins.status === 'ready';
+  return (
+    <>
+      <NoticesBody {...props} />
+      <div role="status">
+        {empty ? <EmptyState icon={ShieldCheck}>{strings.admin.noticesEmpty}</EmptyState> : null}
+      </div>
+    </>
+  );
+}
+
+function NoticesBody({ state, admins, reloadAdmins, ensureAdmins, selfId }: NoticesPanelProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ShellMessage | null>(null);
+  const { reload } = state;
+
+  // Opening the page reads the notices again; it marks nothing.
+  useEffect(() => {
+    void reload();
+    ensureAdmins();
+  }, [reload, ensureAdmins]);
+
+  const { notices } = state;
+  const failed =
+    notices.status === 'failed'
+      ? notices.message
+      : admins.status === 'failed'
+        ? admins.message
+        : null;
+  if (failed !== null) {
+    const retry = (): void => {
+      if (notices.status === 'failed') void reload();
+      if (admins.status === 'failed') void reloadAdmins();
+    };
+    return (
+      <div className="mt-4 flex flex-col gap-3">
+        <MessageAlert message={failed} />
+        <Button variant="secondary" onClick={retry}>
+          {strings.errors.retry}
+        </Button>
+      </div>
+    );
+  }
+  // Loading (a failure returned above): the skeleton until both reads are in.
+  if (notices.status !== 'ready' || admins.status !== 'ready') {
+    return <Skeleton />;
+  }
+  const list = notices.data.notices;
+  // Empty: the panel's status region shows it.
+  if (list.length === 0) return null;
+  const name = (id: string | null) => personName(id, selfId, admins.data.admins);
+
+  const markSeen = async (): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    setError(await state.markSeen());
+    setBusy(false);
+  };
+
+  return (
+    <section aria-labelledby="notices-title" className="mt-4 flex flex-col gap-3">
+      <h2 id="notices-title" className="text-lg font-semibold">
+        {strings.admin.noticesTitle}
+      </h2>
+      <ol className="flex flex-col gap-2">
+        {list.map((notice) => {
+          const { title, detail } = describeNotice(notice, name);
+          return (
+            <li
+              key={notice.id}
+              className="flex gap-3 rounded-card border border-line bg-surface-raised p-3"
+            >
+              <span className="text-primary">
+                <Icon icon={notice.details === null ? ShieldAlert : ICONS[notice.action]} />
+              </span>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <p className="font-semibold">{title}</p>
+                <p className="text-sm">
+                  {strings.admin.noticeAccount(isolate(name(notice.subjectId)))}
+                </p>
+                {detail === null ? null : <p className="text-sm text-ink-muted">{detail}</p>}
+                <p className="text-sm text-ink-muted">
+                  {formatDateTime(new Date(notice.occurredAt))}
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {notices.data.more ? (
+        <p className="text-sm text-ink-muted">{strings.admin.noticesMore}</p>
+      ) : null}
+      {error === null ? null : <MessageAlert message={error} />}
+      <Button
+        block
+        busy={busy}
+        busyLabel={strings.admin.markAllSeen}
+        onClick={() => void markSeen()}
+      >
+        {strings.admin.markAllSeen}
+      </Button>
+    </section>
+  );
+}

@@ -2,8 +2,9 @@ import type { Role } from '@dar-alwaqar/shared';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import type { SignInStepModule, SignInStepProps } from '../features/auth/sign-in-step.ts';
 import type { RoleLayoutProps } from '../features/shell/types.ts';
-import type { Api, ApiResult, CurrentUser } from '../platform/api/client.ts';
+import type { Api, ApiResult, CurrentUser, LoginResult } from '../platform/api/client.ts';
 import { strings } from '../platform/i18n/strings.ts';
 import { ChunkLoadError } from '../platform/pwa/chunk.ts';
 import { fakeInstall } from '../testing/install.ts';
@@ -49,6 +50,14 @@ function FakeLayout(props: RoleLayoutProps) {
 }
 const MODULE: LayoutModule = { default: FakeLayout };
 
+/** The props the fake second-factor step last received (T0.7b). */
+let stepProps: SignInStepProps | undefined;
+function FakeStep(props: SignInStepProps) {
+  stepProps = props;
+  return <h1>{`step:${props.step.stage}`}</h1>;
+}
+const STEP_MODULE: SignInStepModule = { default: FakeStep };
+
 /** A layout with a bug: it throws while rendering. */
 function Broken(): never {
   throw new Error('a bug in a screen');
@@ -62,7 +71,9 @@ function setup({
   reloadOnce = true,
   online = true,
   lastRole,
+  signInStep = vi.fn(async () => STEP_MODULE),
 }: {
+  signInStep?: () => Promise<SignInStepModule>;
   path?: string;
   me?: ApiResult<CurrentUser>;
   layouts?: Partial<LayoutLoaders>;
@@ -77,11 +88,24 @@ function setup({
   const history = createMemoryHistory(path);
   const api = {
     me: vi.fn(async () => me),
-    login: vi.fn(async () => ok(USER)),
+    login: vi.fn(async (): Promise<ApiResult<LoginResult>> => ok({ kind: 'user', user: USER })),
     logout: vi.fn(async (): Promise<ApiResult<null>> => ok(null)),
     changePassword: vi.fn(async () => ok(USER)),
     reauth: vi.fn(async () => ok(USER)),
     switchRole: vi.fn(async (role: Role) => ok({ ...USER, activeRole: role })),
+    // The second-factor step's calls (T0.7b): the step itself is faked below, so none is made.
+    mfaTotp: vi.fn(async () => offline<CurrentUser>()),
+    mfaPasskeyOptions: vi.fn(async () => offline<never>()),
+    mfaPasskey: vi.fn(async () => offline<CurrentUser>()),
+    mfaCode: vi.fn(async () => offline<never>()),
+    enrolTotp: vi.fn(async () => offline<never>()),
+    enrolTotpConfirm: vi.fn(async () => offline<never>()),
+    enrolPasskeyOptions: vi.fn(async () => offline<never>()),
+    enrolPasskey: vi.fn(async () => offline<never>()),
+    admins: vi.fn(async () => offline<never>()),
+    notices: vi.fn(async () => offline<never>()),
+    noticesSeen: vi.fn(async () => offline<never>()),
+    peerReset: vi.fn(async () => offline<never>()),
   } satisfies Api;
   const env = {
     replace: vi.fn(),
@@ -126,6 +150,7 @@ function setup({
     pwa,
     install: fakeInstall(),
     wait: async () => undefined,
+    signInStep,
   };
   const start = async () => {
     await act(async () => {
@@ -503,5 +528,101 @@ describe('switchRole', () => {
     expect(await layoutProps?.onSwitchRole('teacher')).toEqual({
       text: strings.shell.roleSwitchDenied,
     });
+  });
+});
+
+describe('the admin second-factor step (T0.7b)', () => {
+  const STEP = { stage: 'verify' as const, factors: ['passkey' as const, 'totp' as const] };
+  const ADMIN_USER: CurrentUser = { ...USER, activeRole: 'admin', roles: ['admin'] };
+
+  async function openStep(options: Parameters<typeof setup>[0] = {}) {
+    const context = setup({ me: problem(401, 'unauthenticated'), ...options });
+    context.api.login.mockResolvedValueOnce(ok({ kind: 'step', step: STEP }));
+    stepProps = undefined;
+    await context.start();
+    type(strings.login.code, '12345678');
+    type(strings.login.password, 'a synthetic password');
+    await press(strings.login.submit);
+    return context;
+  }
+
+  it('loads the step lazily on a 202 and keeps the login address', async () => {
+    const { services, history, session } = await openStep();
+    expect(await screen.findByRole('heading', { name: 'step:verify' })).toBeTruthy();
+    expect(services.signInStep).toHaveBeenCalledOnce();
+    expect(stepProps?.step).toEqual(STEP);
+    expect(session.get()).toEqual({ status: 'step', step: STEP });
+    expect(history.path()).toBe('/login');
+  });
+
+  it('never loads the step for a non-admin sign-in', async () => {
+    const { services, start } = setup({ me: problem(401, 'unauthenticated') });
+    await start();
+    type(strings.login.code, '12345678');
+    type(strings.login.password, 'a synthetic password');
+    await press(strings.login.submit);
+    expect(await screen.findByRole('heading', { name: 'layout:parent' })).toBeTruthy();
+    expect(services.signInStep).not.toHaveBeenCalled();
+  });
+
+  it('opens the admin layout once the step reports a session', async () => {
+    const { env } = await openStep();
+    await screen.findByRole('heading', { name: 'step:verify' });
+    await act(async () => stepProps?.onSignedIn(ADMIN_USER));
+    expect(await screen.findByRole('heading', { name: 'layout:admin' })).toBeTruthy();
+    expect(env.rememberRole).toHaveBeenCalledWith('admin');
+  });
+
+  it('on «إلغاء», shows the login form, ends the step on the server, and drops its code', async () => {
+    const { api, pwa, session } = await openStep();
+    await screen.findByRole('heading', { name: 'step:verify' });
+    // The store changes before the server is asked (plan finding 11).
+    let statusAtLogout: string | undefined;
+    api.logout.mockImplementationOnce(async () => {
+      statusAtLogout = session.get().status;
+      return ok(null);
+    });
+    await act(async () => stepProps?.onCancel());
+    expect(statusAtLogout).toBe('signedOut');
+    expect(session.get()).toEqual({ status: 'signedOut', notice: undefined });
+    expect(screen.getByRole('heading', { name: strings.login.title })).toBeTruthy();
+    expect(api.logout).toHaveBeenCalledOnce();
+    expect(pwa.forgetRoleChunks).toHaveBeenCalledOnce();
+  });
+
+  it('ignores a step event that arrives after «إلغاء», and ends a session it opened late', async () => {
+    const { api, session, env } = await openStep();
+    await screen.findByRole('heading', { name: 'step:verify' });
+    const late = stepProps;
+    await act(async () => late?.onCancel());
+    expect(api.logout).toHaveBeenCalledOnce();
+    // A dead-step answer from the cancelled flow changes nothing.
+    await act(async () => late?.onEnded(strings.mfa.dead));
+    expect(session.get()).toEqual({ status: 'signedOut', notice: undefined });
+    // A factor the server accepted after the cancel: no layout, and that session is ended.
+    await act(async () => late?.onSignedIn(ADMIN_USER));
+    expect(session.get().status).toBe('signedOut');
+    expect(screen.getByRole('heading', { name: strings.login.title })).toBeTruthy();
+    expect(env.rememberRole).not.toHaveBeenCalled();
+    expect(api.logout).toHaveBeenCalledTimes(2);
+  });
+
+  it('when the step dies, shows its notice without calling the server', async () => {
+    const { api, pwa } = await openStep();
+    await screen.findByRole('heading', { name: 'step:verify' });
+    await act(async () => stepProps?.onEnded(strings.mfa.dead));
+    expect(screen.getByText(strings.mfa.dead)).toBeTruthy();
+    expect(api.logout).not.toHaveBeenCalled();
+    expect(pwa.forgetRoleChunks).toHaveBeenCalledOnce();
+  });
+
+  it('reloads once when the step fails to download, as a layout does', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { env } = await openStep({
+      signInStep: vi.fn(async (): Promise<SignInStepModule> => {
+        throw new ChunkLoadError(new Error('404'));
+      }),
+    });
+    await vi.waitFor(() => expect(env.reloadOnce).toHaveBeenCalledOnce());
   });
 });

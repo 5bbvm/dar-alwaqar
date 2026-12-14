@@ -28,7 +28,7 @@ Every token is a custom API token with the narrowest permissions the job needs. 
 - T0.8 sets each token's exact permissions, expiry and rotation interval. Once the deploy job exists, the table records them.
 - Rotation: create the new token, update the environment secret, run a deploy, then revoke the old token.
 - Creating, rotating or revoking a token is the account holder's action (CLAUDE.md, credentials).
-- No production token exists on a developer machine.
+- No production token exists on a developer machine. The one exception (D-104, answer 10): the holder's operator commands (bootstrap, break-glass, the importer, an operator erasure) run on the holder's computer with a D1-only token created for that run and revoked straight after, each run logged in the operations log.
 - Interactive Wrangler logins are for creating resources only, never for production data operations. Afterwards the holder runs `wrangler logout`: the interactive OAuth login carries very broad scopes, including billing write.
 
 ## Production data operations

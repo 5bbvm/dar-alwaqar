@@ -82,7 +82,7 @@ export const strings = {
     navigation: 'التنقّل', // The tab bar's and the rail's name
     notifications: 'الإشعارات', // The bell's name
     notificationsEmpty: 'ستظهر هنا الإشعارات.',
-    newNotifications: 'توجد إشعارات جديدة', // Provisional (T0.7b): the bell's dot, for screen readers
+    newNotifications: 'توجد إشعارات جديدة', // The bell's dot, for screen readers
     account: 'الحساب', // The avatar's name and the account sheet's title
     changeRole: 'تبديل الدور', // The role chip's name, before the current role
     switchTo: 'التبديل إلى',
@@ -176,7 +176,7 @@ export const strings = {
     appCodeHelp: 'يُرجى فتح تطبيق المصادقة وإدخال الرمز الظاهر تحت «دار الوقار».',
     appCodePlaceholder: '6 أرقام',
     confirm: 'تأكيد',
-    confirming: 'جارٍ التحقق…', // Provisional (T0.7b)
+    confirming: 'جارٍ التحقق…',
     appCodeWrong: 'الرمز غير صحيح أو انتهت صلاحيته.',
     useRecoveryCode: 'استخدام رمز استرداد',
     recoveringIntro:
@@ -206,7 +206,7 @@ export const strings = {
     enrolNoPasskeys:
       'هذا المتصفح لا يدعم مفاتيح المرور، وهي مطلوبة لحسابات الإدارة. يُرجى استخدام متصفح حديث مثل Chrome أو Safari أو Edge.',
     stepOf: (step: number) => `${step} من 2`,
-    stepsLabel: 'خطوات التفعيل', // Provisional (T0.7b)
+    stepsLabel: 'خطوات التفعيل',
     stepPasskey: 'مفتاح المرور',
     stepApp: 'تطبيق المصادقة',
     stepDone: 'تم',
@@ -238,12 +238,12 @@ export const strings = {
     codesBody:
       'يُستخدم كل رمز مرة واحدة إذا فُقد مفتاح المرور وتطبيق المصادقة. يُرجى حفظها في مكان آمن خارج هذا الجهاز، مثل ورقة مطبوعة في مكان مغلق.',
     copyCodes: 'نسخ الرموز',
-    codesCopied: 'تم نسخ الرموز.', // Provisional (T0.7b)
-    copyCodesFailed: 'يُرجى نسخ الرموز يدوياً.', // Provisional (T0.7b)
+    codesCopied: 'تم نسخ الرموز.',
+    copyCodesFailed: 'يُرجى نسخ الرموز يدوياً.',
     downloadCodes: 'تنزيل ملف نصي',
     printCodes: 'طباعة',
     savedCodes: 'حفظت الرموز في مكان آمن',
-    codesFileTitle: 'دار الوقار — رموز الاسترداد', // Provisional (T0.7b)
+    codesFileTitle: 'دار الوقار — رموز الاسترداد',
   },
   // The signed-in admin's security screens (T0.7b design 4.6, 4.7).
   admin: {

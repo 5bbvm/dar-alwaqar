@@ -12,7 +12,7 @@ describe('app codes', () => {
   it('reads any digit script and drops spaces and invisible marks', () => {
     expect(normaliseAppCode('١٢٣ ٤٥٦')).toBe('123456');
     expect(normaliseAppCode('۱۲۳۴۵۶')).toBe('123456');
-    expect(normaliseAppCode('12‏34​56')).toBe('123456');
+    expect(normaliseAppCode('12\u200f34\u200b56')).toBe('123456');
     expect(normaliseAppCode('１２３４５６')).toBe('123456');
   });
 
@@ -29,7 +29,7 @@ describe('recovery and enrolment codes', () => {
     expect(normaliseRecoveryCode('abcd-efgh ijkl mnop')).toBe('ABCDEFGH1JK1MN0P');
     expect(normaliseRecoveryCode('oO iI lL')).toBe('001111');
     expect(normaliseRecoveryCode('٠١٢')).toBe('012');
-    expect(normaliseRecoveryCode('A‎B')).toBe('AB');
+    expect(normaliseRecoveryCode('A\u200eB')).toBe('AB');
   });
 
   it('expects 26 characters, the server length', () => {

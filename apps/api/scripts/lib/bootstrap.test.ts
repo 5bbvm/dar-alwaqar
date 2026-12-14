@@ -29,7 +29,7 @@ describe('validateName', () => {
     expect(validateName('اسم تجريبي')).toBe('اسم تجريبي');
   });
   it('refuses empty, too long, control and format characters, and lone surrogates', () => {
-    for (const bad of ['', '   ', 'x'.repeat(101), 'a\nb', 'a\u0000b', 'a‮b', 'a\ud800']) {
+    for (const bad of ['', '   ', 'x'.repeat(101), 'a\nb', 'a\u0000b', 'a\u202eb', 'a\ud800']) {
       expect(() => validateName(bad), JSON.stringify(bad)).toThrow();
     }
   });

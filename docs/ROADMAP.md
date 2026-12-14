@@ -140,6 +140,8 @@ Status: ☐ todo · ◐ in progress · ☑ done
 
 ### ☐ T0.8 Production
 
+- **Split (D-104):** T0.8a deploy pipeline and guards → T0.8b staging bring-up and remote verification → T0.8c backups, importer and restore drills → T0.8d erasure re-apply, throttle cleanup and the MFA key runbook → T0.8e observability → T0.8f production go-live. Each is its own pull request; the acceptance below is met across them.
+
 - **Carried in by D-101:** browser error reporting (ARCHITECTURE §Operations); on staging, the PWA install on real Android and iOS phones (with the manifest fetched through Cloudflare Access) and the manual TalkBack and VoiceOver pass; confirm that the security headers reach the single-page fallback responses; confirm the answer for a missing `/assets/*` file (D-101 item 9); field Web Vitals against the budgets (the T0.7 slow-4G numbers are lab evidence only).
 
 - **Goal:** set up the staging and production environments in one Cloudflare account (D-092), with:

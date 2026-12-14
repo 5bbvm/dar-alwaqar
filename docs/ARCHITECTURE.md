@@ -202,7 +202,7 @@ Values and reasons are in D-064.
   - Dependabot pull requests are merged with `Refs: DEPS` (D-055), after their release notes are removed.
 - Deploying is a deliberate action. Production deploys require approval through GitHub environment protection (D-036):
   - deploys run only from the protected `production` environment, restricted to `main`;
-  - the production Cloudflare token is an environment secret, never a repository secret or a token on a developer machine, so there are no local production deploys;
+  - the production Cloudflare token is an environment secret, never a repository secret or a token on a developer machine, so there are no local production deploys. The one exception is the account holder's operator commands (bootstrap, break-glass, the importer, an operator erasure), run with a short-lived D1-only token because they handle personal data (D-104);
   - with a single maintainer, approval is a deliberate pause, not a two-person control.
 
   Staging never holds real personal data. Releases are reproducible and can be rolled back to the previous version. Database migrations stay compatible with the previous release.

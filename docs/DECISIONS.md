@@ -499,7 +499,7 @@ When a dependency pins a vulnerable transitive package exactly, a pnpm `override
 - **Checks.** The override must keep `pnpm check` green.
 - **First use:** `ws` 8.23.0 for GHSA-37g9-w4hg-h9qr (high). miniflare 5.20261127.0-beta pins `ws` 8.21.0, and miniflare is used only in dev tooling, through wrangler and the test plugin.
 
-## D-066: Batch autonomy with decision tiers (replaces per-ticket approval)
+## D-066: Batch autonomy with decision tiers (replaces per-ticket approval) (amended by D-104)
 
 **Goal:** fewer stops and less waiting on the maintainer, with no drop in planning or review quality. An independent reviewer replaces the maintainer as the per-ticket gate. The maintainer gates batches and one-way decisions. Applies from the first batch after T0.3.
 
@@ -746,7 +746,7 @@ Recorded once here; the tickets that apply them cite this entry.
     - the navigation: a bell-only inbox, «النتائج» for parents and students, «الإعلانات» for the admin.
   - **Logo:** the centre has one, to come later. Until then the typographic mark is used, in a slot designed so the logo replaces it without layout changes.
 
-## D-092: One Cloudflare account for staging and production (T3, decided by the maintainer; supersedes D-029, amends D-033 and D-042)
+## D-092: One Cloudflare account for staging and production (T3, decided by the maintainer; supersedes D-029, amends D-033 and D-042; amended by D-104)
 
 **Choice:** staging and production share one Cloudflare account, on one Workers Paid plan (about $5/month). Each environment keeps its own Worker, D1 database, R2 buckets and API tokens.
 
@@ -1178,3 +1178,45 @@ T0.7b builds the web screens for the admin second step on the T0.5b routes, unde
 2. **The late-factor race is accepted as it is (T3).** A factor accepted after «إلغاء», when a new login on the same device has already reached its second step, leaves the old session cookie until that step ends: «إلغاء» or completing the step replaces or clears it. Signing it out instead would also end the new login. Revisit if sessions change.
 3. **No invisible formatting characters in source.** Bidirectional controls, direction marks, zero-width characters and line separators (every Unicode format or separator character) are written as `\u` escapes in the tests that need them, so a diff shows them (CVE-2021-42574). This covers the two T0.5b tooling tests named in the batch report, plus two web files found by the same scan.
 4. **The `account_roles(role)` index is deferred to T1.3 (Accounts), the first people-management ticket.** The table's key is `(person_id, role)`, so the admin-list query scans it (pinned in `apps/api/src/modules/accounts/admins.test.ts`). At one center it holds a few hundred rows, so the scan costs nothing measurable today. T1.3 adds the index in a migration, with a test that the query uses it, when lookups by role become frequent.
+
+## D-104: The T0.8 batch plan and the maintainer's answers (T3, approved by the maintainer on 2026-12-14; amends D-066 and D-092)
+
+The maintainer approved the Batch 2 plan (v3, after three independent Opus reviews) and every recommended answer. The plan's items marked "approved by this plan" are approved as written below; items that "return" come back as designs in their ticket's plan. Each new place or pattern still gets its own entry before first use (D-062).
+
+**Split and order (T1, answer 20):** T0.8 becomes six tickets, each its own pull request, in this order:
+
+- **T0.8a** the deploy pipeline and its guards;
+- **T0.8b** staging bring-up, the remote operator commands, and the checks that need the real platform;
+- **T0.8c** backups, the importer and the restore drills;
+- **T0.8d** erasure re-apply after a restore, throttle cleanup, and the MFA key runbook;
+- **T0.8e** observability: browser errors, field Web Vitals, the audit digest;
+- **T0.8f** production go-live.
+
+**The answers:**
+
+1. **Domain:** a `.com` (or similar) bought through Cloudflare Registrar, about $10 to $15 a year, registered to the center. The name is chosen before T0.8f. Passkeys bind to `app.<domain>` for good.
+2. **"The app runs in production" before the gate:** production is deployed and proven by a synthetic admin. It stays, unused, until the data-protection gate closes, then is erased by T0.8d's path. Its audit rows stay and name no one. No real person is created before the gate (D-067).
+3. **Staging deploys** run automatically after green CI on `main`. The controls are: separate build and deploy jobs (the deploy job runs only a pinned wrangler on the built artifact), the maintainer-merge-only paths (answer 18), and environments without admin bypass. **Residual, accepted:** a wrangler update runs next to the staging token, which is account-wide (D-092); the 7-day release age (D-024) and the lockfile rules (D-054) are the controls.
+4. **Staging access for CI:** an Access service token, stored only in a `staging-smoke` GitHub Environment that holds no Cloudflare token, with a 1-year expiry (or the Access maximum, if lower) and a reminder. If the account's `workers.dev` subdomain identifies anyone, the holder renames it before the first deploy.
+5. **Worker secrets:** the holder runs a generator that pipes each secret straight into `gh secret set --env <env>` (never the clipboard) and keeps a copy in their password manager. Staging and production values are always distinct, and the generator refuses to reuse one. Deploys supply them with `--secrets-file`.
+6. **Deploy tokens** expire after 90 days, with a reminder to rotate.
+7. **Browser errors and field Web Vitals** go to two endpoints of our own: no third party, nothing new for the gate, no CSP change. The error counter and its alert return as a design in the T0.8e plan.
+8. **Uptime:** UptimeRobot's free plan checks production's `/api/health` and alerts the holder by email. It sees only that URL.
+9. **Export retention (provisional until the gate):** a 35-day bucket lock and deletion at 40 days. Time Travel covers 30 days.
+10. **Remote operator commands** (first-admin bootstrap, break-glass, the importer, T0.8d's operator erasure) run on the holder's computer, with a D1-only token created for that run and revoked straight after, and the environment name typed to confirm. These commands take personal data, which must not reach the inputs or logs of a public repository (D-043). **Amends D-092 items 2 and 4**, ARCHITECTURE §Operations and `docs/operations/cloudflare-account.md`: this is the only exception to "no production token on a developer machine", it is limited to these commands, and each run is logged in the operations log. Deploys, migrations and data fixes stay in CI. **Residual, accepted:** for that run, the token can write any database in the account.
+11. **If the backup export breaks the bundle or CPU budget,** the scheduled jobs move to a second Worker, `dar-alwaqar-jobs-<env>`, with its own `cpu_ms` and bundle, bound only to D1 and the backups bucket, with D-093's no-sharing rules. Its structure gets its own entry before first use, and its config is maintainer-merge-only.
+12. **The breached-password list** may be downloaded in T0.8b, at the commit approved in D-091, verified against the pinned SHA-256.
+13. **The `age` tool:** a portable binary in `C:\dev\tools\age\<version>\`, checksum-verified, with no PATH or system change.
+14. **Restore drills (staging only, once each, in T0.8c):** an in-place Time Travel restore of the staging database, and an export restore into a new `eu` database that the holder creates and that is deleted after the drill.
+15. **GitHub Environments:** created with `gh api`: `staging` and `production`, `main` only, the maintainer as production's required reviewer, `can_admins_bypass: false`, and `staging-smoke` for the smoke suite. Nothing else changes.
+16. **HSTS preload is deferred** until after the pilot.
+17. **The incident runbook** ships in T0.8f with its deadlines marked "awaiting counsel". Counsel's confirmation moves to the data-protection gate. Only confirmed deadlines are committed, never counsel's advice text.
+18. **Maintainer-merge-only paths (amends D-066's self-merge, T2):** changes to `.github/workflows/**`, `scripts/deploy/**`, `tools/deploy/**`, `apps/api/wrangler.jsonc`, `apps/api/data-fixes/**` (and the jobs Worker's config, under answer 11) are merged only by the maintainer. The implementer never approves a deployment. The rule is procedural: the implementer's token could still merge, and no GitHub control enforces it.
+19. **Not vetoed (T2):** a `backup.downloaded` audit action that notifies every admin; the audit digest; exports exclude sessions, sign-in steps and throttle rows; a TOTP row under an unknown key gives a logged `503` instead of a `500`; `age-encryption` and `web-vitals` as new dependencies, each proven by its ticket's spike.
+20. **The split and order** above is not vetoed (T1).
+21. **D-092 item 1 is amended to job level:** "no job that references a token-holding environment runs on a pull-request event", proven per job by a test. The staging deploy jobs live in `ci.yml` (`needs: check`, `push` to `main` only); `workflow_run` is not used.
+22. **The break-glass drill** runs on the CI admin itself. The holder then re-enrols it and updates its TOTP seed in `staging-smoke`. No data-fix creates admins.
+
+**Returning as designs (T3):** the erasure ledger and "closed until reconciled" (T0.8d); the operator erasure (T0.8d); MFA codes and factors revived by a restore (T0.8c); the backup download screen and its notice wording (T0.8c); the error counter (T0.8e).
+
+**Revert:** each answer reverts by a new entry. Answers 1 (once passkeys exist on the domain) and 2 (the audit rows) are one-way.

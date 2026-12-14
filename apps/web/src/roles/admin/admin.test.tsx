@@ -217,12 +217,32 @@ describe('the bell (design 4.6)', () => {
       name: strings.shell.notifications,
       description: strings.shell.newNotifications,
     });
+    // The status region is there, empty, before the change, so the change is announced.
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toBe('');
     api.noticesSeen.mockResolvedValueOnce(ok({ seenUpTo: 2 }));
     api.notices.mockResolvedValue(ok({ notices: [], more: false }));
     await click(button(strings.admin.markAllSeen));
-    expect(await screen.findByRole('status')).toBeTruthy();
+    await waitFor(() => expect(status.textContent).toBe(strings.admin.noticesEmpty));
+    expect(status.isConnected).toBe(true);
     expect(bell.getAttribute('aria-describedby')).toBeNull();
     expect(dot()).toBeNull();
+  });
+
+  it('reads the admins only when a page that names them opens, and once', async () => {
+    const { api, history } = setup('/');
+    await waitFor(() => expect(api.notices).toHaveBeenCalledOnce());
+    expect(api.admins).not.toHaveBeenCalled();
+    await act(async () => {
+      history.push('/settings');
+    });
+    await waitFor(() => expect(api.admins).toHaveBeenCalledOnce());
+    await act(async () => {
+      history.push('/inbox');
+    });
+    // Opening the inbox reads the notices again, and still not the admins.
+    await waitFor(() => expect(api.notices).toHaveBeenCalledTimes(2));
+    expect(api.admins).toHaveBeenCalledOnce();
   });
 
   it('shows the dot only after a read that found notices', async () => {

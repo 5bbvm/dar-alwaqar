@@ -39,7 +39,7 @@ const DESTINATIONS: readonly Destination[] = [
 export default function AdminLayout(props: RoleLayoutProps) {
   const { api, user, onChunkFailure } = props;
   // One copy of the security data for the bell, the notices page and the settings (T0.7b).
-  const { admins, reloadAdmins } = useAdmins(api);
+  const { admins, reloadAdmins, ensureAdmins } = useAdmins(api);
   const notices = useNotices(api);
   return (
     <RoleShell
@@ -54,6 +54,7 @@ export default function AdminLayout(props: RoleLayoutProps) {
             state={notices}
             admins={admins}
             reloadAdmins={reloadAdmins}
+            ensureAdmins={ensureAdmins}
             selfId={user.personId}
           />
         ),
@@ -64,6 +65,7 @@ export default function AdminLayout(props: RoleLayoutProps) {
             api={api}
             admins={admins}
             reloadAdmins={reloadAdmins}
+            ensureAdmins={ensureAdmins}
             onChunkFailure={onChunkFailure}
           />
         ),

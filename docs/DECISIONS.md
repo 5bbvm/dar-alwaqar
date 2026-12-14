@@ -1141,7 +1141,15 @@ T0.7b builds the web screens for the admin second step on the T0.5b routes, unde
   - **Names inside sentences** are isolated with U+2068 and U+2069 (`isolate()` in `platform/i18n/format.ts`), which is what `<bdi>` does, so only the name is isolated, not the whole sentence.
   - **A busy or disabled danger button** turns `ink-muted`, a tested 4.5:1 pair. Its 70% opacity fell to about 3.4:1.
   - **The enrolment code** is 15 px, so its 30 characters stay on one line at 320 px.
-- **The 44×44 audit (D-063, T1):** a checkbox or radio inside its own `<label>` is measured by the label, because a tap anywhere on the label toggles it. The recovery codes' checkbox is a real `<input>` (design §6) inside a full-row label at least 44 px high.
+- **The 44×44 audit (D-063, T1):** a checkbox or radio is measured by the label that contains it and controls it (`label.control`), because a tap anywhere on that label toggles it. The recovery codes' checkbox is a real `<input>` (design §6) inside a full-row label at least 44 px high.
+- **From the whole-PR review (T1):**
+  - **No passkeys, no code:** a browser without passkeys is not offered a recovery or enrolment code. A code is spent on use, a recovery code also ends both factors, and the enrolment it opens needs a passkey, so the admin would be locked out until another peer reset. The code screen shows the enrolment's "this browser cannot" message instead.
+  - **The admin list is read lazily,** once, when the notices or the settings page first opens. Every other admin screen keeps one read for its own data, plus the notices for the bell.
+  - **The empty notices** render inside a status region that stays mounted, so marking everything seen is announced.
+  - **Accepted, not changed:**
+    - Copied secrets (the app key, the recovery codes) stay on the clipboard, as the design accepts; the operating system may keep them in its clipboard history.
+    - A factor accepted after «إلغاء», when a new login's step has already begun, leaves the old session cookie until that step ends. Signing it out would also end the new step. Changing this is a session decision, so it is a follow-up.
+- **The gitleaks rule tests get 30 s (T1, approved by the maintainer):** each runs the real binary, and under the fully parallel `pnpm check` two of them passed the default 5 s limit on two runs in a row. The limit is set in `scripts/lib/gitleaks.test.ts` only, like the API tooling tests' 60 s. Revert: remove the `timeout` option.
 - **TanStack Query stays deferred (provisional, T2):** these screens make two small reads and one mutation, with no shared cache. It would add about 10 KB to the admin first load for nothing they use. It joins with the first T1 data screen.
 - **Deviations from the plan or design:**
   - **Credential JSON:** the client builds it member by member instead of calling `toJSON()`. The server's schemas are strict, and key-set tests guard both option sets.
@@ -1153,7 +1161,7 @@ T0.7b builds the web screens for the admin second step on the T0.5b routes, unde
   - Six strings that the design does not contain are marked "Provisional (T0.7b)" in the catalogue, for approval.
 - **Budgets:**
   - The entry grew from 84.2 KB to 88.6 KB gzip (cap 100 KB), because all strings live in the one catalogue.
-  - The admin first load is 96.0 KB (cap 150 KB). The sign-in chunk is 11.0 KB, and the reset sheet 1.4 KB.
+  - The admin first load is 96.1 KB (cap 150 KB). The sign-in chunk is 11.0 KB, and the reset sheet 1.5 KB.
   - `budgets.json` gains `paths`: the "admin sign-in" path, which is the entry plus the sign-in chunk's closure, held to the admin cap.
 - **The WebAuthn checklist:** rows L3-7.1-s2 and L3-7.2-s2 are done in `apps/web/src/roles/admin/sign-in/webauthn/ceremony.ts`. `checklist.node.test.ts` now reads the web sources too.
 

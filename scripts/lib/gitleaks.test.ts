@@ -29,7 +29,9 @@ describe('gitleaksArgs', () => {
 
 // Runs the real binary against the project's .gitleaks.toml. Values are assembled at runtime so the
 // repository's own scan never sees them.
-describe('project gitleaks rules', () => {
+// Each test runs the real gitleaks binary, which slows down under the fully parallel `pnpm check`; the
+// default 5 s limit timed out there (T0.7b, D-103). The API's tooling tests get 60 s for the same reason.
+describe('project gitleaks rules', { timeout: 30_000 }, () => {
   const binary = process.env['GITLEAKS_BIN'] || 'gitleaks';
   const config = resolve('.gitleaks.toml');
   const folder = mkdtempSync(join(tmpdir(), 'gitleaks-rules-'));

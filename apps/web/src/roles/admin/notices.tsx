@@ -71,18 +71,37 @@ export function describeNotice(
   }
 }
 
-export function NoticesPanel({
-  state,
-  admins,
-  reloadAdmins,
-  selfId,
-}: {
+type NoticesPanelProps = {
   readonly state: NoticesState;
   /** Needed to name the admins in the notices; a failed read fails the page, never misnames. */
   readonly admins: Loaded<AdminList>;
   readonly reloadAdmins: () => Promise<void>;
+  /** Reads the admins if they were never read. */
+  readonly ensureAdmins: () => void;
   readonly selfId: string;
-}) {
+};
+
+/**
+ * The notices page. Its status region stays mounted and the empty state is put into it, so marking
+ * everything seen is announced: a live region that arrives with its text is often not (§6).
+ */
+export function NoticesPanel(props: NoticesPanelProps) {
+  const { notices } = props.state;
+  const empty =
+    notices.status === 'ready' &&
+    notices.data.notices.length === 0 &&
+    props.admins.status === 'ready';
+  return (
+    <>
+      <NoticesBody {...props} />
+      <div role="status">
+        {empty ? <EmptyState icon={ShieldCheck}>{strings.admin.noticesEmpty}</EmptyState> : null}
+      </div>
+    </>
+  );
+}
+
+function NoticesBody({ state, admins, reloadAdmins, ensureAdmins, selfId }: NoticesPanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ShellMessage | null>(null);
   const { reload } = state;
@@ -90,7 +109,8 @@ export function NoticesPanel({
   // Opening the page reads the notices again; it marks nothing.
   useEffect(() => {
     void reload();
-  }, [reload]);
+    ensureAdmins();
+  }, [reload, ensureAdmins]);
 
   const { notices } = state;
   const failed =
@@ -118,14 +138,8 @@ export function NoticesPanel({
     return <Skeleton />;
   }
   const list = notices.data.notices;
-  if (list.length === 0) {
-    // A status, so marking everything seen is announced when the list gives way to this (§6).
-    return (
-      <div role="status">
-        <EmptyState icon={ShieldCheck}>{strings.admin.noticesEmpty}</EmptyState>
-      </div>
-    );
-  }
+  // Empty: the panel's status region shows it.
+  if (list.length === 0) return null;
   const name = (id: string | null) => personName(id, selfId, admins.data.admins);
 
   const markSeen = async (): Promise<void> => {

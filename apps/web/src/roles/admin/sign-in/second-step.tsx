@@ -50,7 +50,9 @@ export function SecondStep({
 }: SecondStepProps) {
   const offersPasskey = factors.includes('passkey');
   const offersTotp = factors.includes('totp');
-  const offersCode = factors.includes('code');
+  // A recovery code ends both factors and opens an enrolment that needs a passkey, so it is not
+  // offered where the browser has none (whole-PR review).
+  const offersCode = factors.includes('code') && credentials !== undefined;
 
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<FormError>(() =>

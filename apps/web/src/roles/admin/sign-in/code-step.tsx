@@ -15,6 +15,7 @@ import { strings } from '../../../platform/i18n/strings.ts';
 import { Button } from '../../../ui/button.tsx';
 import { Icon } from '../../../ui/icon.tsx';
 import { TriangleAlert } from '../../../ui/icons.ts';
+import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import { normaliseRecoveryCode, RECOVERY_CODE_LENGTH } from './codes.ts';
 import type { EnrolFactor, StepApi } from './step-flow.ts';
@@ -35,6 +36,11 @@ export interface CodeStepProps {
   /** The codes' throttle, shared by the app code and the recovery code (design 4.1 B4). */
   readonly codesUntil: number | null;
   readonly onCodesThrottled: (until: number) => void;
+  /**
+   * False where the browser has no passkeys. A code is spent on use and opens an enrolment that
+   * needs a passkey, so the form is not offered at all (whole-PR review).
+   */
+  readonly passkeys: boolean;
 }
 
 export function CodeStep({
@@ -47,6 +53,7 @@ export function CodeStep({
   onDead,
   onCancel,
   onBack,
+  passkeys,
 }: CodeStepProps) {
   const [code, setCode] = useState('');
   const [fieldError, setFieldError] = useState<string | undefined>();
@@ -96,11 +103,33 @@ export function CodeStep({
 
   const waiting = countdown.remaining > 0;
 
+  const footer = (
+    <StepFooter>
+      {onBack === undefined ? (
+        <span />
+      ) : (
+        <Button variant="quiet" onClick={onBack}>
+          {strings.mfa.back}
+        </Button>
+      )}
+      <Button variant="quiet" onClick={onCancel}>
+        {strings.mfa.cancel}
+      </Button>
+    </StepFooter>
+  );
+  const title = recovering ? strings.mfa.enrolmentTitle : strings.mfa.recoveryTitle;
+
+  if (!passkeys) {
+    return (
+      <StepFrame title={title}>
+        <InlineAlert tone="error">{strings.mfa.enrolNoPasskeys}</InlineAlert>
+        {footer}
+      </StepFrame>
+    );
+  }
+
   return (
-    <StepFrame
-      title={recovering ? strings.mfa.enrolmentTitle : strings.mfa.recoveryTitle}
-      intro={recovering ? strings.mfa.recoveringIntro : undefined}
-    >
+    <StepFrame title={title} intro={recovering ? strings.mfa.recoveringIntro : undefined}>
       <div className="flex gap-2 rounded-card border-s-4 border-accent bg-surface-raised px-3 py-2 text-sm text-ink">
         <Icon icon={TriangleAlert} size={18} />
         <div className="flex flex-col gap-1">
@@ -142,18 +171,7 @@ export function CodeStep({
           {strings.mfa.continue}
         </Button>
       </form>
-      <StepFooter>
-        {onBack === undefined ? (
-          <span />
-        ) : (
-          <Button variant="quiet" onClick={onBack}>
-            {strings.mfa.back}
-          </Button>
-        )}
-        <Button variant="quiet" onClick={onCancel}>
-          {strings.mfa.cancel}
-        </Button>
-      </StepFooter>
+      {footer}
     </StepFrame>
   );
 }

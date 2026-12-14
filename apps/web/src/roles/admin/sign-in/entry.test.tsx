@@ -183,6 +183,17 @@ describe('the verify screen (design 4.1)', () => {
     setup(VERIFY, { passkeys: false });
     expect(screen.getByText(strings.mfa.passkeyUnsupported)).toBeTruthy();
     expect(screen.queryByRole('button', { name: strings.mfa.passkeySignIn })).toBeNull();
+    // A recovery code would end both factors into an enrolment this browser cannot finish.
+    expect(screen.queryByRole('button', { name: strings.mfa.useRecoveryCode })).toBeNull();
+  });
+
+  it('never spends an enrolment code where passkeys are not supported (phase recovering)', () => {
+    const { api } = setup(RECOVERING, { passkeys: false });
+    expect(screen.getByRole('heading', { name: strings.mfa.enrolmentTitle })).toBeTruthy();
+    expect(screen.getByText(strings.mfa.enrolNoPasskeys)).toBeTruthy();
+    expect(screen.queryByLabelText(strings.mfa.enrolmentField)).toBeNull();
+    expect(screen.getByRole('button', { name: strings.mfa.cancel })).toBeTruthy();
+    expect(api.mfaCode).not.toHaveBeenCalled();
   });
 
   it('ends the step on «إلغاء»', async () => {

@@ -1,6 +1,6 @@
 // «أمان حسابات الإدارة» on the settings page (T0.7b design 4.7): the active admins, each other one
 // with a reset. The reset sheet loads only when it opens, so the admin's first load stays small.
-import { Component, lazy, type ReactNode, Suspense, useMemo, useState } from 'react';
+import { Component, lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import type { AdminList, Api } from '../../platform/api/client.ts';
 import { strings } from '../../platform/i18n/strings.ts';
@@ -45,16 +45,20 @@ export function SecuritySettings({
   api,
   admins,
   reloadAdmins,
+  ensureAdmins,
   onChunkFailure,
 }: {
   readonly api: Pick<Api, 'peerReset' | 'reauth'>;
   readonly admins: Loaded<AdminList>;
   readonly reloadAdmins: () => Promise<void>;
+  /** Reads the admins if they were never read. */
+  readonly ensureAdmins: () => void;
   readonly onChunkFailure: () => boolean;
 }) {
   const [target, setTarget] = useState<{ personId: string; name: string } | null>(null);
   const [notice, setNotice] = useState<ShellMessage | null>(null);
   const [attempt, setAttempt] = useState(0);
+  useEffect(() => ensureAdmins(), [ensureAdmins]);
   // A failed lazy keeps its error, so each attempt gets a fresh component.
   // biome-ignore lint/correctness/useExhaustiveDependencies: each attempt makes a new component.
   const Reset = useMemo(() => lazy(loadResetSheet), [attempt]);

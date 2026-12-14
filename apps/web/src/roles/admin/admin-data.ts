@@ -1,7 +1,8 @@
 // The signed-in admin's security data (T0.7b design 4.6, 4.7): the active admins and the unseen
 // security notices, each read through the app's API. Both live in the admin layout, so the bell's
 // dot, the notices page and the settings page share one copy. There is no polling: the notices are
-// read when the layout mounts and each time the notices page opens (design 4.6).
+// read when the layout mounts and each time the notices page opens (design 4.6); the admins, once,
+// when the notices or the settings page first opens.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import type {
@@ -49,12 +50,19 @@ function useRead<T>(read: () => Promise<ApiResult<T>>) {
   return { state, reload };
 }
 
+/**
+ * The active admins, read only when a page that names them first opens (the notices, the settings),
+ * so the other admin screens stay at one read each (ARCHITECTURE §Performance, whole-PR review).
+ */
 export function useAdmins(api: Pick<Api, 'admins'>) {
   const { state, reload } = useRead<AdminList>(api.admins);
-  useEffect(() => {
+  const started = useRef(false);
+  const ensureAdmins = useCallback((): void => {
+    if (started.current) return;
+    started.current = true;
     void reload();
   }, [reload]);
-  return { admins: state, reloadAdmins: reload };
+  return { admins: state, reloadAdmins: reload, ensureAdmins };
 }
 
 export interface NoticesState {

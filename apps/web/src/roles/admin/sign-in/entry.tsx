@@ -112,6 +112,7 @@ export default function SignInStep({
           onDead={() => onEnded(deadNotice('login'))}
           onCancel={onCancel}
           onBack={recovering ? undefined : () => setScreen({ kind: 'verify', factors })}
+          passkeys={credentials !== undefined}
         />
       );
     }

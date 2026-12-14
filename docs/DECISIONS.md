@@ -1159,7 +1159,7 @@ T0.7b builds the web screens for the admin second step on the T0.5b routes, unde
   - **Plan flow 9** is the existing S9 test in `flows.spec.ts`. It now also proves that the sign-in and reset-sheet chunks are among the admin files it forbids.
 - **Strings:**
   - The Latin-text check exempts the product names that the approved wording uses (Edge, Google Authenticator, Microsoft Authenticator, QR).
-  - Six strings that the design does not contain are marked "Provisional (T0.7b)" in the catalogue, for approval.
+  - Six strings that the design does not contain shipped marked "Provisional (T0.7b)". The maintainer approved them as written (answers below).
 - **Budgets:**
   - The entry grew from 84.2 KB to 88.6 KB gzip (cap 100 KB), because all strings live in the one catalogue.
   - The admin first load is 96.2 KB (cap 150 KB). The sign-in chunk is 11.0 KB, and the reset sheet 1.5 KB.
@@ -1171,3 +1171,9 @@ T0.7b builds the web screens for the admin second step on the T0.5b routes, unde
 - P-1 to P-4 each revert with their rule, header or library.
 - `holdBack`, the shell slots and `RoleLayoutProps.api` revert with the screens that use them.
 - TanStack Query is adopted when the first data screen needs it.
+
+**The maintainer's answers to the batch report (2026-12-14):**
+
+1. **The six provisional strings are approved as written:** `shell.newNotifications`, `mfa.confirming`, `mfa.stepsLabel`, `mfa.codesCopied`, `mfa.copyCodesFailed` and `mfa.codesFileTitle`. Their markers are removed.
+2. **The late-factor race is accepted as it is (T3).** A factor accepted after «إلغاء», when a new login on the same device has already reached its second step, leaves the old session cookie until that step ends: «إلغاء» or completing the step replaces or clears it. Signing it out instead would also end the new login. Revisit if sessions change.
+3. **No invisible formatting characters in source.** Bidirectional controls, direction marks, zero-width characters and line separators (every Unicode format or separator character) are written as `\u` escapes in the tests that need them, so a diff shows them (CVE-2021-42574). This covers the two T0.5b tooling tests named in the batch report, plus two web files found by the same scan.

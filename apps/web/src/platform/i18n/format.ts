@@ -39,7 +39,10 @@ const dateTimeFormat = new Intl.DateTimeFormat(LOCALE, {
   hourCycle: 'h23',
   timeZone: TIMEZONE,
 });
-/** A date and a 24-hour time in the centre's timezone, e.g. 11‏/12‏/2026، 09:14 (T0.7b 4.6). */
+/**
+ * A date and a 24-hour time in the centre's timezone, e.g. 11/12/2026، 09:14, where Intl also puts
+ * a direction mark (U+200F, invisible) after each slash (T0.7b 4.6).
+ */
 export const formatDateTime = (value: Date): string => dateTimeFormat.format(value);
 
 /** A countdown as m:ss, or h:mm:ss from one hour (shown in an LTR span, design V2; T0.7b). */

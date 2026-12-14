@@ -198,3 +198,35 @@ describe('the second-factor step calls (T0.7b)', () => {
     expect(signals).toEqual(['unauthenticated']);
   });
 });
+
+describe('the admin security calls (T0.7b)', () => {
+  it.each([
+    ['admins', 'GET', '/api/admin/admins', undefined],
+    ['notices', 'GET', '/api/admin/notices', undefined],
+    ['noticesSeen', 'POST', '/api/admin/notices/seen', { upToId: 7 }],
+    ['peerReset', 'POST', '/api/admin/mfa/reset', { personId: 'b'.repeat(32) }],
+  ] as const)(
+    '%s sends %s %s, uncached, and a 401 ends the session',
+    async (name, method, path, sent) => {
+      const { api, fetchImpl, signals } = setup(json(401, problem(401, 'unauthenticated')));
+      const arg = sent === undefined ? undefined : Object.values(sent)[0];
+      await (api[name] as (value?: unknown) => Promise<unknown>)(arg);
+      // Signed-in calls: a dead session goes through the app's one session-ended flow.
+      expect(signals).toEqual(['unauthenticated']);
+      const request = fetchImpl.mock.calls[0]?.[0] as Request;
+      expect(new URL(request.url).pathname).toBe(path);
+      expect(request.method).toBe(method);
+      expect(request.cache).toBe('no-store');
+      const text = await request.text();
+      expect(text === '' ? undefined : JSON.parse(text)).toEqual(sent);
+    },
+  );
+
+  it('returns the reset answer as sent', async () => {
+    const reset = { enrolmentCode: 'ABCDE-FGHJK-MNPQR-STVWX-YZ1234', expiresAt: 1 };
+    expect(await setup(json(200, reset)).api.peerReset('b'.repeat(32))).toEqual({
+      ok: true,
+      data: reset,
+    });
+  });
+});

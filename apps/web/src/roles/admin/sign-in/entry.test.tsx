@@ -53,8 +53,8 @@ function setup(
       {...events}
     />
   );
-  render(strict ? <StrictMode>{tree}</StrictMode> : tree);
-  return { api, credentials, ...events };
+  const view = render(strict ? <StrictMode>{tree}</StrictMode> : tree);
+  return { api, credentials, unmount: view.unmount, ...events };
 }
 
 const click = async (name: string) => {
@@ -268,6 +268,22 @@ describe('the code screen (design 4.2)', () => {
     await submit(strings.mfa.enrolmentField, CODE, strings.mfa.continue);
     expect(screen.getByText('1:30')).toBeTruthy();
   });
+
+  it('keeps one codes throttle across the code and verify screens (design 4.1 B4)', async () => {
+    const { api } = setup(VERIFY);
+    await click(strings.mfa.useRecoveryCode);
+    api.mfaCode.mockResolvedValueOnce(problem(429, 'too_many_attempts', 90));
+    await submit(strings.mfa.recoveryField, CODE, strings.mfa.continue);
+    expect(screen.getByText('1:30')).toBeTruthy();
+    await click(strings.mfa.back);
+    // Back on the verify screen, the app code still waits, and says why.
+    expect(screen.getByText('1:30')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: strings.mfa.confirm }).getAttribute('aria-disabled'),
+    ).toBe('true');
+    await submit(strings.mfa.appCode, '123456', strings.mfa.confirm);
+    expect(api.mfaTotp).not.toHaveBeenCalled();
+  });
 });
 
 describe('enrolment (design 4.3)', () => {
@@ -320,6 +336,75 @@ describe('enrolment (design 4.3)', () => {
     api.enrolTotpConfirm.mockResolvedValueOnce(ok({ stage: 'enroll', remaining: ['passkey'] }));
     await submit(strings.mfa.appConfirmField, '123456', strings.mfa.confirm);
     expect(screen.getByRole('button', { name: strings.mfa.passkeyCreate })).toBeTruthy();
+  });
+
+  it('believes a registered-here answer once: refuted, it is an error and never a new secret', async () => {
+    const { api, credentials } = setup(ENROL);
+    api.enrolPasskeyOptions.mockResolvedValue(ok(CREATION_OPTIONS));
+    api.enrolTotp.mockResolvedValue(ok(TOTP));
+    credentials.create.mockRejectedValue(ceremonyError('InvalidStateError'));
+    await click(strings.mfa.passkeyCreate);
+    await screen.findByRole('img', { name: strings.mfa.qrLabel });
+    // The app is confirmed, but the server still owes the passkey: the claim was wrong.
+    api.enrolTotpConfirm.mockResolvedValueOnce(ok({ stage: 'enroll', remaining: ['passkey'] }));
+    await submit(strings.mfa.appConfirmField, '123456', strings.mfa.confirm);
+    await click(strings.mfa.passkeyCreate);
+    expect(alertText()).toContain(strings.mfa.passkeyCreateFailed);
+    expect(screen.getByRole('button', { name: strings.mfa.passkeyCreate })).toBeTruthy();
+    expect(api.enrolTotp).toHaveBeenCalledOnce();
+  });
+
+  it('does not believe a registered-here answer once the app is set up', async () => {
+    const { api, credentials } = setup({ stage: 'enroll', factors: ['passkey'] });
+    api.enrolPasskeyOptions.mockResolvedValue(ok(CREATION_OPTIONS));
+    credentials.create.mockRejectedValueOnce(ceremonyError('InvalidStateError'));
+    await click(strings.mfa.passkeyCreate);
+    expect(alertText()).toContain(strings.mfa.passkeyCreateFailed);
+    expect(screen.queryByRole('img', { name: strings.mfa.qrLabel })).toBeNull();
+    expect(api.enrolTotp).not.toHaveBeenCalled();
+  });
+
+  it("closes the browser's passkey sheet when the step goes away", async () => {
+    const { api, credentials, unmount } = setup(ENROL);
+    api.enrolPasskeyOptions.mockResolvedValue(ok(CREATION_OPTIONS));
+    credentials.create.mockImplementationOnce(() => new Promise(() => undefined));
+    await click(strings.mfa.passkeyCreate);
+    const signal = credentials.create.mock.calls[0]?.[0]?.signal;
+    expect(signal?.aborted).toBe(false);
+    unmount();
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('never puts a secret or a code in storage, the address or the title (plan §2)', async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const secrets = [TOTP.secret, TOTP.uri, CODE, ...PLAIN_CODES, ...RECOVERY_CODES];
+    const exposed = (): string[] => {
+      const places = [
+        window.location.href,
+        document.title,
+        ...Object.entries({ ...localStorage }).flat(),
+        ...Object.entries({ ...sessionStorage }).flat(),
+      ];
+      return secrets.filter((secret) => places.some((place) => place.includes(secret)));
+    };
+    const { api } = setup(RECOVERING);
+    api.mfaCode.mockResolvedValueOnce(ok({ stage: 'enroll', factors: ['totp', 'passkey'] }));
+    api.enrolPasskeyOptions.mockResolvedValue(ok(CREATION_OPTIONS));
+    api.enrolPasskey.mockResolvedValueOnce(ok({ stage: 'enroll', remaining: ['totp'] }));
+    api.enrolTotp.mockResolvedValue(ok(TOTP));
+    api.enrolTotpConfirm.mockResolvedValueOnce(
+      ok({ stage: 'complete', user: ADMIN, recoveryCodes: [...RECOVERY_CODES] }),
+    );
+    await submit(strings.mfa.enrolmentField, CODE, strings.mfa.continue);
+    expect(exposed()).toEqual([]);
+    await click(strings.mfa.passkeyCreate);
+    await screen.findByRole('img', { name: strings.mfa.qrLabel });
+    await click(strings.mfa.manualToggle);
+    expect(exposed()).toEqual([]);
+    await submit(strings.mfa.appConfirmField, '123456', strings.mfa.confirm);
+    expect(screen.getByRole('heading', { name: strings.mfa.codesTitle })).toBeTruthy();
+    expect(exposed()).toEqual([]);
   });
 
   it('says why a passkey was not created, and lets it be tried again', async () => {

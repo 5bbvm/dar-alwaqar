@@ -62,7 +62,7 @@ export default function SignInStep({
   step,
   wait = sleep,
   credentials: given,
-  touch = isTouchDevice(),
+  touch: givenTouch,
   onSignedIn,
   onEnded,
   onCancel,
@@ -71,6 +71,10 @@ export default function SignInStep({
   const [credentials] = useState(() =>
     given === undefined ? browserCredentials() : (given ?? undefined),
   );
+  const [touch] = useState(() => givenTouch ?? isTouchDevice());
+  // One throttle for both code screens, so going back and forth never re-enables a code early.
+  const [codesUntil, setCodesUntil] = useState<number | null>(null);
+  const codes = { codesUntil, onCodesThrottled: setCodesUntil };
   // Kept apart from the screen so the dead-step notice knows how enrolment was opened.
   const origin: StepOrigin = screen.kind === 'enrol' ? screen.origin : 'login';
 
@@ -83,6 +87,7 @@ export default function SignInStep({
           credentials={credentials}
           wait={wait}
           onSignedIn={onSignedIn}
+          {...codes}
           onCancel={onCancel}
           onDead={() => onEnded(deadNotice('login'))}
           onUseCode={() => setScreen({ kind: 'code', factors: screen.factors })}
@@ -96,6 +101,7 @@ export default function SignInStep({
           api={api}
           phase={recovering ? 'recovering' : 'active'}
           wait={wait}
+          {...codes}
           onEnrol={(remaining) =>
             setScreen({
               kind: 'enrol',

@@ -30,11 +30,15 @@ export function totpAt(secret: string, step: number): string {
 
 const lastUsed = new Map<string, number>();
 
-/** A code the API will accept now: the earliest window step after the last one this run sent. */
+/**
+ * A code the API will accept now: the earliest step from the current one after the last one this
+ * run sent. Never the previous step: one picked late in its period would reach the server outside
+ * its window (t-1..t+1). The current step and the next stay valid for at least a whole period.
+ */
 export async function nextTotp(secret: string): Promise<string> {
   for (;;) {
     const now = Math.floor(Date.now() / PERIOD_MS);
-    const step = Math.max(now - 1, (lastUsed.get(secret) ?? -1) + 1);
+    const step = Math.max(now, (lastUsed.get(secret) ?? -1) + 1);
     if (step <= now + 1) {
       lastUsed.set(secret, step);
       return totpAt(secret, step);

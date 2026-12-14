@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createBrowserHistory, isAppPath } from './router.ts';
+import { createBrowserHistory, holdBack, isAppPath } from './router.ts';
 
 describe('isAppPath', () => {
   it.each(['/', '/login', '/results/2', '/a?b=c'])('accepts %s', (path) => {
@@ -49,5 +49,78 @@ describe('createBrowserHistory', () => {
     const history = createBrowserHistory(window);
     expect(() => history.push('//evil.example')).toThrow('Navigation outside the app');
     expect(() => history.replace('https://evil.example')).toThrow('Navigation outside the app');
+  });
+});
+
+describe('holdBack (T0.7b)', () => {
+  const popped = () =>
+    new Promise<void>((resolve) =>
+      window.addEventListener('popstate', () => resolve(), { once: true }),
+    );
+
+  it('keeps the page through back, then removes its entry on release', async () => {
+    window.history.replaceState(null, '', '/settings');
+    const start = window.history.length;
+    const release = holdBack(window);
+    expect(window.history.length).toBe(start + 1);
+    const back = popped();
+    window.history.back();
+    await back;
+    // The guard put itself back: still on the page, with the guard entry on top.
+    expect(window.location.pathname).toBe('/settings');
+    expect(window.history.state).toEqual({ 'dar.held': true });
+    const releasing = popped();
+    release();
+    await releasing;
+    expect(window.history.state).toBeNull();
+    expect(window.location.pathname).toBe('/settings');
+    release(); // A second release does nothing.
+  });
+
+  it('reuses a guard entry still on top, so a quick release and hold leaves one entry', async () => {
+    // A browser runs back later, as a task (jsdom runs it at once): a fake history with that timing.
+    const entries: unknown[] = [null];
+    let index = 0;
+    const listeners = new Set<() => void>();
+    const win = {
+      location: { pathname: '/settings', search: '' },
+      history: {
+        get state() {
+          return entries[index];
+        },
+        pushState(state: unknown) {
+          entries.splice(index + 1, entries.length, state);
+          index += 1;
+        },
+        back() {
+          setTimeout(() => {
+            index = Math.max(0, index - 1);
+            for (const listener of listeners) listener();
+          });
+        },
+      },
+      addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    } as unknown as Window;
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+    // StrictMode: the first mount's release, then the second mount's hold before the back runs.
+    holdBack(win)();
+    const release = holdBack(win);
+    await settle();
+    expect(entries.slice(0, index + 1)).toEqual([null, { 'dar.held': true }]);
+    release();
+    await settle();
+    expect(index).toBe(0);
+  });
+
+  it('does not hold a navigation made by the app', () => {
+    window.history.replaceState(null, '', '/settings');
+    const history = createBrowserHistory(window);
+    const release = holdBack(window);
+    history.push('/');
+    expect(history.path()).toBe('/');
+    release(); // Off the guard entry: nothing to remove.
+    expect(window.location.pathname).toBe('/');
   });
 });

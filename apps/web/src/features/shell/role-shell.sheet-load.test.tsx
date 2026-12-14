@@ -4,6 +4,7 @@ import type { CurrentUser } from '../../platform/api/client.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { RouterProvider } from '../../platform/router/react.tsx';
 import ParentLayout from '../../roles/parent/layout.tsx';
+import { fakeApi } from '../../testing/api.ts';
 import { fakeInstall } from '../../testing/install.ts';
 import { createMemoryHistory } from '../../testing/memory-history.ts';
 
@@ -32,6 +33,7 @@ function show(onChunkFailure: () => boolean) {
     <RouterProvider history={createMemoryHistory('/')}>
       <ParentLayout
         user={USER}
+        api={fakeApi()}
         onSignOut={() => new Promise(() => undefined)}
         onSwitchRole={() => new Promise(() => undefined)}
         onLoaded={() => undefined}

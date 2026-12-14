@@ -1,5 +1,6 @@
 // What the second-factor screens share (T0.7b): the API calls they make, how a dead step is
 // recognised, and where an enrolment came from, which decides the dead-step notice (design §4).
+import { useCallback, useEffect, useRef } from 'react';
 import type { ApiFailure } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 
@@ -29,3 +30,21 @@ export const deadNotice = (origin: StepOrigin): string =>
 /** A verify step that offers only a code is in phase `recovering` (design 4.1 C). */
 export const isRecovering = (factors: readonly Factor[]): boolean =>
   factors.length > 0 && factors.every((factor) => factor === 'code');
+
+/**
+ * A signal for this screen's passkey ceremony, aborted when the screen goes away (a cancel or a
+ * dead step), so the browser closes its sheet and no late result is posted (P2 review). Under
+ * StrictMode the first mount's controller is aborted and a fresh one made.
+ */
+export function useUnmountSignal(): () => AbortSignal {
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const own = new AbortController();
+    controller.current = own;
+    return () => own.abort();
+  }, []);
+  return useCallback(() => {
+    controller.current ??= new AbortController();
+    return controller.current.signal;
+  }, []);
+}

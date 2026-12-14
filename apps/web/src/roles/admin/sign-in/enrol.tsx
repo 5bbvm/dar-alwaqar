@@ -17,9 +17,10 @@ import { Button } from '../../../ui/button.tsx';
 import { Icon } from '../../../ui/icon.tsx';
 import { Check, KeyRound } from '../../../ui/icons.ts';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
+import { Sheet } from '../../../ui/sheet.tsx';
 import { EnrolApp } from './enrol-app.tsx';
 import type { EnrolFactor, StepApi, StepOrigin } from './step-flow.ts';
-import { isDeadStep } from './step-flow.ts';
+import { isDeadStep, useUnmountSignal } from './step-flow.ts';
 import { StepFooter, StepFrame } from './step-frame.tsx';
 import { type CredentialsApi, createPasskey } from './webauthn/ceremony.ts';
 
@@ -52,6 +53,11 @@ export function Enrol({
   const [remaining, setRemaining] = useState<readonly EnrolFactor[]>(initial);
   const [status, setStatus] = useState<string | undefined>();
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  // The browser claimed a passkey of this step is already registered here (a lost answer). The claim
+  // is believed once, and only while the app is still owed: its confirmation then settles it. A
+  // passkey still owed after that refutes the claim, so a second claim is an error, never a loop
+  // that would stage a new app secret over the confirmed one (P2 review).
+  const [claimedStaged, setClaimedStaged] = useState(false);
   const intro = origin === 'login' ? strings.mfa.enrolIntroFirst : strings.mfa.enrolIntroAfterCode;
 
   const progress = (data: EnrolProgress, done: EnrolFactor): void => {
@@ -70,22 +76,35 @@ export function Enrol({
     else onCancel();
   };
 
-  const footer = confirmingCancel ? (
-    <div className="flex flex-col gap-2">
-      <InlineAlert tone="info">{strings.mfa.cancelEnrolPrompt}</InlineAlert>
-      <Button block onClick={onCancel}>
-        {strings.mfa.cancelEnrol}
-      </Button>
-      <Button block variant="secondary" onClick={() => setConfirmingCancel(false)}>
-        {strings.mfa.keepEnrolling}
-      </Button>
-    </div>
-  ) : (
-    <StepFooter>
-      <Button variant="quiet" onClick={cancel}>
-        {strings.mfa.cancel}
-      </Button>
-    </StepFooter>
+  // The confirmation is a small sheet (design 4.3): it takes focus, and closing it keeps enrolling.
+  const footer = (
+    <>
+      <StepFooter>
+        <Button variant="quiet" onClick={cancel}>
+          {strings.mfa.cancel}
+        </Button>
+      </StepFooter>
+      {confirmingCancel ? (
+        <Sheet title={strings.mfa.cancelEnrol} onClose={() => setConfirmingCancel(false)}>
+          <p>{strings.mfa.cancelEnrolPrompt}</p>
+          <div className="flex flex-col gap-2">
+            <Button
+              block
+              variant="danger"
+              onClick={() => {
+                setConfirmingCancel(false);
+                onCancel();
+              }}
+            >
+              {strings.mfa.cancelEnrol}
+            </Button>
+            <Button block variant="secondary" onClick={() => setConfirmingCancel(false)}>
+              {strings.mfa.keepEnrolling}
+            </Button>
+          </div>
+        </Sheet>
+      ) : null}
+    </>
   );
 
   if (credentials === undefined) {
@@ -98,7 +117,10 @@ export function Enrol({
     );
   }
 
-  const current: EnrolFactor = remaining.includes('passkey') ? 'passkey' : 'totp';
+  // The app step shows only while the app is owed, so its secret is never staged again needlessly.
+  const current: EnrolFactor =
+    remaining.includes('totp') && !remaining.includes('passkey') ? 'totp' : 'passkey';
+  const mayClaimStaged = remaining.includes('totp') && !claimedStaged;
 
   return (
     <StepFrame title={strings.mfa.enrolTitle} intro={intro}>
@@ -112,12 +134,16 @@ export function Enrol({
           credentials={credentials}
           wait={wait}
           onDone={(data) => progress(data, 'passkey')}
-          onStaged={() => {
-            // The browser says this step already registered a passkey here (a lost answer): go on.
-            // If it was not in fact staged, the app's confirmation answers `remaining: [passkey]`.
-            setRemaining(remaining.filter((factor) => factor !== 'passkey'));
-            setStatus(strings.mfa.passkeyRegisteredHere);
-          }}
+          onStaged={
+            mayClaimStaged
+              ? () => {
+                  // If it was not in fact staged, the app's confirmation answers `remaining: [passkey]`.
+                  setClaimedStaged(true);
+                  setRemaining(remaining.filter((factor) => factor !== 'passkey'));
+                  setStatus(strings.mfa.passkeyRegisteredHere);
+                }
+              : undefined
+          }
           onDead={onDead}
         />
       ) : (
@@ -158,7 +184,7 @@ function StepIndicator({
                 done
                   ? 'border-primary bg-primary text-primary-ink'
                   : active
-                    ? 'border-accent bg-accent text-primary-ink'
+                    ? 'border-accent bg-surface-raised text-ink'
                     : 'border-line-strong'
               }`}
             >
@@ -186,12 +212,14 @@ function EnrolPasskey({
   readonly credentials: CredentialsApi;
   readonly wait: Wait;
   readonly onDone: (data: EnrolProgress) => void;
-  readonly onStaged: () => void;
+  /** Undefined: a registered-here answer is not believed, and shows the creation error. */
+  readonly onStaged: (() => void) | undefined;
   readonly onDead: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<FormError>(null);
   const countdown = useCountdown();
+  const signal = useUnmountSignal();
 
   const fail = (failure: Parameters<typeof isDeadStep>[0]): void => {
     if (isDeadStep(failure)) {
@@ -219,10 +247,10 @@ function EnrolPasskey({
       fail(options.failure);
       return;
     }
-    const ceremony = await createPasskey(credentials, options.data);
+    const ceremony = await createPasskey(credentials, options.data, signal());
     if (!ceremony.ok) {
       setBusy(false);
-      if (ceremony.reason === 'exists') onStaged();
+      if (ceremony.reason === 'exists' && onStaged !== undefined) onStaged();
       else {
         setError({
           kind: 'message',

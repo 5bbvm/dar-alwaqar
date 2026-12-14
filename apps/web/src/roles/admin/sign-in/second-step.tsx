@@ -19,7 +19,7 @@ import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import { APP_CODE_LENGTH, isAppCode, normaliseAppCode } from './codes.ts';
 import type { Factor, StepApi, StepEvents } from './step-flow.ts';
-import { isDeadStep } from './step-flow.ts';
+import { isDeadStep, useUnmountSignal } from './step-flow.ts';
 import { StepFooter, StepFrame } from './step-frame.tsx';
 import { type CredentialsApi, getPasskey } from './webauthn/ceremony.ts';
 
@@ -31,6 +31,9 @@ export interface SecondStepProps extends Pick<StepEvents, 'onSignedIn' | 'onCanc
   readonly wait: Wait;
   readonly onDead: () => void;
   readonly onUseCode: () => void;
+  /** The codes' throttle, shared by the app code and the recovery code (design 4.1 B4). */
+  readonly codesUntil: number | null;
+  readonly onCodesThrottled: (until: number) => void;
 }
 
 export function SecondStep({
@@ -38,6 +41,8 @@ export function SecondStep({
   factors,
   credentials,
   wait,
+  codesUntil,
+  onCodesThrottled,
   onSignedIn,
   onCancel,
   onDead,
@@ -48,11 +53,14 @@ export function SecondStep({
   const offersCode = factors.includes('code');
 
   const [code, setCode] = useState('');
-  const [codeError, setCodeError] = useState<FormError>(null);
+  const [codeError, setCodeError] = useState<FormError>(() =>
+    codesUntil !== null && codesUntil > Date.now() ? { kind: 'throttled' } : null,
+  );
   const [passkeyError, setPasskeyError] = useState<FormError>(null);
   const [busy, setBusy] = useState<'passkey' | 'totp' | null>(null);
-  const codeWait = useCountdown();
+  const codeWait = useCountdown(Date.now, codesUntil);
   const passkeyWait = useCountdown();
+  const signal = useUnmountSignal();
   const codeRef = useRef<HTMLInputElement>(null);
 
   const signInWithPasskey = async (): Promise<void> => {
@@ -67,7 +75,7 @@ export function SecondStep({
       failPasskey(options.failure);
       return;
     }
-    const ceremony = await getPasskey(credentials, options.data);
+    const ceremony = await getPasskey(credentials, options.data, signal());
     if (!ceremony.ok) {
       setBusy(null);
       setPasskeyError({
@@ -130,7 +138,7 @@ export function SecondStep({
       return;
     }
     const error = genericFailure(failure);
-    if (error?.kind === 'throttled') codeWait.start(throttleSeconds(failure));
+    if (error?.kind === 'throttled') onCodesThrottled(codeWait.start(throttleSeconds(failure)));
     setCodeError(error);
   };
 

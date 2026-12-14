@@ -60,10 +60,17 @@ export const throttleSeconds = (failure: ApiFailure): number =>
  * announced once (design V2); starting a new countdown or `reset` clears it. The time left is read
  * from the clock on every tick and when the page becomes visible again, never counted down, so a
  * hidden tab's throttled timers cannot make it drift (T0.7b: waits of up to an hour).
+ *
+ * `resume` continues a deadline another screen started (T0.7b: one throttle for the app code and
+ * the recovery code, design 4.1 B4); `start` returns its deadline so the owner can keep it.
  */
-export function useCountdown(now: () => number = Date.now) {
-  const [deadline, setDeadline] = useState<number | null>(null);
-  const [remaining, setRemaining] = useState(0);
+export function useCountdown(now: () => number = Date.now, resume: number | null = null) {
+  const [deadline, setDeadline] = useState<number | null>(() =>
+    resume !== null && resume > now() ? resume : null,
+  );
+  const [remaining, setRemaining] = useState(() =>
+    resume !== null && resume > now() ? Math.ceil((resume - now()) / 1000) : 0,
+  );
   const [over, setOver] = useState(false);
   useEffect(() => {
     if (deadline === null) return;
@@ -85,11 +92,13 @@ export function useCountdown(now: () => number = Date.now) {
   return {
     remaining,
     over,
-    start: (seconds: number) => {
+    start: (seconds: number): number => {
       const whole = Math.max(1, Math.ceil(seconds));
+      const until = now() + whole * 1000;
       setOver(false);
       setRemaining(whole);
-      setDeadline(now() + whole * 1000);
+      setDeadline(until);
+      return until;
     },
     reset: () => setOver(false),
   };

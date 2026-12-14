@@ -1,7 +1,9 @@
 // The authenticator-app QR code (T0.7b, design 4.3): the library computes the module matrix, and the
 // code is drawn here as one SVG path through React. No markup string, no image or data: URL, so the
 // CSP and Trusted Types are untouched (design §7). Dark on white with a 4-module quiet zone.
+
 import { correction, generate } from 'lean-qr';
+import { useMemo } from 'react';
 
 export const QUIET_ZONE = 4;
 
@@ -24,8 +26,12 @@ export function qrPath(size: number, dark: (x: number, y: number) => boolean): s
 }
 
 export function QrCode({ value, label }: { readonly value: string; readonly label: string }) {
-  const code = generate(value, { minCorrectionLevel: correction.M });
-  const extent = code.size + QUIET_ZONE * 2;
+  // Built once per value, not on every keystroke in the form beside it.
+  const { size, d } = useMemo(() => {
+    const code = generate(value, { minCorrectionLevel: correction.M });
+    return { size: code.size, d: qrPath(code.size, (x, y) => code.get(x, y)) };
+  }, [value]);
+  const extent = size + QUIET_ZONE * 2;
   return (
     <svg
       role="img"
@@ -37,7 +43,7 @@ export function QrCode({ value, label }: { readonly value: string; readonly labe
       className="block"
     >
       <rect width={extent} height={extent} fill="#ffffff" />
-      <path d={qrPath(code.size, (x, y) => code.get(x, y))} fill="#000000" />
+      <path d={d} fill="#000000" />
     </svg>
   );
 }

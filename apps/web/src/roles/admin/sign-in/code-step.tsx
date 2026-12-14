@@ -32,14 +32,29 @@ export interface CodeStepProps {
   readonly onCancel: () => void;
   /** Back to the verify screen; absent when the code is the only factor. */
   readonly onBack?: (() => void) | undefined;
+  /** The codes' throttle, shared by the app code and the recovery code (design 4.1 B4). */
+  readonly codesUntil: number | null;
+  readonly onCodesThrottled: (until: number) => void;
 }
 
-export function CodeStep({ api, phase, wait, onEnrol, onDead, onCancel, onBack }: CodeStepProps) {
+export function CodeStep({
+  api,
+  phase,
+  wait,
+  codesUntil,
+  onCodesThrottled,
+  onEnrol,
+  onDead,
+  onCancel,
+  onBack,
+}: CodeStepProps) {
   const [code, setCode] = useState('');
   const [fieldError, setFieldError] = useState<string | undefined>();
-  const [formError, setFormError] = useState<FormError>(null);
+  const [formError, setFormError] = useState<FormError>(() =>
+    codesUntil !== null && codesUntil > Date.now() ? { kind: 'throttled' } : null,
+  );
   const [busy, setBusy] = useState(false);
-  const countdown = useCountdown();
+  const countdown = useCountdown(Date.now, codesUntil);
   const fieldRef = useRef<HTMLInputElement>(null);
   const recovering = phase === 'recovering';
 
@@ -75,7 +90,7 @@ export function CodeStep({ api, phase, wait, onEnrol, onDead, onCancel, onBack }
       return;
     }
     const error = genericFailure(failure);
-    if (error?.kind === 'throttled') countdown.start(throttleSeconds(failure));
+    if (error?.kind === 'throttled') onCodesThrottled(countdown.start(throttleSeconds(failure)));
     setFormError(error);
   };
 

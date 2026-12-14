@@ -1,15 +1,23 @@
 // Fakes for the API in component tests. Every step call answers "offline" unless the test says
 // otherwise, so a screen that makes an unexpected call fails visibly, never silently succeeds.
+
+import type { Role } from '@dar-alwaqar/shared';
 import { vi } from 'vitest';
 import type {
+  AdminList,
+  Api,
   ApiResult,
   CurrentUser,
   EnrolProgress,
   EnrolStep,
+  LoginResult,
+  NoticePage,
+  NoticesSeen,
   PasskeyAssertionJson,
   PasskeyCreationOptionsJson,
   PasskeyRegistrationJson,
   PasskeyRequestOptionsJson,
+  PeerReset,
   TotpEnrolment,
 } from '../platform/api/client.ts';
 
@@ -138,4 +146,21 @@ export function fakeCredentials() {
       async (_options: CredentialRequestOptions): Promise<unknown> => assertedCredential(),
     ),
   };
+}
+
+/** A fake of the whole API for layout tests; every call answers offline until a test sets it. */
+export function fakeApi() {
+  return {
+    ...fakeStepApi(),
+    login: vi.fn(async (_code: string, _password: string) => offline<LoginResult>()),
+    logout: vi.fn(async () => offline<null>()),
+    me: vi.fn(async () => offline<CurrentUser>()),
+    changePassword: vi.fn(async (_password: string) => offline<CurrentUser>()),
+    reauth: vi.fn(async (_password: string) => offline<CurrentUser>()),
+    switchRole: vi.fn(async (_role: Role) => offline<CurrentUser>()),
+    admins: vi.fn(async () => offline<AdminList>()),
+    notices: vi.fn(async () => offline<NoticePage>()),
+    noticesSeen: vi.fn(async (_upToId: number) => offline<NoticesSeen>()),
+    peerReset: vi.fn(async (_personId: string) => offline<PeerReset>()),
+  } satisfies Api;
 }

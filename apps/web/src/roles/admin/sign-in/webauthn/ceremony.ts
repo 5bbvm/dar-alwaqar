@@ -88,13 +88,18 @@ async function run<T>(
   }
 }
 
+/** A ceremony can be aborted when its screen goes away (the step ended): the browser closes its sheet. */
+const withSignal = (signal: AbortSignal | undefined): { signal?: AbortSignal } =>
+  signal === undefined ? {} : { signal };
+
 /** Registers a passkey with the server's options. */
 export function createPasskey(
   credentials: CredentialsApi,
   options: PasskeyCreationOptionsJson,
+  signal?: AbortSignal,
 ): Promise<CeremonyResult<PasskeyRegistrationJson>> {
   return run(
-    () => credentials.create({ publicKey: creationOptions(options) }),
+    () => credentials.create({ publicKey: creationOptions(options), ...withSignal(signal) }),
     (credential: CreatedCredential) => registrationJson(credential),
   );
 }
@@ -103,9 +108,10 @@ export function createPasskey(
 export function getPasskey(
   credentials: CredentialsApi,
   options: PasskeyRequestOptionsJson,
+  signal?: AbortSignal,
 ): Promise<CeremonyResult<PasskeyAssertionJson>> {
   return run(
-    () => credentials.get({ publicKey: requestOptions(options) }),
+    () => credentials.get({ publicKey: requestOptions(options), ...withSignal(signal) }),
     (credential: AssertedCredential) => assertionJson(credential),
   );
 }

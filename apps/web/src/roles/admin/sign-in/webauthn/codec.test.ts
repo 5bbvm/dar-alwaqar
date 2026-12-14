@@ -67,6 +67,13 @@ describe('the options, passed through as sent (L3-7.1-s2, L3-7.2-s2)', () => {
       [...new TextEncoder().encode('cred')],
     ]);
     expect(options.excludeCredentials?.[0]).not.toHaveProperty('transports');
+    // Every member the server sent reaches the browser, and nothing else (P2 review).
+    expect(options.timeout).toBe(60000);
+    expect(list(options.challenge)).toEqual([...fromBase64Url(CREATION_OPTIONS.challenge)]);
+    expect(options.user.name).toBe('admin');
+    expect(options.user.displayName).toBe('admin');
+    expect(Object.keys(options).sort()).toEqual(Object.keys(CREATION_OPTIONS).sort());
+    expect(Object.keys(options.user).sort()).toEqual(Object.keys(CREATION_OPTIONS.user).sort());
   });
 });
 

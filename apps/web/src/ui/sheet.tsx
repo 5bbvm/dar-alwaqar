@@ -11,6 +11,7 @@ export function Sheet({
   title,
   onClose,
   busy = false,
+  dismissible = true,
   children,
 }: {
   readonly title: string;
@@ -18,13 +19,18 @@ export function Sheet({
   readonly onClose: () => void;
   /** While the sheet's action runs, it stays open, so the action's outcome is seen. */
   readonly busy?: boolean;
+  /**
+   * False: Esc, a backdrop tap and the close button do nothing, and the close button is not shown;
+   * only the sheet's own action closes it (T0.7b: a code shown once, design 4.7).
+   */
+  readonly dismissible?: boolean;
   readonly children: ReactNode;
 }) {
   return (
     <Dialog.Root
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open && !busy && dismissible) onClose();
       }}
     >
       <Dialog.Portal>
@@ -32,12 +38,14 @@ export function Sheet({
         <Dialog.Popup className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col gap-4 overflow-y-auto rounded-t-card bg-surface-raised px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-card outline-none lg:inset-x-auto lg:inset-y-0 lg:end-0 lg:max-h-none lg:w-96 lg:rounded-none">
           <div className="flex items-center justify-between gap-2">
             <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
-            <Dialog.Close
-              aria-label={strings.shell.close}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-card text-ink-muted"
-            >
-              <Icon icon={X} />
-            </Dialog.Close>
+            {dismissible ? (
+              <Dialog.Close
+                aria-label={strings.shell.close}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-card text-ink-muted"
+              >
+                <Icon icon={X} />
+              </Dialog.Close>
+            ) : null}
           </div>
           {children}
         </Dialog.Popup>

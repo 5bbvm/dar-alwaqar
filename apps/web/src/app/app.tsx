@@ -214,6 +214,7 @@ function RoleView({
       <Suspense fallback={<Skeleton />}>
         <Layout
           user={user}
+          api={services.api}
           onSignOut={() => signOut(services)}
           onSwitchRole={(next) => switchRole(services, next)}
           onLoaded={env.clearReloadMarker}
@@ -235,15 +236,30 @@ function StepView({
   const { env, api, wait } = services;
   const load = services.signInStep ?? loadSignInStep;
   const Step: ComponentType<SignInStepProps> = useMemo(() => lazy(load), [load]);
+  // A request or a passkey sheet still in flight when the step ended (a cancel, a dead step) must
+  // not act on a later state: each event applies only while this same step is current (P2 review).
+  const current = (): boolean => {
+    const now = services.session.get();
+    return now.status === 'step' && now.step === step;
+  };
+  const late = (): void => {
+    // A factor accepted after a cancel may have opened a session the user turned down: end it,
+    // unless the user has since moved on (a new login must not be signed out).
+    if (services.session.get().status === 'signedOut') void services.api.logout();
+  };
   return (
     <LayoutBoundary env={env}>
       <Suspense fallback={<Skeleton />}>
         <Step
           api={api}
           step={step}
-          onSignedIn={(user) => signedIn(services, user)}
-          onEnded={(notice) => void endStep(services, notice, false)}
-          onCancel={() => void endStep(services, undefined, true)}
+          onSignedIn={(user) => (current() ? signedIn(services, user) : late())}
+          onEnded={(notice) => {
+            if (current()) void endStep(services, notice, false);
+          }}
+          onCancel={() => {
+            if (current()) void endStep(services, undefined, true);
+          }}
           {...(wait === undefined ? {} : { wait })}
         />
       </Suspense>

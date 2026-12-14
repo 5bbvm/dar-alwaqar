@@ -2,7 +2,7 @@
 // only on «متابعة», so no redirect or update reload can take this screen away (finding 4). The
 // codes live in this component's state only: never stored, logged or put in the address; the
 // download is a file made in the page, whose object URL is released right after.
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { formatDate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Button } from '../../../ui/button.tsx';
@@ -42,16 +42,22 @@ export function RecoveryCodes({
     if (saved) return;
     const guard = (event: BeforeUnloadEvent): void => {
       event.preventDefault();
+      // Older engines ask only when a return value is set.
+      event.returnValue = '';
     };
     window.addEventListener('beforeunload', guard);
     return () => window.removeEventListener('beforeunload', guard);
   }, [saved]);
+  const listRef = useRef<HTMLOListElement>(null);
 
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(codes.join('\n'));
       setNote(strings.mfa.codesCopied);
     } catch {
+      // Clipboard refused: select the codes so they can be copied by hand (as the key, 4.3).
+      const list = listRef.current;
+      if (list !== null) window.getSelection()?.selectAllChildren(list);
       setNote(strings.mfa.copyCodesFailed);
     }
   };
@@ -71,7 +77,7 @@ export function RecoveryCodes({
   return (
     <StepFrame title={strings.mfa.codesTitle} intro={strings.mfa.codesLead}>
       <p className="print:hidden">{strings.mfa.codesBody}</p>
-      <ol className="grid gap-2 lg:grid-cols-2">
+      <ol ref={listRef} className="grid gap-2 lg:grid-cols-2">
         {codes.map((code, index) => (
           <li
             key={code}

@@ -82,6 +82,7 @@ export const strings = {
     navigation: 'التنقّل', // The tab bar's and the rail's name
     notifications: 'الإشعارات', // The bell's name
     notificationsEmpty: 'ستظهر هنا الإشعارات.',
+    newNotifications: 'توجد إشعارات جديدة', // The bell's dot, for screen readers (T0.7b)
     account: 'الحساب', // The avatar's name and the account sheet's title
     changeRole: 'تبديل الدور', // The role chip's name, before the current role
     switchTo: 'التبديل إلى',
@@ -243,6 +244,50 @@ export const strings = {
     printCodes: 'طباعة',
     savedCodes: 'حفظت الرموز في مكان آمن',
     codesFileTitle: 'دار الوقار — رموز الاسترداد',
+  },
+  // The signed-in admin's security screens (T0.7b design 4.6, 4.7).
+  admin: {
+    you: 'أنت',
+    userAccount: 'حساب مستخدم', // A subject who is not an admin, until T1.3
+    system: 'النظام', // A notice with no actor
+    noticesTitle: 'التنبيهات الأمنية',
+    noticesEmpty: 'لا توجد تنبيهات أمنية جديدة.',
+    noticesMore: 'توجد تنبيهات أخرى',
+    markAllSeen: 'تعليم الكل كمقروء',
+    noticeAccount: (name: string) => `الحساب: ${name}`,
+    noticeBy: (name: string) => `بواسطة: ${name}`,
+    noticeTitles: {
+      'account.failure_pattern': 'محاولات دخول خاطئة متكررة',
+      'mfa.failure_pattern': 'محاولات تحقق خاطئة متكررة',
+      'mfa.login_totp': 'دخول برمز تطبيق المصادقة',
+      'mfa.enrolled': 'تفعيل التحقق بخطوتين',
+      'mfa.recovery_used': 'استخدام رمز استرداد',
+      'mfa.reset_by_peer': 'إعادة ضبط التحقق بخطوتين',
+      'mfa.break_glass': 'إعادة ضبط من مسؤول النظام',
+    },
+    enrolmentCodeUsed: 'استخدام رمز إعداد',
+    unreadableTitle: 'تنبيه أمني',
+    unreadableDetail: 'تعذّر عرض التفاصيل.',
+    failures: (count: number) => `عدد المحاولات: ${count} خلال 24 ساعة`,
+    failuresFactor: { totp: 'رمز التطبيق', code: 'رموز الاسترداد' },
+    codesRemaining: (remaining: number) => `رموز الاسترداد المتبقية: ${remaining} من 10`,
+    securityTitle: 'أمان حسابات الإدارة',
+    noOtherAdmins:
+      'لا يوجد حساب إدارة آخر. إعادة الضبط تتطلب حساب إدارة آخر؛ في حالة الطوارئ يتولاها مسؤول النظام.',
+    reset: 'إعادة ضبط التحقق بخطوتين',
+    resetLead: 'سيؤدي ذلك فوراً إلى:',
+    resetSessions: (name: string) => `إنهاء جلسات ${name} المفتوحة`,
+    resetFactors: 'إلغاء مفتاح المرور وتطبيق المصادقة ورموز الاسترداد',
+    resetCode: 'إصدار رمز إعداد صالح لمدة 72 ساعة',
+    handover: 'يُسلَّم الرمز شخصياً بعد التأكد من هوية صاحبه، ولا يُرسَل برسالة أو بريد إلكتروني.',
+    resetConfirm: 'تأكيد إعادة الضبط',
+    currentPassword: 'كلمة المرور الحالية',
+    wrongPassword: 'كلمة المرور غير صحيحة.',
+    continue: 'متابعة',
+    resultTitle: 'رمز الإعداد',
+    validUntil: (when: string) => `صالح حتى ${when}`,
+    done: 'تم',
+    resetGone: 'تعذّرت إعادة الضبط: الحساب لم يعد حساب إدارة نشطاً.',
   },
   roles: {
     // Neutral labels for the role chip and the role sheet.

@@ -102,6 +102,10 @@ function setup({
     enrolTotpConfirm: vi.fn(async () => offline<never>()),
     enrolPasskeyOptions: vi.fn(async () => offline<never>()),
     enrolPasskey: vi.fn(async () => offline<never>()),
+    admins: vi.fn(async () => offline<never>()),
+    notices: vi.fn(async () => offline<never>()),
+    noticesSeen: vi.fn(async () => offline<never>()),
+    peerReset: vi.fn(async () => offline<never>()),
   } satisfies Api;
   const env = {
     replace: vi.fn(),
@@ -584,6 +588,23 @@ describe('the admin second-factor step (T0.7b)', () => {
     expect(screen.getByRole('heading', { name: strings.login.title })).toBeTruthy();
     expect(api.logout).toHaveBeenCalledOnce();
     expect(pwa.forgetRoleChunks).toHaveBeenCalledOnce();
+  });
+
+  it('ignores a step event that arrives after «إلغاء», and ends a session it opened late', async () => {
+    const { api, session, env } = await openStep();
+    await screen.findByRole('heading', { name: 'step:verify' });
+    const late = stepProps;
+    await act(async () => late?.onCancel());
+    expect(api.logout).toHaveBeenCalledOnce();
+    // A dead-step answer from the cancelled flow changes nothing.
+    await act(async () => late?.onEnded(strings.mfa.dead));
+    expect(session.get()).toEqual({ status: 'signedOut', notice: undefined });
+    // A factor the server accepted after the cancel: no layout, and that session is ended.
+    await act(async () => late?.onSignedIn(ADMIN_USER));
+    expect(session.get().status).toBe('signedOut');
+    expect(screen.getByRole('heading', { name: strings.login.title })).toBeTruthy();
+    expect(env.rememberRole).not.toHaveBeenCalled();
+    expect(api.logout).toHaveBeenCalledTimes(2);
   });
 
   it('when the step dies, shows its notice without calling the server', async () => {

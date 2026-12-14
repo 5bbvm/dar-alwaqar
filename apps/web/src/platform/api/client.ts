@@ -22,6 +22,13 @@ export type PasskeyAssertionJson = components['schemas']['PasskeyAssertionReques
 export type PasskeyRegistrationJson =
   components['schemas']['PasskeyRegistrationRequest']['credential'];
 
+// The signed-in admin's security screens (T0.7b).
+export type AdminList = components['schemas']['AdminList'];
+export type NoticePage = components['schemas']['SecurityNoticePage'];
+export type SecurityNotice = NoticePage['notices'][number];
+export type PeerReset = components['schemas']['MfaPeerReset'];
+export type NoticesSeen = components['schemas']['SecurityNoticesSeen'];
+
 export type ApiFailure =
   | {
       readonly kind: 'problem';
@@ -94,6 +101,11 @@ export interface Api {
   readonly enrolTotpConfirm: (code: string) => Promise<ApiResult<EnrolProgress>>;
   readonly enrolPasskeyOptions: () => Promise<ApiResult<PasskeyCreationOptionsJson>>;
   readonly enrolPasskey: (credential: PasskeyRegistrationJson) => Promise<ApiResult<EnrolProgress>>;
+  // The signed-in admin's security screens (T0.7b): ordinary session calls.
+  readonly admins: () => Promise<ApiResult<AdminList>>;
+  readonly notices: () => Promise<ApiResult<NoticePage>>;
+  readonly noticesSeen: (upToId: number) => Promise<ApiResult<NoticesSeen>>;
+  readonly peerReset: (personId: string) => Promise<ApiResult<PeerReset>>;
 }
 
 export function createApi(
@@ -191,5 +203,17 @@ export function createApi(
       call(() => client.POST('/api/auth/reauth', { ...init(), body: { password } }), user),
     switchRole: (role) =>
       call(() => client.POST('/api/auth/role', { ...init(), body: { role } }), user),
+    admins: () => call(() => client.GET('/api/admin/admins', init()), body<AdminList>()),
+    notices: () => call(() => client.GET('/api/admin/notices', init()), body<NoticePage>()),
+    noticesSeen: (upToId) =>
+      call(
+        () => client.POST('/api/admin/notices/seen', { ...init(), body: { upToId } }),
+        body<NoticesSeen>(),
+      ),
+    peerReset: (personId) =>
+      call(
+        () => client.POST('/api/admin/mfa/reset', { ...init(), body: { personId } }),
+        body<PeerReset>(),
+      ),
   };
 }

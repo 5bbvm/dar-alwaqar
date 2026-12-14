@@ -28,6 +28,9 @@ type Secret =
   | { readonly state: 'ready'; readonly enrolment: TotpEnrolment }
   | { readonly state: 'failed'; readonly error: FormError };
 
+/** The app link opens only an authenticator URI (defence in depth: the server sends only these). */
+const OTPAUTH_PREFIX = 'otpauth://totp/';
+
 export function EnrolApp({
   api,
   touch,
@@ -165,7 +168,7 @@ function AppSetup({
       <div className="flex justify-center rounded-card border border-line bg-surface-raised p-2">
         <QrCode value={enrolment.uri} label={strings.mfa.qrLabel} />
       </div>
-      {touch ? (
+      {touch && enrolment.uri.startsWith(OTPAUTH_PREFIX) ? (
         <a
           href={enrolment.uri}
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-card border border-line-strong bg-surface-raised px-5 font-semibold text-ink"

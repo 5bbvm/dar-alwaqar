@@ -2,6 +2,9 @@
 import { type Destination, RoleShell } from '../../features/shell/role-shell.tsx';
 import type { RoleLayoutProps } from '../../features/shell/types.ts';
 import { strings } from '../../platform/i18n/strings.ts';
+import { useAdmins, useNotices } from './admin-data.ts';
+import { NoticesPanel } from './notices.tsx';
+import { SecuritySettings } from './security-settings.tsx';
 
 const DESTINATIONS: readonly Destination[] = [
   { path: '/', label: strings.tabs.home, icon: 'home', empty: strings.empty.adminHome },
@@ -34,5 +37,37 @@ const DESTINATIONS: readonly Destination[] = [
 ];
 
 export default function AdminLayout(props: RoleLayoutProps) {
-  return <RoleShell {...props} destinations={DESTINATIONS} wide="rail" phoneTabs={3} />;
+  const { api, user, onChunkFailure } = props;
+  // One copy of the security data for the bell, the notices page and the settings (T0.7b).
+  const { admins, reloadAdmins } = useAdmins(api);
+  const notices = useNotices(api);
+  return (
+    <RoleShell
+      {...props}
+      destinations={DESTINATIONS}
+      wide="rail"
+      phoneTabs={3}
+      inbox={{
+        unseen: notices.unseen,
+        content: (
+          <NoticesPanel
+            state={notices}
+            admins={admins}
+            reloadAdmins={reloadAdmins}
+            selfId={user.personId}
+          />
+        ),
+      }}
+      pages={{
+        '/settings': (
+          <SecuritySettings
+            api={api}
+            admins={admins}
+            reloadAdmins={reloadAdmins}
+            onChunkFailure={onChunkFailure}
+          />
+        ),
+      }}
+    />
+  );
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatCountdown,
   formatDate,
+  formatDateTime,
   formatNumber,
   LOGIN_CODE_PATTERN,
   normaliseLoginCode,
@@ -46,6 +47,17 @@ describe('digits and formats', () => {
     expect(date).toContain('10');
     expect(date).toContain('2026');
     expect(date).not.toMatch(/[\u0660-\u0669]/);
+  });
+
+  it('formats a date and a 24-hour time in the centre timezone (T0.7b)', () => {
+    // 06:14Z is 09:14 in Amman; the afternoon stays on a 24-hour clock.
+    const morning = formatDateTime(new Date('2026-12-11T06:14:00Z'));
+    expect(morning).toContain('11');
+    expect(morning).toContain('12');
+    expect(morning).toContain('2026');
+    expect(morning).toContain('09:14');
+    expect(formatDateTime(new Date('2026-12-11T14:05:00Z'))).toContain('17:05');
+    expect(morning).not.toMatch(/[\u0660-\u0669]/);
   });
 
   it('formats a countdown as m:ss and never below zero', () => {

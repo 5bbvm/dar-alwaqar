@@ -33,6 +33,15 @@ export const formatNumber = (value: number): string => numberFormat.format(value
 const dateFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'long', timeZone: TIMEZONE });
 export const formatDate = (value: Date): string => dateFormat.format(value);
 
+const dateTimeFormat = new Intl.DateTimeFormat(LOCALE, {
+  dateStyle: 'short',
+  timeStyle: 'short',
+  hourCycle: 'h23',
+  timeZone: TIMEZONE,
+});
+/** A date and a 24-hour time in the centre's timezone, e.g. 11‏/12‏/2026، 09:14 (T0.7b 4.6). */
+export const formatDateTime = (value: Date): string => dateTimeFormat.format(value);
+
 /** A countdown as m:ss, or h:mm:ss from one hour (shown in an LTR span, design V2; T0.7b). */
 export function formatCountdown(totalSeconds: number): string {
   const seconds = Math.max(0, Math.ceil(totalSeconds));

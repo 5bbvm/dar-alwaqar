@@ -12,7 +12,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
     'border border-line-strong bg-surface-raised text-ink active:bg-surface aria-disabled:text-ink-muted',
   quiet: 'text-primary underline-offset-4 hover:underline aria-disabled:text-ink-muted',
   danger:
-    'bg-danger text-primary-ink active:brightness-90 aria-disabled:opacity-70 aria-disabled:active:brightness-100',
+    'bg-danger text-primary-ink active:brightness-90 aria-disabled:bg-ink-muted aria-disabled:active:brightness-100',
 };
 
 export interface ButtonProps

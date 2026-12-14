@@ -7,6 +7,7 @@ import {
   type ReactNode,
   Suspense,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -214,6 +215,7 @@ export function RoleShell({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const accountRef = useRef<HTMLButtonElement>(null);
   const roleRef = useRef<HTMLButtonElement>(null);
+  const unseenId = useId();
   const [sheet, setSheet] = useState<'account' | 'role' | null>(null);
   const [attempt, setAttempt] = useState(0);
   const sheets = useSheets(attempt);
@@ -335,6 +337,8 @@ export function RoleShell({
             <Link
               to={INBOX_PATH}
               aria-label={strings.shell.notifications}
+              // The dot's words are the link's description: aria-label hides its contents (P3 review).
+              aria-describedby={inbox?.unseen ? unseenId : undefined}
               aria-current={path === INBOX_PATH ? 'page' : undefined}
               className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-ink-muted aria-[current=page]:text-primary"
             >
@@ -345,7 +349,9 @@ export function RoleShell({
                     aria-hidden="true"
                     className="absolute top-2 end-2 size-2.5 rounded-full bg-danger ring-2 ring-surface-raised"
                   />
-                  <span className="sr-only">{strings.shell.newNotifications}</span>
+                  <span id={unseenId} className="sr-only">
+                    {strings.shell.newNotifications}
+                  </span>
                 </>
               ) : null}
             </Link>

@@ -72,6 +72,13 @@ test('a parent never loads admin code, even after an admin role hint (S9)', asyn
     .filter(([, ids]) => ids.some((id) => id.startsWith('src/roles/admin/')))
     .map(([file]) => `/${file}`);
   expect(adminFiles.length).toBeGreaterThan(0);
+  // The admin sign-in step and the reset sheet are their own chunks, and admin code too (T0.7b).
+  for (const lazy of ['src/roles/admin/sign-in/entry.tsx', 'src/roles/admin/reset-sheet.tsx']) {
+    expect(
+      Object.values(modules).some((ids) => ids.includes(lazy)),
+      lazy,
+    ).toBe(true);
+  }
 
   const requested: string[] = [];
   // The whole context: a request the service worker makes counts too.

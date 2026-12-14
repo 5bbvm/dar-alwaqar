@@ -37,6 +37,8 @@ const PAIRS: ReadonlyArray<readonly [string, string, number]> = [
   ['danger', 'surface-raised', TEXT],
   // The danger button's label (T0.7b design 4.7).
   ['primary-ink', 'danger', TEXT],
+  // A busy or disabled danger button (P3 review).
+  ['primary-ink', 'ink-muted', TEXT],
   ['placeholder', 'surface-raised', TEXT],
   ['line-strong', 'surface', UI],
   ['line-strong', 'surface-raised', UI],

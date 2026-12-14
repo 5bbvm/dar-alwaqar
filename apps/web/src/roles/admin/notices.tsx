@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import type { AdminList, SecurityNotice } from '../../platform/api/client.ts';
-import { formatDateTime } from '../../platform/i18n/format.ts';
+import { formatDateTime, isolate } from '../../platform/i18n/format.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { Button } from '../../ui/button.tsx';
 import { EmptyState } from '../../ui/empty-state.tsx';
@@ -62,7 +62,10 @@ export function describeNotice(
             detail: strings.admin.codesRemaining(notice.details.remaining),
           };
     case 'mfa.reset_by_peer':
-      return { title: titles[notice.action], detail: strings.admin.noticeBy(name(notice.actorId)) };
+      return {
+        title: titles[notice.action],
+        detail: strings.admin.noticeBy(isolate(name(notice.actorId))),
+      };
     default:
       return { title: titles[notice.action], detail: null };
   }
@@ -116,7 +119,12 @@ export function NoticesPanel({
   }
   const list = notices.data.notices;
   if (list.length === 0) {
-    return <EmptyState icon={ShieldCheck}>{strings.admin.noticesEmpty}</EmptyState>;
+    // A status, so marking everything seen is announced when the list gives way to this (§6).
+    return (
+      <div role="status">
+        <EmptyState icon={ShieldCheck}>{strings.admin.noticesEmpty}</EmptyState>
+      </div>
+    );
   }
   const name = (id: string | null) => personName(id, selfId, admins.data.admins);
 
@@ -146,7 +154,7 @@ export function NoticesPanel({
               <div className="flex min-w-0 flex-col gap-0.5">
                 <p className="font-semibold">{title}</p>
                 <p className="text-sm">
-                  <bdi>{strings.admin.noticeAccount(name(notice.subjectId))}</bdi>
+                  {strings.admin.noticeAccount(isolate(name(notice.subjectId)))}
                 </p>
                 {detail === null ? null : <p className="text-sm text-ink-muted">{detail}</p>}
                 <p className="text-sm text-ink-muted">

@@ -77,6 +77,31 @@ export function evaluateRole(
   };
 }
 
+/** A path through a lazy chunk (T0.7b: the admin sign-in step): the entry plus that chunk. */
+export interface PathBudget {
+  readonly name: string;
+  /** The lazy chunk's manifest key, such as `src/roles/admin/sign-in/entry.tsx`. */
+  readonly chunk: string;
+  readonly maxBytes: number;
+}
+
+export function evaluatePath(
+  manifest: Manifest,
+  entryKey: string,
+  budget: PathBudget,
+  readFile: (file: string) => Uint8Array,
+): BudgetResult {
+  const files = roleFiles(manifest, entryKey, budget.chunk);
+  const gzipBytes = files.reduce((total, file) => total + gzipSize(readFile(file)), 0);
+  return {
+    entry: `path ${budget.name}`,
+    files,
+    gzipBytes,
+    maxBytes: budget.maxBytes,
+    ok: gzipBytes <= budget.maxBytes,
+  };
+}
+
 /** Every JavaScript chunk that is not part of the entry's first load: each is held to a cap. */
 export function lazyJsFiles(manifest: Manifest, entryKey: string): string[] {
   const initial = new Set(initialJsFiles(manifest, entryKey));
@@ -179,4 +204,38 @@ export function evaluateWorkerBundle(
   if (counted.length === 0) throw new Error(`${label}: the bundle has no code files.`);
   const gzipBytes = counted.reduce((total, file) => total + gzipSize(readFile(file)), 0);
   return { entry: label, files: counted, gzipBytes, maxBytes, ok: gzipBytes <= maxBytes };
+}
+
+/** A library that must live in one chunk only (T0.7b: the QR library in the admin sign-in chunk). */
+export interface Placement {
+  readonly package: string;
+  /** The manifest key of the only chunk allowed to hold it. */
+  readonly chunk: string;
+}
+
+/**
+ * Where each placed package landed, from the module map's `npm:<name>` entries: it must be in its
+ * chunk and in no other, so a shared vendor chunk never carries it into another first load.
+ */
+export function placementProblems(
+  manifest: Manifest,
+  modules: ModuleMap,
+  placements: readonly Placement[],
+): string[] {
+  const problems: string[] = [];
+  for (const { package: name, chunk } of placements) {
+    const own = manifest[chunk]?.file;
+    if (own === undefined) {
+      problems.push(`${name}: ${chunk} is not in the Vite manifest`);
+      continue;
+    }
+    const holders = Object.entries(modules)
+      .filter(([, ids]) => ids.includes(`npm:${name}`))
+      .map(([file]) => file);
+    if (!holders.includes(own)) problems.push(`${name}: not in ${own}`);
+    for (const file of holders.filter((file) => file !== own)) {
+      problems.push(`${name}: also in ${file}`);
+    }
+  }
+  return problems;
 }

@@ -14,7 +14,7 @@ import {
   withSilentRetry,
 } from '../../features/auth/request-flow.ts';
 import type { Api, ApiFailure, PeerReset } from '../../platform/api/client.ts';
-import { formatDateTime } from '../../platform/i18n/format.ts';
+import { formatDateTime, isolate } from '../../platform/i18n/format.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { holdBack } from '../../platform/router/router.ts';
 import { Button } from '../../ui/button.tsx';
@@ -47,6 +47,10 @@ export default function ResetSheet({ api, personId, name, onEnd, wait = sleep }:
   const [password, setPassword] = useState('');
   const countdown = useCountdown();
   const passwordRef = useRef<HTMLInputElement>(null);
+  // Arriving at the password step, focus goes to the field, so the change is announced (§6).
+  useEffect(() => {
+    if (phase.kind === 'reauth') passwordRef.current?.focus();
+  }, [phase.kind]);
 
   /** The reset; after a fresh re-authentication a second reauth_required is not asked again. */
   const reset = async (afterReauth: boolean): Promise<void> => {
@@ -92,6 +96,9 @@ export default function ResetSheet({ api, personId, name, onEnd, wait = sleep }:
     countdown.reset();
     const result = await withSilentRetry(() => api.reauth(password), wait);
     if (result.ok) {
+      // Back to the confirmation, so a failed reset is retried from there, without the password.
+      setPassword('');
+      setPhase({ kind: 'confirm' });
       await reset(true);
       setBusy(false);
       return;
@@ -122,9 +129,7 @@ export default function ResetSheet({ api, personId, name, onEnd, wait = sleep }:
           <div className="flex flex-col gap-1">
             <p>{strings.admin.resetLead}</p>
             <ul className="list-disc ps-5">
-              <li>
-                <bdi>{strings.admin.resetSessions(name)}</bdi>
-              </li>
+              <li>{strings.admin.resetSessions(isolate(name))}</li>
               <li>{strings.admin.resetFactors}</li>
               <li>{strings.admin.resetCode}</li>
             </ul>
@@ -201,7 +206,7 @@ function ResultSheet({
 
   return (
     <Sheet title={strings.admin.resultTitle} onClose={onDone} dismissible={false}>
-      <p dir="ltr" className="text-center font-mono text-base whitespace-nowrap">
+      <p dir="ltr" className="text-center font-mono text-[0.9375rem] whitespace-nowrap">
         <span aria-hidden="true">{result.enrolmentCode}</span>
         <span className="sr-only">{[...result.enrolmentCode].join(' ')}</span>
       </p>

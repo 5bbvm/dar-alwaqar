@@ -93,7 +93,7 @@ export function SecuritySettings({
             setNotice({ text: strings.errorScreen.title });
           }}
         >
-          <Suspense fallback={null}>
+          <Suspense fallback={<Skeleton />}>
             <Reset api={api} personId={target.personId} name={target.name} onEnd={ended} />
           </Suspense>
         </ResetBoundary>

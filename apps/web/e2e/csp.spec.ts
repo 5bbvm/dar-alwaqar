@@ -3,7 +3,16 @@
 // the service worker's registration. A clean context: nothing is injected into the page.
 import { expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
-import { type AccountKey, signIn } from './support/accounts.ts';
+import { type AccountKey, account, signIn } from './support/accounts.ts';
+import {
+  changePassword,
+  enrolBoth,
+  leaveCodes,
+  readCodes,
+  submitLogin,
+  withAuthenticator,
+} from './support/mfa.ts';
+import { signOutThroughSheet } from './support/shell.ts';
 import { watchViolations } from './support/violations.ts';
 
 const shell = (page: Page) =>
@@ -60,5 +69,45 @@ test('the service worker registers under Trusted Types', async ({ page }) => {
     return registration.active?.scriptURL;
   });
   expect(state).toMatch(/\/sw\.js$/);
+  expect(violations).toEqual([]);
+});
+
+test('an admin’s second factor, notices and reset sheet run without a violation (T0.7b)', async ({
+  page,
+  context,
+}) => {
+  const violations = watchViolations(page);
+  await withAuthenticator(context, page);
+  // The verify step's code and the enrolment (the QR code, the passkey create) load lazily.
+  const step = page.waitForResponse((response) =>
+    /\/assets\/entry-[\w-]+\.js$/.test(response.url()),
+  );
+  await submitLogin(page, 'mfaC');
+  expect((await step).status()).toBe(200);
+  await enrolBoth(page);
+  await readCodes(page);
+  await leaveCodes(page);
+  const password = await changePassword(page, account('mfaC').password);
+
+  await page.getByRole('link', { name: strings.shell.notifications }).click();
+  await expect(
+    page.getByText(strings.admin.noticeTitles['mfa.enrolled'], { exact: true }),
+  ).toBeVisible();
+  await page.goto('/settings');
+  // The reset sheet is its own lazy chunk; it is opened and closed, and resets nobody.
+  const sheet = page.waitForResponse((response) =>
+    /\/assets\/reset-sheet-[\w-]+\.js$/.test(response.url()),
+  );
+  await page.getByRole('button', { name: strings.admin.reset }).first().click();
+  expect((await sheet).status()).toBe(200);
+  const confirm = page.getByRole('dialog', { name: strings.admin.reset });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: strings.shell.cancel, exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+
+  await signOutThroughSheet(page);
+  await submitLogin(page, 'mfaC', password);
+  await page.getByRole('button', { name: strings.mfa.passkeySignIn }).click();
+  await expect(shell(page)).toBeVisible();
   expect(violations).toEqual([]);
 });

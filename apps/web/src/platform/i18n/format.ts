@@ -51,3 +51,10 @@ export function formatCountdown(totalSeconds: number): string {
   }
   return `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`;
 }
+
+/**
+ * A name inside a sentence, isolated from it (U+2068 FIRST STRONG ISOLATE … U+2069 POP DIRECTIONAL
+ * ISOLATE), as `<bdi>` isolates an element: a Latin or mixed name never reorders the Arabic around
+ * it (T0.7b, P3 review).
+ */
+export const isolate = (name: string): string => `⁨${name}⁩`;

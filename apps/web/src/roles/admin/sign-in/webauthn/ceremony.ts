@@ -92,6 +92,7 @@ async function run<T>(
 const withSignal = (signal: AbortSignal | undefined): { signal?: AbortSignal } =>
   signal === undefined ? {} : { signal };
 
+// webauthn:L3-7.1-s2 (navigator.credentials.create() with the server's options exactly as sent)
 /** Registers a passkey with the server's options. */
 export function createPasskey(
   credentials: CredentialsApi,
@@ -104,6 +105,7 @@ export function createPasskey(
   );
 }
 
+// webauthn:L3-7.2-s2 (navigator.credentials.get() with the server's options exactly as sent)
 /** Signs in with a passkey, with the server's options. */
 export function getPasskey(
   credentials: CredentialsApi,

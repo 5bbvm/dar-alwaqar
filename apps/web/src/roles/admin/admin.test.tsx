@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { AdminList, CurrentUser, SecurityNotice } from '../../platform/api/client.ts';
-import { formatDateTime } from '../../platform/i18n/format.ts';
+import { formatDateTime, isolate } from '../../platform/i18n/format.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { RouterProvider } from '../../platform/router/react.tsx';
 import { fakeApi, offline, ok, problem } from '../../testing/api.ts';
@@ -112,7 +112,11 @@ describe('describing a notice (design 4.6)', () => {
       strings.admin.enrolmentCodeUsed,
       null,
     ],
-    [RESET, strings.admin.noticeTitles['mfa.reset_by_peer'], strings.admin.noticeBy(PEER_NAME)],
+    [
+      RESET,
+      strings.admin.noticeTitles['mfa.reset_by_peer'],
+      strings.admin.noticeBy(isolate(PEER_NAME)),
+    ],
     [
       notice(1, { action: 'mfa.break_glass', details: { origin: 'maintenance' } }),
       strings.admin.noticeTitles['mfa.break_glass'],
@@ -138,11 +142,13 @@ describe('the notices page (design 4.6)', () => {
     const [first, second] = items as [HTMLElement, HTMLElement];
     expect(within(first).getByText(strings.admin.noticeTitles['mfa.reset_by_peer'])).toBeTruthy();
     expect(
-      within(first).getByText(strings.admin.noticeAccount(strings.admin.userAccount)),
+      within(first).getByText(strings.admin.noticeAccount(isolate(strings.admin.userAccount))),
     ).toBeTruthy();
-    expect(within(first).getByText(strings.admin.noticeBy(PEER_NAME))).toBeTruthy();
+    expect(within(first).getByText(strings.admin.noticeBy(isolate(PEER_NAME)))).toBeTruthy();
     expect(within(first).getByText(formatDateTime(new Date(AT)))).toBeTruthy();
-    expect(within(second).getByText(strings.admin.noticeAccount(strings.admin.you))).toBeTruthy();
+    expect(
+      within(second).getByText(strings.admin.noticeAccount(isolate(strings.admin.you))),
+    ).toBeTruthy();
     expect(screen.queryByText(strings.admin.noticesMore)).toBeNull();
   });
 
@@ -191,15 +197,33 @@ describe('the notices page (design 4.6)', () => {
       fake.admins.mockResolvedValueOnce(offline());
     });
     expect(await screen.findByText(strings.errors.offline)).toBeTruthy();
-    expect(screen.queryByText(strings.admin.noticeBy(strings.admin.userAccount))).toBeNull();
+    expect(
+      screen.queryByText(strings.admin.noticeBy(isolate(strings.admin.userAccount))),
+    ).toBeNull();
     await click(button(strings.errors.retry));
-    expect(await screen.findByText(strings.admin.noticeBy(PEER_NAME))).toBeTruthy();
+    expect(await screen.findByText(strings.admin.noticeBy(isolate(PEER_NAME)))).toBeTruthy();
     expect(api.admins).toHaveBeenCalledTimes(2);
   });
 });
 
 describe('the bell (design 4.6)', () => {
   const dot = () => screen.queryByText(strings.shell.newNotifications);
+
+  it("tells screen readers about the dot through the link's description, and clears it once seen", async () => {
+    const { api } = setup('/inbox', (fake) =>
+      fake.notices.mockResolvedValue(ok({ notices: [FAILURES], more: false })),
+    );
+    const bell = await screen.findByRole('link', {
+      name: strings.shell.notifications,
+      description: strings.shell.newNotifications,
+    });
+    api.noticesSeen.mockResolvedValueOnce(ok({ seenUpTo: 2 }));
+    api.notices.mockResolvedValue(ok({ notices: [], more: false }));
+    await click(button(strings.admin.markAllSeen));
+    expect(await screen.findByRole('status')).toBeTruthy();
+    expect(bell.getAttribute('aria-describedby')).toBeNull();
+    expect(dot()).toBeNull();
+  });
 
   it('shows the dot only after a read that found notices', async () => {
     setup('/', (api) => api.notices.mockResolvedValue(ok({ notices: [FAILURES], more: false })));
@@ -242,7 +266,7 @@ describe('admin account security (design 4.7)', () => {
   it('confirms with what will happen, and «إلغاء» resets nothing', async () => {
     const { api } = await openReset();
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(strings.admin.resetSessions(PEER_NAME))).toBeTruthy();
+    expect(within(dialog).getByText(strings.admin.resetSessions(isolate(PEER_NAME)))).toBeTruthy();
     expect(within(dialog).getByText(strings.admin.resetFactors)).toBeTruthy();
     expect(within(dialog).getByText(strings.admin.resetCode)).toBeTruthy();
     expect(within(dialog).getByText(strings.admin.handover)).toBeTruthy();
@@ -322,6 +346,58 @@ describe('admin account security (design 4.7)', () => {
     await click(button(strings.admin.resetConfirm));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByText(strings.errors.forbidden)).toBeTruthy();
+  });
+
+  it("focuses the title of the code's sheet, never «تم», and holds it through a back gesture", async () => {
+    const { api } = await openReset();
+    api.peerReset.mockResolvedValueOnce(ok(RESULT));
+    await click(button(strings.admin.resetConfirm));
+    const dialog = screen.getByRole('dialog', { name: strings.admin.resultTitle });
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe(strings.admin.resultTitle),
+    );
+    expect(document.activeElement).not.toBe(within(dialog).getByRole('button'));
+    await act(async () => {
+      window.history.back();
+    });
+    expect(screen.getByRole('dialog', { name: strings.admin.resultTitle })).toBeTruthy();
+    expect(window.history.state).toEqual({ 'dar.held': true });
+  });
+
+  it('moves focus to the password when it is asked for', async () => {
+    const { api } = await openReset();
+    api.peerReset.mockResolvedValueOnce(problem(403, 'reauth_required'));
+    await click(button(strings.admin.resetConfirm));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText(strings.admin.currentPassword)),
+    );
+  });
+
+  it('after the password, a failed reset is retried from the confirmation, without the password', async () => {
+    const { api } = await openReset();
+    api.peerReset
+      .mockResolvedValueOnce(problem(403, 'reauth_required'))
+      .mockResolvedValueOnce(offline())
+      .mockResolvedValueOnce(ok(RESULT));
+    await click(button(strings.admin.resetConfirm));
+    api.reauth.mockResolvedValueOnce(ok(USER));
+    fireEvent.change(screen.getByLabelText(strings.admin.currentPassword), {
+      target: { value: 'a synthetic password' },
+    });
+    await click(button(strings.admin.continue));
+    expect(screen.getByText(strings.errors.offline)).toBeTruthy();
+    expect(screen.queryByLabelText(strings.admin.currentPassword)).toBeNull();
+    await click(button(strings.admin.resetConfirm));
+    expect(api.reauth).toHaveBeenCalledOnce();
+    expect(screen.getByRole('dialog', { name: strings.admin.resultTitle })).toBeTruthy();
+  });
+
+  it("stays silent on a 401, which the app's session flow handles", async () => {
+    const { api } = await openReset();
+    api.peerReset.mockResolvedValueOnce(problem(401, 'unauthenticated'));
+    await click(button(strings.admin.resetConfirm));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('keeps the sheet open with the common message on other failures', async () => {

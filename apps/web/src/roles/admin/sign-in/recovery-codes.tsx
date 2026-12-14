@@ -120,16 +120,17 @@ export function RecoveryCodes({
       <p role="status" className="text-sm text-primary empty:hidden print:hidden">
         {note}
       </p>
-      <div className="flex min-h-11 items-center gap-3 print:hidden">
+      {/* The whole row is the label, so the target is at least 44 px high (D-063). */}
+      <label htmlFor={checkboxId} className="flex min-h-11 items-center gap-3 print:hidden">
         <input
           id={checkboxId}
           type="checkbox"
           checked={saved}
           onChange={(event) => setSaved(event.target.checked)}
-          className="size-5 accent-primary"
+          className="size-5 shrink-0 accent-primary"
         />
-        <label htmlFor={checkboxId}>{strings.mfa.savedCodes}</label>
-      </div>
+        {strings.mfa.savedCodes}
+      </label>
       <Button block disabled={!saved} onClick={onContinue} className="print:hidden">
         {strings.mfa.continue}
       </Button>

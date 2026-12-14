@@ -17,7 +17,8 @@ export type AccountKey =
   | 'twoTabs'
   | 'isolation'
   | 'mfaA'
-  | 'mfaB';
+  | 'mfaB'
+  | 'mfaC';
 
 export interface Credential {
   readonly loginCode: string;

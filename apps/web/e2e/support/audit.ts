@@ -58,7 +58,15 @@ export function smallTargets(page: Page): Promise<string[]> {
       ) {
         return [];
       }
-      const box = element.getBoundingClientRect();
+      // A checkbox or radio inside its own label: a tap anywhere on the label toggles it, so the
+      // label is the target (T0.7b, D-103).
+      const wrapper = element.closest('label');
+      const box =
+        element instanceof HTMLInputElement &&
+        (element.type === 'checkbox' || element.type === 'radio') &&
+        wrapper !== null
+          ? wrapper.getBoundingClientRect()
+          : element.getBoundingClientRect();
       const style = getComputedStyle(element);
       const visible =
         box.width > 0 &&

@@ -13,6 +13,12 @@
       { "role": "teacher", "layout": "src/roles/teacher/layout.tsx", "maxBytes": 100000 },
       { "role": "admin", "layout": "src/roles/admin/layout.tsx", "maxBytes": 150000 }
     ],
+    "$pathsComment": "A path through a lazy chunk: the entry plus that chunk (T0.7b). The admin sign-in step is held to the admin role's cap.",
+    "paths": [
+      { "name": "admin sign-in", "chunk": "src/roles/admin/sign-in/entry.tsx", "maxBytes": 150000 }
+    ],
+    "$placementsComment": "A library that must live in one chunk only, so no shared chunk carries it to another first load (T0.7b).",
+    "placements": [{ "package": "lean-qr", "chunk": "src/roles/admin/sign-in/entry.tsx" }],
     "lazyChunkGzipMaxBytes": 50000,
     "modules": "apps/web/dist/.vite/modules.json",
     "serviceWorker": "apps/web/dist/sw.js"

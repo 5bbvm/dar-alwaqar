@@ -90,14 +90,16 @@ apps/web/src/
   platform/<area>/      cross-cutting code with no screens (api, i18n, router, pwa)
   ui/                   design-system components, tokens, the font and the one icon set
   features/<name>/      one folder per screen area (auth, shell, ...)
-  roles/<role>/         one layout per role, loaded only for that role; never imports another role
+  roles/<role>/         one layout per role, loaded only for that role; never imports another role;
+                        code reachable only from a role lives under it (D-103)
+  roles/admin/sign-in/  the admin second-factor step, a second lazy entry loaded before the session (D-103)
   sw/                   the service worker, its own TypeScript program
   testing/              test-only helpers
 apps/web/scripts/       build, budget and end-to-end tooling
 apps/web/e2e/           Playwright end-to-end tests (pnpm e2e)
 ```
 
-A layer may become a folder of the same name when it grows. `packages/*` have a free layout. `apps/web`'s places and import allowlist are recorded in D-100. The rules are an allowlist: any import that is not allowed is denied, including type-only imports and re-exports (D-062).
+A layer may become a folder of the same name when it grows. `packages/*` have a free layout. `apps/web`'s places and import allowlist are recorded in D-100, amended by D-103. The rules are an allowlist: any import that is not allowed is denied, including type-only imports and re-exports (D-062).
 
 - **Dependency direction:** `routes → service → repository → platform/db`. No reverse imports and no skipped layers. Every layer may use its module's `model` and the rest of `platform`. Only `index.ts`, tests and Vitest setup files (`testing/*.setup.ts`) may import `cloudflare:*`.
 - **Between modules:** only through the other module's `index.ts`, only from a service, and with no cycles between modules.

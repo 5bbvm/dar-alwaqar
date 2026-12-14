@@ -40,7 +40,7 @@ describe('passkey ceremonies', () => {
     expect(failureOf(null)).toBe('failed');
   });
 
-  it('registers with the options as sent and returns the server JSON', async () => {
+  it('registers with the options as sent and returns the server JSON (7.1-s2)', async () => {
     const credentials = fakeCredentials();
     const result = await createPasskey(credentials, CREATION_OPTIONS);
     expect(result).toMatchObject({ ok: true, value: { id: 'AQID', type: 'public-key' } });
@@ -49,7 +49,7 @@ describe('passkey ceremonies', () => {
     expect(sent?.publicKey?.excludeCredentials).toHaveLength(1);
   });
 
-  it('signs in with the options as sent', async () => {
+  it('signs in with the options as sent (7.2-s2)', async () => {
     const credentials = fakeCredentials();
     const result = await getPasskey(credentials, REQUEST_OPTIONS);
     expect(result).toMatchObject({ ok: true, value: { response: { userHandle: 'Cg' } } });

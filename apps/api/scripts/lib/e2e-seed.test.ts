@@ -29,9 +29,9 @@ describe('E2E_ACCOUNTS', () => {
     );
   });
 
-  it('grants first enrolment to two admins only, each with a password change owed (T0.7b)', () => {
+  it('grants first enrolment to three admins only, each with a password change owed (T0.7b)', () => {
     const granted = E2E_ACCOUNTS.filter((seed) => seed.mfaGrant);
-    expect(granted.map((seed) => seed.key)).toEqual(['mfaA', 'mfaB']);
+    expect(granted.map((seed) => seed.key)).toEqual(['mfaA', 'mfaB', 'mfaC']);
     for (const seed of granted) {
       expect(seed.roles).toEqual(['admin']);
       expect(seed.mustChangePassword).toBe(true);

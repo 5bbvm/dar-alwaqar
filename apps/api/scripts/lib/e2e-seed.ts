@@ -63,6 +63,8 @@ export const E2E_ACCOUNTS: readonly SeedAccount[] = [
   // `admin` above has no grant, so its login is refused with mfa_grant_required (T0.7b).
   account('mfaA', 11, ['admin'], true, true),
   account('mfaB', 12, ['admin'], true, true),
+  // The CSP run's admin (csp.spec.ts runs before mfa.spec.ts and must not enrol mfaA or mfaB).
+  account('mfaC', 13, ['admin'], true, true),
 ];
 
 export interface SeedRow {

@@ -6,6 +6,22 @@ import { asPasswordIssueCode, asProblemCode } from '../i18n/strings.ts';
 
 export type CurrentUser = components['schemas']['CurrentUser'];
 
+/** A second-factor step opened at login (T0.5b): what can complete it, or what to set up. */
+export type PendingStep = components['schemas']['PendingLogin'];
+/** The login answer: 200 is a user, 202 is a step (T0.7b). Decided by the status, never the body. */
+export type LoginResult =
+  | { readonly kind: 'user'; readonly user: CurrentUser }
+  | { readonly kind: 'step'; readonly step: PendingStep };
+
+export type EnrolStep = components['schemas']['MfaEnrolStep'];
+export type EnrolProgress = components['schemas']['MfaEnrolProgress'];
+export type TotpEnrolment = components['schemas']['TotpEnrolment'];
+export type PasskeyRequestOptionsJson = components['schemas']['PasskeyRequestOptions'];
+export type PasskeyCreationOptionsJson = components['schemas']['PasskeyCreationOptions'];
+export type PasskeyAssertionJson = components['schemas']['PasskeyAssertionRequest']['credential'];
+export type PasskeyRegistrationJson =
+  components['schemas']['PasskeyRegistrationRequest']['credential'];
+
 export type ApiFailure =
   | {
       readonly kind: 'problem';
@@ -62,12 +78,22 @@ export function toFailure(response: Response, body: unknown): ApiFailure {
 }
 
 export interface Api {
-  readonly login: (code: string, password: string) => Promise<ApiResult<CurrentUser>>;
+  readonly login: (code: string, password: string) => Promise<ApiResult<LoginResult>>;
   readonly logout: () => Promise<ApiResult<null>>;
   readonly me: () => Promise<ApiResult<CurrentUser>>;
   readonly changePassword: (newPassword: string) => Promise<ApiResult<CurrentUser>>;
   readonly reauth: (password: string) => Promise<ApiResult<CurrentUser>>;
   readonly switchRole: (role: Role) => Promise<ApiResult<CurrentUser>>;
+  // The second-factor step (T0.7b). A 401 here means the step ended, not a session: these never
+  // raise the session signal, so the step screens can say what happened themselves.
+  readonly mfaTotp: (code: string) => Promise<ApiResult<CurrentUser>>;
+  readonly mfaPasskeyOptions: () => Promise<ApiResult<PasskeyRequestOptionsJson>>;
+  readonly mfaPasskey: (credential: PasskeyAssertionJson) => Promise<ApiResult<CurrentUser>>;
+  readonly mfaCode: (code: string) => Promise<ApiResult<EnrolStep>>;
+  readonly enrolTotp: () => Promise<ApiResult<TotpEnrolment>>;
+  readonly enrolTotpConfirm: (code: string) => Promise<ApiResult<EnrolProgress>>;
+  readonly enrolPasskeyOptions: () => Promise<ApiResult<PasskeyCreationOptionsJson>>;
+  readonly enrolPasskey: (credential: PasskeyRegistrationJson) => Promise<ApiResult<EnrolProgress>>;
 }
 
 export function createApi(
@@ -83,6 +109,7 @@ export function createApi(
   async function call<T>(
     send: () => Promise<RawResult>,
     read: (raw: RawResult) => T | undefined,
+    signals = true,
   ): Promise<ApiResult<T>> {
     let raw: RawResult;
     try {
@@ -95,7 +122,7 @@ export function createApi(
       return data === undefined ? { ok: false, failure: { kind: 'network' } } : { ok: true, data };
     }
     const failure = toFailure(raw.response, raw.error);
-    if (failure.kind === 'problem') {
+    if (failure.kind === 'problem' && signals) {
       if (failure.code === 'unauthenticated') onSignal('unauthenticated');
       if (failure.code === 'password_change_required') onSignal('password_change_required');
     }
@@ -103,11 +130,59 @@ export function createApi(
   }
   // The generated types already describe the 2xx body; a missing body is treated as a failure.
   const user = (raw: RawResult) => raw.data as CurrentUser | undefined;
+  const body =
+    <T>() =>
+    (raw: RawResult) =>
+      raw.data as T | undefined;
   const empty = () => null;
+  /** 202 opens a second-factor step; 200 is a session. Any other 2xx is not an answer we know. */
+  const loginResult = (raw: RawResult): LoginResult | undefined => {
+    if (raw.data === undefined) return undefined;
+    if (raw.response.status === 202) return { kind: 'step', step: raw.data as PendingStep };
+    if (raw.response.status === 200) return { kind: 'user', user: raw.data as CurrentUser };
+    return undefined;
+  };
+  /** A step call: same handling, but its 401 never raises the session signal. */
+  const step = <T>(send: () => Promise<RawResult>, read: (raw: RawResult) => T | undefined) =>
+    call(send, read, false);
 
   return {
     login: (code, password) =>
-      call(() => client.POST('/api/auth/login', { ...init(), body: { code, password } }), user),
+      call(
+        () => client.POST('/api/auth/login', { ...init(), body: { code, password } }),
+        loginResult,
+      ),
+    mfaTotp: (code) =>
+      step(() => client.POST('/api/auth/mfa/totp', { ...init(), body: { code } }), user),
+    mfaPasskeyOptions: () =>
+      step(
+        () => client.POST('/api/auth/mfa/passkey/options', init()),
+        body<PasskeyRequestOptionsJson>(),
+      ),
+    mfaPasskey: (credential) =>
+      step(() => client.POST('/api/auth/mfa/passkey', { ...init(), body: { credential } }), user),
+    mfaCode: (code) =>
+      step(
+        () => client.POST('/api/auth/mfa/code', { ...init(), body: { code } }),
+        body<EnrolStep>(),
+      ),
+    enrolTotp: () =>
+      step(() => client.POST('/api/auth/mfa/enroll/totp', init()), body<TotpEnrolment>()),
+    enrolTotpConfirm: (code) =>
+      step(
+        () => client.POST('/api/auth/mfa/enroll/totp/confirm', { ...init(), body: { code } }),
+        body<EnrolProgress>(),
+      ),
+    enrolPasskeyOptions: () =>
+      step(
+        () => client.POST('/api/auth/mfa/enroll/passkey/options', init()),
+        body<PasskeyCreationOptionsJson>(),
+      ),
+    enrolPasskey: (credential) =>
+      step(
+        () => client.POST('/api/auth/mfa/enroll/passkey', { ...init(), body: { credential } }),
+        body<EnrolProgress>(),
+      ),
     logout: () => call(() => client.POST('/api/auth/logout', init()), empty),
     me: () => call(() => client.GET('/api/auth/me', init()), user),
     changePassword: (newPassword) =>

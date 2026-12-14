@@ -1,6 +1,6 @@
 // The session as the app sees it (T0.7 plan P2.2): one small store, fed by the first GET /me, by
 // the login and password screens, and by the API wrapper's session signals.
-import type { CurrentUser, SessionSignal } from '../platform/api/client.ts';
+import type { CurrentUser, PendingStep, SessionSignal } from '../platform/api/client.ts';
 import { strings } from '../platform/i18n/strings.ts';
 
 export type Session =
@@ -10,6 +10,11 @@ export type Session =
   | { readonly status: 'failed'; readonly requestId: string | undefined; readonly offline: boolean }
   /** Signed out. `notice` is set only when a session that was in use ended (design S24). */
   | { readonly status: 'signedOut'; readonly notice: string | undefined }
+  /**
+   * An admin's password was right and a second-factor step is open (T0.7b): no session yet. The
+   * step's screens hold everything else, the recovery codes included, until a session exists.
+   */
+  | { readonly status: 'step'; readonly step: PendingStep }
   | { readonly status: 'signedIn'; readonly user: CurrentUser }
   /** Signed out or switching role: the page is being replaced, and shows nothing personal. */
   | { readonly status: 'leaving' };
@@ -71,6 +76,7 @@ export function requiredPath(session: Session, path: string): string | null {
     case 'leaving':
       return null;
     case 'signedOut':
+    case 'step':
       return path === LOGIN_PATH ? null : LOGIN_PATH;
     case 'signedIn':
       if (session.user.mustChangePassword) return path === PASSWORD_PATH ? null : PASSWORD_PATH;

@@ -249,6 +249,9 @@ importers:
       '@dar-alwaqar/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      lean-qr:
+        specifier: 2.7.4
+        version: 2.7.4
       lucide-react:
         specifier: 1.86.0
         version: 1.86.0(@types/react@19.3.3)(react@19.3.1)
@@ -1644,6 +1647,10 @@ packages:
   kleur@4.1.5:
     resolution: {integrity: sha512-o+NO+8WrRiQEE4/7nwRJhN1HWpVmJm511pBHUxPLtp0BUISzlBplORYSmTclCnJvQq2tKu/sgl3xVpkc7ZWuQQ==}
     engines: {node: '>=6'}
+
+  lean-qr@2.7.4:
+    resolution: {integrity: sha512-tlMPFfqhAAZN7+j/djRSvl/2+AYT2+7RRuyq8bvcbV8gMiENiscquQ9WTfCSyeEdxsVaEB+tU7e9nFZC63BFnQ==}
+    hasBin: true
 
   lightningcss-android-arm64@1.33.0:
     resolution: {integrity: sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==}
@@ -3168,6 +3175,8 @@ snapshots:
   json-schema-traverse@1.0.0: {}
 
   kleur@4.1.5: {}
+
+  lean-qr@2.7.4: {}
 
   lightningcss-android-arm64@1.33.0:
     optional: true

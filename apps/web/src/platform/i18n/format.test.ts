@@ -52,6 +52,10 @@ describe('digits and formats', () => {
     expect(formatCountdown(240)).toBe('4:00');
     expect(formatCountdown(65.2)).toBe('1:06');
     expect(formatCountdown(-3)).toBe('0:00');
+    // An hour or more (the step's longest throttle, T0.7b).
+    expect(formatCountdown(3600)).toBe('1:00:00');
+    expect(formatCountdown(3599)).toBe('59:59');
+    expect(formatCountdown(3725)).toBe('1:02:05');
   });
 });
 

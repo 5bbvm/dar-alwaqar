@@ -33,8 +33,12 @@ export const formatNumber = (value: number): string => numberFormat.format(value
 const dateFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'long', timeZone: TIMEZONE });
 export const formatDate = (value: Date): string => dateFormat.format(value);
 
-/** A countdown as m:ss (shown in an LTR span, design V2). */
+/** A countdown as m:ss, or h:mm:ss from one hour (shown in an LTR span, design V2; T0.7b). */
 export function formatCountdown(totalSeconds: number): string {
   const seconds = Math.max(0, Math.ceil(totalSeconds));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  if (seconds >= 3600) {
+    return `${Math.floor(seconds / 3600)}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}`;
+  }
+  return `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`;
 }

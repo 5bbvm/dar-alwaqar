@@ -56,33 +56,40 @@ export const throttleSeconds = (failure: ApiFailure): number =>
   (failure.kind === 'problem' ? failure.retryAfterSeconds : undefined) ?? DEFAULT_RETRY_SECONDS;
 
 /**
- * A one-second countdown. `over` turns true once when a countdown reaches zero, so the end can be
- * announced once (design V2); starting a new countdown or `reset` clears it.
+ * A countdown to a deadline. `over` turns true once when it reaches zero, so the end can be
+ * announced once (design V2); starting a new countdown or `reset` clears it. The time left is read
+ * from the clock on every tick and when the page becomes visible again, never counted down, so a
+ * hidden tab's throttled timers cannot make it drift (T0.7b: waits of up to an hour).
  */
-export function useCountdown() {
+export function useCountdown(now: () => number = Date.now) {
+  const [deadline, setDeadline] = useState<number | null>(null);
   const [remaining, setRemaining] = useState(0);
   const [over, setOver] = useState(false);
-  const counting = remaining > 0;
-  // The interval runs while a countdown is shown; it restarts only when one starts or ends.
   useEffect(() => {
-    if (!counting) return;
-    const timer = setInterval(() => {
-      setRemaining((value) => {
-        if (value <= 1) {
-          setOver(true);
-          return 0;
-        }
-        return value - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [counting]);
+    if (deadline === null) return;
+    const update = (): void => {
+      const left = Math.max(0, Math.ceil((deadline - now()) / 1000));
+      setRemaining(left);
+      if (left === 0) {
+        setDeadline(null);
+        setOver(true);
+      }
+    };
+    const timer = setInterval(update, 1000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [deadline, now]);
   return {
     remaining,
     over,
     start: (seconds: number) => {
+      const whole = Math.max(1, Math.ceil(seconds));
       setOver(false);
-      setRemaining(Math.max(1, Math.ceil(seconds)));
+      setRemaining(whole);
+      setDeadline(now() + whole * 1000);
     },
     reset: () => setOver(false),
   };

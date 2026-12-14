@@ -15,8 +15,9 @@ import {
 import { LoginScreen } from '../features/auth/login-screen.tsx';
 import { PasswordChangeScreen } from '../features/auth/password-change-screen.tsx';
 import type { Wait } from '../features/auth/request-flow.ts';
+import type { SignInStepModule, SignInStepProps } from '../features/auth/sign-in-step.ts';
 import type { RoleLayoutProps, ShellMessage } from '../features/shell/types.ts';
-import type { Api, ApiFailure, CurrentUser } from '../platform/api/client.ts';
+import type { Api, ApiFailure, CurrentUser, PendingStep } from '../platform/api/client.ts';
 import { strings } from '../platform/i18n/strings.ts';
 import { ChunkLoadError } from '../platform/pwa/chunk.ts';
 import type { InstallStore } from '../platform/pwa/install.ts';
@@ -27,7 +28,7 @@ import { ErrorScreen } from '../ui/error-screen.tsx';
 import { Skeleton } from '../ui/skeleton.tsx';
 import { ToastProvider, useToast } from '../ui/toast.tsx';
 import type { BrowserEnv } from './browser.ts';
-import type { LayoutLoaders } from './role-layouts.ts';
+import { type LayoutLoaders, loadSignInStep } from './role-layouts.ts';
 import { HOME_PATH, LOGIN_PATH, requiredPath, type SessionStore } from './session.ts';
 
 export interface AppServices {
@@ -42,6 +43,8 @@ export interface AppServices {
   readonly install: InstallStore;
   /** The auth screens' wait before a silent retry; replaced in tests. */
   readonly wait?: Wait;
+  /** The admin second-factor step's loader (T0.7b); replaced in tests. */
+  readonly signInStep?: () => Promise<SignInStepModule>;
 }
 
 /** The page is being replaced: the action never settles, so its control stays busy. */
@@ -117,6 +120,22 @@ export async function signOut(services: AppServices): Promise<ShellMessage> {
   }
   const { requestId } = failureMessage(failure);
   return { text: strings.shell.signOutFailed, requestId };
+}
+
+/**
+ * The second-factor step ended without a session (T0.7b): it died, or «إلغاء». The login form
+ * shows, and the step's cached code goes, as at sign-out (plan finding 10). On «إلغاء» the store
+ * changes first, then the step is ended on the server; a failure there needs nothing, since the
+ * step expires on its own.
+ */
+async function endStep(
+  services: AppServices,
+  notice: string | undefined,
+  cancelled: boolean,
+): Promise<void> {
+  services.session.set({ status: 'signedOut', notice });
+  if (cancelled) await services.api.logout();
+  await services.pwa.forgetRoleChunks();
 }
 
 /** Switches the active role, then reloads into it (design §4, V6); other tabs reload too. */
@@ -206,6 +225,32 @@ function RoleView({
   );
 }
 
+function StepView({
+  services,
+  step,
+}: {
+  readonly services: AppServices;
+  readonly step: PendingStep;
+}) {
+  const { env, api, wait } = services;
+  const load = services.signInStep ?? loadSignInStep;
+  const Step: ComponentType<SignInStepProps> = useMemo(() => lazy(load), [load]);
+  return (
+    <LayoutBoundary env={env}>
+      <Suspense fallback={<Skeleton />}>
+        <Step
+          api={api}
+          step={step}
+          onSignedIn={(user) => signedIn(services, user)}
+          onEnded={(notice) => void endStep(services, notice, false)}
+          onCancel={() => void endStep(services, undefined, true)}
+          {...(wait === undefined ? {} : { wait })}
+        />
+      </Suspense>
+    </LayoutBoundary>
+  );
+}
+
 function Gate({ services }: { readonly services: AppServices }) {
   const { session: store, history, api, wait } = services;
   const session = useSyncExternalStore(store.subscribe, store.get);
@@ -240,9 +285,12 @@ function Gate({ services }: { readonly services: AppServices }) {
           install={services.install}
           notice={session.notice}
           onSignedIn={(user) => signedIn(services, user)}
+          onStep={(step) => store.set({ status: 'step', step })}
           {...(wait === undefined ? {} : { wait })}
         />
       );
+    case 'step':
+      return <StepView services={services} step={session.step} />;
     case 'signedIn':
       if (session.user.mustChangePassword) {
         return (

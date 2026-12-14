@@ -2,6 +2,7 @@
 // literal imports are the only way into roles/: the admin code never reaches another role's path.
 import type { Role } from '@dar-alwaqar/shared';
 import type { ComponentType } from 'react';
+import type { SignInStepModule } from '../features/auth/sign-in-step.ts';
 import type { RoleLayoutProps } from '../features/shell/types.ts';
 import { loadChunk } from '../platform/pwa/chunk.ts';
 
@@ -10,6 +11,13 @@ export interface LayoutModule {
 }
 
 export type LayoutLoaders = Readonly<Record<Role, () => Promise<LayoutModule>>>;
+
+/**
+ * The admin second-factor step (T0.7b, D-103): the one other literal way into roles/admin/, loaded
+ * only after a login answered 202.
+ */
+export const loadSignInStep = (): Promise<SignInStepModule> =>
+  loadChunk(() => import('../roles/admin/sign-in/entry.tsx'));
 
 export const roleLayouts: LayoutLoaders = {
   admin: () => import('../roles/admin/layout.tsx'),

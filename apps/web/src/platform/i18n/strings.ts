@@ -152,6 +152,98 @@ export const strings = {
     iosCredentials: 'يلزم رمز الدخول وكلمة المرور للعودة.',
     inApp: 'يُرجى فتح الرابط في Safari أو Chrome.',
   },
+  mfa: {
+    // The admin MFA screens: the T0.7b design, reviewed and approved, final wording (D-103).
+    grantRequired:
+      'لا يمكن دخول حساب الإدارة هذا قبل إعداد التحقق بخطوتين. يُرجى التواصل مع حساب إدارة آخر أو مسؤول النظام.',
+    dead: 'انتهت مهلة خطوة التحقق. يُرجى تسجيل الدخول من جديد.',
+    deadEnrolment:
+      'انتهت مهلة الإعداد. إذا كان الرمز المستخدم رمز إعداد فقد أصبح غير صالح، ويلزم رمز إعداد جديد من حساب إدارة آخر.',
+    cancel: 'إلغاء',
+    back: 'رجوع',
+    verifyTitle: 'الخطوة الثانية',
+    verifyIntro: 'لحماية حساب الإدارة، يُرجى التحقق بإحدى الطرق التالية.',
+    or: 'أو',
+    passkeySignIn: 'الدخول بمفتاح المرور',
+    passkeyUnsupported: 'هذا المتصفح لا يدعم مفاتيح المرور. يمكن استخدام رمز التطبيق.',
+    passkeyCancelled:
+      'لم يكتمل التحقق بمفتاح المرور. يمكن المحاولة مرة أخرى أو استخدام رمز التطبيق.',
+    passkeyUnusable: 'تعذّر استخدام مفتاح المرور على هذا الجهاز.',
+    passkeyRejected: 'تعذّر التحقق بمفتاح المرور هذا.',
+    passkeyNow: 'يمكن الدخول بمفتاح المرور الآن.',
+    appCode: 'رمز التطبيق',
+    appCodeHelp: 'يُرجى فتح تطبيق المصادقة وإدخال الرمز الظاهر تحت «دار الوقار».',
+    appCodePlaceholder: '6 أرقام',
+    confirm: 'تأكيد',
+    confirming: 'جارٍ التحقق…',
+    appCodeWrong: 'الرمز غير صحيح أو انتهت صلاحيته.',
+    useRecoveryCode: 'استخدام رمز استرداد',
+    recoveringIntro:
+      'التحقق بخطوتين قيد الإعداد من جديد لهذا الحساب. يُرجى إدخال رمز الإعداد أو أحد رموز الاسترداد.',
+    lostAccess:
+      'عند فقدان الوصول إلى مفتاح المرور وتطبيق المصادقة ورموز الاسترداد، يُرجى التواصل مع حساب إدارة آخر في المركز.',
+    // The code screen, by phase (design 4.2).
+    recoveryTitle: 'رمز الاسترداد',
+    enrolmentTitle: 'رمز الإعداد',
+    recoveryField: 'رمز الاسترداد',
+    enrolmentField: 'رمز الإعداد أو رمز الاسترداد',
+    recoveryWarning:
+      'استخدام الرمز يُلغي مفتاح المرور وتطبيق المصادقة الحاليين وينهي كل الجلسات المفتوحة، ثم يطلب إعداد بديلين فوراً.',
+    recoveryTimeLimit:
+      'بعد المتابعة تبدأ مهلة 15 دقيقة للإعداد. يُرجى تثبيت تطبيق المصادقة قبل المتابعة.',
+    enrolmentWarning:
+      'بعد استخدام الرمز تبدأ مهلة 15 دقيقة لإعداد مفتاح مرور وتطبيق مصادقة. يُرجى تثبيت تطبيق المصادقة قبل المتابعة. رمز الإعداد يُستخدم مرة واحدة فقط.',
+    codeLength: 'يتكوّن الرمز من 26 حرفاً ورقماً.',
+    codeWrong: 'الرمز غير صحيح أو مستخدم من قبل.',
+    continue: 'متابعة',
+    // Enrolment (design 4.3).
+    enrolTitle: 'تفعيل التحقق بخطوتين',
+    enrolIntroFirst:
+      'حسابات الإدارة تحتاج خطوة ثانية عند الدخول. يُرجى إعداد مفتاح مرور وتطبيق مصادقة، فكلاهما مطلوب. يُرجى تثبيت تطبيق المصادقة على الهاتف قبل البدء.',
+    enrolIntroAfterCode:
+      'تم إلغاء وسائل التحقق السابقة. يُرجى إعداد مفتاح مرور وتطبيق مصادقة جديدين.',
+    enrolNoPasskeys:
+      'هذا المتصفح لا يدعم مفاتيح المرور، وهي مطلوبة لحسابات الإدارة. يُرجى استخدام متصفح حديث مثل Chrome أو Safari أو Edge.',
+    stepOf: (step: number) => `${step} من 2`,
+    stepsLabel: 'خطوات التفعيل',
+    stepPasskey: 'مفتاح المرور',
+    stepApp: 'تطبيق المصادقة',
+    stepDone: 'تم',
+    passkeyExplain:
+      'مفتاح المرور يحمي الحساب ببصمة الإصبع أو الوجه أو رمز قفل الجهاز. لا يُرسل شيء منها إلى المركز.',
+    passkeyCreate: 'إنشاء مفتاح مرور',
+    passkeyCreated: 'تم إنشاء مفتاح المرور.',
+    passkeyCreateCancelled: 'لم يكتمل إنشاء مفتاح المرور. يُرجى المحاولة مرة أخرى.',
+    passkeyRegisteredHere: 'مفتاح المرور مسجَّل على هذا الجهاز لهذه الخطوة.',
+    passkeyCreateFailed: 'تعذّر تسجيل مفتاح المرور. يُرجى المحاولة مرة أخرى.',
+    scan: 'يُرجى مسح الرمز بتطبيق المصادقة (مثل Google Authenticator أو Microsoft Authenticator).',
+    qrLabel: 'رمز QR لإعداد تطبيق المصادقة',
+    openInApp: 'فتح في تطبيق المصادقة',
+    manualToggle: 'لا يمكن المسح؟ إدخال المفتاح يدوياً',
+    manualSettings: 'النوع: حسب الوقت · 6 أرقام · كل 30 ثانية',
+    copyKey: 'نسخ المفتاح',
+    keyCopied: 'تم نسخ المفتاح.',
+    copyKeyFailed: 'يُرجى نسخ المفتاح يدوياً.',
+    appConfirmField: 'الرمز الظاهر في التطبيق',
+    appConfirmWrong:
+      'الرمز غير صحيح. يُرجى التأكد من أن وقت الهاتف مضبوط تلقائياً، ثم إدخال الرمز الجديد.',
+    cancelEnrolPrompt:
+      'إلغاء الإعداد قد يُبطل الرمز المستخدم: رمز الإعداد يُستخدم مرة واحدة فقط، ويلزم بعدها رمز جديد من حساب إدارة آخر.',
+    cancelEnrol: 'إلغاء الإعداد',
+    keepEnrolling: 'متابعة الإعداد',
+    // The recovery codes (design 4.4).
+    codesTitle: 'رموز الاسترداد',
+    codesLead: 'تم تفعيل التحقق بخطوتين. هذه الرموز تُعرض مرة واحدة فقط.',
+    codesBody:
+      'يُستخدم كل رمز مرة واحدة إذا فُقد مفتاح المرور وتطبيق المصادقة. يُرجى حفظها في مكان آمن خارج هذا الجهاز، مثل ورقة مطبوعة في مكان مغلق.',
+    copyCodes: 'نسخ الرموز',
+    codesCopied: 'تم نسخ الرموز.',
+    copyCodesFailed: 'يُرجى نسخ الرموز يدوياً.',
+    downloadCodes: 'تنزيل ملف نصي',
+    printCodes: 'طباعة',
+    savedCodes: 'حفظت الرموز في مكان آمن',
+    codesFileTitle: 'دار الوقار — رموز الاسترداد',
+  },
   roles: {
     // Neutral labels for the role chip and the role sheet.
     admin: 'الإدارة',
@@ -175,10 +267,10 @@ export function problemMessage(code: ProblemCode): string {
     case 'too_many_attempts':
       return strings.errors.tooManyAttempts;
     case 'forbidden':
-    // An admin without an MFA grant (T0.5b). Admins cannot sign in on the web until T0.7b (D-101
-    // item 3), which gives this its own wording.
-    case 'mfa_grant_required':
       return strings.errors.forbidden;
+    // An admin without an MFA grant (T0.5b; wording T0.7b).
+    case 'mfa_grant_required':
+      return strings.mfa.grantRequired;
     case 'password_change_required':
       return strings.passwordChange.intro;
     case 'reauth_required':

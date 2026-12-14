@@ -1162,7 +1162,7 @@ T0.7b builds the web screens for the admin second step on the T0.5b routes, unde
   - Six strings that the design does not contain are marked "Provisional (T0.7b)" in the catalogue, for approval.
 - **Budgets:**
   - The entry grew from 84.2 KB to 88.6 KB gzip (cap 100 KB), because all strings live in the one catalogue.
-  - The admin first load is 96.1 KB (cap 150 KB). The sign-in chunk is 11.0 KB, and the reset sheet 1.5 KB.
+  - The admin first load is 96.2 KB (cap 150 KB). The sign-in chunk is 11.0 KB, and the reset sheet 1.5 KB.
   - `budgets.json` gains `paths`: the "admin sign-in" path, which is the entry plus the sign-in chunk's closure, held to the admin cap.
 - **The WebAuthn checklist:** rows L3-7.1-s2 and L3-7.2-s2 are done in `apps/web/src/roles/admin/sign-in/webauthn/ceremony.ts`. `checklist.node.test.ts` now reads the web sources too.
 

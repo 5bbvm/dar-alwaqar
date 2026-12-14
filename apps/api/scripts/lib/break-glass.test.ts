@@ -566,7 +566,7 @@ describe('the prompts', () => {
   it('show a stored name with escape sequences and direction overrides made visible', () => {
     expect(displayName('Test Admin')).toEqual({ text: 'Test Admin', altered: false });
     expect(displayName('اسم تجريبي')).toEqual({ text: 'اسم تجريبي', altered: false });
-    const hostile = displayName('Test\u001b[2K\u001b[1AOther\u202eRLO ');
+    const hostile = displayName('Test\u001b[2K\u001b[1AOther\u202eRLO\u2028');
     expect(hostile.altered).toBe(true);
     expect(hostile.text).toBe('Test\\u{1b}[2K\\u{1b}[1AOther\\u{202e}RLO\\u{2028}');
     expect(hostile.text).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}]/u);

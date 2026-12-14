@@ -244,6 +244,7 @@ test.describe
       await signOutThroughSheet(page);
       await submitLogin(page, a.key, a.password);
       await expect(page.getByRole('heading', { name: strings.mfa.verifyTitle })).toBeVisible();
+      // A lost step cookie: the server gives a missing, expired or used-up step the same answer.
       await context.clearCookies({ name: '__Host-mfa' });
       await page.getByLabel(strings.mfa.appCode).fill(wrongTotp(a.secret));
       await page.getByRole('button', { name: strings.mfa.confirm, exact: true }).click();

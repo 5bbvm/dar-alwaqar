@@ -59,14 +59,16 @@ export function smallTargets(page: Page): Promise<string[]> {
         return [];
       }
       // A checkbox or radio inside its own label: a tap anywhere on the label toggles it, so the
-      // label is the target (T0.7b, D-103).
-      const wrapper = element.closest('label');
-      const box =
+      // label is the target (T0.7b, D-103). Only a label that contains the input and labels it:
+      // a wrapping label pointed at another control toggles that one instead (P4 review).
+      const wrapper =
         element instanceof HTMLInputElement &&
-        (element.type === 'checkbox' || element.type === 'radio') &&
-        wrapper !== null
-          ? wrapper.getBoundingClientRect()
-          : element.getBoundingClientRect();
+        (element.type === 'checkbox' || element.type === 'radio')
+          ? (Array.from(element.labels ?? []).find(
+              (label) => label.contains(element) && label.control === element,
+            ) ?? null)
+          : null;
+      const box = (wrapper ?? element).getBoundingClientRect();
       const style = getComputedStyle(element);
       const visible =
         box.width > 0 &&

@@ -109,7 +109,7 @@ export function lazyJsFiles(manifest: Manifest, entryKey: string): string[] {
   return [...all].filter((file) => file.endsWith('.js') && !initial.has(file)).sort();
 }
 
-/** Each chunk's app source modules (apps/web/scripts/lib/module-map.ts). */
+/** Each chunk's app source modules, then its npm packages as `npm:<name>` (apps/web/scripts/lib/module-map.ts). */
 export type ModuleMap = Record<string, readonly string[]>;
 
 /**

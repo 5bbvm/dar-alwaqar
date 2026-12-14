@@ -4,6 +4,7 @@ import {
   formatDate,
   formatDateTime,
   formatNumber,
+  isolate,
   LOGIN_CODE_PATTERN,
   normaliseLoginCode,
   passwordLength,
@@ -75,5 +76,12 @@ describe('normaliseLoginCode: invisible format characters', () => {
   it.each(['200B', '061C', '202B', '2060'])('removes U+%s', (hex) => {
     const mark = String.fromCodePoint(Number.parseInt(hex, 16));
     expect(normaliseLoginCode(`1234${mark}5678`)).toBe('12345678');
+  });
+});
+
+describe('isolate', () => {
+  it('wraps a name in a first-strong isolate, written as escapes so no hidden character sits in source', () => {
+    expect(isolate('word')).toBe('\u2068word\u2069');
+    expect(isolate('word')).toHaveLength(6);
   });
 });

@@ -57,4 +57,4 @@ export function formatCountdown(totalSeconds: number): string {
  * ISOLATE), as `<bdi>` isolates an element: a Latin or mixed name never reorders the Arabic around
  * it (T0.7b, P3 review).
  */
-export const isolate = (name: string): string => `⁨${name}⁩`;
+export const isolate = (name: string): string => `\u2068${name}\u2069`;

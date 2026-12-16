@@ -60,7 +60,7 @@ if (!(SECRET_ENVIRONMENTS as readonly string[]).includes(environment)) {
 }
 if (!(VAULTS as readonly string[]).includes(vault)) {
   process.stderr.write(
-    '--vault must be bw (Bitwarden) or op (1Password); KeePassXC is not supported yet (keepassxc-cli reads its database password from the same stdin as the entry)\n',
+    '--vault must be bw (Bitwarden) or op (1Password); KeePassXC is not supported (D-105: keepassxc-cli would need the database password through the generator)\n',
   );
   process.exit(2);
 }

@@ -651,6 +651,11 @@ describe('workflowProblems refuses each broken rule', () => {
     );
   });
 
+  it('refuses a long run of dashes without exponential backtracking', () => {
+    const hostile = `node scripts/deploy/verify-artifact.ts ${'--- '.repeat(5000)}!`;
+    expect(broken((w) => setRun(w, CHECK, hostile))).toContain('command not allowed');
+  });
+
   it('requires the exact push condition on token jobs in ci.yml', () => {
     const workflow = structuredClone(load('ci.yml'));
     jobOf(workflow, 'deploy-staging')['if'] = "github.ref == 'refs/heads/main'";

@@ -83,7 +83,7 @@ GitHub keeps **only one pending run per group:** a newer queued run cancels an o
 These steps run on the account holder's computer, never in CI or an agent's terminal.
 
 1. Create the environment's deploy token (`cloudflare-account.md`, §Tokens). Set it, and the account ID, with `gh secret set CLOUDFLARE_API_TOKEN --env <env>` and `gh secret set CLOUDFLARE_ACCOUNT_ID --env <env>`, which prompt with the input hidden. Then clear the clipboard history.
-2. Generate the Worker's secrets once: `pnpm --filter @dar-alwaqar/api deploy:secrets -- --env <env> --vault <bw|op> --repo <owner/name>`.
+2. Generate the Worker's secrets once: `pnpm --filter @dar-alwaqar/api deploy:secrets --env <env> --vault <bw|op> --repo <owner/name>`.
    - It needs `gh` signed in, and Bitwarden unlocked or 1Password signed in.
    - It refuses if any of the three secrets already exists in that environment. A second run would replace the MFA keys and make every stored TOTP secret and recovery code unusable. Rotating them is a runbook of its own (D-098, T0.8d).
    - It stores the entry in the password manager first, then sets each GitHub secret from stdin. It prints names only.

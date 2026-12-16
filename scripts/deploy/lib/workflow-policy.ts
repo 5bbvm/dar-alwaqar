@@ -154,7 +154,7 @@ const FIXED_LINES = new Set([
 const EXIT_CODE_LINE = /^echo "\$\?" > "\$RUNNER_TEMP\/[a-z-]+\.code"$/;
 /** `node scripts/deploy/<entry>.ts` with plain arguments: words, flags, or quoted $RUNNER_TEMP paths. */
 const NODE_LINE =
-  /^node scripts\/deploy\/[a-z]+(?:-[a-z]+)*\.ts(?: (?:[a-z0-9-]+|--[a-z-]+|"\$RUNNER_TEMP\/[a-z0-9-]+(?:\.[a-z]+)?"))*$/;
+  /^node scripts\/deploy\/[a-z]+(?:-[a-z]+)*\.ts(?: (?:[a-z0-9-]+|"\$RUNNER_TEMP\/[a-z0-9-]+(?:\.[a-z]+)?"))*$/;
 
 /** The run text's lines, with `\` continuations joined and runs of spaces collapsed. */
 export function commands(run: string): string[] {

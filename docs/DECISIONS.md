@@ -1313,3 +1313,33 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 `scripts/lib/architecture.ts` stays off the merge-only list: weakening a rule there cannot by itself change what runs next to a token, because the files it guards are merge-only themselves.
 
 **Revert:** remove `build-staging` and `deploy-staging` from `ci.yml`, and delete `deploy.yml` and `data.yml`. Nothing else depends on them. The places and their rules can stay.
+
+## D-106: Remote operator commands, the breached-password data and the staging fixes (T0.8b part 1; amends D-087, D-095 and D-097)
+
+**The maintainer's answers (T3, 2026-12-17), for building the rest of T0.8 while the Cloudflare account awaits Workers Paid.** The first staging deploy applied the migrations, and was then refused: CPU limits need the Paid plan (code 100328).
+
+1. Each ticket ends as an open, reviewed pull request, stacked on the one before. The maintainer merges them in order.
+2. Staging's `workers.dev` subdomain is `webapps-jo`, renamed to name no one (D-104 answer 4).
+3. Erasures are also recorded outside the database, and repeated after a restore while the app is closed. An operator command erases a named person. Built in T0.8d, with its own entry.
+4. After a restore, every session ends and every admin's second factors and codes are cleared. One admin is reset with break-glass, and resets the others. Built in T0.8c, with its own entry.
+5. Errors are counted in Analytics Engine without personal data. Admins get at most one notice a day, from 10 errors in an hour. Built in T0.8e, with its own entry.
+6. New screens and wording are built from the existing design, and approved from screenshots before their merge.
+7. **The UNIQUE guard (amends D-095).** It is reached only when two registrations of one passkey race, so no normal flow can prove its remote text. The remote NOT NULL proof is accepted for both, because they share D1's error wrapper. If the UNIQUE text differed, the result would be a rolled-back 500 in that race, with nothing stored.
+8. **The shared account (residual, accepted).** The Cloudflare account also holds another project of the maintainer's. A separate account was recommended, because Workers and D1 tokens reach the whole account (D-092). The maintainer declined: that project runs only locally. Revisit this if it is ever deployed there.
+
+**Remote operator commands (T2, flagged: a new pattern; amends D-097's runner).** `bootstrap:admin` and `break-glass:mfa` take `--remote <staging|production>` (D-104 answer 10). They call D1's REST API directly, not wrangler.
+
+- **Why not wrangler:** its remote `--file` uploads the SQL, with a name and a password hash in it, to separate storage whose region and retention are not documented. `--command` would put them on a command line. A direct request needs no file, no child process and no wrangler log.
+- **Values:** text is bound, because D1's query insights keep the SQL text for 31 days but not bound values. Integers and NULL are literals. The API types parameters as strings, and an integer compared with a bound string in an expression without affinity is always smaller, which would silently disable break-glass's ten-minute guard.
+- **Before any change:** the environment's name is typed. A preflight refuses if the API does not bind text as text, if the clocks differ by over a minute, or if the applied migrations are not exactly this checkout's.
+- **The token and account ID** are typed into hidden prompts, held only in the process, and never read from the environment. Inherited Node settings that could weaken, redirect or print the connection are refused. Errors show only a status and Cloudflare's numeric codes.
+- **Confirmation (also on the local database):** bootstrap reports an admin only after reading back the account, the role, this run's audit entry, the MFA grant, the forced change and a hash that verifies. Before, it checked only that an account row existed. Anything else is "uncertain": it shows the login code and person ID, never the password. A failed request is never taken as proof that nothing was stored.
+- **Not verified until the staging drill:** whether the API's `batch` is atomic, and how it types parameters. Nothing relies on the first (tests cut a run after every statement and repair it), and the preflight checks the second.
+
+**The breached-password data (T1; completes D-085).** Migrations 0006 and 0007 hold 46,483 keys from SecLists' NCSC 100k list, at commit `1a7bb9127eca9e6ff2fc0301c597fe6e16a0cb56`, SHA-256 `c2e5696882c603b76bb67a47ee970897e5a76fc4c3f5547abe3d0ca340c576e0` (D-091, D-104 answer 12). Only the keys are committed, never the list. There are two files because a migration is sent as one request, and the size accepted is not documented. Tests that build a database per file leave this data out; `blocklist-migrations.test.ts` covers it.
+
+**The staging fixes (T2, flagged; amends D-087's list of audit writers outside the Worker).** `data-fixes/staging/0001` creates one synthetic account with no role, an unusable password hash, and its `account.created` entry. `0002` and `0003` must be refused by the audit triggers. They target only that entry.
+
+**Wrangler flags (T1):** a test checks every flag in the deploy policy's allowed commands against the pinned wrangler's own help.
+
+**Revert:** remove `--remote` and `remote-d1.ts`; the local path stands alone. The data migrations are forward-only; a later migration can empty the table.

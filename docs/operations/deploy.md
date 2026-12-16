@@ -58,6 +58,15 @@ To run a migration or a fix: Actions → `data` → Run workflow on `main`. Choo
 
 On staging, the job first requires Cloudflare Access once staging is reachable. On production, `ci` must have passed on `main` for the commit, and after you approve the job, it first takes a D1 Time Travel bookmark and writes it to the job summary. **Copy the bookmark into the operations log right away:** job summaries expire, and D-092 keeps the bookmark with the deploy record. It is the restore point if the change goes wrong.
 
+### Proving the audit log's triggers on staging
+
+Once, after the first staging deploy, and in this order (D-093, D-106):
+
+1. Run the fix `apps/api/data-fixes/staging/0001_synthetic_member.sql`. It must succeed.
+2. Run `0002_audit_update_refused.sql`, then `0003_audit_delete_refused.sql` from the same folder. **Both runs must fail,** and the log must show exactly `audit_log is append-only`.
+
+A green run means a trigger is missing on the remote database. Any other error (an expired token, a wrong path) proves nothing. In both cases stop and investigate.
+
 ## The staging proofs
 
 Run these once after the first staging deploy, and again after every wrangler upgrade: Actions → `deploy` → `staging-proofs`, typing `staging`. Each step expects one specific refusal; any other outcome fails the job.

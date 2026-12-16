@@ -48,7 +48,7 @@ Locally, the statements are applied as one batch. Cloudflare does not document w
 
 ## If it says "Break-glass could not be confirmed"
 
-Nothing was printed, so no one knows any temporary password that may have been set. **Run it again.** A new run completes whatever the previous one left. An earlier run that arrives late cannot undo it: its statements stop applying once the account has changed, and in any case ten minutes after it was built.
+Nothing was printed, so no one knows any temporary password that may have been set. The command has already checked three times over about 15 seconds. **Run it again,** with a new token if you revoked the last one. A new run completes whatever the previous one left. An earlier run that arrives late cannot undo it: its statements stop applying once the account has changed, and in any case ten minutes after it was built.
 
 ## Afterwards
 

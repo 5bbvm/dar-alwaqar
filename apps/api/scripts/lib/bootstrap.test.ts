@@ -213,6 +213,7 @@ describe('bootstrapAdmin against a local database', () => {
     const { default: init } = await import('@phi-ag/argon2/node');
     const argon2 = await init();
     const request = {
+      announce: () => {},
       db: localDb({ cwd: dir, persistTo: state }),
       name: HOSTILE_NAME,
       gender: 'male' as const,

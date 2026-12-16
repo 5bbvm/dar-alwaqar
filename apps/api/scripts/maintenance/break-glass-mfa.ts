@@ -5,7 +5,6 @@
 // target or secret is ever taken from the command line. Runbook: docs/operations/mfa-break-glass.md.
 import { createInterface, type Interface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
 import Argon2Init from '@phi-ag/argon2/node';
 import { createPasswordHasher } from '../../src/platform/crypto/password-hasher.ts';
 import {
@@ -16,11 +15,7 @@ import {
   parseLoginCode,
 } from '../lib/break-glass.ts';
 import { readHidden } from '../lib/hidden-prompt.ts';
-import { openOperator, operationsLine } from '../lib/operator.ts';
-
-const { values } = parseArgs({
-  options: { 'persist-to': { type: 'string' }, remote: { type: 'string' } },
-});
+import { openOperator, operationsLine, operatorArgs, uninterrupted } from '../lib/operator.ts';
 
 const say = (text: string): void => {
   process.stdout.write(text);
@@ -37,9 +32,10 @@ const refuse = (text: string): void => {
 };
 
 async function run(): Promise<void> {
+  const { persistTo, remote } = operatorArgs(process.argv.slice(2));
   const { db, environment } = await openOperator({
-    local: { cwd: process.cwd(), persistTo: values['persist-to'] },
-    remote: values.remote,
+    local: { cwd: process.cwd(), persistTo },
+    remote,
     config: fileURLToPath(new URL('../../wrangler.jsonc', import.meta.url)),
     migrations: fileURLToPath(new URL('../../migrations', import.meta.url)),
     env: process.env,
@@ -62,22 +58,29 @@ async function run(): Promise<void> {
   if (!confirms(await ask(`Type "RESET ${loginCode}" to continue: `), loginCode)) {
     return refuse('Not confirmed; nothing was changed.\n');
   }
-  const result = await breakGlass(
-    {
-      db,
-      makeHasher: async () => {
-        const argon2 = await Argon2Init();
-        return createPasswordHasher(() => argon2);
+  // Closed first: an open prompt would take Ctrl+C before `uninterrupted` sees it.
+  terminal?.close();
+  say('Resetting. This can take up to about two minutes. Do not close this window.\n');
+  const result = await uninterrupted(() =>
+    breakGlass(
+      {
+        db,
+        makeHasher: async () => {
+          const argon2 = await Argon2Init();
+          return createPasswordHasher(() => argon2);
+        },
       },
-    },
-    target,
+      target,
+    ),
   );
   if (result.applied) {
     say(
       `Done. Hand this over in person now; it is not shown again.\n  Temporary password: ${result.password}\n  At the next sign-in they change it and enrol a passkey and TOTP.\n`,
     );
   } else {
-    refuse('Break-glass could not be confirmed, so no password is shown. Run it again.\n');
+    refuse(
+      `${result.problem === undefined ? '' : `${result.problem}\n`}Break-glass could not be confirmed, so no password is shown. Run it again.\n`,
+    );
   }
   say(
     operationsLine(

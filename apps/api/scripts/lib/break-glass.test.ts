@@ -702,7 +702,11 @@ describe('the command logic, with an injected runner', () => {
     const failing = runner(db, { failFile: true });
     expect(
       await breakGlass({ db: localDb({ cwd: '.' }, failing.exec), makeHasher: fakeHasher }, target),
-    ).toEqual({ applied: false, requestId: expect.stringMatching(/^[0-9a-f]{32}$/) });
+    ).toEqual({
+      applied: false,
+      problem: 'The local database command reported a failure.',
+      requestId: expect.stringMatching(/^[0-9a-f]{32}$/),
+    });
     expect(existsSync(dirname(failing.calls[0]?.file ?? ''))).toBe(false);
     const skipped = runner(db, { skipFile: true });
     expect(
@@ -760,6 +764,7 @@ describe('break-glass against a local wrangler database', () => {
     const makeHasher = async () => createPasswordHasher(() => argon2);
     const db = localDb({ cwd: dir, persistTo: state });
     const created = await bootstrapAdmin({
+      announce: () => {},
       db,
       name: 'Test Admin',
       gender: 'male',

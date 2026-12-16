@@ -131,6 +131,8 @@ export type BootstrapResult =
       readonly requestId: string;
       readonly loginCode: string;
       readonly personId: string;
+      /** Why the request failed, when it did; safe to show. */
+      readonly problem?: string;
     };
 
 export interface BootstrapRequest {
@@ -139,6 +141,11 @@ export interface BootstrapRequest {
   readonly gender: Gender;
   /** Builds the password hasher (Node's wasm build in the CLI; replaceable in tests). */
   readonly makeHasher: () => Promise<ReturnType<typeof createPasswordHasher>>;
+  /**
+   * Called before anything is written: if the command dies after the commit, these two values are
+   * the only way back to the admin it created.
+   */
+  readonly announce: (values: { readonly loginCode: string; readonly personId: string }) => void;
   /** Waits between confirming reads; replaceable in tests. */
   readonly sleep?: (ms: number) => Promise<void>;
 }
@@ -174,7 +181,8 @@ export async function bootstrapAdmin(request: BootstrapRequest): Promise<Bootstr
     now: Date.now(),
     requestId: randomId(),
   };
-  const confirmed = await applyAndConfirm(
+  request.announce({ loginCode, personId: input.personId });
+  const { confirmed, problem } = await applyAndConfirm(
     request.db,
     buildBootstrapStatements(input),
     confirmation(input),
@@ -192,5 +200,11 @@ export async function bootstrapAdmin(request: BootstrapRequest): Promise<Bootstr
   const { requestId, personId } = input;
   return confirmed
     ? { outcome: 'created', requestId, loginCode, password }
-    : { outcome: 'uncertain', requestId, loginCode, personId };
+    : {
+        outcome: 'uncertain',
+        requestId,
+        loginCode,
+        personId,
+        ...(problem === undefined ? {} : { problem }),
+      };
 }

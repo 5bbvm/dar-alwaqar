@@ -26,18 +26,23 @@ pnpm --filter @dar-alwaqar/api bootstrap:admin --remote <staging|production>
 
 Without `--remote` it works on the local database and needs no token.
 
-1. Paste the account ID, then the token.
-2. Type the environment's name to confirm.
-3. The command checks the database before it changes anything: the API handles text as expected, this computer's clock agrees within a minute, and the database has exactly this checkout's migrations.
-4. Type the admin's name and gender.
-5. It shows the login code and a temporary password once. Hand them over in person.
-6. Copy the last line into the operations log. It names no one.
+1. If it answers "Unset NAME first", that setting could weaken or reroute the connection. Clear it for this window only, then run the command again: `Remove-Item Env:NAME` in PowerShell.
+2. Paste the account ID, then the token.
+3. Type the environment's name to confirm.
+4. The command checks the database before it changes anything: the API handles text as expected, this computer's clock agrees within a minute, and the database has exactly this checkout's migrations.
+5. Type the admin's name and gender.
+6. It shows the new login code and person ID **before** it creates anything. Write both down now.
+7. Wait for the result. If the connection drops, the command checks three times over about 15 seconds, so it can take up to about two minutes. Ctrl+C is ignored meanwhile. Do not close the window.
+8. It shows a temporary password once. Hand it over in person with the login code, then close the terminal window, which still holds both.
+9. Copy the last line into the operations log. It names no one.
 
 The admin then signs in, chooses a new password, and enrols a passkey and an authenticator app.
 
-## If it says the result could not be confirmed
+## If the result could not be confirmed, or the command stopped without one
 
-The connection may have dropped after the database accepted the change. No password is shown. Keep the **login code and person ID from every such run**, then run the command again:
+The connection may have dropped after the database accepted the change. No password is shown. If the message says that the database refused the request with code 10000 or status 403, check the token's permission first.
+
+Keep the **login code and person ID from every such run**. Create a new token (you revoked the last one), then run the command again:
 
 - **It creates an admin:** use the new credentials. The earlier run may have left a person with no admin role, under the ID you kept. Record that ID in the operations log, so the row can be erased (T0.8d).
-- **It says an admin already exists:** the earlier run got through. Use break-glass (`mfa-break-glass.md`) with the login code you kept; if there were several uncertain runs, try each code.
+- **It says an admin already exists:** the earlier run got through. Use break-glass (`mfa-break-glass.md`) with the login code you kept; if there were several uncertain runs, try each code. If the earlier run was cut part-way, the admin's `account.created` entry may be missing: note that in the operations log beside the break-glass line.

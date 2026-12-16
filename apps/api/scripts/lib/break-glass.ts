@@ -152,13 +152,6 @@ const text = (row: Record<string, unknown>, key: string): string => {
   if (typeof value !== 'string') throw new Error(`Unexpected ${key} in the database output.`);
   return value;
 };
-const integer = (row: Record<string, unknown>, key: string): number => {
-  const value = row[key];
-  if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
-    throw new Error(`Unexpected ${key} in the database output.`);
-  }
-  return value;
-};
 /** The active admin holding this login code, or null (unknown, not an admin, or disabled alike). */
 export async function findTarget(
   db: MaintenanceDb,
@@ -179,7 +172,7 @@ export async function findTarget(
 
 export type BreakGlassResult =
   | { readonly applied: true; readonly requestId: string; readonly password: string }
-  | { readonly applied: false; readonly requestId: string };
+  | { readonly applied: false; readonly requestId: string; readonly problem?: string };
 
 /**
  * Resets the target's password and MFA. The temporary password is returned only once the stored
@@ -210,18 +203,21 @@ export async function breakGlass(
           + (SELECT count(*) FROM sessions WHERE person_id = ${p})
           + (SELECT count(*) FROM mfa_pending WHERE person_id = ${p}) AS leftover
       FROM accounts a WHERE a.person_id = ${p}`;
-  const applied = await applyAndConfirm(
+  const { confirmed, problem } = await applyAndConfirm(
     deps.db,
     buildBreakGlassStatements(input),
     check,
     async (row) =>
-      integer(row, 'audited') === 1 &&
-      integer(row, 'mustChange') === 1 &&
+      row['audited'] === 1 &&
+      row['mustChange'] === 1 &&
       row['phase'] === 'awaiting_first_enrolment' &&
-      integer(row, 'leftover') === 0 &&
-      (await hasher.verify(text(row, 'hash'), password)),
+      row['leftover'] === 0 &&
+      typeof row['hash'] === 'string' &&
+      (await hasher.verify(row['hash'], password)),
     deps.sleep,
   );
   const { requestId } = input;
-  return applied ? { applied, requestId, password } : { applied, requestId };
+  return confirmed
+    ? { applied: true, requestId, password }
+    : { applied: false, requestId, ...(problem === undefined ? {} : { problem }) };
 }

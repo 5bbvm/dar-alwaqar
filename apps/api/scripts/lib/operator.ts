@@ -1,5 +1,6 @@
 // Opens the database a maintenance command asked for (D-106): the local one, or with `--remote` a
 // deployed one, after the hidden account ID and token, the typed environment name and the preflight.
+import { parseArgs } from 'node:util';
 import type { WranglerTarget } from './local-d1.ts';
 import { localDb, type MaintenanceDb } from './maintenance-db.ts';
 import {
@@ -14,6 +15,41 @@ import {
   RemoteError,
   remoteDb,
 } from './remote-d1.ts';
+
+/** The command line both commands take. A stray argument could be a pasted secret: never echoed. */
+export function operatorArgs(args: readonly string[]): {
+  readonly persistTo: string | undefined;
+  readonly remote: string | undefined;
+} {
+  try {
+    const { values } = parseArgs({
+      args: [...args],
+      options: { 'persist-to': { type: 'string' }, remote: { type: 'string' } },
+    });
+    return { persistTo: values['persist-to'], remote: values.remote };
+  } catch {
+    throw new RemoteError(
+      'Usage: [--persist-to <folder> | --remote <staging|production>], and nothing else.',
+    );
+  }
+}
+
+/**
+ * Runs the part that changes the database with Ctrl+C ignored: stopping between the change and its
+ * confirmation would leave the operator without a result.
+ */
+export async function uninterrupted<T>(
+  work: () => Promise<T>,
+  signals: Pick<NodeJS.Process, 'on' | 'off'> = process,
+): Promise<T> {
+  const ignore = (): void => {};
+  signals.on('SIGINT', ignore);
+  try {
+    return await work();
+  } finally {
+    signals.off('SIGINT', ignore);
+  }
+}
 
 export interface OperatorRequest {
   readonly local: WranglerTarget;

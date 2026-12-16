@@ -13,6 +13,11 @@ import {
   type WranglerTarget,
 } from './local-d1.ts';
 
+/** A refusal whose message is safe to show: it never holds a response body, an ID or a secret. */
+export class RemoteError extends Error {
+  override readonly name = 'RemoteError';
+}
+
 export type Row = Record<string, unknown>;
 
 export interface MaintenanceDb {
@@ -61,10 +66,16 @@ export function localDb(target: WranglerTarget, exec?: Exec): MaintenanceDb {
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+export interface Confirmation {
+  readonly confirmed: boolean;
+  readonly problem?: string;
+}
+
 /**
  * Applies the statements, then reads until `accept` confirms the stored state or the attempts run
  * out. A failed request is not proof that nothing was stored, so it never skips the reads; only a
- * confirmed state returns true.
+ * confirmed state counts. `problem` says why the request failed, in words that are safe to show:
+ * wrangler's own error text may quote SQL, so a local failure gets a fixed phrase.
  */
 export async function applyAndConfirm(
   db: MaintenanceDb,
@@ -72,11 +83,16 @@ export async function applyAndConfirm(
   check: SqlStatement,
   accept: (row: Row) => Promise<boolean>,
   sleep: (ms: number) => Promise<void> = wait,
-): Promise<boolean> {
+): Promise<Confirmation> {
+  let problem: string | undefined;
   try {
     await db.apply(statements);
-  } catch {
+  } catch (error) {
     // Unknown outcome: the confirming reads decide.
+    problem =
+      error instanceof RemoteError
+        ? error.message
+        : 'The local database command reported a failure.';
   }
   for (const delay of db.confirmDelaysMs) {
     if (delay > 0) await sleep(delay);
@@ -87,7 +103,9 @@ export async function applyAndConfirm(
       continue;
     }
     const [row] = rows;
-    if (rows.length === 1 && row !== undefined && (await accept(row))) return true;
+    if (rows.length === 1 && row !== undefined && (await accept(row))) {
+      return { confirmed: true };
+    }
   }
-  return false;
+  return { confirmed: false, ...(problem === undefined ? {} : { problem }) };
 }

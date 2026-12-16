@@ -10,7 +10,7 @@ import { readdirSync } from 'node:fs';
 import { unstable_readConfig } from 'wrangler';
 import { type SqlStatement, sql } from '../../src/platform/db/sql.ts';
 import { renderLiteral } from './local-d1.ts';
-import { type MaintenanceDb, type Row, toRows } from './maintenance-db.ts';
+import { type MaintenanceDb, RemoteError, type Row, toRows } from './maintenance-db.ts';
 
 export const OPERATOR_ENVIRONMENTS = ['staging', 'production'] as const;
 export type OperatorEnvironment = (typeof OPERATOR_ENVIRONMENTS)[number];
@@ -21,10 +21,7 @@ export const MAX_CLOCK_SKEW_MS = 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const LOCAL_ID = '00000000-0000-0000-0000-000000000000';
 
-/** A refusal whose message is safe to show: it never holds a response body, an ID or a secret. */
-export class RemoteError extends Error {
-  override readonly name = 'RemoteError';
-}
+export { RemoteError };
 
 export function parseEnvironment(value: string): OperatorEnvironment {
   const found = OPERATOR_ENVIRONMENTS.find((name) => name === value);
@@ -33,22 +30,29 @@ export function parseEnvironment(value: string): OperatorEnvironment {
 }
 
 /**
- * Node settings that could weaken, redirect or print the token's connection. The requests run in
- * this process, so an inherited value would apply to them.
+ * Settings that could weaken, redirect or print the token's connection. The requests run in this
+ * process, so an inherited value would apply to them. The proxy variables matter although Node
+ * ignores them by default: importing wrangler installs a proxy agent that reads them.
  */
-const UNSAFE_NODE_SETTINGS = [
+const UNSAFE_SETTINGS = new Set([
   'NODE_TLS_REJECT_UNAUTHORIZED',
   'NODE_OPTIONS',
   'NODE_EXTRA_CA_CERTS',
   'NODE_USE_ENV_PROXY',
+  'NODE_USE_SYSTEM_CA',
   'NODE_DEBUG',
-];
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'ALL_PROXY',
+]);
 
 export function assertSafeProcess(
   env: NodeJS.ProcessEnv,
   execArgv: readonly string[] = process.execArgv,
 ): void {
-  const found = UNSAFE_NODE_SETTINGS.filter((name) => (env[name] ?? '') !== '');
+  const found = Object.keys(env).filter(
+    (name) => UNSAFE_SETTINGS.has(name.toUpperCase()) && (env[name] ?? '') !== '',
+  );
   if (found.length > 0) throw new RemoteError(`Unset ${found.join(', ')} first.`);
   if (execArgv.length > 0) throw new RemoteError('Run this command without Node options.');
 }

@@ -63,9 +63,9 @@ On staging, the job first requires Cloudflare Access once staging is reachable. 
 Once, after the first staging deploy, and in this order (D-093, D-106):
 
 1. Run the fix `apps/api/data-fixes/staging/0001_synthetic_member.sql`. It must succeed.
-2. Run `0002_audit_update_refused.sql`, then `0003_audit_delete_refused.sql` from the same folder. **Both runs must fail,** and the log must show exactly `audit_log is append-only`.
+2. Run `0002_audit_update_refused.sql`, `0003_audit_delete_refused.sql` and `0004_audit_replace_refused.sql` from the same folder, one at a time. **All three must fail,** and the log must show exactly `audit_log is append-only`.
 
-A green run means a trigger is missing on the remote database. Any other error (an expired token, a wrong path) proves nothing. In both cases stop and investigate.
+A green run means that a trigger is missing on the remote database, or that step 1 was not applied. Any other error (an expired token, a wrong path) proves nothing. In both cases stop and investigate.
 
 ## The staging proofs
 

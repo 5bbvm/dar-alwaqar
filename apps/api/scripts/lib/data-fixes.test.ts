@@ -1,5 +1,5 @@
 // The staging data fixes against the real schema (D-106): the synthetic member is valid and created
-// once, and the two audit fixes are refused by the triggers with the text the runbook asks for.
+// once, and the three audit fixes are refused by the triggers with the text the runbook asks for.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -37,14 +37,15 @@ describe('the staging data fixes', () => {
     expect(AUDIT_ACTIONS['account.created'].details.safeParse(details).success).toBe(true);
   });
 
-  it.each(['0002_audit_update_refused.sql', '0003_audit_delete_refused.sql'])(
-    '%s is refused by the trigger and changes nothing',
-    (name) => {
-      const db = migrated();
-      db.exec(fix('0001_synthetic_member.sql'));
-      const before = db.prepare('SELECT * FROM audit_log').all();
-      expect(() => db.exec(fix(name))).toThrow('audit_log is append-only');
-      expect(db.prepare('SELECT * FROM audit_log').all()).toEqual(before);
-    },
-  );
+  it.each([
+    '0002_audit_update_refused.sql',
+    '0003_audit_delete_refused.sql',
+    '0004_audit_replace_refused.sql',
+  ])('%s is refused by the trigger and changes nothing', (name) => {
+    const db = migrated();
+    db.exec(fix('0001_synthetic_member.sql'));
+    const before = db.prepare('SELECT * FROM audit_log').all();
+    expect(() => db.exec(fix(name))).toThrow('audit_log is append-only');
+    expect(db.prepare('SELECT * FROM audit_log').all()).toEqual(before);
+  });
 });

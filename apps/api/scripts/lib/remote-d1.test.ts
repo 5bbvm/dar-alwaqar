@@ -1,6 +1,7 @@
 // The remote path of the operator commands (D-106): what is sent, what is refused, and both commands
 // end to end against a stand-in for D1's REST API backed by the real migrations in node:sqlite. The
 // stand-in binds strings only, as the API's reference types them. Synthetic data only.
+import { EventEmitter } from 'node:events';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -10,7 +11,13 @@ import { sql } from '../../src/platform/db/sql.ts';
 import { bootstrapAdmin } from './bootstrap.ts';
 import { breakGlass, buildBreakGlassStatements, findTarget } from './break-glass.ts';
 import { isBlocklistData } from './migrations.ts';
-import { type Operator, openOperator, operationsLine } from './operator.ts';
+import {
+  type Operator,
+  openOperator,
+  operationsLine,
+  operatorArgs,
+  uninterrupted,
+} from './operator.ts';
 import {
   assertSafeProcess,
   databaseIdOf,
@@ -133,6 +140,11 @@ describe('the request', () => {
     expect(sent[0]?.url).toBe(
       `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/d1/database/${DATABASE}/query`,
     );
+    expect(sent[0]?.init.method).toBe('POST');
+    expect(sent[0]?.init.headers).toEqual({
+      authorization: `Bearer ${TOKEN}`,
+      'content-type': 'application/json',
+    });
     expect(sent[0]?.init.redirect).toBe('error');
     expect(sent[0]?.init.signal).toBeInstanceOf(AbortSignal);
     expect(sent[0]?.batch).toEqual([{ sql: 'SELECT ? AS v', params: ['x'] }]);
@@ -200,7 +212,12 @@ describe('what is refused before a request', () => {
       'NODE_OPTIONS',
       'NODE_EXTRA_CA_CERTS',
       'NODE_USE_ENV_PROXY',
+      'NODE_USE_SYSTEM_CA',
       'NODE_DEBUG',
+      'HTTP_PROXY',
+      'HTTPS_PROXY',
+      'ALL_PROXY',
+      'https_proxy',
     ]) {
       expect(() => assertSafeProcess({ [name]: '0' }, [])).toThrow(name);
     }
@@ -246,6 +263,7 @@ describe('preflight', () => {
 
 describe('bootstrap on a deployed database', () => {
   const request = (send: typeof fetch) => ({
+    announce: () => {},
     db: open(send),
     name: NAME,
     gender: 'female' as const,
@@ -274,6 +292,61 @@ describe('bootstrap on a deployed database', () => {
     expect((await bootstrapAdmin(request(send))).outcome).toBe('created');
   });
 
+  it.each<[string, unknown]>([
+    ['loginCode', '99999999'],
+    ['mustChange', 0],
+    ['status', 'disabled'],
+    ['adminRole', 0],
+    ['audited', 0],
+    ['phase', 'active'],
+    ['hash', '$fake$00'],
+  ])('is uncertain when the stored %s is wrong', async (field, wrong) => {
+    const { send } = api(migrated());
+    const altered = (async (url: string, init: RequestInit) => {
+      const response = await send(url, init);
+      if (!String(init.body).includes('AS mustChange')) return response;
+      const body = (await response.json()) as { result: { results: Record<string, unknown>[] }[] };
+      const row = body.result[0]?.results[0];
+      expect(row).toHaveProperty(field);
+      if (row !== undefined) row[field] = wrong;
+      return Response.json(body);
+    }) as typeof fetch;
+    expect((await bootstrapAdmin(request(altered))).outcome).toBe('uncertain');
+  });
+
+  it('announces the login code and person ID before anything is written', async () => {
+    const db = migrated();
+    const { send } = api(db);
+    const seen: { loginCode: string; personId: string; people: unknown }[] = [];
+    const result = await bootstrapAdmin({
+      ...request(send),
+      announce: (values) => seen.push({ ...values, people: count(db, 'people') }),
+    });
+    expect(result.outcome).toBe('created');
+    expect(seen).toEqual([
+      {
+        loginCode: db.prepare('SELECT login_code AS c FROM accounts').get()?.['c'],
+        personId: db.prepare('SELECT id FROM people').get()?.['id'],
+        people: 0,
+      },
+    ]);
+  });
+
+  it('says why a refused write failed, and stays uncertain', async () => {
+    const { send } = api(migrated());
+    const readOnly = (async (url: string, init: RequestInit) =>
+      String(init.body).includes('INSERT')
+        ? Response.json(
+            { success: false, errors: [{ code: 10000, message: NAME }] },
+            { status: 403 },
+          )
+        : send(url, init)) as typeof fetch;
+    expect(await bootstrapAdmin(request(readOnly))).toMatchObject({
+      outcome: 'uncertain',
+      problem: 'The database refused the request (403, code 10000).',
+    });
+  });
+
   it('waits for a late commit', async () => {
     const { send } = api(migrated(), { dropAfterWrite: true, lateReads: 2 });
     expect((await bootstrapAdmin(request(send))).outcome).toBe('created');
@@ -287,6 +360,7 @@ describe('bootstrap on a deployed database', () => {
       requestId: expect.stringMatching(/^[0-9a-f]{32}$/),
       loginCode: expect.stringMatching(/^[0-9]{8}$/),
       personId: expect.stringMatching(/^[0-9a-f]{32}$/),
+      problem: 'The database request failed or timed out.',
     });
   });
 
@@ -383,5 +457,32 @@ describe('openOperator', () => {
     ).toBe(
       `Operations log: 1970-01-01T00:00:00.000Z bootstrap-admin staging created run ${'d'.repeat(32)}\n`,
     );
+  });
+});
+
+describe('the command line and the interrupt guard', () => {
+  it('reads the two options and never echoes anything else', () => {
+    expect(operatorArgs(['--remote', 'staging'])).toEqual({
+      persistTo: undefined,
+      remote: 'staging',
+    });
+    for (const bad of [[TOKEN], ['--token', TOKEN], [`--token=${TOKEN}`]]) {
+      expect(() => operatorArgs(bad)).toThrow(/^Usage: /);
+      expect(() => operatorArgs(bad)).not.toThrow(TOKEN);
+    }
+  });
+
+  it('ignores Ctrl+C only while the work runs, also when it fails', async () => {
+    const signals = new EventEmitter();
+    const listeners = (): number => signals.listenerCount('SIGINT');
+    const target = signals as unknown as NodeJS.Process;
+    expect(await uninterrupted(async () => listeners(), target)).toBe(1);
+    expect(listeners()).toBe(0);
+    await expect(
+      uninterrupted(async () => {
+        throw new Error('failed');
+      }, target),
+    ).rejects.toThrow('failed');
+    expect(listeners()).toBe(0);
   });
 });

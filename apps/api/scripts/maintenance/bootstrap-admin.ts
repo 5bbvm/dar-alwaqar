@@ -4,16 +4,11 @@
 // nothing if an admin already exists. Runbook: docs/operations/bootstrap-admin.md.
 import { createInterface, type Interface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
 import Argon2Init from '@phi-ag/argon2/node';
 import { createPasswordHasher } from '../../src/platform/crypto/password-hasher.ts';
 import { bootstrapAdmin, parseGender } from '../lib/bootstrap.ts';
 import { readHidden } from '../lib/hidden-prompt.ts';
-import { openOperator, operationsLine } from '../lib/operator.ts';
-
-const { values } = parseArgs({
-  options: { 'persist-to': { type: 'string' }, remote: { type: 'string' } },
-});
+import { openOperator, operationsLine, operatorArgs, uninterrupted } from '../lib/operator.ts';
 
 const say = (text: string): void => {
   process.stdout.write(text);
@@ -26,9 +21,10 @@ const ask = (question: string): Promise<string> => {
 };
 
 try {
+  const { persistTo, remote } = operatorArgs(process.argv.slice(2));
   const { db, environment } = await openOperator({
-    local: { cwd: process.cwd(), persistTo: values['persist-to'] },
-    remote: values.remote,
+    local: { cwd: process.cwd(), persistTo },
+    remote,
     config: fileURLToPath(new URL('../../wrangler.jsonc', import.meta.url)),
     migrations: fileURLToPath(new URL('../../migrations', import.meta.url)),
     env: process.env,
@@ -37,15 +33,23 @@ try {
   });
   const name = await ask('Admin full name: ');
   const gender = parseGender(await ask('Gender (male/female): '));
-  const result = await bootstrapAdmin({
-    db,
-    name,
-    gender,
-    makeHasher: async () => {
-      const argon2 = await Argon2Init();
-      return createPasswordHasher(() => argon2);
-    },
-  });
+  // Closed first: an open prompt would take Ctrl+C before `uninterrupted` sees it.
+  terminal?.close();
+  const result = await uninterrupted(() =>
+    bootstrapAdmin({
+      db,
+      name,
+      gender,
+      makeHasher: async () => {
+        const argon2 = await Argon2Init();
+        return createPasswordHasher(() => argon2);
+      },
+      announce: ({ loginCode, personId }) =>
+        say(
+          `Creating the admin. Write these two down BEFORE the result appears:\n  Login code: ${loginCode}\n  Person ID: ${personId}\nThis can take up to about two minutes. Do not close this window.\n`,
+        ),
+    }),
+  );
   if (result.outcome === 'admin_exists') {
     say('An admin already exists; nothing was changed.\n');
   } else {
@@ -56,7 +60,7 @@ try {
     } else {
       process.exitCode = 1;
       say(
-        `The result could not be confirmed: an admin may or may not have been created.\nKeep both values from EVERY uncertain run:\n  Login code: ${result.loginCode}\n  Person ID: ${result.personId}\nRun this command again. If it says an admin already exists, use break-glass with the login code.\n`,
+        `${result.problem === undefined ? '' : `${result.problem}\n`}The result could not be confirmed: an admin may or may not have been created.\nKeep both values from EVERY uncertain run:\n  Login code: ${result.loginCode}\n  Person ID: ${result.personId}\nRun this command again. If it says an admin already exists, use break-glass with the login code.\n`,
       );
     }
     say(operationsLine('bootstrap-admin', environment, result.requestId, result.outcome));

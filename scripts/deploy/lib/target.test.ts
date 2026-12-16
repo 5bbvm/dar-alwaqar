@@ -33,17 +33,17 @@ const staging = (overrides: Partial<EnvBlock> = {}, drop: string[] = []): string
 };
 
 describe('readTarget on the repository configuration', () => {
-  it('reads staging as unreachable, with the placeholder allowed', () => {
+  it('reads staging as reachable on its workers.dev address, with the blocklist enforced', () => {
     expect(readTarget(real, 'staging')).toEqual({
       environment: 'staging',
       name: 'dar-alwaqar-api-staging',
-      workersDev: false,
+      workersDev: true,
       previewUrls: false,
       routeCount: 0,
-      appOrigin: 'https://staging.app.invalid',
+      appOrigin: 'https://dar-alwaqar-api-staging.webapps-jo.workers.dev',
       requiredSecrets: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS'],
-      reachable: false,
-      blocklistEnforced: false,
+      reachable: true,
+      blocklistEnforced: true,
     });
   });
 
@@ -116,6 +116,28 @@ describe('readTarget refusals', () => {
   });
 });
 
+describe('the origin of a workers.dev target', () => {
+  const at = (origin: string): string =>
+    staging({ workers_dev: true, vars: { APP_ORIGIN: origin } });
+
+  it('accepts exactly its own workers.dev address', () => {
+    expect(
+      readTarget(at('https://dar-alwaqar-api-staging.example.workers.dev'), 'staging').reachable,
+    ).toBe(true);
+  });
+
+  it.each([
+    'https://app.example',
+    'https://dar-alwaqar-api-staging.workers.dev',
+    'https://dar-alwaqar-api-production.example.workers.dev',
+    'https://dar-alwaqar-api-staging.a.b.workers.dev',
+    'https://dar-alwaqar-api-staging.example.workers.dev.example',
+    'https://x.dar-alwaqar-api-staging.example.workers.dev',
+  ])('refuses %s', (origin) => {
+    expect(() => readTarget(at(origin), 'staging')).toThrow('<name>.<subdomain>.workers.dev');
+  });
+});
+
 describe('reachability and the blocklist rule', () => {
   it.each([
     [{ workers_dev: false, routes: [] }, 'staging', false, false],
@@ -123,7 +145,10 @@ describe('reachability and the blocklist rule', () => {
     [{ workers_dev: false, routes: [{ pattern: 'a.example/*' }] }, 'staging', true, true],
     [{ workers_dev: false, routes: [] }, 'production', false, true],
   ] as const)('%j on %s: reachable %s, enforced %s', (block, environment, reachable, enforced) => {
-    const text = staging({ ...block, vars: { APP_ORIGIN: 'https://app.example' } });
+    const origin = block.workers_dev
+      ? 'https://dar-alwaqar-api-staging.example.workers.dev'
+      : 'https://app.example';
+    const text = staging({ ...block, vars: { APP_ORIGIN: origin } });
     const target = readTarget(text, environment);
     expect(target.reachable).toBe(reachable);
     expect(target.blocklistEnforced).toBe(enforced);

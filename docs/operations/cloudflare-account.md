@@ -17,6 +17,18 @@ Staging and production share one Cloudflare account. This document lists what li
 - The account ID lives in GitHub environment variables and in the holder's shell, never in the repository.
 - The account also holds another project of the holder's, which runs only locally. The holder accepted this (D-106). If that project is ever deployed here, revisit D-092: every Workers and D1 token reaches the whole account.
 
+## Putting staging behind Access, once
+
+The account holder does this in the dashboard, after a staging deploy has created the Worker and **before** merging the change that sets `workers_dev: true`. Merge nothing else to `main` meanwhile.
+
+1. Check in the last staging deploy's log that the breached-password count is not zero.
+2. Open the Worker `dar-alwaqar-api-staging` → Settings → Domains & Routes. Enable the `workers.dev` address, then enable Cloudflare Access for it straight away. Leave preview URLs off.
+3. Limit the Access policy to the people who test staging, by their own email addresses. Add no bypass rule, and cover the whole host, not a path.
+4. Open the staging address in a private window. Only Access's sign-in page may appear. Open the same address with `/api/health` added: it must ask for the sign-in too.
+5. Merge the change. The deploy checks Access before and after.
+
+Between enabling the address and enabling Access, staging is briefly open. At that point it has no account except the synthetic one, and its password hash matches no password.
+
 ## Tokens
 
 Every token is a custom API token with the narrowest permissions the job needs. Workers and D1 permissions cannot be narrowed below the account (D-092).

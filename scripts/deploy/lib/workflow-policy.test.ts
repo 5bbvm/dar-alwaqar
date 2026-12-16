@@ -70,7 +70,11 @@ describe('the token jobs keep every gate, in order (a golden list)', () => {
           'Read the target from the checkout',
           'Require Cloudflare Access when the target is reachable',
           'Apply the migrations',
-          ...DEPLOY,
+          ...DEPLOY.flatMap((name) =>
+            name === 'Deploy the artifact'
+              ? [name, 'Confirm Cloudflare Access still answers after the deploy']
+              : [name],
+          ),
         ],
       },
     },

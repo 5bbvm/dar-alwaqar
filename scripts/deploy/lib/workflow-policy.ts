@@ -77,6 +77,7 @@ const DISPATCH_TOKEN_JOB_IF =
   /^needs\.(?:verify|validate)\.outputs\.(?:action|environment) == '[a-z-]+' && github\.ref == 'refs\/heads\/main'$/;
 /** Step conditions, each allowed only on the named steps. */
 const STEP_CONDITIONS: Readonly<Record<string, string>> = {
+  'Confirm Cloudflare Access still answers after the deploy': 'always()',
   'Remove the secrets file': 'always()',
   'List the top-level Worker (detective check)': 'always()',
   'Confirm no top-level Worker exists (D-093)': 'always()',
@@ -90,6 +91,9 @@ const OPTIONAL_CONDITION_IN_CI = new Set(['Apply the migrations']);
  * step. `{env}` is the job's environment.
  */
 const CONDITIONED_STEP_LINES: Readonly<Record<string, readonly string[]>> = {
+  'Confirm Cloudflare Access still answers after the deploy': [
+    'node scripts/deploy/access-check.ts {env}',
+  ],
   'Remove the secrets file': ['rm -f "$RUNNER_TEMP/secrets.json"'],
   'List the top-level Worker (detective check)': [
     'set +e',

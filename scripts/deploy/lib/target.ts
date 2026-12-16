@@ -32,6 +32,16 @@ export class TargetError extends Error {
 export const isDeployEnvironment = (value: string): value is DeployEnvironment =>
   (DEPLOY_ENVIRONMENTS as readonly string[]).includes(value);
 
+/** Whether the host is this Worker's own workers.dev address: its name, one label, workers.dev. */
+function isWorkersDevHost(host: string, name: JsonValue | undefined): boolean {
+  const [worker, subdomain, ...rest] = host.split('.');
+  return (
+    worker === name &&
+    /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(subdomain ?? '') &&
+    rest.join('.') === 'workers.dev'
+  );
+}
+
 /** Keys that would add a way to reach the Worker outside `routes` and `workers_dev`. */
 const FORBIDDEN_KEYS = ['route', 'custom_domain', 'custom_domains'];
 
@@ -115,6 +125,9 @@ export function readTarget(
     const placeholder = host === 'invalid' || host.endsWith('.invalid');
     if (placeholder && !options.structureOnly && (environment === 'production' || reachable)) {
       problems.push('vars.APP_ORIGIN is still a placeholder (.invalid)');
+    } else if (workersDev && !isWorkersDevHost(host, name)) {
+      // The Access check asks APP_ORIGIN, so it must be the address workers_dev opens, exactly.
+      problems.push('vars.APP_ORIGIN must be https://<name>.<subdomain>.workers.dev');
     }
   }
 

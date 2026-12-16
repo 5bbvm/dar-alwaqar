@@ -1342,4 +1342,10 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 
 **Wrangler flags (T1):** a test checks every flag in the deploy policy's allowed commands against the pinned wrangler's own help.
 
-**Revert:** remove `--remote` and `remote-d1.ts`; the local path stands alone. The data migrations are forward-only; a later migration can empty the table.
+**Staging reachable (T2, part 2; completes D-042).** `workers_dev` is on and `APP_ORIGIN` is staging's `workers.dev` address.
+
+- The deploy reader requires that address to be exactly this Worker's name, one label, then `workers.dev`, so the Access check always asks the address that `workers_dev` opens.
+- The Access check asks for the page and an API route, because an Access application can be limited to a path. Only a request with no answer is retried.
+- It runs again straight after the deploy, even if the deploy step failed, because a failed step may still have put a version live. `deploy.md` gives the immediate action.
+
+**Revert:** for part 2, set `workers_dev` to false and restore the placeholder origin. For part 1, remove `--remote` and `remote-d1.ts`; the local path stands alone. The data migrations are forward-only; a later migration can empty the table.

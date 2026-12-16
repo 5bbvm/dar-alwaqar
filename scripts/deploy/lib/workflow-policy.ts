@@ -115,7 +115,7 @@ const RUNNER = 'ubuntu-24.04';
  * Every wrangler command a token job may run, between `"$WRANGLER"` and the hardened flags. The two
  * with a `step` run without --env by design, each only in its named step.
  */
-const WRANGLER_COMMANDS: readonly { readonly args: string; readonly step?: string }[] = [
+export const WRANGLER_COMMANDS: readonly { readonly args: string; readonly step?: string }[] = [
   { args: 'd1 migrations apply DB --remote' },
   {
     args: 'd1 execute DB --remote --json --command "SELECT COUNT(*) AS n FROM password_blocklist"',
@@ -139,7 +139,7 @@ const WRANGLER_COMMANDS: readonly { readonly args: string; readonly step?: strin
     step: 'List the top-level Worker (detective check)',
   },
 ];
-const HARDENED = ' -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env"';
+export const HARDENED = ' -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env"';
 const REDIRECT = /^(?: > "\$RUNNER_TEMP\/[a-z-]+\.(?:json|out)"(?: 2>&1)?)?$/;
 
 /** The other command lines a token job may run, exactly. */

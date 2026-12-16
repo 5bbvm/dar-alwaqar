@@ -32,9 +32,10 @@ Without `--remote` it works on the local database and needs no token.
 4. The command checks the database before it changes anything: the API handles text as expected, this computer's clock agrees within a minute, and the database has exactly this checkout's migrations.
 5. Type the admin's name and gender.
 6. It shows the new login code and person ID **before** it creates anything. Write both down now.
-7. Wait for the result. If the connection drops, the command checks three times over about 15 seconds, so it can take up to about two minutes. Ctrl+C is ignored meanwhile. Do not close the window.
-8. It shows a temporary password once. Hand it over in person with the login code, then close the terminal window, which still holds both.
+7. Wait for the result. If the connection drops, the command checks three times over about 15 seconds, so it can take up to about two minutes. Do not press Ctrl+C (pressing it twice stops the command without a result), and do not close the window.
+8. It shows a temporary password once. Hand it over in person with the login code.
 9. Copy the last line into the operations log. It names no one.
+10. Close the terminal window, which still holds the password.
 
 The admin then signs in, chooses a new password, and enrols a passkey and an authenticator app.
 

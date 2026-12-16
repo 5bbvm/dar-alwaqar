@@ -36,7 +36,8 @@ export function operatorArgs(args: readonly string[]): {
 
 /**
  * Runs the part that changes the database with Ctrl+C ignored: stopping between the change and its
- * confirmation would leave the operator without a result.
+ * confirmation would leave the operator without a result. Under `pnpm`, a second Ctrl+C still ends it,
+ * so the runbooks say not to press it.
  */
 export async function uninterrupted<T>(
   work: () => Promise<T>,

@@ -30,11 +30,15 @@ Staging is reachable (`workers_dev: true`), so the blocklist count and both Acce
 
 ### If the Access check after a deploy fails
 
+Follow this too if the deploy job was cancelled or stopped during or after the deploy step, so that this check never ran.
+
 Staging may be open to the internet. Act at once, in this order:
 
 1. The account holder turns off the Worker's `workers.dev` address in the Cloudflare dashboard (the Worker `dar-alwaqar-api-staging` → Settings → Domains & Routes).
-2. Merge nothing to `main`: each push deploys staging again, and turns the address back on.
-3. Find out why Access did not answer, fix it, turn the address on again, check it in a private window, then re-run the failed job.
+2. Check that no `ci` run on `main` is in its `deploy-staging` job. A deploy turns the address back on, so wait for that job or cancel it, then look again that the address is off.
+3. Merge nothing to `main` until this is fixed.
+4. Find out why Access did not answer, fix it, turn the address on again, check it in a private window, then re-run the failed job.
+5. If Access cannot be repaired, merge a change that sets staging's `workers_dev` to false and its `APP_ORIGIN` back to the placeholder. With nothing to reach, the deploy does not ask Access.
 
 Staging holds synthetic data only (D-067), so this exposes the app, not people.
 

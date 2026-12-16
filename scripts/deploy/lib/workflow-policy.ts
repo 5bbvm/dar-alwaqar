@@ -87,10 +87,14 @@ const STEP_CONDITIONS: Readonly<Record<string, string>> = {
 /** In ci.yml only: steps whose condition is optional (the staging deploy always migrates). */
 const OPTIONAL_CONDITION_IN_CI = new Set(['Apply the migrations']);
 /**
- * The conditioned steps' exact command lines, so a condition cannot be borrowed by renaming another
- * step. `{env}` is the job's environment.
+ * The exact command lines of the conditioned steps, so a condition cannot be borrowed by renaming
+ * another step, and of the Access check before a change, so it cannot keep its name and check nothing.
+ * `{env}` is the job's environment.
  */
-const CONDITIONED_STEP_LINES: Readonly<Record<string, readonly string[]>> = {
+const PINNED_STEP_LINES: Readonly<Record<string, readonly string[]>> = {
+  'Require Cloudflare Access when the target is reachable': [
+    'node scripts/deploy/access-check.ts {env}',
+  ],
   'Confirm Cloudflare Access still answers after the deploy': [
     'node scripts/deploy/access-check.ts {env}',
   ],
@@ -353,7 +357,7 @@ function tokenStepProblems(
   if (step['with'] !== undefined) add(where, 'with: is only for actions');
   const lines = commands(typeof step['run'] === 'string' ? step['run'] : '');
   if (lines.length === 0) add(where, 'a step runs an action or a command');
-  const exact = CONDITIONED_STEP_LINES[name];
+  const exact = PINNED_STEP_LINES[name];
   if (exact !== undefined) {
     const expected = exact.map((line) => line.replace('{env}', env));
     if (lines.join('\n') !== expected.join('\n')) {

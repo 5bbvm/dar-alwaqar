@@ -108,13 +108,19 @@ export function readTarget(
   if (environment === 'production' && workersDev)
     problems.push('production workers_dev must be false');
   if (previewUrls) problems.push('preview_urls must be false');
+  // Staging is workers.dev only (D-092): the Access check asks no other address.
+  if (environment === 'staging' && routeCount > 0) problems.push('staging routes must be empty');
+  // Wrangler would inherit it into every environment.
+  if ('route' in (asObject(config) ?? {})) problems.push('a top-level route is not allowed');
 
   const reachable = workersDev || previewUrls || routeCount > 0;
   if (typeof appOrigin === 'string') {
     let host = '';
+    let hostAndPort = '';
     try {
       const url = new URL(appOrigin);
       host = url.hostname;
+      hostAndPort = url.host;
       if (url.protocol !== 'https:' || url.origin !== appOrigin) {
         problems.push('vars.APP_ORIGIN must be an https origin');
       }
@@ -125,7 +131,7 @@ export function readTarget(
     const placeholder = host === 'invalid' || host.endsWith('.invalid');
     if (placeholder && !options.structureOnly && (environment === 'production' || reachable)) {
       problems.push('vars.APP_ORIGIN is still a placeholder (.invalid)');
-    } else if (workersDev && !isWorkersDevHost(host, name)) {
+    } else if (workersDev && !isWorkersDevHost(hostAndPort, name)) {
       // The Access check asks APP_ORIGIN, so it must be the address workers_dev opens, exactly.
       problems.push('vars.APP_ORIGIN must be https://<name>.<subdomain>.workers.dev');
     }

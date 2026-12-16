@@ -187,6 +187,69 @@ function sameMap(actual: Yaml, expected: Readonly<Record<string, Yaml>>): boolea
   );
 }
 
+/**
+ * The staging smoke job (D-104 answer 4, D-106): it holds the smoke credentials, so the whole job is
+ * fixed. It installs no package, runs only scripts/deploy, and gets no Cloudflare or Worker secret.
+ */
+export const SMOKE_ENVIRONMENT = 'staging-smoke';
+const SMOKE_JOB: Readonly<Record<string, Yaml>> = {
+  name: 'staging-smoke',
+  needs: 'deploy-staging',
+  if: CI_TOKEN_JOB_IF,
+  'runs-on': RUNNER,
+  'timeout-minutes': 10,
+  environment: SMOKE_ENVIRONMENT,
+  concurrency: { group: 'staging-smoke', 'cancel-in-progress': false },
+  permissions: { contents: 'read' },
+  steps: [
+    {
+      name: 'Check out',
+      uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+      with: { 'persist-credentials': false },
+    },
+    {
+      name: 'Set up Node.js (version from .node-version)',
+      uses: 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1',
+      with: { 'node-version-file': '.node-version' },
+    },
+    {
+      name: 'Download the deploy artifact',
+      uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333',
+      with: { name: 'deploy-staging', path: '${{ runner.temp }}/artifact' },
+    },
+    {
+      name: 'Check the artifact',
+      run: 'node scripts/deploy/verify-artifact.ts staging "$RUNNER_TEMP/artifact"',
+    },
+    {
+      name: 'Run the staging smoke suite',
+      env: {
+        SMOKE_ACCESS_ID: '${{ secrets.SMOKE_ACCESS_ID }}',
+        SMOKE_ACCESS_SECRET: '${{ secrets.SMOKE_ACCESS_SECRET }}',
+        SMOKE_LOGIN_CODE: '${{ secrets.SMOKE_LOGIN_CODE }}',
+        SMOKE_PASSWORD: '${{ secrets.SMOKE_PASSWORD }}',
+        SMOKE_TOTP_SECRET: '${{ secrets.SMOKE_TOTP_SECRET }}',
+      },
+      run: 'node scripts/deploy/staging-smoke.ts "$RUNNER_TEMP/artifact"',
+    },
+  ],
+};
+
+/** Whether two YAML values are the same, whatever the order of their keys. */
+function sameYaml(a: Yaml, b: Yaml): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, index) => sameYaml(item, b[index]));
+  }
+  if (isMap(a) && isMap(b)) {
+    const keys = Object.keys(a);
+    return (
+      keys.length === Object.keys(b).length &&
+      keys.every((key) => Object.hasOwn(b, key) && sameYaml(a[key], b[key]))
+    );
+  }
+  return a === b;
+}
+
 type Add = (where: string, rule: string) => void;
 
 export function workflowProblems(file: string, workflow: Yaml): string[] {
@@ -267,7 +330,11 @@ export function workflowProblems(file: string, workflow: Yaml): string[] {
         add(stepWhere, 'no ${{ }} expression inside run: (pass values through env:)');
       }
     }
-    if (isToken) tokenJobProblems(where, job, isCi, add);
+    if (job['environment'] === SMOKE_ENVIRONMENT) {
+      if (!isCi || jobName !== SMOKE_ENVIRONMENT || !sameYaml(job, SMOKE_JOB)) {
+        add(where, 'the staging smoke job differs from the one fixed in workflow-policy.ts');
+      }
+    } else if (isToken) tokenJobProblems(where, job, isCi, add);
     else if (usesSecrets(job)) add(where, 'a job without an environment may not use secrets');
   }
   return problems;

@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
 import { AUDIT_ACTIONS } from '../../src/modules/audit/model.ts';
@@ -35,10 +35,13 @@ import {
   renderBreakGlassSql,
 } from './break-glass.ts';
 import { renderStatement } from './local-d1.ts';
+import { localDb } from './maintenance-db.ts';
+import { isBlocklistData } from './migrations.ts';
 
 const MIGRATIONS = join(import.meta.dirname, '..', '..', 'migrations');
 const MIGRATION_SQL = readdirSync(MIGRATIONS)
   .filter((name) => name.endsWith('.sql'))
+  .filter((name) => !isBlocklistData(name))
   .sort()
   .map((name) => readFileSync(join(MIGRATIONS, name), 'utf8'));
 
@@ -628,20 +631,20 @@ describe('the command logic, with an injected runner', () => {
     return { calls, exec };
   }
 
-  it('finds only an active admin by login code, and reads the name', () => {
+  it('finds only an active admin by login code, and reads the name', async () => {
     const db = migrated();
     const admin = seedAdmin(db, 'active');
     const teacher = seedAdmin(db, 'none', { role: 'teacher' });
     const disabled = seedAdmin(db, 'active', { status: 'disabled' });
     const { exec } = runner(db);
-    const deps = { cwd: '.', makeHasher: fakeHasher, exec };
-    expect(findTarget(deps, admin.loginCode)).toEqual({
+    const local = localDb({ cwd: '.' }, exec);
+    expect(await findTarget(local, admin.loginCode)).toEqual({
       personId: admin.personId,
       name: 'Test Admin',
     });
-    expect(findTarget(deps, teacher.loginCode)).toBeNull();
-    expect(findTarget(deps, disabled.loginCode)).toBeNull();
-    expect(findTarget(deps, '99999999')).toBeNull();
+    expect(await findTarget(local, teacher.loginCode)).toBeNull();
+    expect(await findTarget(local, disabled.loginCode)).toBeNull();
+    expect(await findTarget(local, '99999999')).toBeNull();
   });
 
   it('applies the reset, returns a password that verifies, and pins the local target', async () => {
@@ -651,7 +654,7 @@ describe('the command logic, with an injected runner', () => {
     process.env['CLOUDFLARE_ENV'] = 'production';
     try {
       const result = await breakGlass(
-        { cwd: '.', persistTo: 'state', makeHasher: fakeHasher, exec },
+        { db: localDb({ cwd: '.', persistTo: 'state' }, exec), makeHasher: fakeHasher },
         {
           personId: admin.personId,
           name: 'Test Admin',
@@ -697,16 +700,18 @@ describe('the command logic, with an injected runner', () => {
     const admin = seedAdmin(db, 'active');
     const target = { personId: admin.personId, name: 'Test Admin' };
     const failing = runner(db, { failFile: true });
-    await expect(
-      breakGlass({ cwd: '.', makeHasher: fakeHasher, exec: failing.exec }, target),
-    ).rejects.toThrow('wrangler failed');
+    expect(
+      await breakGlass({ db: localDb({ cwd: '.' }, failing.exec), makeHasher: fakeHasher }, target),
+    ).toEqual({
+      applied: false,
+      problem: 'The local database command reported a failure.',
+      requestId: expect.stringMatching(/^[0-9a-f]{32}$/),
+    });
     expect(existsSync(dirname(failing.calls[0]?.file ?? ''))).toBe(false);
     const skipped = runner(db, { skipFile: true });
     expect(
-      await breakGlass({ cwd: '.', makeHasher: fakeHasher, exec: skipped.exec }, target),
-    ).toEqual({
-      applied: false,
-    });
+      await breakGlass({ db: localDb({ cwd: '.' }, skipped.exec), makeHasher: fakeHasher }, target),
+    ).toEqual({ applied: false, requestId: expect.stringMatching(/^[0-9a-f]{32}$/) });
   });
 });
 
@@ -715,7 +720,10 @@ describe('break-glass against a local wrangler database', () => {
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   it('resets an enrolled admin, and the printed password verifies', async () => {
-    cpSync(MIGRATIONS, join(dir, 'migrations'), { recursive: true });
+    cpSync(MIGRATIONS, join(dir, 'migrations'), {
+      recursive: true,
+      filter: (source) => !isBlocklistData(basename(source)),
+    });
     writeFileSync(
       join(dir, 'wrangler.json'),
       JSON.stringify({
@@ -754,15 +762,16 @@ describe('break-glass against a local wrangler database', () => {
     const { default: init } = await import('@phi-ag/argon2/node');
     const argon2 = await init();
     const makeHasher = async () => createPasswordHasher(() => argon2);
+    const db = localDb({ cwd: dir, persistTo: state });
     const created = await bootstrapAdmin({
-      cwd: dir,
-      persistTo: state,
+      announce: () => {},
+      db,
       name: 'Test Admin',
       gender: 'male',
       makeHasher,
     });
-    expect(created.created).toBe(true);
-    if (!created.created) return;
+    expect(created.outcome).toBe('created');
+    if (created.outcome !== 'created') return;
     // Make the bootstrapped admin enrolled and active, with a factor, a code and a session.
     const now = Date.now();
     const seed = join(dir, 'seed.sql');
@@ -779,11 +788,10 @@ describe('break-glass against a local wrangler database', () => {
     );
     wrangler(['execute', 'DB', '--file', seed]);
 
-    const deps = { cwd: dir, persistTo: state, makeHasher };
-    const target = findTarget(deps, created.loginCode);
+    const target = await findTarget(db, created.loginCode);
     expect(target).not.toBeNull();
     if (target === null) return;
-    const result = await breakGlass(deps, target);
+    const result = await breakGlass({ db, makeHasher }, target);
     expect(result.applied).toBe(true);
     if (!result.applied) return;
     const value = (command: string): unknown => {

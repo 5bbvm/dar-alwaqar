@@ -1,29 +1,20 @@
 // Break-glass for a locked-out admin (D-039.3, design §1.7, D-097): the account holder, having checked
 // the admin's identity face to face, resets their password to a temporary one and their MFA to first
-// enrolment. Maintenance tooling on the LOCAL database only (D-084; remote use is a T0.8 decision).
+// enrolment. Maintenance tooling (D-084), on the local database or a deployed one (D-106).
 //
 // The statements are guarded so that every prefix is safe, even where a file is not applied as one
-// transaction (wrangler's local `--file` is one batch; the T0.8 remote path may not be):
+// transaction (wrangler's local `--file` is one batch; D1's REST API does not say):
 // - nothing changes without this run's audit entry, which is written first;
 // - the old factors go only once the password is this run's new hash, so no prefix leaves "old
 //   password and no factors", and the enrolment phase is written last, only once no factor remains,
 //   so the old password never reaches the enrolment path;
 // - sessions and sign-in steps end first and again last, so one that interleaved does not survive;
 // - every statement is inert ten minutes after the run was built, so a replayed file does nothing.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { createPasswordHasher } from '../../src/platform/crypto/password-hasher.ts';
 import { randomId } from '../../src/platform/crypto/tokens.ts';
 import { type SqlStatement, sql } from '../../src/platform/db/sql.ts';
-import {
-  type Exec,
-  generateTemporaryPassword,
-  renderStatement,
-  resultRows,
-  runLocalD1,
-  type WranglerTarget,
-} from './local-d1.ts';
+import { generateTemporaryPassword, renderStatement } from './local-d1.ts';
+import { applyAndConfirm, type MaintenanceDb } from './maintenance-db.ts';
 
 /** How long a built file stays applicable (finding: a replayed file must be inert). */
 export const BREAK_GLASS_VALID_MS = 10 * 60_000;
@@ -148,10 +139,12 @@ export interface BreakGlassTarget {
   readonly name: string;
 }
 
-export interface BreakGlassDeps extends WranglerTarget {
+export interface BreakGlassDeps {
+  readonly db: MaintenanceDb;
   /** Builds the password hasher (Node's wasm build in the CLI; replaceable in tests). */
   readonly makeHasher: () => Promise<ReturnType<typeof createPasswordHasher>>;
-  readonly exec?: Exec | undefined;
+  /** Waits between confirming reads; replaceable in tests. */
+  readonly sleep?: (ms: number) => Promise<void>;
 }
 
 const text = (row: Record<string, unknown>, key: string): string => {
@@ -159,38 +152,27 @@ const text = (row: Record<string, unknown>, key: string): string => {
   if (typeof value !== 'string') throw new Error(`Unexpected ${key} in the database output.`);
   return value;
 };
-const integer = (row: Record<string, unknown>, key: string): number => {
-  const value = row[key];
-  if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
-    throw new Error(`Unexpected ${key} in the database output.`);
-  }
-  return value;
-};
-const onlyRow = (output: string): Record<string, unknown> | null => {
-  const rows = resultRows(output);
-  if (rows.length > 1) throw new Error('More than one row where one was expected.');
-  const row = rows[0];
-  return typeof row === 'object' && row !== null ? (row as Record<string, unknown>) : null;
-};
-
 /** The active admin holding this login code, or null (unknown, not an admin, or disabled alike). */
-export function findTarget(deps: BreakGlassDeps, loginCode: string): BreakGlassTarget | null {
+export async function findTarget(
+  db: MaintenanceDb,
+  loginCode: string,
+): Promise<BreakGlassTarget | null> {
   const query = sql`SELECT a.person_id AS personId, p.full_name AS name
       FROM accounts a JOIN people p ON p.id = a.person_id
       WHERE a.login_code = ${parseLoginCode(loginCode)} AND a.status = 'active'
         AND EXISTS (SELECT 1 FROM account_roles r WHERE r.person_id = a.person_id AND r.role = 'admin')`;
-  const row = onlyRow(
-    runLocalD1(deps, ['--command', renderStatement(query).slice(0, -1)], deps.exec),
-  );
-  if (row === null) return null;
+  const rows = await db.query(query);
+  if (rows.length > 1) throw new Error('More than one row where one was expected.');
+  const [row] = rows;
+  if (row === undefined) return null;
   const personId = text(row, 'personId');
   if (!HEX_ID.test(personId)) throw new Error('Unexpected person ID in the database output.');
   return { personId, name: text(row, 'name') };
 }
 
 export type BreakGlassResult =
-  | { readonly applied: true; readonly password: string }
-  | { readonly applied: false };
+  | { readonly applied: true; readonly requestId: string; readonly password: string }
+  | { readonly applied: false; readonly requestId: string; readonly problem?: string };
 
 /**
  * Resets the target's password and MFA. The temporary password is returned only once the stored
@@ -210,16 +192,6 @@ export async function breakGlass(
     now: Date.now(),
     requestId: randomId(),
   };
-  const folder = mkdtempSync(join(tmpdir(), 'dar-alwaqar-break-glass-'));
-  try {
-    const file = join(folder, 'break-glass.sql');
-    // 0600 on POSIX; on Windows the per-user temporary folder's permissions keep it private.
-    writeFileSync(file, renderBreakGlassSql(input), { mode: 0o600 });
-    runLocalD1(deps, ['--file', file], deps.exec);
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-
   const p = target.personId;
   const check = sql`SELECT a.password_hash AS hash, a.must_change_password AS mustChange,
         (SELECT phase FROM mfa_state WHERE person_id = ${p}) AS phase,
@@ -231,18 +203,21 @@ export async function breakGlass(
           + (SELECT count(*) FROM sessions WHERE person_id = ${p})
           + (SELECT count(*) FROM mfa_pending WHERE person_id = ${p}) AS leftover
       FROM accounts a WHERE a.person_id = ${p}`;
-  const row = onlyRow(
-    runLocalD1(deps, ['--command', renderStatement(check).slice(0, -1)], deps.exec),
+  const { confirmed, problem } = await applyAndConfirm(
+    deps.db,
+    buildBreakGlassStatements(input),
+    check,
+    async (row) =>
+      row['audited'] === 1 &&
+      row['mustChange'] === 1 &&
+      row['phase'] === 'awaiting_first_enrolment' &&
+      row['leftover'] === 0 &&
+      typeof row['hash'] === 'string' &&
+      (await hasher.verify(row['hash'], password)),
+    deps.sleep,
   );
-  if (
-    row === null ||
-    integer(row, 'audited') !== 1 ||
-    integer(row, 'mustChange') !== 1 ||
-    row['phase'] !== 'awaiting_first_enrolment' ||
-    integer(row, 'leftover') !== 0 ||
-    !(await hasher.verify(text(row, 'hash'), password))
-  ) {
-    return { applied: false };
-  }
-  return { applied: true, password };
+  const { requestId } = input;
+  return confirmed
+    ? { applied: true, requestId, password }
+    : { applied: false, requestId, ...(problem === undefined ? {} : { problem }) };
 }

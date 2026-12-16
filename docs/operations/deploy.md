@@ -23,10 +23,24 @@ It runs after `check` on every push to `main`:
    3. reads the target from the checked-out `wrangler.jsonc`;
    4. requires Cloudflare Access if staging is reachable;
    5. applies the migrations and counts the breached-password list;
-   6. writes the secrets file, deploys, and removes the file;
+   6. writes the secrets file, deploys, checks again that Cloudflare Access answers, and removes the file;
    7. confirms that no top-level `dar-alwaqar-api` Worker exists.
 
-While staging is unreachable (`workers_dev: false`, no routes), the blocklist count only warns, and the Access check is skipped. Once staging is reachable, both enforce (T0.8b).
+Staging is reachable (`workers_dev: true`), so the blocklist count and both Access checks are enforced. The checks ask for the page and for one API route, without credentials.
+
+### If the Access check after a deploy fails
+
+Follow this too if the deploy job was cancelled or stopped during or after the deploy step, so that this check never ran.
+
+Staging may be open to the internet. Act at once, in this order:
+
+1. The account holder turns off the Worker's `workers.dev` address in the Cloudflare dashboard (the Worker `dar-alwaqar-api-staging` → Settings → Domains & Routes).
+2. Check that no `ci` run on `main` is in its `deploy-staging` job. A deploy turns the address back on, so wait for that job or cancel it, then look again that the address is off.
+3. Merge nothing to `main` until this is fixed.
+4. Find out why Access did not answer, fix it, turn the address on again, check it in a private window, then re-run the failed job.
+5. If Access cannot be repaired, merge a change that sets staging's `workers_dev` to false and its `APP_ORIGIN` back to the placeholder. With nothing to reach, the deploy does not ask Access.
+
+Staging holds synthetic data only (D-067), so this exposes the app, not people.
 
 **A failed staging deploy fails that commit's `ci` run,** so the commit cannot go to production. Fix it on a new pull request, or re-run the failed jobs once the cause is gone.
 
@@ -106,5 +120,5 @@ These steps run on the account holder's computer, never in CI or an agent's term
 | "Applied migrations the code does not know"      | The database is ahead of the code. Deploy the commit that holds them. Never delete migration rows. |
 | The blocklist count is zero where it is enforced | Load the list (the `blocklist` command, D-076), then deploy again.                                 |
 | The detective check finds a top-level Worker     | Stop deploying. The maintainer investigates and decides on deleting it.                            |
-| The Access check fails on staging                | Stop. Staging is reachable without Access: fix Access before anything else (T0.8b).                |
+| The Access check fails on staging                | Stop, and follow "If the Access check after a deploy fails" above.                                 |
 | A token expired (90 days)                        | Create a new token with the same permissions, set it with `gh secret set`, and revoke the old one. |

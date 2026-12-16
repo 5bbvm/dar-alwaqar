@@ -27,8 +27,8 @@
     "head_sampling_rate": 1,
     "logs": { "invocation_logs": false }
   },
-  // APP_ORIGIN is the one origin the web app is served from (CSRF, D-080). Staging and production
-  // carry placeholders until T0.8 sets the real domains; T0.8's deploy check rejects ".invalid".
+  // APP_ORIGIN is the one origin the web app is served from (CSRF, D-080). Production
+  // carries a placeholder until T0.8f sets its domain; the deploy check rejects ".invalid".
   "vars": { "ENVIRONMENT": "development", "APP_ORIGIN": "http://localhost:8787" },
   // Declared, not inferred from .dev.vars, so the generated types are deterministic (D-058).
   "secrets": { "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS"] },
@@ -52,9 +52,9 @@
   "env": {
     "staging": {
       "name": "dar-alwaqar-api-staging",
-      // Unreachable until Cloudflare Access is in front of it (T0.8b turns workers.dev on behind
-      // Access, D-042); no preview URLs (D-093). The deploy refuses a reachable staging without Access.
-      "workers_dev": false,
+      // Served from workers.dev behind Cloudflare Access (D-042, D-106); no preview URLs (D-093). The
+      // deploy checks that Access answers, before it changes anything and again straight after.
+      "workers_dev": true,
       "preview_urls": false,
       // Every way to reach a deployed Worker is declared literally, so the deploy jobs can read it
       // from this file without inheritance (D-105).
@@ -65,7 +65,10 @@
         "head_sampling_rate": 1,
         "logs": { "invocation_logs": false }
       },
-      "vars": { "ENVIRONMENT": "staging", "APP_ORIGIN": "https://staging.app.invalid" },
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "APP_ORIGIN": "https://dar-alwaqar-api-staging.webapps-jo.workers.dev"
+      },
       "secrets": { "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS"] },
       "d1_databases": [
         {

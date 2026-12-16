@@ -70,7 +70,11 @@ describe('the token jobs keep every gate, in order (a golden list)', () => {
           'Read the target from the checkout',
           'Require Cloudflare Access when the target is reachable',
           'Apply the migrations',
-          ...DEPLOY,
+          ...DEPLOY.flatMap((name) =>
+            name === 'Deploy the artifact'
+              ? [name, 'Confirm Cloudflare Access still answers after the deploy']
+              : [name],
+          ),
         ],
       },
     },
@@ -137,6 +141,26 @@ describe('the token jobs keep every gate, in order (a golden list)', () => {
         ]),
     );
     expect(tokenJobs).toEqual(expected[file]);
+  });
+});
+
+describe('the Access checks keep their exact command', () => {
+  const BEFORE = 'Require Cloudflare Access when the target is reachable';
+  const AFTER = 'Confirm Cloudflare Access still answers after the deploy';
+  it.each([
+    ['ci.yml', 'deploy-staging', BEFORE],
+    ['ci.yml', 'deploy-staging', AFTER],
+    ['data.yml', 'apply-staging', BEFORE],
+  ])('%s %s: %s', (file, job, name) => {
+    for (const run of [
+      'node scripts/deploy/read-target.ts staging',
+      'node scripts/deploy/access-check.ts production',
+      'node scripts/deploy/access-check.ts staging || true',
+    ]) {
+      const workflow = structuredClone(load(file));
+      stepOf(jobOf(workflow, job), name)['run'] = run;
+      expect(workflowProblems(`${DIR}/${file}`, workflow), run).not.toEqual([]);
+    }
   });
 });
 

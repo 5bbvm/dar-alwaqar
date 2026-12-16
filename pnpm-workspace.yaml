@@ -1,6 +1,8 @@
+# tools/* holds the deploy jobs' own install: wrangler only (D-105).
 packages:
   - apps/*
   - packages/*
+  - tools/*
 
 # Supply chain (ARCHITECTURE §Security 7, D-024).
 # Only install versions published at least 7 days ago (value in minutes).

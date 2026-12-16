@@ -1,6 +1,6 @@
 // Worker configuration (T0.3, D1 from T0.4, authentication from T0.5a). Staging and production share
 // one Cloudflare account (D-092), so nothing below may collide across environments (D-093). Deploy
-// settings and secrets arrive in T0.8.
+// settings: D-105.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "dar-alwaqar-api",
@@ -52,9 +52,13 @@
   "env": {
     "staging": {
       "name": "dar-alwaqar-api-staging",
-      // Served on workers.dev behind Cloudflare Access (D-042); no preview URLs (D-093).
-      "workers_dev": true,
+      // Unreachable until Cloudflare Access is in front of it (T0.8b turns workers.dev on behind
+      // Access, D-042); no preview URLs (D-093). The deploy refuses a reachable staging without Access.
+      "workers_dev": false,
       "preview_urls": false,
+      // Every way to reach a deployed Worker is declared literally, so the deploy jobs can read it
+      // from this file without inheritance (D-105).
+      "routes": [],
       "limits": { "cpu_ms": 80 },
       "observability": {
         "enabled": true,
@@ -82,9 +86,10 @@
     },
     "production": {
       "name": "dar-alwaqar-api-production",
-      // Served only from its custom domain (D-092).
+      // Served only from its custom domain (D-092), added to routes in T0.8f.
       "workers_dev": false,
       "preview_urls": false,
+      "routes": [],
       "limits": { "cpu_ms": 80 },
       "observability": {
         "enabled": true,

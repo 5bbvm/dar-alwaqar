@@ -192,6 +192,85 @@ describe('migrations placement (D-072)', () => {
   });
 });
 
+describe('the deploy places (D-105)', () => {
+  const lib = 'scripts/deploy/lib/x.ts';
+
+  it('accepts Node built-ins and sibling imports, and test packages in tests', () => {
+    expect(
+      check({
+        'scripts/deploy/entry.ts':
+          "import { x } from './lib/x.ts';\nimport { readFileSync } from 'node:fs';",
+        [lib]: 'export const x = 1;',
+        'scripts/deploy/lib/x.test.ts':
+          "import { it } from 'vitest';\nimport { parse } from 'yaml';\nimport { createRequire } from 'node:module';\nimport { x } from './x.ts';",
+        'tools/deploy/package.json': '{}',
+        'apps/api/data-fixes/README.md': '',
+        'apps/api/data-fixes/0001_fix.sql': '',
+        'apps/api/data-fixes/staging/0002_seed.sql': '',
+        'apps/api/data-fixes/staging/README.md': '',
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["import { x } from 'wrangler';", 'may import only node:* built-ins and scripts/deploy'],
+    ["import { spawn } from 'node:child_process';", 'may use only node:fs, node:path'],
+    ["import { createRequire } from 'node:module';", 'may use only node:fs, node:path'],
+    ["import { tmpdir } from 'node:os';", 'may use only node:fs, node:path'],
+    ["const m = process.getBuiltinModule('node:child_process');", 'may not load code dynamically'],
+    ["appendFileSync(process.env['GITHUB_ENV'] ?? '', 'X=1');", 'touch GITHUB_ENV'],
+    ['const p = process.env.GITHUB_PATH;', 'touch GITHUB_ENV, GITHUB_PATH'],
+    ["const o = 'NODE_OPTIONS';", 'NODE_OPTIONS'],
+    ["const b = process['bind' + 'ing'];", 'index process or globalThis'],
+    ["const e = globalThis['ev' + 'al'];", 'index process or globalThis'],
+    ["const r = import.meta.resolve('x');", 'may not load code dynamically'],
+    ["const m = await import('./y.ts');", 'dynamic import() is not allowed'],
+    ['const r = createRequire(import.meta.url);', 'may not load code dynamically'],
+    ["eval('1');", 'may not load code dynamically'],
+    ["const f = new Function('return 1');", 'may not load code dynamically'],
+    ["const u = new URL('./y.ts', import.meta.url);", 'reads files by path, not import.meta.url'],
+    ["import { a } from '../../lib/architecture.ts';", 'stay in scripts/deploy'],
+    ["import { a } from './missing.ts';", 'does not name an existing file'],
+    ["const r = require('x');", 'require() is not allowed'],
+  ])('refuses %s in non-test code', (source, rule) => {
+    expect(check({ [lib]: source }).join('\n')).toContain(rule);
+  });
+
+  it('refuses a package other than vitest and yaml in tests, and importing a test', () => {
+    expect(
+      check({ 'scripts/deploy/lib/x.test.ts': "import { x } from 'wrangler';" }).join('\n'),
+    ).toContain('tests may import only node:*, vitest, yaml and scripts/deploy');
+    expect(
+      check({ [lib]: "import { y } from './y.test.ts';", 'scripts/deploy/lib/y.test.ts': '' }).join(
+        '\n',
+      ),
+    ).toContain('test files are never imported');
+  });
+
+  it.each([
+    ['scripts/deploy/lib/deep/x.ts', 'holds only .ts entry points and lib/*.ts'],
+    ['scripts/deploy/x.js', 'holds only .ts entry points and lib/*.ts'],
+    ['tools/other/package.json', 'tools/ holds only tools/deploy/package.json'],
+    ['tools/deploy/index.js', 'tools/ holds only tools/deploy/package.json'],
+    ['apps/api/data-fixes/fix.sql', 'data-fixes/ holds only NNNN_name.sql files'],
+    ['apps/api/data-fixes/prod/0001_x.sql', 'data-fixes/ holds only NNNN_name.sql files'],
+    ['apps/api/data-fixes/0001_x.ts', 'data-fixes/ holds only NNNN_name.sql files'],
+  ])('refuses the placement %s', (path, rule) => {
+    expect(check({ [path]: '' }).join('\n')).toContain(rule);
+  });
+
+  it('refuses a link in the deploy places', () => {
+    const files = new Map([['apps/api/data-fixes/0001_x.sql', '']]);
+    const violations = checkArchitecture({
+      projects: [api, shared, web],
+      files,
+      rootDevDependencies: new Set(['vitest']),
+      links: new Set(['apps/api/data-fixes/0001_x.sql']),
+    }).map(formatViolation);
+    expect(violations.join('\n')).toContain('links are not allowed in the deploy places');
+  });
+});
+
 describe('import rules (allowlist)', () => {
   const holes: [string, string, string, string][] = [
     [

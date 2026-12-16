@@ -20,12 +20,13 @@ Staging and production share one Cloudflare account. This document lists what li
 
 Every token is a custom API token with the narrowest permissions the job needs. Workers and D1 permissions cannot be narrowed below the account (D-092).
 
-| Token             | Used by                                   | Where it is stored                   | Expiry and rotation |
-| ----------------- | ----------------------------------------- | ------------------------------------ | ------------------- |
-| Staging deploy    | the staging deploy job, from `main` only  | GitHub Environment `staging` only    | set in T0.8         |
-| Production deploy | the production deploy job, after approval | GitHub Environment `production` only | set in T0.8         |
+| Token             | Used by                                   | Where it is stored                   | Expiry and rotation       |
+| ----------------- | ----------------------------------------- | ------------------------------------ | ------------------------- |
+| Staging deploy    | the staging deploy job, from `main` only  | GitHub Environment `staging` only    | 90 days (D-104)           |
+| Production deploy | the production deploy job, after approval | GitHub Environment `production` only | 90 days; created in T0.8f |
 
-- T0.8 sets each token's exact permissions, expiry and rotation interval. Once the deploy job exists, the table records them.
+- **Permissions** (D-105): start with Workers Scripts Edit and D1 Edit, on this account only. Add one permission at a time, only when a run fails for its lack, and record it here with the failing message (names only). Never added: User Details, Memberships, R2 Storage Edit, or any zone permission. The permissions in use are recorded here after the first staging runs.
+- **Scope:** Cloudflare secrets (the token and the account ID) exist only as environment secrets, never at repository or organisation level, where a workflow dispatched from any branch could read them. Only steps that run wrangler receive them (D-105).
 - Rotation: create the new token, update the environment secret, run a deploy, then revoke the old token.
 - Creating, rotating or revoking a token is the account holder's action (CLAUDE.md, credentials).
 - No production token exists on a developer machine. The one exception (D-104, answer 10): the holder's operator commands (bootstrap, break-glass, the importer, an operator erasure) run on the holder's computer with a D1-only token created for that run and revoked straight after, each run logged in the operations log.
@@ -33,7 +34,7 @@ Every token is a custom API token with the narrowest permissions the job needs. 
 
 ## Production data operations
 
-- Migrations, deletes and data fixes on production run only through the guarded script (T0.8). It runs as a manually started (`workflow_dispatch`) job in the `production` GitHub Environment: the operator types `production` as an input, and the environment approval still applies. So remote migrations still run only from CI (D-072). The job runs only a committed, reviewed SQL or script file; its inputs carry only the confirmation and the file path, never data, because run logs of a public repository can show inputs (D-043).
+- Migrations, deletes and data fixes on production run only through `data.yml` (D-105; runbook: `deploy.md`). It runs as a manually started (`workflow_dispatch`) job in the `production` GitHub Environment: the operator types `production` as an input, and the environment approval still applies. So remote migrations still run only from CI (D-072). The job runs only a committed, reviewed SQL or script file; its inputs carry only the confirmation and the file path, never data, because run logs of a public repository can show inputs (D-043).
 - Before every production migration, the script records a D1 Time Travel bookmark (`wrangler d1 time-travel info`). The bookmark is kept with the deploy record.
 - Restore drills run on staging only (D-028).
 

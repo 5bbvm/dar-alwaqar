@@ -1,7 +1,7 @@
 // The agreed structure (D-062): placement and import rules over every project's src, and over the
-// web app's tooling folders (D-100).
+// web app's tooling folders (D-100), and over the deploy places (D-105).
 // Usage: node scripts/check-architecture.ts   (part of `pnpm check`)
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkArchitecture, formatViolation, type Project } from './lib/architecture.ts';
 
@@ -80,11 +80,33 @@ const migrations: string[] = [];
 walk('apps/api/migrations', migrations);
 for (const file of migrations) files.set(file, '');
 
+// The deploy places (D-105) are read without following links, so a link is seen and refused.
+const links = new Set<string>();
+function walkNoFollow(dir: string): void {
+  for (const entry of readdirSync(dir)) {
+    if (entry === 'node_modules') continue;
+    const path = `${dir}/${entry}`;
+    const stat = lstatSync(path);
+    if (stat.isSymbolicLink()) {
+      links.add(path);
+      files.set(path, '');
+    } else if (stat.isDirectory()) {
+      walkNoFollow(path);
+    } else {
+      files.set(path, readFileSync(path, 'utf8'));
+    }
+  }
+}
+for (const dir of ['scripts/deploy', 'tools', 'apps/api/data-fixes']) {
+  if (existsSync(dir)) walkNoFollow(dir);
+}
+
 const root = readManifest('.');
 const violations = checkArchitecture({
   projects,
   files,
   rootDevDependencies: new Set(Object.keys(root.devDependencies ?? {})),
+  links,
 });
 
 if (violations.length > 0) {

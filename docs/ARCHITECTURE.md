@@ -83,6 +83,7 @@ apps/api/src/
     model.ts            the module's schemas, types and config slice (usable by every layer of the module)
   testing/              test-only helpers, imported only by tests (*.setup.ts: Vitest setup files; *.workerd.ts: helpers that need workerd, D-084; may import vitest, D-089). Module fixtures for erasure sit next to the module as *.fixture.workerd.ts (D-089)
 apps/api/migrations/    forward-only SQL migrations, migrations.lock.json and a README (D-072)
+apps/api/data-fixes/    reviewed SQL data fixes run only by data.yml; staging/ for staging-only fixes (D-105)
 apps/api/scripts/       build-time checks, generators and maintenance commands (scripts/maintenance is not checked by pnpm architecture; it may import only platform/crypto, platform/db/sql and Node built-ins, D-084)
 apps/web/src/
   main.tsx              entry: mounts the app and registers the service worker
@@ -97,6 +98,10 @@ apps/web/src/
   testing/              test-only helpers
 apps/web/scripts/       build, budget and end-to-end tooling
 apps/web/e2e/           Playwright end-to-end tests (pnpm e2e)
+scripts/                repository-wide checks (pnpm architecture, hygiene, ...)
+scripts/deploy/         the deploy steps run in the build jobs and next to a Cloudflare token: Node built-ins only,
+                        no process spawning or dynamic loading (D-105)
+tools/deploy/           the only package a token job installs: the pinned wrangler (D-105)
 ```
 
 A layer may become a folder of the same name when it grows. `packages/*` have a free layout. `apps/web`'s places and import allowlist are recorded in D-100, amended by D-103. The rules are an allowlist: any import that is not allowed is denied, including type-only imports and re-exports (D-062).
@@ -203,7 +208,8 @@ Values and reasons are in D-064.
 - Deploying is a deliberate action. Production deploys require approval through GitHub environment protection (D-036):
   - deploys run only from the protected `production` environment, restricted to `main`;
   - the production Cloudflare token is an environment secret, never a repository secret or a token on a developer machine, so there are no local production deploys. The one exception is the account holder's operator commands (bootstrap, break-glass, the importer, an operator erasure), run with a short-lived D1-only token because they handle personal data (D-104);
-  - with a single maintainer, approval is a deliberate pause, not a two-person control.
+  - with a single maintainer, approval is a deliberate pause, not a two-person control;
+  - the pipeline is built as D-105 records: a secretless build job, then a token job that runs only the pinned wrangler (hardened against `.env` and config redirects) and `scripts/deploy`. Staging deploys after green CI on `main`; production, rollback and data changes are dispatched by hand with a typed confirmation (runbook: `docs/operations/deploy.md`).
 
   Staging never holds real personal data. Releases are reproducible and can be rolled back to the previous version. Database migrations stay compatible with the previous release.
 - Errors are monitored on both the web and the API, with structured logs, a health endpoint and an external uptime check.

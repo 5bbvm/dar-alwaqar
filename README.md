@@ -28,6 +28,8 @@ pnpm check                       # lint, architecture, types, generated files, t
 
 The full list of commands is in [CLAUDE.md](CLAUDE.md#commands).
 
+Nothing deploys from a developer computer: staging deploys after CI passes on `main`, and production, rollbacks and data changes are started by hand in GitHub Actions ([the runbook](docs/operations/deploy.md), D-105).
+
 ## Contributing
 
 Every change reaches `main` through a pull request that passes CI and is squash-merged. The pull request title and body become the commit message, so they follow the commit format: `type(scope): subject`, then a body ending in a `Refs:` line.

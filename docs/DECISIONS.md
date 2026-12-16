@@ -1220,3 +1220,96 @@ The maintainer approved the Batch 2 plan (v3, after three independent Opus revie
 **Returning as designs (T3):** the erasure ledger and "closed until reconciled" (T0.8d); the operator erasure (T0.8d); MFA codes and factors revived by a restore (T0.8c); the backup download screen and its notice wording (T0.8c); the error counter (T0.8e).
 
 **Revert:** each answer reverts by a new entry. Answers 1 (once passkeys exist on the domain) and 2 (the audit rows) are one-way.
+
+## D-105: The deploy pipeline as built (T0.8a; T2 unless marked, recorded before first use)
+
+T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was approved by an independent Opus review, and the maintainer answered its two questions (§11, below). Runbook: `docs/operations/deploy.md`.
+
+**New places (D-062).** `pnpm architecture` enforces each rule, and links are refused in all of them.
+
+| Path                                                                                                           | What it is                                                                              | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools/deploy/package.json`                                                                                    | `@dar-alwaqar/deploy-tools`: the only package a token job installs                      | Wrangler is its only dependency, pinned exactly to `apps/api`'s version, with no scripts (a test asserts all three). `tools/` holds nothing else.                                                                                                                                                                                                                                                                                                               |
+| `scripts/deploy/*.ts`, `scripts/deploy/lib/*.ts`                                                               | The steps that run in the build jobs and next to a token                                | Non-test files import only `node:fs`, `node:path`, `node:crypto`, `node:util` and other `scripts/deploy` files. Also banned: dynamic `import()`, `import.meta.url` and `import.meta.resolve`, `createRequire`, `eval`, `Function`, `dlopen`, `binding`, `getBuiltinModule`, any mention of `GITHUB_ENV`, `GITHUB_PATH` or `NODE_OPTIONS`, and computed access to `process`, `globalThis` or `Reflect`. Tests may also import any built-in, `vitest` and `yaml`. |
+| `apps/api/data-fixes/` (with `staging/`)                                                                       | Reviewed SQL fixes, the only SQL `data.yml` runs besides migrations                     | Only `NNNN_name.sql` files and the READMEs. Fixes in `staging/` never run on production.                                                                                                                                                                                                                                                                                                                                                                        |
+| `.github/workflows/deploy.yml`, `.github/workflows/data.yml`; `build-staging` and `deploy-staging` in `ci.yml` | Production deploy and rollback, the staging proofs, data operations, the staging deploy | The workflow policy test                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+**Token jobs.** A token job is any job with an `environment:`. `scripts/deploy/lib/workflow-policy.ts` checks token jobs against closed allowlists: workflow, job and step keys (no `shell`, `defaults`, `container`, `services`, `continue-on-error` or reusable workflows); exact job and step conditions; exact action commits and inputs; exact `env` maps; and an exact list of command lines and wrangler commands. Its test runs it over every file in `.github/workflows` (any extension other than `.yml` fails), with one broken fixture per rule. It guards against drift; a deliberate change can edit the policy too, which is why both are maintainer-merge-only.
+
+- **Who and where:**
+  - the environment is the literal `staging` or `production`;
+  - `if:` requires `refs/heads/main`, plus a push event in `ci.yml`, and never uses `||`;
+  - each job runs in the `deploy-<env>` concurrency group without cancel-in-progress;
+  - permissions are `contents: read` only.
+- **Actions:** only checkout, pnpm's setup, setup-node and download-artifact, SHA-pinned, with no cache.
+- **What runs:**
+  - the filtered install (`pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile --filter @dar-alwaqar/deploy-tools`);
+  - wrangler by path;
+  - `node scripts/deploy/*.ts`;
+  - a few shell built-ins on `$RUNNER_TEMP`.
+
+  No command line writes to `GITHUB_ENV` or `GITHUB_PATH`, and no `${{ }}` appears inside `run:` (in any workflow). `scripts/deploy` code is barred from naming them; a determined script could still reach them (residual below).
+- **Secrets:** only in a step's `env:`. Cloudflare's secrets go only to steps that call wrangler, and the Worker's secrets only to `write-secrets.ts`.
+- **The hardened wrangler call:**
+  - it runs in an empty folder, `${{ runner.temp }}/wr`;
+  - with `-c "$CONFIG"` (absolute), `--env-file "$RUNNER_TEMP/empty.env"`, a literal `--env`, and `CLOUDFLARE_API_BASE_URL` set in the step;
+  - file arguments are absolute;
+  - only the ten wrangler commands the policy lists may run.
+
+  The detective check and the bare-deploy proof omit `--env` by design, and only they may. This closes the `.env` and config-redirect paths that could send the token elsewhere (spikes S10, S11).
+- **Tracked config:** `pnpm hygiene` (`scripts/lib/tracked-config.ts`) refuses any tracked `.env*`, `.dev.vars*` (the example excepted), `.wrangler/`, pnpmfile, `.npmrc`, or any wrangler config other than `apps/api/wrangler.jsonc`.
+
+**What a deploy trusts.**
+
+- **The security inputs come from the checkout,** through `scripts/deploy/lib/target.ts`: the name, reachability, `APP_ORIGIN`, the required secrets, and whether the blocklist is enforced.
+  - It uses its own strict JSONC reader, which refuses duplicate keys at any depth and anything beyond comments, trailing commas and a BOM.
+  - It requires literal keys in each deployed environment: `name`, `workers_dev`, `preview_urls`, `routes`, `vars.APP_ORIGIN` and `secrets.required`.
+  - It refuses `route`, `custom_domain` and `custom_domains`.
+- **The artifact** is checked against a file allowlist. Its manifest (environment, commit, migration names, the hash of `index.html`; no secret and no ID, because artifacts of a public repository are downloadable) is a cross-check only.
+- **A parity test** proves that the reader agrees with wrangler's `unstable_readConfig` on the real file, for both environments.
+- `pnpm contract` runs `read-target.ts --check`, a structure check, so a config change that breaks the rules fails CI before any deploy.
+
+**Checks around each deploy.** Each one fails closed and is unit-tested against recorded output:
+
+- the Access check before anything, when the target is reachable (staging deploys and staging data changes);
+- pending or unknown migrations refuse a production deploy;
+- the blocklist count;
+- the detective check that no top-level Worker exists (`if: always()`);
+- the production smoke: health, the exact security headers, and a byte-identical `index.html`;
+- rollback runs the smoke without the hash.
+
+`deploy.yml` deploys production only for a commit whose `ci.yml` push run on `main` succeeded, and every production `data.yml` action requires the same. Every dispatch takes a typed confirmation. The staging build waits for `check` and the workflow linters.
+
+**Deviations from the batch plan and the ticket plan.**
+
+1. **The production token is created in T0.8f** [T1]: nothing in T0.8a can use it.
+2. **Staging's post-deploy smoke moves to T0.8b** with `staging-smoke` [T1]. The check ships here, and production uses it.
+3. **The blocklist count only warns, and only while staging is unreachable** [T2, flagged]. Enforcement follows reachability mechanically, so staging cannot become reachable with an empty list.
+4. **Staging may keep the `.invalid` origin only while it is unreachable** [T2, flagged]. Production has no exception.
+5. **Token jobs run `node scripts/deploy/*.ts` as well as wrangler** [T2, flagged prominently]. D-104 answer 3 said "runs only a pinned wrangler". The intent is kept, and enforced as far as a static check can: four built-ins, no process spawning or dynamic loading, the hardened call. The rest rests on maintainer-merge-only (residual below).
+6. **The build job's `prepare.ts` lives in `scripts/deploy`** and uses the same reader as the token job, not `unstable_readConfig` in `apps/api/scripts` [T1]. One reader, guarded by the parity test, is simpler than two.
+7. **The literal-keys rule is enforced by `read-target.ts --check` in `pnpm contract`,** not by `config-check` [T1]. It is the same rule, checked by the code that relies on it.
+8. **The parity test** (`apps/api/scripts/lib/deploy-target-parity.test.ts`, in the `api-node` project) imports wrangler normally and runs the reader as its own process (`read-target.ts --json`), instead of importing it across folders [T1]. No architecture exception is needed.
+9. **The generator lives in `apps/api/scripts/`,** next to the Worker's schema that validates its output [T1].
+10. **Staging data actions and the proofs also need a typed confirmation** [T1].
+11. **`yaml` 2.9.1 becomes a root devDependency** for the policy test [T2]. It was already in the lockfile. Biome's `noTemplateCurlyInString` is off for `scripts/deploy/**`, whose strings are GitHub expressions, not templates [T1].
+12. **The generator supports Bitwarden (`bw`) and 1Password (`op`), not yet KeePassXC** [T3, open: it narrows the maintainer's answer 1, so it waits for the maintainer before merge]. `keepassxc-cli` reads the database password from the same stdin as the new entry, so the generator would have to receive and pass on that password. The options and a recommendation are in the T0.8a batch report.
+13. **The generator takes the repository as `--repo owner/name`** and runs every command from a fresh empty folder [T1]. On Windows `gh`, `bw` and `op` may be `.cmd` shims that need a shell, and cmd.exe looks in the current folder first. Its arguments are constants or validated names, checked again before they reach the shell; values only ever go on stdin. Each password-manager entry's title carries its creation time, so a repeated run after a partial failure leaves an entry that can be told apart and deleted.
+
+**Residuals, accepted.**
+
+- **The filtered install** still puts the root devDependencies on disk (pnpm installs the workspace root's dependencies with any filter, spike S7). None of them runs: no lifecycle script and no pnpmfile runs, wrangler is called by path, and `scripts/deploy` loads nothing from `node_modules`.
+- **Files that shape what runs next to a token** can be merged by the implementer: `pnpm-lock.yaml`, `pnpm-workspace.yaml`, the root `package.json`, `.node-version`, the generator and `scripts/lib/tracked-config.ts`. The controls are the independent review, CI (the policy, architecture, hygiene and version-equality tests), the 7-day release age (D-024) and the registry-only lockfile (D-054).
+- **A compromised build dependency** can still shape the deployed Worker code. That is inherent to building, and limited by the same rules.
+- **Reachability is read from the config,** so `workers.dev` switched on in the dashboard would go unseen. T0.8b runs the Access check on every deploy once Access exists.
+- **`scripts/deploy` code runs next to the token,** and the architecture rule limits what it can name, not what it can do with files. A merged script could still overwrite files in the workspace (the wrangler binary, `wrangler.jsonc` after it was read) before a later wrangler step. The control is that `scripts/deploy/**` is maintainer-merge-only, which is procedural (D-104 answer 18).
+- **The staging token is account-wide** (D-092, D-104 answer 3). It runs without approval on every push to `main`, and could change production. The production reviewer is therefore only as strong as the review of what reaches `main`.
+
+**The maintainer's answers on the ticket plan (T3, 2026-12-15).**
+
+1. In the maintainer's words, the generator hands the keys to the password manager through its command-line tool. It supports Bitwarden (`bw`), 1Password (`op`) and KeePassXC (`keepassxc-cli`), chosen with `--vault <bw|op|keepassxc>`. The values are piped through the tool's stdin, so nothing touches the disk or the screen, and the generator stops before generating anything if the tool is missing or not signed in. As built, KeePassXC is not yet supported (deviation 12, open).
+2. The merge-only list stays as D-104 answer 18 wrote it. `.github/workflows/**`, `scripts/deploy/**`, `tools/deploy/**`, `apps/api/wrangler.jsonc` and `apps/api/data-fixes/**` are merged by the maintainer only, so this ticket's pull request is too. The other files above may be merged by the implementer under D-066. The ticket plan's wording listed `tools/**` among the implementer's files; D-104 answer 18 names `tools/deploy/**`, and the stricter reading applies.
+
+`scripts/lib/architecture.ts` stays off the merge-only list: weakening a rule there cannot by itself change what runs next to a token, because the files it guards are merge-only themselves.
+
+**Revert:** remove `build-staging` and `deploy-staging` from `ci.yml`, and delete `deploy.yml` and `data.yml`. Nothing else depends on them. The places and their rules can stay.

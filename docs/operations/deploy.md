@@ -1,0 +1,101 @@
+# Deploying, rolling back and changing data (D-092, D-104, D-105)
+
+Every change to a deployed environment goes through one of three workflows. Nothing deploys from a developer computer. The only local commands that touch a deployed database are the account holder's operator commands (D-104).
+
+| What                     | Workflow                                               | Started by                                | Approval                                |
+| ------------------------ | ------------------------------------------------------ | ----------------------------------------- | --------------------------------------- |
+| Staging deploy           | `ci.yml` (`build-staging`, `deploy-staging`)           | Every push to `main` whose `check` passes | None                                    |
+| Production deploy        | `deploy.yml`, action `deploy`, typed `production`      | The maintainer                            | The `production` environment's reviewer |
+| Production rollback      | `deploy.yml`, action `rollback`, typed `production`    | The maintainer                            | The `production` environment's reviewer |
+| Staging proofs           | `deploy.yml`, action `staging-proofs`, typed `staging` | The maintainer                            | None                                    |
+| Migrations or a data fix | `data.yml`, the environment's name typed again         | The maintainer                            | Production only                         |
+
+Every job that holds a Cloudflare token follows D-105's rules, and `scripts/deploy/lib/workflow-policy.test.ts` asserts them. Never add a Cloudflare secret at repository or organisation level: a workflow dispatched from any branch could read it. They live only in the `staging` and `production` environments, which allow `main` only and have no admin bypass.
+
+## The staging deploy
+
+It runs after `check` on every push to `main`:
+
+1. `build-staging` builds the web app and the Worker bundle with no secrets. It writes `deploy-manifest.json` and uploads the artifact, which is kept for 7 days.
+2. `deploy-staging`, holding the staging token, then:
+   1. installs only the pinned wrangler;
+   2. checks the artifact against its allowlist;
+   3. reads the target from the checked-out `wrangler.jsonc`;
+   4. requires Cloudflare Access if staging is reachable;
+   5. applies the migrations and counts the breached-password list;
+   6. writes the secrets file, deploys, and removes the file;
+   7. confirms that no top-level `dar-alwaqar-api` Worker exists.
+
+While staging is unreachable (`workers_dev: false`, no routes), the blocklist count only warns, and the Access check is skipped. Once staging is reachable, both enforce (T0.8b).
+
+**A failed staging deploy fails that commit's `ci` run,** so the commit cannot go to production. Fix it on a new pull request, or re-run the failed jobs once the cause is gone.
+
+## A production deploy
+
+1. Check that `ci` passed on `main` for the commit you want to ship. Its staging deploy is part of `ci`.
+2. If the release has migrations, run `data.yml` → `production` → `migrate` first (below). The deploy refuses while a migration is pending, and also when the database has a migration the code does not know.
+3. Actions → `deploy` → Run workflow on `main`. Choose action `deploy`, and type `production`.
+4. `verify` checks the inputs, and that `ci` succeeded on a push to `main` for this exact commit.
+5. Approve the `deploy-production` job when GitHub asks.
+6. The job then checks the artifact, reads the target, checks the migrations and the blocklist (enforced), deploys, and runs the detective check and the smoke check:
+   - `/api/health` answers 200;
+   - the exact security headers are present;
+   - `index.html` is byte-identical to the build.
+
+**If the smoke check fails, roll back** (next section). Nothing rolls back automatically.
+
+## A production rollback
+
+Actions → `deploy` → Run workflow on `main`. Choose action `rollback`, type `production`, and approve the job. It runs `wrangler rollback` to the previous version, then the smoke check without the hash (the older `index.html` differs).
+
+**Going back one version is safe:** migrations are expand/contract, so the previous release works with the current schema. To go further back, first check every migration in between. If any of them contracted the schema, do not roll back: fix forward instead.
+
+## Migrations and data fixes
+
+**Data fixes** are SQL files in `apps/api/data-fixes/`, reviewed and merged like any change (see that folder's README). Fixes in `staging/` never run on production.
+
+To run a migration or a fix: Actions → `data` → Run workflow on `main`. Choose the environment, type its name again, then choose `migrate`, or `fix` with the fix file's path.
+
+On staging, the job first requires Cloudflare Access once staging is reachable. On production, `ci` must have passed on `main` for the commit, and after you approve the job, it first takes a D1 Time Travel bookmark and writes it to the job summary. **Copy the bookmark into the operations log right away:** job summaries expire, and D-092 keeps the bookmark with the deploy record. It is the restore point if the change goes wrong.
+
+## The staging proofs
+
+Run these once after the first staging deploy, and again after every wrangler upgrade: Actions → `deploy` → `staging-proofs`, typing `staging`. Each step expects one specific refusal; any other outcome fails the job.
+
+1. **A bare deploy (no `--env`, no secrets) must be refused** with wrangler's "required secrets have not been set" message (D-093).
+   - **If it ever succeeds, stop.** A stray top-level Worker now exists. It is unreachable, with no data: the top level has `workers_dev: false` and an all-zero D1 ID.
+   - Deleting it is destructive, so the maintainer decides and does it.
+2. **A version upload with an invalid `APP_ORIGIN` must be refused** at startup (D-058). A version upload never changes what is served.
+
+Read the run's log yourself before attaching it as evidence.
+
+## Concurrency
+
+Each environment has one group, `deploy-staging` or `deploy-production`, shared by its deploys and its `data.yml` jobs. A data change therefore never runs during a deploy, and the reverse.
+
+GitHub keeps **only one pending run per group:** a newer queued run cancels an older queued one, and a running job is never cancelled.
+
+- **A cancelled staging deploy** leaves that commit's `ci` run failed. Re-run its jobs before shipping that commit to production.
+- **A cancelled `data.yml` run** is simply dispatched again.
+
+## Setting up an environment's secrets
+
+These steps run on the account holder's computer, never in CI or an agent's terminal.
+
+1. Create the environment's deploy token (`cloudflare-account.md`, §Tokens). Set it, and the account ID, with `gh secret set CLOUDFLARE_API_TOKEN --env <env>` and `gh secret set CLOUDFLARE_ACCOUNT_ID --env <env>`, which prompt with the input hidden. Then clear the clipboard history.
+2. Generate the Worker's secrets once: `pnpm --filter @dar-alwaqar/api deploy:secrets -- --env <env> --vault <bw|op> --repo <owner/name>`.
+   - It needs `gh` signed in, and Bitwarden unlocked or 1Password signed in.
+   - It refuses if any of the three secrets already exists in that environment. A second run would replace the MFA keys and make every stored TOTP secret and recovery code unusable. Rotating them is a runbook of its own (D-098, T0.8d).
+   - It stores the entry in the password manager first, then sets each GitHub secret from stdin. It prints names only.
+   - If it fails partway, it names the secrets already set. Delete those environment secrets, and that run's password-manager entry (its title carries the run's time), then run it again. Nothing has used them yet, and a leftover entry would hold keys that match nothing.
+
+## Recovery
+
+| Symptom                                          | What to do                                                                                         |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| "Pending migrations" on a production deploy      | Run `data.yml` → `production` → `migrate`, then dispatch the deploy again.                         |
+| "Applied migrations the code does not know"      | The database is ahead of the code. Deploy the commit that holds them. Never delete migration rows. |
+| The blocklist count is zero where it is enforced | Load the list (the `blocklist` command, D-076), then deploy again.                                 |
+| The detective check finds a top-level Worker     | Stop deploying. The maintainer investigates and decides on deleting it.                            |
+| The Access check fails on staging                | Stop. Staging is reachable without Access: fix Access before anything else (T0.8b).                |
+| A token expired (90 days)                        | Create a new token with the same permissions, set it with `gh secret set`, and revoke the old one. |

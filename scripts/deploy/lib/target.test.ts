@@ -66,6 +66,20 @@ describe('readTarget refusals', () => {
     ['a missing preview_urls', staging({}, ['preview_urls']), 'preview_urls must be declared'],
     ['preview URLs on', staging({ preview_urls: true }), 'preview_urls must be false'],
     ['missing routes', staging({}, ['routes']), 'routes must be declared as a list'],
+    [
+      'a staging route beside workers.dev',
+      staging({
+        workers_dev: true,
+        routes: [{ pattern: 'open.example', custom_domain: true }],
+        vars: { APP_ORIGIN: 'https://dar-alwaqar-api-staging.example.workers.dev' },
+      }),
+      'staging routes must be empty',
+    ],
+    [
+      'a top-level route',
+      JSON.stringify({ ...JSON.parse(staging()), route: 'open.example/*' }),
+      'a top-level route is not allowed',
+    ],
     ['a singular route', staging({ route: 'x.example/*' }), 'route is not allowed'],
     ['a custom domain key', staging({ custom_domain: true }), 'custom_domain is not allowed'],
     ['a missing origin', staging({ vars: {} }), 'vars.APP_ORIGIN must be declared'],
@@ -133,6 +147,7 @@ describe('the origin of a workers.dev target', () => {
     'https://dar-alwaqar-api-staging.a.b.workers.dev',
     'https://dar-alwaqar-api-staging.example.workers.dev.example',
     'https://x.dar-alwaqar-api-staging.example.workers.dev',
+    'https://dar-alwaqar-api-staging.example.workers.dev:8443',
   ])('refuses %s', (origin) => {
     expect(() => readTarget(at(origin), 'staging')).toThrow('<name>.<subdomain>.workers.dev');
   });
@@ -142,7 +157,7 @@ describe('reachability and the blocklist rule', () => {
   it.each([
     [{ workers_dev: false, routes: [] }, 'staging', false, false],
     [{ workers_dev: true, routes: [] }, 'staging', true, true],
-    [{ workers_dev: false, routes: [{ pattern: 'a.example/*' }] }, 'staging', true, true],
+    [{ workers_dev: false, routes: [{ pattern: 'a.example/*' }] }, 'production', true, true],
     [{ workers_dev: false, routes: [] }, 'production', false, true],
   ] as const)('%j on %s: reachable %s, enforced %s', (block, environment, reachable, enforced) => {
     const origin = block.workers_dev

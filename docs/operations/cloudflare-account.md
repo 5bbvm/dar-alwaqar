@@ -21,23 +21,47 @@ Staging and production share one Cloudflare account. This document lists what li
 
 The account holder does this in the dashboard, after a staging deploy has created the Worker and **before** merging the change that sets `workers_dev: true`. Merge nothing else to `main` meanwhile.
 
-1. Check in the last staging deploy's log that the breached-password count is not zero.
-2. Open the Worker `dar-alwaqar-api-staging` → Settings → Domains & Routes. Enable the `workers.dev` address, then enable Cloudflare Access for it straight away. Leave preview URLs off.
-3. Limit the Access policy to the people who test staging, by their own email addresses. Add no bypass rule, and cover the whole host, not a path.
-4. Open the staging address in a private window. Only Access's sign-in page may appear. Open the same address with `/api/health` added: it must ask for the sign-in too.
-5. Merge the change. The deploy checks Access before and after.
+1. Do not run `bootstrap:admin --remote staging` until step 6 is green.
+2. Check in the last staging deploy's log that the breached-password count is not zero.
+3. Open the Worker `dar-alwaqar-api-staging` → Settings → Domains & Routes. Enable the `workers.dev` address, then enable Cloudflare Access for it straight away. Confirm that preview URLs show as disabled.
+4. Limit the Access policy to the people who test staging, by their own email addresses. Add no bypass rule, and cover the whole host, not a path.
+5. Open the staging address in a private window. Only Access's sign-in page may appear. Open the same address with `/api/health` added: it must ask for the sign-in too.
+6. Merge the change. The deploy checks Access before and after.
 
 Between enabling the address and enabling Access, staging is briefly open. At that point it has no account except the synthetic one, and its password hash matches no password.
+
+## Giving CI its own way into staging, once
+
+The account holder does this once staging is behind Access and `bootstrap:admin --remote staging` has created the synthetic CI admin, and **before** merging the change that adds the `staging-smoke` job. Without these secrets the job fails, and so does `ci` on `main`.
+
+1. In the Zero Trust dashboard, create an Access **service token** for CI, valid for one year at most. Put a reminder in your calendar two weeks before it expires.
+2. Add a second policy to staging's Access application, beside the one for named people: action **Service Auth**, including only this service token. Never use "Bypass" or "Allow" for it.
+3. Run the fix `0001_synthetic_member.sql` if it has not run yet (`deploy.md`, "Proving the audit log's triggers on staging").
+4. Sign in to staging as the CI admin. Choose a new random password, register a passkey on your own device, and set up the authenticator app. Choose to enter the key by hand and copy it: it is the app secret below.
+5. Set the five secrets in the `staging-smoke` environment. Each command asks for the value and hides it:
+
+```
+gh secret set SMOKE_ACCESS_ID --env staging-smoke
+gh secret set SMOKE_ACCESS_SECRET --env staging-smoke
+gh secret set SMOKE_LOGIN_CODE --env staging-smoke
+gh secret set SMOKE_PASSWORD --env staging-smoke
+gh secret set SMOKE_TOTP_SECRET --env staging-smoke
+```
+
+The app secret is 32 capital letters and digits, without spaces. Keep the account's password and recovery codes in the password manager, and clear the clipboard history.
+
+After the break-glass drill on this admin, or any restore that clears second factors, repeat steps 4 and 5 for the password and the app secret.
 
 ## Tokens
 
 Every token is a custom API token with the narrowest permissions the job needs. Workers and D1 permissions cannot be narrowed below the account (D-092).
 
-| Token             | Used by                                     | Where it is stored                   | Expiry and rotation       |
-| ----------------- | ------------------------------------------- | ------------------------------------ | ------------------------- |
-| Staging deploy    | the staging deploy job, from `main` only    | GitHub Environment `staging` only    | 90 days (D-104)           |
-| Production deploy | the production deploy job, after approval   | GitHub Environment `production` only | 90 days; created in T0.8f |
-| Operator run      | one operator command (`bootstrap-admin.md`) | nowhere: pasted once, hidden         | revoked after the run     |
+| Token             | Used by                                     | Where it is stored                      | Expiry and rotation       |
+| ----------------- | ------------------------------------------- | --------------------------------------- | ------------------------- |
+| Staging deploy    | the staging deploy job, from `main` only    | GitHub Environment `staging` only       | 90 days (D-104)           |
+| Production deploy | the production deploy job, after approval   | GitHub Environment `production` only    | 90 days; created in T0.8f |
+| CI's Access token | the `staging-smoke` job, from `main` only   | GitHub Environment `staging-smoke` only | one year at most (D-104)  |
+| Operator run      | one operator command (`bootstrap-admin.md`) | nowhere: pasted once, hidden            | revoked after the run     |
 
 - **Permissions** (D-105): start with Workers Scripts Edit and D1 Edit, on this account only. Add one permission at a time, only when a run fails for its lack, and record it here with the failing message (names only). Never added: User Details, Memberships, R2 Storage Edit, or any zone permission. The permissions in use are recorded here after the first staging runs.
 - **Scope:** Cloudflare secrets (the token and the account ID) exist only as environment secrets, never at repository or organisation level, where a workflow dispatched from any branch could read them. Only steps that run wrangler receive them (D-105).
@@ -64,7 +88,7 @@ Do once, then check again at each security gate:
    - Turn on usage notifications for Workers, D1 and R2.
 4. **Staging behind Access (D-042):**
    - Create a Zero Trust organisation on the free plan.
-   - On `dar-alwaqar-api-staging`, enable Cloudflare Access for `workers.dev` and for preview URLs.
+   - On `dar-alwaqar-api-staging`, enable Cloudflare Access for `workers.dev`, and confirm that preview URLs are off.
    - The policy allows only named people.
 5. **Production exposure:** after the first production deploy, confirm that `workers.dev` and preview URLs are off for `dar-alwaqar-api-production`. The Wrangler configuration also sets them off.
 6. **Tokens:** create the tokens T0.8 defines, with expiry dates. Put each one only in its GitHub Environment, and add a calendar reminder for rotation.

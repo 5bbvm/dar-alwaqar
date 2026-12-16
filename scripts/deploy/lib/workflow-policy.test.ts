@@ -190,6 +190,26 @@ describe('the staging smoke job is fixed as a whole', () => {
   });
 });
 
+describe('the Access checks keep their exact command', () => {
+  const BEFORE = 'Require Cloudflare Access when the target is reachable';
+  const AFTER = 'Confirm Cloudflare Access still answers after the deploy';
+  it.each([
+    ['ci.yml', 'deploy-staging', BEFORE],
+    ['ci.yml', 'deploy-staging', AFTER],
+    ['data.yml', 'apply-staging', BEFORE],
+  ])('%s %s: %s', (file, job, name) => {
+    for (const run of [
+      'node scripts/deploy/read-target.ts staging',
+      'node scripts/deploy/access-check.ts production',
+      'node scripts/deploy/access-check.ts staging || true',
+    ]) {
+      const workflow = structuredClone(load(file));
+      stepOf(jobOf(workflow, job), name)['run'] = run;
+      expect(workflowProblems(`${DIR}/${file}`, workflow), run).not.toEqual([]);
+    }
+  });
+});
+
 describe('workflowProblems refuses each broken rule', () => {
   const FILE = `${DIR}/deploy.yml`;
   const broken = (mutate: (workflow: Workflow) => void): string => {

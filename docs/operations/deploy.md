@@ -2,13 +2,13 @@
 
 Every change to a deployed environment goes through one of three workflows. Nothing deploys from a developer computer. The only local commands that touch a deployed database are the account holder's operator commands (D-104).
 
-| What                     | Workflow                                               | Started by                                | Approval                                |
-| ------------------------ | ------------------------------------------------------ | ----------------------------------------- | --------------------------------------- |
-| Staging deploy           | `ci.yml` (`build-staging`, `deploy-staging`)           | Every push to `main` whose `check` passes | None                                    |
-| Production deploy        | `deploy.yml`, action `deploy`, typed `production`      | The maintainer                            | The `production` environment's reviewer |
-| Production rollback      | `deploy.yml`, action `rollback`, typed `production`    | The maintainer                            | The `production` environment's reviewer |
-| Staging proofs           | `deploy.yml`, action `staging-proofs`, typed `staging` | The maintainer                            | None                                    |
-| Migrations or a data fix | `data.yml`, the environment's name typed again         | The maintainer                            | Production only                         |
+| What                     | Workflow                                                      | Started by                                | Approval                                |
+| ------------------------ | ------------------------------------------------------------- | ----------------------------------------- | --------------------------------------- |
+| Staging deploy           | `ci.yml` (`build-staging`, `deploy-staging`, `staging-smoke`) | Every push to `main` whose `check` passes | None                                    |
+| Production deploy        | `deploy.yml`, action `deploy`, typed `production`             | The maintainer                            | The `production` environment's reviewer |
+| Production rollback      | `deploy.yml`, action `rollback`, typed `production`           | The maintainer                            | The `production` environment's reviewer |
+| Staging proofs           | `deploy.yml`, action `staging-proofs`, typed `staging`        | The maintainer                            | None                                    |
+| Migrations or a data fix | `data.yml`, the environment's name typed again                | The maintainer                            | Production only                         |
 
 Every job that holds a Cloudflare token follows D-105's rules, and `scripts/deploy/lib/workflow-policy.test.ts` asserts them. Never add a Cloudflare secret at repository or organisation level: a workflow dispatched from any branch could read it. They live only in the `staging` and `production` environments, which allow `main` only and have no admin bypass.
 
@@ -28,13 +28,33 @@ It runs after `check` on every push to `main`:
 
 Staging is reachable (`workers_dev: true`), so the blocklist count and both Access checks are enforced. The checks ask for the page and for one API route, without credentials.
 
+3. `staging-smoke` then checks the live app through Access as the synthetic CI admin. It holds no Cloudflare token and installs no package. It checks:
+   - the security headers, and that `index.html` and the fallback page are byte-identical to the build;
+   - sign-in with the password and the app code, the cookies' attributes, and sign-out;
+   - that resetting a member who is not an admin is refused with "not found", which proves the API recognises the remote database's own error text (D-095).
+
+**If `staging-smoke` fails,** the commit cannot go to production. The log names the check and the answer, never a value:
+
+| The log says                                      | Likely cause                                                                                |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| "redirected", or "answered 403 no code"           | The Access service token expired, or its policy is missing or is not "Service Auth".        |
+| "sign-in: answered 401" or "second factor: … 401" | The CI admin's password or app secret changed. Update the environment's secrets.            |
+| "reset of a member with no role: answered 500"    | The remote error text differs from the one the API expects. **Stop and report it** (D-095). |
+| "differs from the build"                          | Something changed the page between the Worker and the browser. Check the zone's settings.   |
+
+Wait a minute before re-running the job: one app code is accepted only once.
+
 ### If the Access check after a deploy fails
+
+Follow this too if the deploy job was cancelled or stopped during or after the deploy step, so that this check never ran.
 
 Staging may be open to the internet. Act at once, in this order:
 
 1. The account holder turns off the Worker's `workers.dev` address in the Cloudflare dashboard (the Worker `dar-alwaqar-api-staging` → Settings → Domains & Routes).
-2. Merge nothing to `main`: each push deploys staging again, and turns the address back on.
-3. Find out why Access did not answer, fix it, turn the address on again, check it in a private window, then re-run the failed job.
+2. Check that no `ci` run on `main` is in its `deploy-staging` job. A deploy turns the address back on, so wait for that job or cancel it, then look again that the address is off.
+3. Merge nothing to `main` until this is fixed.
+4. Find out why Access did not answer, fix it, turn the address on again, check it in a private window, then re-run the failed job.
+5. If Access cannot be repaired, merge a change that sets staging's `workers_dev` to false and its `APP_ORIGIN` back to the placeholder. With nothing to reach, the deploy does not ask Access.
 
 Staging holds synthetic data only (D-067), so this exposes the app, not people.
 

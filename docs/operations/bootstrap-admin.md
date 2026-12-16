@@ -8,6 +8,8 @@ Only the Cloudflare account holder, in a terminal on their own trusted computer.
 
 **Until the data-protection gate closes, use a synthetic name** (D-067, D-104 answer 2).
 
+**On staging, only once it is behind Access** (`cloudflare-account.md`, "Putting staging behind Access, once").
+
 ## The token for one run
 
 `--remote` needs a Cloudflare API token made for this run:

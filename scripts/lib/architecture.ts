@@ -1,6 +1,7 @@
 // The agreed structure, enforced (D-062, ARCHITECTURE §Code structure). Pure: the CLI supplies the
 // files and package manifests. Rules are an allowlist: any edge not explicitly allowed is denied.
 import { posix } from 'node:path';
+import { checkDeployPlace, isDeployPlace } from './architecture-deploy.ts';
 import {
   classifyWeb,
   describeWeb,
@@ -43,6 +44,8 @@ export interface ArchitectureInput {
   readonly files: ReadonlyMap<string, string>;
   /** Root devDependencies, which test files may also use (Vitest lives at the root). */
   readonly rootDevDependencies: ReadonlySet<string>;
+  /** Paths that are symbolic links, in the folders read without following links (D-105). */
+  readonly links?: ReadonlySet<string>;
 }
 
 type Layer = 'routes' | 'service' | 'repository' | 'model';
@@ -269,6 +272,12 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
   const workspace = new Map(input.projects.map((project) => [project.name, project]));
 
   for (const [file, source] of [...input.files].sort(([a], [b]) => a.localeCompare(b))) {
+    if (isDeployPlace(file)) {
+      checkDeployPlace(file, source, input.files, input.links ?? new Set(), (specifier, rule) => {
+        violations.push({ file, specifier, rule });
+      });
+      continue;
+    }
     if (WEB_TOOLING.some((prefix) => file.startsWith(prefix))) {
       checkWebTooling(file, source, input, (specifier, rule) => {
         violations.push({ file, specifier, rule });

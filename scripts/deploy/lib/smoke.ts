@@ -1,0 +1,78 @@
+// The post-deploy smoke check (T0.8a plan §3.3 step 5): the health route answers, the security headers
+// arrive with their exact values, and `index.html` is byte-identical to the build (nothing was injected
+// at the edge, so the CSP and Trusted Types still describe the page). Production uses it in T0.8a;
+// staging's `staging-smoke` job uses it from T0.8b.
+
+/** The API's own headers that must arrive on `/api/health` (platform/http/security-headers.ts). */
+export const API_HEADERS: Readonly<Record<string, string>> = {
+  'strict-transport-security': 'max-age=63072000; includeSubDomains',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
+  'cache-control': 'no-store',
+};
+/** The API's CSP starts with this; the rest is checked by the API's own tests. */
+export const API_CSP_PREFIX = "default-src 'none'";
+
+/** The headers the `/*` rule of `apps/web/public/_headers` sets, lower-cased, in file order. */
+export function pageHeaders(headersFile: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  let inRoot = false;
+  for (const raw of headersFile.split(/\r?\n/)) {
+    if (raw.trim() === '' || raw.trimStart().startsWith('#')) continue;
+    if (!/^\s/.test(raw)) {
+      inRoot = raw.trim() === '/*';
+      continue;
+    }
+    if (!inRoot) continue;
+    const line = raw.trim();
+    if (line.startsWith('!')) continue;
+    const colon = line.indexOf(':');
+    if (colon <= 0) throw new Error('a header line in the /* rule has no name');
+    result[line.slice(0, colon).trim().toLowerCase()] = line.slice(colon + 1).trim();
+  }
+  if (Object.keys(result).length === 0) throw new Error('the /* rule sets no headers');
+  return result;
+}
+
+export interface Observed {
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string | null>>;
+}
+
+/** Problems with one response against the expected headers; names only, never values. */
+export function headerProblems(
+  what: string,
+  observed: Observed,
+  expected: Readonly<Record<string, string>>,
+): string[] {
+  const problems: string[] = [];
+  if (observed.status !== 200) problems.push(`${what} answered ${observed.status}, not 200`);
+  for (const [name, value] of Object.entries(expected)) {
+    if (observed.headers[name] !== value)
+      problems.push(`${what}: header ${name} is missing or differs`);
+  }
+  return problems;
+}
+
+export function apiProblems(observed: Observed): string[] {
+  const problems = headerProblems('/api/health', observed, API_HEADERS);
+  if (!(observed.headers['content-security-policy'] ?? '').startsWith(API_CSP_PREFIX)) {
+    problems.push('/api/health: header content-security-policy is missing or differs');
+  }
+  return problems;
+}
+
+/** `GET /` must return the build's own index.html, byte for byte, unless `expectedSha256` is null. */
+export function pageProblems(
+  observed: Observed,
+  expectedHeaders: Readonly<Record<string, string>>,
+  bodySha256: string,
+  expectedSha256: string | null,
+): string[] {
+  const problems = headerProblems('/', observed, expectedHeaders);
+  if (expectedSha256 !== null && bodySha256 !== expectedSha256) {
+    problems.push('/: index.html differs from the build (something was injected at the edge)');
+  }
+  return problems;
+}

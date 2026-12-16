@@ -1,0 +1,442 @@
+// The rules every workflow must follow (T0.8a plan §3.1, D-036, D-092 item 1, D-104 answer 21,
+// D-105), checked over the parsed YAML. Token jobs (jobs with an `environment`) are checked against
+// closed allowlists: every key, action, input, environment variable, condition and command line must
+// match one of the forms below exactly, so an edit that weakens a guard fails CI. The policy guards
+// against drift; the workflows and this file are both maintainer-merge-only (D-104 answer 18).
+
+type Yaml = unknown;
+type Map = Readonly<Record<string, Yaml>>;
+
+const isMap = (value: Yaml): value is Map =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+export const TOKEN_ENVIRONMENTS = ['staging', 'production'] as const;
+type TokenEnvironment = (typeof TOKEN_ENVIRONMENTS)[number];
+
+const PINNED = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+@[0-9a-f]{40}$/;
+const FORBIDDEN_TRIGGERS = ['pull_request_target', 'workflow_run', 'schedule'];
+const WORKFLOW_KEYS = new Set(['name', 'on', 'permissions', 'concurrency', 'jobs']);
+/** Keys any job may use; token jobs use a narrower set (no outputs). */
+const JOB_KEYS = new Set([
+  'name',
+  'needs',
+  'if',
+  'runs-on',
+  'timeout-minutes',
+  'permissions',
+  'outputs',
+  'steps',
+  'environment',
+  'concurrency',
+  'env',
+]);
+const TOKEN_JOB_KEYS = new Set([...JOB_KEYS].filter((key) => key !== 'outputs'));
+const STEP_KEYS = new Set(['name', 'id', 'uses', 'with', 'run', 'env', 'working-directory', 'if']);
+const TOKEN_STEP_KEYS = new Set([...STEP_KEYS].filter((key) => key !== 'id'));
+const ALLOWED_PERMISSIONS: Readonly<Record<string, string>> = { contents: 'read', actions: 'read' };
+
+/** The only actions a token job may use, at exactly these commits, with exactly these inputs. */
+const TOKEN_ACTIONS: Readonly<
+  Record<string, (environment: TokenEnvironment) => Readonly<Record<string, Yaml>>>
+> = {
+  'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1': () => ({
+    'persist-credentials': false,
+  }),
+  'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115': () => ({}),
+  'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1': () => ({
+    'node-version-file': '.node-version',
+  }),
+  'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333': (environment) => ({
+    name: `deploy-${environment}`,
+    path: '${{ runner.temp }}/artifact',
+  }),
+};
+
+const JOB_ENV: Readonly<Record<string, string>> = {
+  WRANGLER: '${{ github.workspace }}/tools/deploy/node_modules/.bin/wrangler',
+  CONFIG: '${{ github.workspace }}/apps/api/wrangler.jsonc',
+  WRANGLER_SEND_METRICS: 'false',
+};
+const API_BASE_URL = 'https://api.cloudflare.com/client/v4';
+const CLOUDFLARE_ENV: Readonly<Record<string, string>> = {
+  CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}',
+  CLOUDFLARE_ACCOUNT_ID: '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}',
+  CLOUDFLARE_API_BASE_URL: API_BASE_URL,
+};
+const WORKER_ENV: Readonly<Record<string, string>> = {
+  AUTH_THROTTLE_KEY: '${{ secrets.AUTH_THROTTLE_KEY }}',
+  MFA_TOTP_KEYS: '${{ secrets.MFA_TOTP_KEYS }}',
+  MFA_RECOVERY_KEYS: '${{ secrets.MFA_RECOVERY_KEYS }}',
+};
+const FIX_PATH_ENV = '${{ needs.validate.outputs.fix_path }}';
+const WRANGLER_FOLDER = '${{ runner.temp }}/wr';
+
+/** Job conditions a token job may have: main only, and in ci.yml a push. */
+const CI_TOKEN_JOB_IF = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
+const DISPATCH_TOKEN_JOB_IF =
+  /^needs\.(?:verify|validate)\.outputs\.(?:action|environment) == '[a-z-]+' && github\.ref == 'refs\/heads\/main'$/;
+/** Step conditions, each allowed only on the named steps. */
+const STEP_CONDITIONS: Readonly<Record<string, string>> = {
+  'Remove the secrets file': 'always()',
+  'List the top-level Worker (detective check)': 'always()',
+  'Confirm no top-level Worker exists (D-093)': 'always()',
+  'Apply the migrations': "needs.validate.outputs.action == 'migrate'",
+  'Run the data fix': "needs.validate.outputs.action == 'fix'",
+};
+/** In ci.yml only: steps whose condition is optional (the staging deploy always migrates). */
+const OPTIONAL_CONDITION_IN_CI = new Set(['Apply the migrations']);
+/**
+ * The conditioned steps' exact command lines, so a condition cannot be borrowed by renaming another
+ * step. `{env}` is the job's environment.
+ */
+const CONDITIONED_STEP_LINES: Readonly<Record<string, readonly string[]>> = {
+  'Remove the secrets file': ['rm -f "$RUNNER_TEMP/secrets.json"'],
+  'List the top-level Worker (detective check)': [
+    'set +e',
+    '"$WRANGLER" deployments list --name dar-alwaqar-api --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" > "$RUNNER_TEMP/top-level.out" 2>&1',
+    'echo "$?" > "$RUNNER_TEMP/top-level.code"',
+    'exit 0',
+  ],
+  'Confirm no top-level Worker exists (D-093)': [
+    'node scripts/deploy/remote-check.ts top-level "$RUNNER_TEMP/top-level.out" "$RUNNER_TEMP/top-level.code"',
+  ],
+  'Apply the migrations': [
+    '"$WRANGLER" d1 migrations apply DB --remote -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env {env}',
+  ],
+  'Run the data fix': [
+    '"$WRANGLER" d1 execute DB --remote --file "$GITHUB_WORKSPACE/$FIX_PATH" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env {env}',
+  ],
+};
+/** Lines a wrangler step may hold besides its wrangler calls (capturing an expected failure). */
+const WRANGLER_STEP_EXTRAS = new Set(['set +e', 'exit 0']);
+const RUNNER = 'ubuntu-24.04';
+
+/**
+ * Every wrangler command a token job may run, between `"$WRANGLER"` and the hardened flags. The two
+ * with a `step` run without --env by design, each only in its named step.
+ */
+const WRANGLER_COMMANDS: readonly { readonly args: string; readonly step?: string }[] = [
+  { args: 'd1 migrations apply DB --remote' },
+  {
+    args: 'd1 execute DB --remote --json --command "SELECT COUNT(*) AS n FROM password_blocklist"',
+  },
+  { args: 'd1 execute DB --remote --json --command "SELECT name FROM d1_migrations ORDER BY id"' },
+  { args: 'd1 execute DB --remote --file "$GITHUB_WORKSPACE/$FIX_PATH"' },
+  { args: 'd1 time-travel info DB --json' },
+  {
+    args: 'deploy "$RUNNER_TEMP/artifact/index.js" --no-bundle --assets "$RUNNER_TEMP/artifact/dist" --secrets-file "$RUNNER_TEMP/secrets.json" --message "$GITHUB_SHA"',
+  },
+  {
+    args: 'versions upload "$RUNNER_TEMP/artifact/index.js" --no-bundle --assets "$RUNNER_TEMP/artifact/dist" --var APP_ORIGIN:not-an-origin',
+  },
+  { args: 'rollback -m "rollback by run $GITHUB_RUN_ID" -y' },
+  {
+    args: 'deploy "$RUNNER_TEMP/artifact/index.js" --no-bundle --assets "$RUNNER_TEMP/artifact/dist"',
+    step: 'Attempt a bare deploy (proof)',
+  },
+  {
+    args: 'deployments list --name dar-alwaqar-api --json',
+    step: 'List the top-level Worker (detective check)',
+  },
+];
+const HARDENED = ' -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env"';
+const REDIRECT = /^(?: > "\$RUNNER_TEMP\/[a-z-]+\.(?:json|out)"(?: 2>&1)?)?$/;
+
+/** The other command lines a token job may run, exactly. */
+const FIXED_LINES = new Set([
+  'pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile --filter @dar-alwaqar/deploy-tools',
+  'mkdir "$RUNNER_TEMP/wr"',
+  ': > "$RUNNER_TEMP/empty.env"',
+  'rm -f "$RUNNER_TEMP/secrets.json"',
+  'set +e',
+  'exit 0',
+]);
+const EXIT_CODE_LINE = /^echo "\$\?" > "\$RUNNER_TEMP\/[a-z-]+\.code"$/;
+/** `node scripts/deploy/<entry>.ts` with plain arguments: words, flags, or quoted $RUNNER_TEMP paths. */
+const NODE_LINE =
+  /^node scripts\/deploy\/[a-z]+(?:-[a-z]+)*\.ts(?: (?:[a-z0-9-]+|"\$RUNNER_TEMP\/[a-z0-9-]+(?:\.[a-z]+)?"))*$/;
+
+/** The run text's lines, with `\` continuations joined and runs of spaces collapsed. */
+export function commands(run: string): string[] {
+  return run
+    .replace(/\\\r?\n\s*/g, ' ')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .filter((line) => line !== '');
+}
+
+/** Every `${{ }}` expression in a value, at any depth. */
+function expressions(value: Yaml): string[] {
+  const text = typeof value === 'string' ? value : JSON.stringify(value ?? '');
+  return [...text.matchAll(/\$\{\{([\s\S]*?)\}\}/g)].map((match) => (match[1] ?? '').trim());
+}
+const usesSecrets = (value: Yaml): boolean =>
+  expressions(value).some((expression) => /\bsecrets\b/.test(expression)) ||
+  /\bsecrets:\s*inherit\b|"secrets":/.test(JSON.stringify(value ?? ''));
+
+function sameMap(actual: Yaml, expected: Readonly<Record<string, Yaml>>): boolean {
+  const map = isMap(actual) ? actual : {};
+  const keys = Object.keys(map);
+  return (
+    keys.length === Object.keys(expected).length &&
+    keys.every((key) => Object.hasOwn(expected, key) && map[key] === expected[key])
+  );
+}
+
+type Add = (where: string, rule: string) => void;
+
+export function workflowProblems(file: string, workflow: Yaml): string[] {
+  const problems: string[] = [];
+  const add: Add = (where, rule) => {
+    problems.push(`${file}${where === '' ? '' : ` ${where}`}: ${rule}`);
+  };
+  if (!file.endsWith('.yml')) add('', 'workflow files end in .yml');
+  if (!isMap(workflow)) {
+    add('', 'not a workflow');
+    return problems;
+  }
+  const isCi = file.endsWith('/ci.yml');
+  const isDispatchOnly = file.endsWith('/deploy.yml') || file.endsWith('/data.yml');
+
+  for (const key of Object.keys(workflow)) {
+    if (!WORKFLOW_KEYS.has(key)) add('', `workflow key ${key} is not allowed`);
+  }
+  if (!isMap(workflow['permissions']) || Object.keys(workflow['permissions']).length !== 0) {
+    add('', 'top-level permissions must be {}');
+  }
+  const on = workflow['on'];
+  const triggers = isMap(on) ? Object.keys(on) : typeof on === 'string' ? [on] : [];
+  for (const trigger of FORBIDDEN_TRIGGERS) {
+    if (triggers.includes(trigger)) add('', `the ${trigger} trigger is not allowed`);
+  }
+  if (isDispatchOnly && triggers.join() !== 'workflow_dispatch') {
+    add('', 'must be started by workflow_dispatch only');
+  }
+
+  const jobs = workflow['jobs'];
+  if (!isMap(jobs)) {
+    add('', 'no jobs');
+    return problems;
+  }
+  for (const [jobName, job] of Object.entries(jobs)) {
+    const where = `job ${jobName}`;
+    if (!isMap(job)) {
+      add(where, 'not a job');
+      continue;
+    }
+    const isToken = job['environment'] !== undefined;
+    const allowedKeys = isToken ? TOKEN_JOB_KEYS : JOB_KEYS;
+    for (const key of Object.keys(job)) {
+      if (!allowedKeys.has(key)) add(where, `job key ${key} is not allowed`);
+    }
+    const permissions = job['permissions'];
+    if (!isMap(permissions)) add(where, 'must declare its permissions');
+    else {
+      for (const [scope, level] of Object.entries(permissions)) {
+        if (ALLOWED_PERMISSIONS[scope] !== level) {
+          add(where, `permission ${scope}: ${String(level)} is not allowed`);
+        }
+      }
+    }
+    const steps = Array.isArray(job['steps']) ? (job['steps'] as Yaml[]) : [];
+    for (const [index, step] of steps.entries()) {
+      if (!isMap(step)) {
+        add(where, `step ${index + 1} is not a step`);
+        continue;
+      }
+      const stepWhere = `${where} step ${typeof step['name'] === 'string' ? `"${step['name']}"` : index + 1}`;
+      for (const key of Object.keys(step)) {
+        if (!STEP_KEYS.has(key)) add(stepWhere, `step key ${key} is not allowed`);
+      }
+      const uses = step['uses'];
+      if (typeof uses === 'string') {
+        if (!PINNED.test(uses)) add(stepWhere, 'actions are pinned to a full commit SHA');
+        if (uses.startsWith('actions/checkout@')) {
+          const withMap = step['with'];
+          if (!isMap(withMap) || withMap['persist-credentials'] !== false) {
+            add(stepWhere, 'checkout must set persist-credentials: false');
+          }
+        }
+      }
+      const run = step['run'];
+      if (typeof run === 'string' && run.includes('${{')) {
+        add(stepWhere, 'no ${{ }} expression inside run: (pass values through env:)');
+      }
+    }
+    if (isToken) tokenJobProblems(where, job, isCi, add);
+    else if (usesSecrets(job)) add(where, 'a job without an environment may not use secrets');
+  }
+  return problems;
+}
+
+function tokenJobProblems(where: string, job: Map, isCi: boolean, add: Add): void {
+  const environment = job['environment'];
+  if (
+    typeof environment !== 'string' ||
+    !(TOKEN_ENVIRONMENTS as readonly string[]).includes(environment)
+  ) {
+    add(where, 'environment must be the literal staging or production');
+    return;
+  }
+  const env = environment as TokenEnvironment;
+  const condition = job['if'];
+  const conditionOk = isCi
+    ? condition === CI_TOKEN_JOB_IF
+    : typeof condition === 'string' && DISPATCH_TOKEN_JOB_IF.test(condition);
+  if (!conditionOk) {
+    add(
+      where,
+      isCi
+        ? `if: must be exactly ${CI_TOKEN_JOB_IF} (D-104 answer 21)`
+        : "if: must be exactly needs.<job>.outputs.<name> == '<value>' && github.ref == 'refs/heads/main'",
+    );
+  }
+  if (job['runs-on'] !== RUNNER)
+    add(where, `a token job runs on ${RUNNER} (a fresh hosted runner)`);
+  if (!sameMap(job['permissions'], { contents: 'read' })) {
+    add(where, 'a token job has permissions contents: read only');
+  }
+  if (!sameMap(job['concurrency'], { group: `deploy-${env}`, 'cancel-in-progress': false })) {
+    add(where, `concurrency must be group deploy-${env} without cancel-in-progress`);
+  }
+  if (!sameMap(job['env'], JOB_ENV)) {
+    add(where, 'the job env must be exactly WRANGLER, CONFIG and WRANGLER_SEND_METRICS');
+  }
+  const steps = Array.isArray(job['steps']) ? (job['steps'] as Yaml[]) : [];
+  for (const [index, step] of steps.entries()) {
+    if (isMap(step)) tokenStepProblems(`${where} step`, index, step, env, isCi, add);
+  }
+}
+
+function tokenStepProblems(
+  prefix: string,
+  index: number,
+  step: Map,
+  env: TokenEnvironment,
+  isCi: boolean,
+  add: Add,
+): void {
+  const name = typeof step['name'] === 'string' ? step['name'] : '';
+  const where = `${prefix} ${name === '' ? index + 1 : `"${name}"`}`;
+  for (const key of Object.keys(step)) {
+    if (!TOKEN_STEP_KEYS.has(key)) add(where, `step key ${key} is not allowed in a token job`);
+  }
+  for (const expression of expressions(step)) {
+    if (/\bsecrets\b/.test(expression) && !/^secrets\.[A-Z_]+$/.test(expression)) {
+      add(where, 'secrets are read only as ${{ secrets.NAME }}');
+    }
+  }
+  const expectedIf = STEP_CONDITIONS[name];
+  if (step['if'] !== undefined || expectedIf !== undefined) {
+    const optional = isCi && OPTIONAL_CONDITION_IN_CI.has(name) && step['if'] === undefined;
+    if (!optional && step['if'] !== expectedIf) {
+      add(where, expectedIf === undefined ? 'no if: on this step' : `if: must be ${expectedIf}`);
+    }
+  }
+
+  const uses = step['uses'];
+  if (typeof uses === 'string') {
+    const inputs = TOKEN_ACTIONS[uses];
+    if (inputs === undefined) add(where, `action ${uses} is not allowed in a token job`);
+    else if (!sameMap(step['with'], inputs(env))) {
+      add(where, 'the action inputs differ from the allowed ones');
+    }
+    for (const key of ['run', 'env', 'working-directory']) {
+      if (step[key] !== undefined) add(where, `${key} is not allowed on an action step`);
+    }
+    return;
+  }
+  if (step['with'] !== undefined) add(where, 'with: is only for actions');
+  const lines = commands(typeof step['run'] === 'string' ? step['run'] : '');
+  if (lines.length === 0) add(where, 'a step runs an action or a command');
+  const exact = CONDITIONED_STEP_LINES[name];
+  if (exact !== undefined) {
+    const expected = exact.map((line) => line.replace('{env}', env));
+    if (lines.join('\n') !== expected.join('\n')) {
+      add(where, 'this step runs exactly its own command, nothing else');
+    }
+  }
+  let callsWrangler = false;
+  let writesSecrets = false;
+  for (const line of lines) {
+    if (line.startsWith('"$WRANGLER" ')) {
+      callsWrangler = true;
+      wranglerLineProblems(where, name, line, env, add);
+    } else if (NODE_LINE.test(line)) {
+      if (line.startsWith('node scripts/deploy/write-secrets.ts ')) writesSecrets = true;
+    } else if (!FIXED_LINES.has(line) && !EXIT_CODE_LINE.test(line)) {
+      add(where, `command not allowed in a token job: ${line.split(' ')[0]}`);
+    }
+  }
+  const stepEnv = step['env'];
+  // Secrets reach only the command they are for: a wrangler step holds only wrangler calls (and the
+  // lines that capture an expected failure), the secrets step only write-secrets.ts.
+  if (
+    callsWrangler &&
+    lines.some(
+      (line) =>
+        !line.startsWith('"$WRANGLER" ') &&
+        !WRANGLER_STEP_EXTRAS.has(line) &&
+        !EXIT_CODE_LINE.test(line),
+    )
+  ) {
+    add(where, 'a wrangler step runs only wrangler');
+  }
+  if (writesSecrets && lines.length !== 1)
+    add(where, 'the secrets step runs only write-secrets.ts');
+  if (callsWrangler) {
+    const usesFixPath = lines.some((line) => line.includes('$FIX_PATH'));
+    const expected = usesFixPath ? { FIX_PATH: FIX_PATH_ENV, ...CLOUDFLARE_ENV } : CLOUDFLARE_ENV;
+    if (!sameMap(stepEnv, expected)) {
+      add(
+        where,
+        `a wrangler step's env is exactly the Cloudflare token, the account ID and CLOUDFLARE_API_BASE_URL ${API_BASE_URL}`,
+      );
+    }
+    if (step['working-directory'] !== WRANGLER_FOLDER) {
+      add(where, `wrangler runs in the empty folder ${WRANGLER_FOLDER}`);
+    }
+    return;
+  }
+  if (writesSecrets) {
+    if (!sameMap(stepEnv, WORKER_ENV)) {
+      add(where, "the secrets step's env is exactly the three Worker secrets");
+    }
+  } else if (stepEnv !== undefined) {
+    add(where, 'this step takes no env');
+  }
+  if (step['working-directory'] !== undefined) {
+    add(where, 'only wrangler steps set working-directory');
+  }
+}
+
+function wranglerLineProblems(
+  where: string,
+  stepName: string,
+  line: string,
+  environment: TokenEnvironment,
+  add: Add,
+): void {
+  const rest = line.slice('"$WRANGLER" '.length);
+  for (const command of WRANGLER_COMMANDS) {
+    if (!rest.startsWith(`${command.args}${HARDENED}`)) continue;
+    let tail = rest.slice(command.args.length + HARDENED.length);
+    if (command.step === undefined) {
+      const envFlag = ` --env ${environment}`;
+      if (!tail.startsWith(envFlag)) {
+        add(where, `wrangler needs exactly --env ${environment} after the hardened flags`);
+        return;
+      }
+      tail = tail.slice(envFlag.length);
+    } else if (command.step !== stepName) {
+      add(where, `this wrangler command runs without --env, so only in "${command.step}"`);
+      return;
+    }
+    if (!REDIRECT.test(tail)) add(where, 'unexpected text after the wrangler command');
+    return;
+  }
+  add(
+    where,
+    'not an allowed wrangler command (each takes -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" and a literal --env)',
+  );
+}

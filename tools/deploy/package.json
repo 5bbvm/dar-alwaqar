@@ -1,0 +1,10 @@
+{
+  "name": "@dar-alwaqar/deploy-tools",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The only package the deploy jobs install: a pinned wrangler, next to the Cloudflare token (D-105).",
+  "license": "MIT",
+  "dependencies": {
+    "wrangler": "4.169.0"
+  }
+}

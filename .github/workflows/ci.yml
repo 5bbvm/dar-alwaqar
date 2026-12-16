@@ -1,6 +1,9 @@
-# Continuous integration (T0.2, D-053). Runs the project-wide check, dependency review and the
-# workflow linters. No secrets are used, no workflow runs with a write token, and actions are
-# pinned by commit SHA (D-036).
+# Continuous integration (T0.2, D-053) and the staging deploy (T0.8a, D-105). Runs the project-wide
+# check, dependency review and the workflow linters; no job that runs on a pull request holds a
+# secret, no workflow runs with a write token, and actions are pinned by commit SHA (D-036).
+# After `check` passes on a push to main, `build-staging` builds the deploy artifact without secrets,
+# and `deploy-staging` deploys it with the staging token (D-092, D-104 answer 21). The rules for
+# token-holding jobs are asserted by scripts/deploy/lib/workflow-policy.test.ts.
 name: ci
 
 on:
@@ -123,3 +126,161 @@ jobs:
 
       - name: zizmor
         run: zizmor --offline --format plain .
+
+  # Secretless: builds the Worker bundle and the web app once, for staging (T0.8a plan §3.2).
+  build-staging:
+    name: build-staging
+    needs: [check, workflow-lint]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm (version from packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # No cache: what is deployed is built only from the lockfile.
+      - name: Set up Node.js (version from .node-version)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Install dependencies from the lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the web app
+        run: pnpm --filter @dar-alwaqar/web build
+
+      - name: Bundle the Worker for staging (dry run, uploads nothing)
+        working-directory: apps/api
+        run: pnpm exec wrangler deploy --dry-run --env staging --outdir "$RUNNER_TEMP/bundle"
+
+      - name: Assemble the deploy artifact and its manifest
+        run: node scripts/deploy/prepare.ts staging "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/artifact"
+
+      - name: Upload the deploy artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deploy-staging
+          path: ${{ runner.temp }}/artifact
+          if-no-files-found: error
+          retention-days: 7
+
+  # Holds the staging token. Runs only the pinned wrangler and scripts/deploy (Node built-ins only),
+  # from an empty folder with an empty env-file and an explicit API base URL (D-105).
+  deploy-staging:
+    name: deploy-staging
+    needs: build-staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: staging
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      WRANGLER: ${{ github.workspace }}/tools/deploy/node_modules/.bin/wrangler
+      CONFIG: ${{ github.workspace }}/apps/api/wrangler.jsonc
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm (version from packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js (version from .node-version)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Install the pinned wrangler only
+        run: pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile --filter @dar-alwaqar/deploy-tools
+
+      - name: Prepare an empty working folder and env-file for wrangler
+        run: |
+          mkdir "$RUNNER_TEMP/wr"
+          : > "$RUNNER_TEMP/empty.env"
+
+      - name: Download the deploy artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deploy-staging
+          path: ${{ runner.temp }}/artifact
+
+      - name: Check the artifact
+        run: node scripts/deploy/verify-artifact.ts staging "$RUNNER_TEMP/artifact"
+
+      - name: Read the target from the checkout
+        run: node scripts/deploy/read-target.ts staging
+
+      - name: Require Cloudflare Access when the target is reachable
+        run: node scripts/deploy/access-check.ts staging
+
+      - name: Apply the migrations
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" d1 migrations apply DB --remote -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env staging
+
+      - name: Count the breached-password list
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" d1 execute DB --remote --json --command "SELECT COUNT(*) AS n FROM password_blocklist" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env staging > "$RUNNER_TEMP/blocklist.json"
+
+      - name: Judge the breached-password list
+        run: node scripts/deploy/remote-check.ts blocklist staging "$RUNNER_TEMP/blocklist.json"
+
+      - name: Write the Worker secrets file
+        env:
+          AUTH_THROTTLE_KEY: ${{ secrets.AUTH_THROTTLE_KEY }}
+          MFA_TOTP_KEYS: ${{ secrets.MFA_TOTP_KEYS }}
+          MFA_RECOVERY_KEYS: ${{ secrets.MFA_RECOVERY_KEYS }}
+        run: node scripts/deploy/write-secrets.ts staging "$RUNNER_TEMP/secrets.json"
+
+      - name: Deploy the artifact
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" deploy "$RUNNER_TEMP/artifact/index.js" --no-bundle --assets "$RUNNER_TEMP/artifact/dist" --secrets-file "$RUNNER_TEMP/secrets.json" --message "$GITHUB_SHA" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env staging
+
+      - name: Remove the secrets file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/secrets.json"
+
+      - name: List the top-level Worker (detective check)
+        if: always()
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          set +e
+          "$WRANGLER" deployments list --name dar-alwaqar-api --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" > "$RUNNER_TEMP/top-level.out" 2>&1
+          echo "$?" > "$RUNNER_TEMP/top-level.code"
+          exit 0
+
+      - name: Confirm no top-level Worker exists (D-093)
+        if: always()
+        run: node scripts/deploy/remote-check.ts top-level "$RUNNER_TEMP/top-level.out" "$RUNNER_TEMP/top-level.code"

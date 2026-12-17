@@ -108,6 +108,7 @@ const asRequest = (row: Row | undefined) =>
     allowMissing: row?.['allow_missing'],
     expectedCount: row?.['expected_count'],
     startedAt: row?.['started_at'],
+    progressAt: row?.['progress_at'],
   });
 const finished = (outcome: string, state = 'done'): Change => ({ state, outcome });
 
@@ -205,7 +206,14 @@ describe('erase:person', () => {
 });
 
 describe('erasures:reconcile', () => {
-  const counts = { ledger_entries: 3, to_erase: 2, missing: 0, unknown: 0, no_admin_left: 0 };
+  const counts = {
+    ledger_entries: 3,
+    to_erase: 2,
+    missing: 0,
+    unknown: 0,
+    weaker: 0,
+    no_admin_left: 0,
+  };
   const worker =
     (found: Record<string, number>) =>
     (row: Row): Change =>
@@ -246,6 +254,13 @@ describe('erasures:reconcile', () => {
     });
   });
 
+  it('ends well without a second request when there is no difference', async () => {
+    const fx = setup([], worker({ to_erase: 0 }));
+    expect(await reconcileCommand(fx.deps)).toBe('ok');
+    expect(fx.requests()).toHaveLength(1);
+    expect(fx.text()).toContain('No difference');
+  });
+
   it('warns when nobody in the ledger is known, and stops while the service is open', async () => {
     const other = setup(['x'], worker({ unknown: 3 }));
     await reconcileCommand(other.deps);
@@ -273,6 +288,7 @@ describe('erasures:status', () => {
       to_erase: 1,
       missing: 0,
       unknown: 0,
+      weaker: 0,
       erased: 1,
       ...finished('previewed'),
     }));

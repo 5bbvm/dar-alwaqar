@@ -50,13 +50,21 @@ A restore brings erased people back. The service stays closed until they are era
 
 **1. Close the service.** Set `SERVICE_MODE` to `closed` for that environment in `wrangler.jsonc`, run `pnpm generate`, merge, and deploy (`deploy.md`). Check that the app shows the closed screen.
 
-> If a deploy is impossible, close it in the dashboard: remove the Worker's route **and** its cron triggers. On staging, turn off its `workers.dev` address instead of the route. Removing only the address would let the jobs run on the restored copy.
+From now until step 9, **merge nothing else:** a merge to `main` would deploy staging again.
 
-**2. If the database still answers, run `erasures:reconcile --remote <env>` once before restoring.** It records erasures of the last minutes that the ledger does not have yet. Skip this if you closed from the dashboard: the Worker's jobs are off.
+> If a deploy is impossible, close it in the dashboard: remove the Worker's route **and** its cron triggers. Removing only the route would let the jobs run on the restored copy. On staging, remove only the cron triggers and keep the address: it is behind Access and holds synthetic data, and `data.yml` needs it to answer.
+
+**2. If the database still answers, run `erasures:reconcile --remote <env>` once before restoring.** It records erasures of the last minutes that the ledger does not have yet. Here, a small number of missing entries is normal.
+
+If you closed from the dashboard, the Worker's jobs are off and this cannot run. Then list the erased people in the dashboard's D1 console, and keep the result for step 5. The restore removes everything else that names them:
+
+```sql
+SELECT id, status, erased_at FROM people WHERE status <> 'active';
+```
 
 **3. Restore the database.** Use the runbook for the kind of copy (T0.8c).
 
-**4. Bring the copy up to date:** `data.yml` → `migrate`. If you closed from the dashboard, now deploy with `SERVICE_MODE` closed, **before anything else**. Check that the app answers closed and that the cron triggers are back.
+**4. Bring the copy up to date:** `data.yml` → `migrate`. If you closed from the dashboard, then deploy with `SERVICE_MODE` closed, **before any other change**. Check that the app answers closed and that the cron triggers are back.
 
 **5. Run `erasures:reconcile --remote <env>`.** It first compares and shows four numbers, and erases nothing:
 
@@ -67,13 +75,17 @@ A restore brings erased people back. The service stays closed until they are era
 | Erasures missing from the ledger       | Should be zero. Otherwise the ledger lost entries, and others may be missing that nothing shows: investigate |
 | In the ledger but not in this database | People added after the restore point and then erased. If it is everyone, it is the wrong bucket or copy      |
 
+A fifth number, "deleted in the ledger, only anonymised here", should be zero. The tool cannot repair it.
+
+If you kept a list in step 2, everyone on it must now be erased or in the ledger. Otherwise erase them by person ID after step 9.
+
 Then type the number of people to erase again. An empty ledger, missing entries and no remaining admin each need a phrase of their own. The app erases 20 people per run, every five minutes.
 
-**6. Continue only when it ends with "Every erasure in the ledger holds in the database again".** If it stops without a result, use `erasures:status`, then run it again. Repeating it is safe.
+**6. Continue only when it ends with "Every erasure in the ledger holds in the database again" or "No difference".** If no admin remains, run `bootstrap:admin` now. If it stops without a result, use `erasures:status`, then run it again. Repeating it is safe.
 
 **7. Reset sign-in:** end every session and clear the admins' second factors (T0.8c).
 
-**8. Compare once more:** run `erasures:reconcile` again. "To erase again" and "missing" must both be zero. Stop at the question by pressing Enter.
+**8. Compare once more:** run `erasures:reconcile` again. It must end with "No difference". If nobody was ever erased, the ledger is empty and the command asks its questions again: check that all numbers are zero, and stop by pressing Enter.
 
 **9. Open the service:** `SERVICE_MODE` back to `open`, `pnpm generate`, merge and deploy. In the next ten minutes, check the logs for `erasure.ledger_difference`. If it appears, close the service again and repeat from step 5.
 

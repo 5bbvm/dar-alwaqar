@@ -40,13 +40,15 @@ export function createErasureRequestRepository(db: Database) {
       return found?.count === 1;
     },
 
-    /** Finished rows go after a day, and unstarted ones expire: an old request never acts. */
+    /**
+     * Finished rows go after a day. Whatever has not begun in time expires, claimed or not: a killed
+     * run's claim, or one that a restore brought back, must not keep an old request alive.
+     */
     async tidy(now: number): Promise<void> {
       await db.commit([
         sql`DELETE FROM erasure_requests WHERE finished_at < ${now - DAY_MS}`,
         sql`UPDATE erasure_requests SET state = 'refused', outcome = 'expired', finished_at = ${now}
-            WHERE state = 'pending' AND started_at IS NULL AND claimed_at IS NULL
-              AND expires_at <= ${now}`,
+            WHERE state = 'pending' AND started_at IS NULL AND expires_at <= ${now}`,
       ]);
     },
 
@@ -79,7 +81,8 @@ export function createErasureRequestRepository(db: Database) {
       db.first(
         sql`SELECT id, kind, person_id AS personId, mode, allow_no_admin AS allowNoAdmin,
                    allow_empty_ledger AS allowEmptyLedger, allow_missing AS allowMissing,
-                   expected_count AS expectedCount, attempts, started_at AS startedAt
+                   expected_count AS expectedCount, attempts, started_at AS startedAt,
+                   progress_at AS progressAt
             FROM erasure_requests WHERE id = ${id}`,
         ErasureRequestRowSchema,
       ),
@@ -108,28 +111,52 @@ export function createErasureRequestRepository(db: Database) {
       db.run(
         sql`UPDATE erasure_requests SET ledger_entries = ${counts.entries},
               to_erase = ${counts.toErase}, missing = ${counts.missing},
-              unknown = ${counts.unknown}, no_admin_left = ${counts.noAdminLeft ? 1 : 0}
+              unknown = ${counts.unknown}, weaker = ${counts.weaker},
+              no_admin_left = ${counts.noAdminLeft ? 1 : 0}
             WHERE id = ${id}`,
       ),
 
-    /** The reconciliation passed its checks: from now on it only continues. */
-    start: (id: string, now: number) =>
-      db.run(
-        sql`UPDATE erasure_requests SET started_at = ${now} WHERE id = ${id} AND started_at IS NULL`,
-      ),
-
-    addErased: (id: string, count: number) =>
-      db.run(sql`UPDATE erasure_requests SET erased = erased + ${count} WHERE id = ${id}`),
-
-    /** The people erased by request in the last 24 hours, a run killed after its erasure included. */
-    async erasedSince(since: number): Promise<number> {
+    /** Whether this claim still holds: a preview may have cancelled the request meanwhile. */
+    async holds(id: string, claimedAt: number): Promise<boolean> {
       const row = await db.first(
         sql`SELECT count(*) AS count FROM erasure_requests
-            WHERE kind = 'erase' AND outcome IN ('erased', 'already_erased') AND finished_at > ${since}`,
+            WHERE id = ${id} AND state = 'pending' AND claimed_at = ${claimedAt}`,
         CountRow,
       );
-      return row?.count ?? 0;
+      return row?.count === 1;
     },
+
+    /** The reconciliation passed its checks. False: it was cancelled or expired meanwhile. */
+    async start(id: string, claimedAt: number): Promise<boolean> {
+      const changed = await db.run(
+        sql`UPDATE erasure_requests SET started_at = ${claimedAt}, progress_at = ${claimedAt}
+            WHERE id = ${id} AND state = 'pending' AND claimed_at = ${claimedAt}`,
+      );
+      return changed === 1;
+    },
+
+    /**
+     * Begins one person's erasure by taking one of the day's places, in one statement, so neither
+     * overlapping runs nor a failing ledger can pass the limit. An erasure that turned out to be
+     * impossible gives its place back.
+     */
+    async takePlace(id: string, claimedAt: number, perDay: number): Promise<boolean> {
+      const changed = await db.run(
+        sql`UPDATE erasure_requests SET started_at = ${claimedAt}, progress_at = ${claimedAt}
+            WHERE id = ${id} AND state = 'pending' AND claimed_at = ${claimedAt}
+              AND (SELECT count(*) FROM erasure_requests
+                   WHERE kind = 'erase' AND started_at > ${claimedAt - DAY_MS}
+                     AND (outcome IS NULL OR outcome NOT IN
+                          ('unknown_person', 'erased_otherwise', 'no_admin_left'))) < ${perDay}`,
+      );
+      return changed === 1;
+    },
+
+    addErased: (id: string, now: number) =>
+      db.run(
+        sql`UPDATE erasure_requests SET erased = erased + 1, progress_at = ${now}
+            WHERE id = ${id}`,
+      ),
   };
 }
 

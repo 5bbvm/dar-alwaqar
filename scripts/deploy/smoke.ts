@@ -16,7 +16,11 @@ import {
 import { isDeployEnvironment, readTarget } from './lib/target.ts';
 
 async function get(url: string): Promise<{ observed: Observed; body: Uint8Array }> {
-  const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15_000) });
+  const response = await fetch(url, {
+    headers: { 'user-agent': 'dar-alwaqar-deploy-check' },
+    redirect: 'manual',
+    signal: AbortSignal.timeout(15_000),
+  });
   const headers: Record<string, string> = {};
   response.headers.forEach((value, name) => {
     headers[name] = value;

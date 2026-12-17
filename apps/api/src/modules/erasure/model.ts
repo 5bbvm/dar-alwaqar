@@ -33,6 +33,8 @@ export function parseLedgerKey(key: string): LedgerEntry | null {
 export const DAY_MS = 86_400_000;
 /** A claim older than this belongs to a run that was killed. */
 export const CLAIM_MS = 10 * 60_000;
+/** Work that began and then erased nobody for this long is given up. */
+export const STALE_MS = 60 * 60_000;
 /** Claims in a row without a result before the request is given up. */
 export const MAX_ATTEMPTS = 5;
 /** People erased by request in 24 hours: a stolen database token cannot empty the centre. */
@@ -49,7 +51,7 @@ export const OUTCOMES = [
   'already_erased',
   'previewed',
   'reconciled',
-  // Refused, with nothing changed (a reconciliation may already have erased some people).
+  // Refused before anything was erased, except `failed` and `expired` for work that had begun.
   'expired',
   'malformed',
   'failed',
@@ -62,7 +64,7 @@ export const OUTCOMES = [
   'count_changed',
   'ledger_empty',
   'missing_from_ledger',
-  // Cancelled by a newer preview.
+  // Cancelled by a newer preview; work that had begun may be partly done.
   'superseded',
 ] as const;
 export type Outcome = (typeof OUTCOMES)[number];
@@ -72,6 +74,7 @@ export interface Counts {
   readonly toErase: number;
   readonly missing: number;
   readonly unknown: number;
+  readonly weaker: number;
   readonly noAdminLeft: boolean;
 }
 
@@ -83,6 +86,7 @@ const common = {
   allowMissing: flag,
   attempts: z.number(),
   startedAt: z.number().nullable(),
+  progressAt: z.number().nullable(),
 };
 
 /** One request. Anything else in the table is refused as malformed. */

@@ -68,6 +68,7 @@ export interface RequestStatus {
   readonly toErase: number | null;
   readonly missing: number | null;
   readonly unknown: number | null;
+  readonly weaker: number | null;
   readonly noAdminLeft: boolean;
   readonly erased: number;
 }
@@ -88,7 +89,7 @@ const count = (row: Row, key: string): number | null => {
 };
 
 const statusQuery = (id: string) =>
-  sql`SELECT kind, state, outcome, ledger_entries AS entries, to_erase AS toErase, missing, unknown,
+  sql`SELECT kind, state, outcome, ledger_entries AS entries, to_erase AS toErase, missing, unknown, weaker,
              no_admin_left AS noAdminLeft, erased
       FROM erasure_requests WHERE id = ${id}`;
 
@@ -101,6 +102,7 @@ function parseStatus(row: Row): RequestStatus {
     toErase: count(row, 'toErase'),
     missing: count(row, 'missing'),
     unknown: count(row, 'unknown'),
+    weaker: count(row, 'weaker'),
     noAdminLeft: count(row, 'noAdminLeft') === 1,
     erased: count(row, 'erased') ?? 0,
   };
@@ -118,9 +120,11 @@ const OUTCOME_TEXT: Readonly<Record<string, string>> = {
   already_erased: 'The person was already erased this way, and the erasure is in the ledger.',
   previewed: 'The comparison is ready. Nothing was erased.',
   reconciled: 'Every erasure in the ledger holds in the database again.',
-  expired: 'Refused: the Worker did not begin within an hour. Is it deployed and running?',
+  expired:
+    'Refused: it did not begin, or erased nobody more, for an hour. Is the app deployed and running?',
   malformed: 'Refused: this version of the app does not know the request.',
-  failed: 'Refused: five runs ended without a result. Look for job.failed in the Worker logs.',
+  failed:
+    'Stopped: five runs ended without a result. Something may have been erased: look the person up with erase:person, and look for job.failed in the Worker logs.',
   service_open: 'Refused: the service is open. Close it first (docs/operations/erasure.md).',
   service_closed: 'Refused: the service is closed. A single person is erased while it is open.',
   daily_limit: 'Refused: five people were already erased in the last 24 hours.',
@@ -130,7 +134,7 @@ const OUTCOME_TEXT: Readonly<Record<string, string>> = {
   count_changed: 'Refused: the number of people is not the one you typed. Run the preview again.',
   ledger_empty: 'Refused: the ledger is empty.',
   missing_from_ledger: 'Refused: some erasures are missing from the ledger.',
-  superseded: 'Cancelled: a newer preview replaced it.',
+  superseded: 'Cancelled: a newer comparison replaced it. If it had begun, part of it may be done.',
 };
 export const outcomeText = (outcome: string | null): string =>
   outcome === null ? 'Not finished yet.' : (OUTCOME_TEXT[outcome] ?? `Outcome: ${outcome}`);
@@ -204,7 +208,8 @@ export async function findPerson(db: MaintenanceDb, typed: string): Promise<Pers
   const [row] = await db.query(
     sql`SELECT p.id AS personId, p.full_name AS name, p.status AS status,
                COALESCE((SELECT group_concat(r.role, ', ') FROM account_roles r
-                         WHERE r.person_id = p.id), 'no account') AS roles,
+                         WHERE r.person_id = p.id), CASE WHEN EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = p.id)
+                             THEN 'an account with no role' ELSE 'no account' END) AS roles,
                (SELECT count(*) FROM accounts a
                 JOIN account_roles r ON r.person_id = a.person_id AND r.role = 'admin'
                 WHERE a.status = 'active' AND a.person_id <> p.id) AS otherAdmins
@@ -272,6 +277,7 @@ const describeCounts = (status: RequestStatus): string =>
     `  People to erase again:                     ${status.toErase}`,
     `  Erasures missing from the ledger:          ${status.missing}`,
     `  In the ledger but not in this database:    ${status.unknown}`,
+    `  Deleted in the ledger, only anonymised here: ${status.weaker}`,
     '',
   ].join('\n');
 
@@ -283,6 +289,10 @@ export async function reconcileCommand(deps: CommandDeps): Promise<CommandResult
   say(describeCounts(preview));
   if (preview.entries !== 0 && preview.unknown === preview.entries) {
     say('Warning: this database knows nobody in the ledger. Is it the right bucket and copy?\n');
+  }
+  if (preview.entries !== 0 && preview.toErase === 0 && preview.missing === 0) {
+    say('No difference: every erasure in the ledger holds in the database. Nothing to repeat.\n');
+    return 'ok';
   }
   say('Step 2 of 2: repeat the erasures. This cannot be undone.\n');
   const phrase = async (text: string, expected: string): Promise<boolean> => {
@@ -321,7 +331,7 @@ export async function reconcileCommand(deps: CommandDeps): Promise<CommandResult
     say(`People erased again: ${result.erased}\n`);
     return 'ok';
   }
-  say('The service must stay closed until this command ends with "holds in the database again".\n');
+  say('The service must stay closed until this command ends without a difference.\n');
   return 'stopped';
 }
 

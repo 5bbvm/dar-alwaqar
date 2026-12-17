@@ -22,14 +22,12 @@ export function createLedgerJob(
     schedule: EVERY_FIVE_MINUTES,
     runsWhenClosed: true,
     async run({ logger }, now) {
-      const { revived, missing, unknown } = await compareLedger(deps, store);
+      const { revived, missing, unknown, weaker } = await compareLedger(deps, store);
       if (closed || revived.length > 0) {
-        logger[closed ? 'info' : 'error']({
-          event: 'erasure.ledger_difference',
-          revived: revived.length,
-          missing: missing.length,
-          unknown,
-        });
+        const counts = { revived: revived.length, missing: missing.length, unknown, weaker };
+        // While closed, differences are expected: only the open service's line is an alarm.
+        if (closed) logger.info({ event: 'erasure.ledger_compared', ...counts });
+        else logger.error({ event: 'erasure.ledger_difference', ...counts });
       }
       if (closed || missing.length === 0) return;
       try {

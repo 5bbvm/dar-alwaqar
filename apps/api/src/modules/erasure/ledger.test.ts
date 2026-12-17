@@ -141,7 +141,7 @@ describe('the comparison while closed', () => {
     expect(events).toEqual([
       expect.objectContaining({
         level: 'info',
-        event: 'erasure.ledger_difference',
+        event: 'erasure.ledger_compared',
         revived: 0,
         missing: 1,
         unknown: 0,

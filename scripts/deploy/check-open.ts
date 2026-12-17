@@ -15,6 +15,8 @@ await main(async () => {
   const target = readTarget(readFileSync('apps/api/wrangler.jsonc', 'utf8'), environment);
   const ask = async (): Promise<Answer> => {
     const response = await fetch(`${target.appOrigin}${PROTECTED_PATH}`, {
+      // Cloudflare refuses some default agents, and that answer would read as "not closed".
+      headers: { 'user-agent': 'dar-alwaqar-deploy-check' },
       redirect: 'manual',
       signal: AbortSignal.timeout(15_000),
     });

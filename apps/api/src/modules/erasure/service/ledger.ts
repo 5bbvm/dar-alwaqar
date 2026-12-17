@@ -22,6 +22,8 @@ export interface Comparison {
   readonly revived: readonly LedgerEntry[];
   /** People in the ledger with no row at all: the restored copy is older than they are. */
   readonly unknown: number;
+  /** Deleted according to the ledger, but only anonymised here: that cannot be repeated (D-089). */
+  readonly weaker: number;
 }
 
 /** The ledger holds a key this code never writes: another bucket, or a newer version's format. */
@@ -55,6 +57,9 @@ export async function compareLedger(
     missing: tombstones.filter((tombstone) => !keys.has(ledgerKey(tombstone))),
     revived: [...people.values()].filter(({ personId }) => statuses.get(personId) === 'active'),
     unknown: [...people.keys()].filter((personId) => !statuses.has(personId)).length,
+    weaker: [...people.values()].filter(
+      ({ personId, erasedAs }) => erasedAs === 'deleted' && statuses.get(personId) === 'anonymised',
+    ).length,
   };
 }
 

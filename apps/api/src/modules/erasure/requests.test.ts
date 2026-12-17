@@ -14,7 +14,8 @@ import { sharedDb as db } from '../../testing/accounts-fixture.workerd.ts';
 import { NO_DB_DEPS, testConfig } from '../../testing/deps.ts';
 import { type SeedOptions, seedAccount } from '../../testing/harness.ts';
 import { createErasureRequestsJob, createLedgerJob } from './index.ts';
-import { CLAIM_MS, DAY_MS, ledgerKey } from './model.ts';
+import { CLAIM_MS, DAY_MS, ledgerKey, STALE_MS } from './model.ts';
+import { createErasureRequestRepository } from './repository.ts';
 
 const d1 = env.DB;
 const bucket = env.ERASURE_LEDGER;
@@ -107,6 +108,13 @@ async function restore(tables: Backup): Promise<void> {
   );
   await d1.batch([...clear, d1.prepare('DELETE FROM retired_login_codes'), ...fill]);
 }
+
+const brokenLedger: ObjectStore = {
+  ...store,
+  putIfAbsent: () => Promise.reject(new Error('R2 is down')),
+};
+const record = (personId: string, erasedAs: 'anonymised' | 'deleted' = 'deleted') =>
+  store.putIfAbsent(ledgerKey({ personId, erasedAs }), '{}');
 
 beforeEach(async () => {
   await restore({ people: [], accounts: [], account_roles: [], erasure_requests: [] });
@@ -218,6 +226,70 @@ describe('erasing one person', () => {
     await run({ now: NOW + CLAIM_MS + 1 });
     expect(await outcomeOf(first)).toBe('already_erased');
     expect(await ledger()).toContain(`${a}/deleted`);
+  });
+
+  it('never says refused when the person was erased, even at the limit or while closed', async () => {
+    await admin();
+    const child = await person();
+    const id = await erase(child);
+    await expect(run({ store: brokenLedger })).rejects.toThrow('R2 is down');
+    expect(await statusOf(child)).toBe('deleted');
+    for (let count = 0; count < 4; count += 1) await erase(await person());
+    await run({ now: NOW + 1 });
+    // Closed: it waits, and the ledger stays as it is.
+    let now = NOW + CLAIM_MS + 1;
+    await run({ mode: 'closed', now });
+    expect((await rowOf(id))?.['state']).toBe('pending');
+    expect(await ledger()).not.toContain(`${child}/deleted`);
+    now += 5 * MINUTE;
+    await run({ now });
+    expect(await outcomeOf(id)).toBe('already_erased');
+    expect(await ledger()).toContain(`${child}/deleted`);
+  });
+
+  it('holds the daily limit while the ledger fails', async () => {
+    await admin();
+    const people: string[] = [];
+    for (let count = 0; count < 8; count += 1) people.push(await person());
+    for (const personId of people) await erase(personId);
+    await expect(run({ store: brokenLedger })).rejects.toThrow('R2 is down');
+    const statuses = await Promise.all(people.map(statusOf));
+    expect(statuses.filter((status) => status === 'deleted')).toHaveLength(5);
+  });
+
+  it('gives a place back when nobody was erased', async () => {
+    await admin();
+    for (let count = 0; count < 5; count += 1) await erase(randomId());
+    await run();
+    const id = await erase(await person());
+    await run();
+    expect(await outcomeOf(id)).toBe('erased');
+  });
+
+  it('expires a request that never began, even when a killed run had claimed it', async () => {
+    await admin();
+    const child = await person();
+    const id = await erase(child, { created_at: 1, expires_at: 2, claimed_at: 1 });
+    const begun = await erase(child, {
+      claimed_at: 1,
+      started_at: NOW - STALE_MS,
+      progress_at: NOW - STALE_MS,
+    });
+    await run();
+    expect([await outcomeOf(id), await outcomeOf(begun)]).toEqual(['expired', 'expired']);
+    expect(await statusOf(child)).toBe('active');
+  });
+
+  it('ignores a run whose claim another run has taken over', async () => {
+    const repo = createErasureRequestRepository(db);
+    const id = await request('preview');
+    expect(await repo.claim(id, NOW)).toBe(true);
+    const later = NOW + CLAIM_MS + 1;
+    expect(await repo.claim(id, later)).toBe(true);
+    await repo.done(id, NOW, 'previewed', later);
+    expect(await repo.start(id, NOW)).toBe(false);
+    expect((await rowOf(id))?.['state']).toBe('pending');
+    expect(await repo.holds(id, later)).toBe(true);
   });
 
   it('gives up after five runs without a result', async () => {
@@ -354,7 +426,7 @@ describe('after a restore, while closed', () => {
     };
     expect(await left()).toBe(3);
     // Long after it would have expired, the work that began is finished.
-    let now = NOW + 60 * MINUTE;
+    let now = NOW + 50 * MINUTE;
     await run({ mode: 'closed', perRun: 2, now });
     expect(await left()).toBe(1);
     expect((await rowOf(id))?.['state']).toBe('pending');
@@ -382,6 +454,116 @@ describe('after a restore, while closed', () => {
     ]);
     expect(await outcomeOf(preview)).toBe('previewed');
     expect(await statusOf(child)).toBe('active');
+  });
+
+  it('never lets an old or unconfirmed reconciliation act before the first preview', async () => {
+    const keeper = await admin();
+    const [a, b] = [await person(), await person()];
+    await erase(b);
+    await run();
+    await bucket.delete(ledgerKey({ personId: b, erasedAs: 'deleted' }));
+    await record(a);
+    const old = NOW - STALE_MS;
+    const revived = [
+      // Begun long ago, begun just now without the confirmation, and claimed but never begun.
+      await reconcile(5, {
+        allow_missing: 1,
+        started_at: old,
+        progress_at: old,
+        expires_at: old + 1,
+        created_at: old,
+      }),
+      await reconcile(5, { started_at: NOW - MINUTE, progress_at: NOW - MINUTE }),
+      await reconcile(1, {
+        allow_missing: 1,
+        claimed_at: old,
+        expires_at: old + 1,
+        created_at: old,
+      }),
+    ];
+    await run({ mode: 'closed' });
+    const outcomes = await Promise.all(revived.map(outcomeOf));
+    expect(outcomes).toEqual(['expired', 'missing_from_ledger', 'expired']);
+    expect([await statusOf(a), await statusOf(keeper)]).toEqual(['active', 'active']);
+    expect(await ledger()).toEqual([`${a}/deleted`]);
+  });
+
+  it('stops a reconciliation that would go on with more people than were confirmed', async () => {
+    await admin();
+    const people = [await person(), await person()];
+    for (const personId of people) await record(personId);
+    const id = await reconcile(1, { started_at: NOW - MINUTE, progress_at: NOW - MINUTE });
+    await run({ mode: 'closed' });
+    expect(await outcomeOf(id)).toBe('count_changed');
+    expect(await Promise.all(people.map(statusOf))).toEqual(['active', 'active']);
+  });
+
+  it('is finished only when a fresh comparison agrees', async () => {
+    await admin();
+    const [a, late] = [await person(), await person()];
+    await record(a);
+    let lists = 0;
+    const growing: ObjectStore = {
+      ...store,
+      listKeys: async (prefix) => {
+        lists += 1;
+        if (lists === 2) await record(late);
+        return store.listKeys(prefix);
+      },
+    };
+    const id = await reconcile(1);
+    await run({ mode: 'closed', store: growing });
+    expect(await statusOf(a)).toBe('deleted');
+    expect((await rowOf(id))?.['state']).toBe('pending');
+  });
+
+  it('goes on for as many runs as it needs', async () => {
+    await admin();
+    const people: string[] = [];
+    for (let count = 0; count < 8; count += 1) people.push(await person());
+    for (const personId of people) await record(personId);
+    const id = await reconcile(8);
+    for (let times = 0; times < 8; times += 1) {
+      await run({ mode: 'closed', perRun: 1, now: NOW + times * 5 * MINUTE });
+    }
+    expect(await rowOf(id)).toMatchObject({ outcome: 'reconciled', erased: 8 });
+  });
+
+  it('stops between two people when a newer preview cancels it', async () => {
+    await admin();
+    const people = [await person(), await person(), await person()];
+    for (const personId of people) await record(personId);
+    const id = await reconcile(3);
+    const cancelling: typeof db = {
+      ...db,
+      run: async (statement) => {
+        const changed = await db.run(statement);
+        if (statement.text.includes('erased = erased + 1')) {
+          await createErasureRequestRepository(db).cancelOthers(randomId(), NOW);
+        }
+        return changed;
+      },
+    };
+    await run({ mode: 'closed', db: cancelling });
+    const statuses = await Promise.all(people.map(statusOf));
+    expect(statuses.filter((status) => status === 'deleted')).toHaveLength(1);
+    expect(await outcomeOf(id)).toBe('superseded');
+  });
+
+  it('repeats the stronger erasure, and shows where only the weaker one is left', async () => {
+    await admin();
+    const [both, weak] = [await person(), await person()];
+    await erase(weak, { mode: 'anonymise' });
+    await run();
+    await record(weak);
+    await record(both, 'anonymised');
+    await record(both);
+    const preview = await request('preview');
+    await run({ mode: 'closed' });
+    expect(await rowOf(preview)).toMatchObject({ to_erase: 1, weaker: 1 });
+    await reconcile(1);
+    await run({ mode: 'closed' });
+    expect(await statusOf(both)).toBe('deleted');
   });
 
   it('refuses to erase a single person while closed, and to reconcile while open', async () => {

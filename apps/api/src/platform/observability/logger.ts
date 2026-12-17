@@ -111,10 +111,11 @@ export type LogEvent =
     }
   // The erasure ledger (D-107): counts only, never whom.
   | {
-      readonly event: 'erasure.ledger_difference';
+      readonly event: 'erasure.ledger_difference' | 'erasure.ledger_compared';
       readonly revived: number;
       readonly missing: number;
       readonly unknown: number;
+      readonly weaker: number;
     }
   | { readonly event: 'erasure.ledger_written'; readonly entries: number }
   | {
@@ -185,7 +186,8 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'job.skipped': ['job', 'reason'],
   'job.failed': ['job', 'errorName', 'frames'],
   'accounts.cleaned': ['sessions', 'throttleRows', 'complete'],
-  'erasure.ledger_difference': ['revived', 'missing', 'unknown'],
+  'erasure.ledger_difference': ['revived', 'missing', 'unknown', 'weaker'],
+  'erasure.ledger_compared': ['revived', 'missing', 'unknown', 'weaker'],
   'erasure.ledger_written': ['entries'],
   'erasure.ledger_unwritten': ['waiting', 'oldestAgeMs'],
   'erasure.request_finished': ['erasureRequest', 'outcome'],

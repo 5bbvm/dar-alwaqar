@@ -13,11 +13,11 @@ import {
 } from '../../people/index.ts';
 import {
   type Counts,
-  DAY_MS,
   type ErasedAs,
   type ErasureRequestRow,
   MAX_ERASURES_PER_DAY,
   type Outcome,
+  STALE_MS,
 } from '../model.ts';
 import type { ErasureRequestRepository } from '../repository.ts';
 import { type Comparison, compareLedger, writeToLedger } from './ledger.ts';
@@ -84,26 +84,39 @@ async function eraseOne(
   }
 }
 
+/** Whether work that began has made no progress for an hour. A restore can bring such a row back. */
+const isStale = (request: ErasureRequestRow, now: number): boolean =>
+  request.progressAt !== null && request.progressAt <= now - STALE_MS;
+
 export async function runErase(
   context: RequestContext,
   scope: RequestScope,
   request: Request<'erase'>,
   now: number,
 ): Promise<Result> {
-  if (context.deps.config.serviceMode === 'closed') return refused('service_closed');
-  if ((await context.repo.erasedSince(now - DAY_MS)) >= MAX_ERASURES_PER_DAY) {
-    return refused('daily_limit');
+  const { deps, repo, store } = context;
+  const { id, personId, mode, allowNoAdmin } = request;
+  if (deps.config.serviceMode === 'closed') {
+    // Nothing is written to the ledger while closed. One that began waits: the person may be erased.
+    return request.startedAt === null ? refused('service_closed') : 'continue';
   }
-  const { personId, mode, allowNoAdmin } = request;
-  const outcome = await eraseOne(context, scope, personId, mode, allowNoAdmin);
-  if (outcome !== 'erased' && outcome !== 'already_erased') return refused(outcome);
+  // The person first: an earlier run may have erased them and been stopped before the ledger.
+  const status = (await getPersonStatuses(deps, [personId])).get(personId);
+  if (status !== ERASED_AS[mode]) {
+    if (isStale(request, now)) return refused('expired');
+    if (request.startedAt === null && !(await repo.takePlace(id, now, MAX_ERASURES_PER_DAY))) {
+      return refused('daily_limit');
+    }
+    const outcome = await eraseOne(context, scope, personId, mode, allowNoAdmin);
+    if (outcome !== 'erased' && outcome !== 'already_erased') return refused(outcome);
+  }
   // "Done" means "in the ledger" too: if this fails, a later run repeats it.
-  const tombstones = await listTombstones(context.deps);
+  const tombstones = await listTombstones(deps);
   await writeToLedger(
-    context.store,
+    store,
     tombstones.filter((tombstone) => tombstone.personId === personId),
   );
-  return done(outcome);
+  return done(status === ERASED_AS[mode] ? 'already_erased' : 'erased');
 }
 
 async function countsOf(context: RequestContext, comparison: Comparison): Promise<Counts> {
@@ -114,6 +127,7 @@ async function countsOf(context: RequestContext, comparison: Comparison): Promis
     toErase: revived.size,
     missing: comparison.missing.length,
     unknown: comparison.unknown,
+    weaker: comparison.weaker,
     noAdminLeft: admins.every((id) => revived.has(id)),
   };
 }
@@ -131,9 +145,15 @@ export async function runPreview(
   return done('previewed');
 }
 
-/** What the operator did not confirm, or null. Checked once, before the first erasure. */
+/**
+ * What the operator did not confirm, or null. Checked in every run: a run that continues may only
+ * have fewer people left, and a ledger that lost entries meanwhile stops it.
+ */
 function unconfirmed(request: Request<'reconcile'>, counts: Counts): Outcome | null {
-  if (counts.toErase !== request.expectedCount) return 'count_changed';
+  const expected = request.expectedCount;
+  const matches =
+    request.startedAt === null ? counts.toErase === expected : counts.toErase <= expected;
+  if (!matches) return 'count_changed';
   if (counts.entries === 0 && !request.allowEmptyLedger) return 'ledger_empty';
   if (counts.missing > 0 && !request.allowMissing) return 'missing_from_ledger';
   if (counts.noAdminLeft && !request.allowNoAdmin) return 'no_admin_left';
@@ -148,21 +168,19 @@ export async function runReconcile(
 ): Promise<Result> {
   const { deps, store, repo } = context;
   if (deps.config.serviceMode === 'open') return refused('service_open');
+  if (isStale(request, now)) return refused('expired');
   const before = await compareLedger(deps, store);
-  if (request.startedAt === null) {
-    const counts = await countsOf(context, before);
-    await repo.recordCounts(request.id, counts);
-    const problem = unconfirmed(request, counts);
-    if (problem !== null) return refused(problem);
-    await repo.start(request.id, now);
-  } else if (before.revived.length > request.expectedCount) {
-    // A run that continues may only have fewer people left than the operator typed.
-    return refused('count_changed');
-  }
+  const counts = await countsOf(context, before);
+  if (request.startedAt === null) await repo.recordCounts(request.id, counts);
+  const problem = unconfirmed(request, counts);
+  if (problem !== null) return refused(problem);
+  if (request.startedAt === null && !(await repo.start(request.id, now))) return 'continue';
   for (const { personId, erasedAs } of before.revived.slice(0, context.perRun)) {
+    // A newer preview stops this one between two people.
+    if (!(await repo.holds(request.id, now))) return 'continue';
     const outcome = await eraseOne(context, scope, personId, MODE[erasedAs], request.allowNoAdmin);
     if (outcome === 'no_admin_left') return refused(outcome);
-    if (outcome === 'erased') await repo.addErased(request.id, 1);
+    if (outcome === 'erased') await repo.addErased(request.id, now);
   }
   if (before.revived.length > context.perRun) return 'continue';
   await writeToLedger(store, before.missing);

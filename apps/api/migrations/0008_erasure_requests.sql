@@ -23,13 +23,17 @@ CREATE TABLE erasure_requests (
   claimed_at INTEGER,
   -- Claims in a row that ended without a result.
   attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-  -- A reconciliation passed its checks and began to erase.
+  -- It passed its checks and began to erase. Until then it expires at `expires_at`.
   started_at INTEGER,
+  -- The start, or the last person erased since: work without progress for an hour is given up, so a
+  -- request that a restore brought back does not go on.
+  progress_at INTEGER,
   outcome TEXT,
   ledger_entries INTEGER,
   to_erase INTEGER,
   missing INTEGER,
   unknown INTEGER,
+  weaker INTEGER,
   no_admin_left INTEGER,
   erased INTEGER NOT NULL DEFAULT 0,
   finished_at INTEGER

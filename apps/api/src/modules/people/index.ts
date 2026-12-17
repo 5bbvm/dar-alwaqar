@@ -15,5 +15,7 @@ export {
   type ErasureRefusal,
   ErasureRefusedError,
   type ErasureRequest,
+  type ErasureService,
+  isErasureAbort,
 } from './service/erasure.ts';
 export { getPersonStatuses, listTombstones } from './service/tombstones.ts';

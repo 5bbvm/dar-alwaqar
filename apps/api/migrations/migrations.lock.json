@@ -28,6 +28,10 @@
     {
       "name": "0007_password_blocklist_data.sql",
       "sha256": "1599eae3f07728d69b981aa1d02e874ce5374039a7df934f8b0937e5b3d95dc6"
+    },
+    {
+      "name": "0008_erasure_requests.sql",
+      "sha256": "cb2d72d03198c3edeaaf3cc831404b5b9497aca823f41f31e0e2944754738f96"
     }
   ]
 }

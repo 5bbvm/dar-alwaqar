@@ -74,7 +74,7 @@ Every token is a custom API token with the narrowest permissions the job needs. 
 - **Scope:** Cloudflare secrets (the token and the account ID) exist only as environment secrets, never at repository or organisation level, where a workflow dispatched from any branch could read them. Only steps that run wrangler receive them (D-105).
 - Rotation: create the new token, update the environment secret, run a deploy, then revoke the old token.
 - Creating, rotating or revoking a token is the account holder's action (CLAUDE.md, credentials).
-- No production token exists on a developer machine. The one exception (D-104, answer 10): the holder's operator commands (bootstrap, break-glass, the importer, an operator erasure) run on the holder's computer with a D1-only token created for that run and revoked straight after, each run logged in the operations log.
+- No production token exists on a developer machine. The one exception (D-104, answer 10): the holder's operator commands (bootstrap, break-glass, the importer, and the erasure commands of D-107) run on the holder's computer with a D1-only token created for that run and revoked straight after, each run logged in the operations log.
 - Interactive Wrangler logins are for creating resources only, never for production data operations. Afterwards the holder runs `wrangler logout`: the interactive OAuth login carries very broad scopes, including billing write.
 
 ## Production data operations

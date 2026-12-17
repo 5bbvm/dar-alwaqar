@@ -109,7 +109,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - The admin erasure endpoint and screen, with the last-admin rule (an erasure must not remove the last admin).
   - `anonymised → deleted`: refused for now (maintainer, Batch 1 answer 3). A later ticket adds it with its own audit action.
   - An index on `audit_log (subject_id, action)` when the admin view needs it.
-  - **T0.8 blocker:** a way to re-apply erasures after a restore in production. Today it cannot be done there: there is no endpoint, and maintenance scripts may not import modules (`docs/operations/erasure.md`).
+  - ~~**T0.8 blocker:** a way to re-apply erasures after a restore in production.~~ Built in T0.8d (D-107, `docs/operations/erasure.md`); proven only by the staging restore drill (T0.8c).
   - T0.8: the audit digest.
   - The first caller of `grantRole`/`revokeRole` registers `account.role_granted` and `account.role_revoked`.
   - Done in T0.5b: the admin expectations in the access matrix.

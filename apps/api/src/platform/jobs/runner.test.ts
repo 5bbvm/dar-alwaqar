@@ -86,6 +86,7 @@ describe("the Worker's jobs", () => {
   it('run while closed only if listed here', () => {
     expect(jobs.filter((job) => job.runsWhenClosed).map((job) => job.name)).toEqual([
       'erasure.ledger',
+      'erasure.requests',
     ]);
   });
 });

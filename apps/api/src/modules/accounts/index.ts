@@ -4,6 +4,7 @@
 // batches need from accounts: the session a completed factor opens and the end of every session
 // (T0.5b). Accounts still writes every one of its rows.
 export { createAccountsModule } from './routes.ts';
+export { activeAdminRemains, listActiveAdminIds } from './service/admin-remains.ts';
 export { createAccountsCleanup } from './service/cleanup.ts';
 export type { AccountsOptions } from './service/context.ts';
 export { createAccountsErasure } from './service/erasure.ts';

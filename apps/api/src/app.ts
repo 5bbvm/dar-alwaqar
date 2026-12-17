@@ -7,7 +7,11 @@ import {
   createSessionResolver,
 } from './modules/accounts/index.ts';
 import { auditModule, createAuditErasure } from './modules/audit/index.ts';
-import { createLedgerJob } from './modules/erasure/index.ts';
+import {
+  createErasureRequestsErasure,
+  createErasureRequestsJob,
+  createLedgerJob,
+} from './modules/erasure/index.ts';
 import { healthModule } from './modules/health/index.ts';
 import {
   createMfaErasure,
@@ -47,10 +51,16 @@ export const MODULES: readonly ApiModule[] = [
  * nowhere else. The coverage test checks this list against the migrated schema.
  */
 export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[] {
-  return [createAccountsErasure(deps), createAuditErasure(), createMfaErasure(deps)];
+  return [
+    createAccountsErasure(deps),
+    createAuditErasure(),
+    createMfaErasure(deps),
+    createErasureRequestsErasure(),
+  ];
 }
 
-/** The erasure service, wired with every participant. No route calls it yet (ROADMAP). */
+/** The erasure service, wired with every participant. No route calls it yet (ROADMAP); the
+ * account holder's requests do (D-107). */
 export function createErasure(deps: AppDeps) {
   return createErasureService(deps, erasureParticipants(deps));
 }
@@ -61,7 +71,11 @@ export function createErasure(deps: AppDeps) {
  * no request handler can reach it.
  */
 export function createJobs(deps: AppDeps, ledger: ObjectStore): readonly ScheduledJob[] {
-  return [createLedgerJob(deps, ledger), createAccountsCleanup(deps)];
+  return [
+    createLedgerJob(deps, ledger),
+    createErasureRequestsJob(deps, ledger, { erasure: createErasure(deps) }),
+    createAccountsCleanup(deps),
+  ];
 }
 
 export interface AppOptions {

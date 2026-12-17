@@ -1,5 +1,6 @@
 // Persistence for the `people` table.
 import type { Database } from '../../platform/db/database.ts';
+import { isGuardAbort } from '../../platform/db/guard.ts';
 import { type SqlStatement, sql } from '../../platform/db/sql.ts';
 import {
   type Gender,
@@ -18,6 +19,13 @@ export interface PersonRow {
   readonly gender: Gender;
   readonly now: number;
 }
+
+/** A condition another module's repository built, for the erasure's batch (D-107). */
+export type ErasureCondition = SqlStatement;
+
+/** Whether the erasure's batch was rolled back because its audit entry had no subject (R1). */
+export const isSubjectAbort = (error: unknown): boolean =>
+  isGuardAbort(error, 'audit_log.subject_id');
 
 export function createPeopleRepository(db: Database) {
   return {
@@ -50,9 +58,16 @@ export function createPeopleRepository(db: Database) {
      * is the target and `erased_at` is this batch's time). The erasure's audit entry uses it as its
      * subject: if the guarded UPDATE changed nothing, the subselect is NULL, NOT NULL aborts the
      * batch, and D1 rolls every participant's statements back (R1).
+     * `onlyIf` adds the caller's own condition, read at the same point (D-107).
      */
-    erasedPersonId: (id: string, status: 'anonymised' | 'deleted', now: number): SqlStatement =>
-      sql`(SELECT id FROM people WHERE id = ${id} AND status = ${status} AND erased_at = ${now})`,
+    erasedPersonId: (
+      id: string,
+      status: 'anonymised' | 'deleted',
+      now: number,
+      onlyIf: SqlStatement = sql`1`,
+    ): SqlStatement =>
+      sql`(SELECT id FROM people
+           WHERE id = ${id} AND status = ${status} AND erased_at = ${now} AND ${onlyIf})`,
 
     findSummary(id: string): Promise<PersonSummary | null> {
       return db.first(

@@ -1394,3 +1394,18 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 - **While closed, the job writes nothing.** An empty or wrong bucket would otherwise fill up from the restored copy and hide that the ledger was lost.
 - **The bucket** is in the EU, one per environment, and `pnpm contract` refuses a shared one. The Worker cannot load without it, and its code can neither overwrite nor delete an entry. No request handler receives it.
 - **Residuals:** an erasure waits up to five minutes for the ledger, or longer while R2 fails, which is logged with its age. Whoever can write to the database can forge a tombstone, which then becomes durable. The ledger is lost with the Cloudflare account.
+
+**The account holder's requests (T3, approved: D-106 answer 3).** `erase:person`, `erasures:reconcile` and `erasures:status` run on the holder's computer. They only store a row in `erasure_requests` (migration 0008), and the job `erasure.requests` carries it out every five minutes with the normal erasure service, so there is no second implementation and no endpoint.
+
+- **These three commands join the list in D-104 answer 10** (to be confirmed by the maintainer: the answer named only "an operator erasure").
+- **A request holds** opaque IDs, what was confirmed, counts and times. It never holds a name. It does not start after an hour, and is deleted 24 hours after it finishes. Its ID is the audit entry's request ID.
+- **Open: one person at a time, at most five a day (T2).** The cap limits what a stolen D1 token can do through the app. It does not limit the token itself, which can write any table.
+- **Closed: preview, then reconcile.** The preview changes nothing and cancels every other request, so one that the restore brought back never runs. The reconciliation starts only if the number of people is exactly the one typed; an empty ledger, entries missing from it and no remaining admin each need a typed phrase of their own. It erases 20 people per run, and ends only when a fresh comparison finds no difference.
+- **The last admin:** the erasure's own batch requires that an active admin remains, unless the operator allowed otherwise. `erasePerson` takes this as an optional condition (`onlyIf`, amends D-089), so two overlapping runs cannot remove the last two.
+- **Every step can be repeated.** A killed run's request is taken again after ten minutes, and refused after five runs in a row without a result.
+- **A copy older than migration 0008** has no table: the job logs it and does nothing until `data.yml` has migrated.
+- **Residual:** a forgotten reconciliation is only logged until alerts exist (T0.8e).
+
+**A missing MFA key (T2; amends D-098).** If a stored app secret names a key that is not in the ring, the answer is 503 `service_unavailable` for every code, and nothing is charged: the fault is ours. It was a 500 after the charge. The secret's key is therefore looked up before the charge; in every other case the charge still comes first. A recovery code under a missing key still looks wrong, and `auth.mfa_key_unknown` names the key ID for both. `docs/operations/mfa-keys.md` covers changing and retiring keys.
+
+**Revert:** the jobs, the ledger and the commands are additions. Removing the ledger brings back D-104's blocker, so no restore could reopen the service. Migration 0008 is forward-only; an unused table is harmless.

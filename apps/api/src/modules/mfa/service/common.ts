@@ -72,3 +72,13 @@ export async function commitGuarded(
   }
   return changes;
 }
+
+/**
+ * The secret's key is no longer in the keyring: our fault, not a wrong code (D-107). The answer is the
+ * same whatever was typed, and nothing is charged. A passkey or a recovery code still works.
+ */
+export function requireTotpKey(context: MfaContext, request: MfaRequest, keyId: string): void {
+  if (context.totpKeys.entries.has(keyId)) return;
+  request.scope.logger.error({ event: 'auth.mfa_key_unknown', ring: 'totp', keyId });
+  throw new AppError(503, 'service_unavailable');
+}

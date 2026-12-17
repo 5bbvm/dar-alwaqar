@@ -199,7 +199,7 @@ describe.each([
         action: mode === 'anonymise' ? 'person.anonymised' : 'person.deleted',
         actor_id: planted.actorId,
         subject_id: planted.subjectId,
-        details: '{"participants":["accounts","audit","mfa"]}',
+        details: '{"participants":["accounts","audit","mfa","erasure"]}',
       },
     ]);
     // The audit table holds IDs only: no name, code or hash ever reached it.
@@ -244,6 +244,8 @@ describe('anonymise versus hard delete of subject history', () => {
       'people.id',
       'audit_log.actor_id',
       'audit_log.subject_id',
+      // A finished request: an opaque ID, deleted after a day (D-107).
+      'erasure_requests.person_id',
       'zz_test_attendance.marked_by',
     ]);
     expect(hits.filter((hit) => !allowed.has(`${hit.table}.${hit.column}`))).toEqual([]);
@@ -253,6 +255,7 @@ describe('anonymise versus hard delete of subject history', () => {
       [
         'audit_log.actor_id',
         'audit_log.subject_id',
+        'erasure_requests.person_id',
         'people.id',
         'zz_test_attendance.marked_by',
       ].sort(),

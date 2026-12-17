@@ -153,6 +153,12 @@ export function createAccountsRepository(db: Database) {
         )
       ).map((row) => row.personId),
 
+    /** A condition: some active account holds the admin role (D-107). */
+    activeAdminExists: (): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM accounts a
+                  JOIN account_roles r ON r.person_id = a.person_id AND r.role = 'admin'
+                  WHERE a.status = 'active')`,
+
     /** The active account with this login code and its roles; an account with no role is unknown. */
     findByLoginCode: (code: string) => accountWhere(sql`a.login_code = ${code}`),
 

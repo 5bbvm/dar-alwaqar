@@ -74,6 +74,12 @@ export type LogEvent =
       readonly factor: 'totp' | 'passkey';
     }
   | { readonly event: 'auth.mfa_enrolled'; readonly personId: string }
+  // A stored secret or code names a key that is not in the keyring (D-107, docs/operations/mfa-keys.md).
+  | {
+      readonly event: 'auth.mfa_key_unknown';
+      readonly ring: 'totp' | 'recovery';
+      readonly keyId: string;
+    }
   | {
       readonly event: 'auth.mfa_reset_by_peer';
       readonly actorId: string;
@@ -115,7 +121,14 @@ export type LogEvent =
       readonly event: 'erasure.ledger_unwritten';
       readonly waiting: number;
       readonly oldestAgeMs: number;
-    };
+    }
+  // The account holder's erasure requests (D-107): the request's own ID, never the person's.
+  | {
+      readonly event: 'erasure.request_finished';
+      readonly erasureRequest: string;
+      readonly outcome: string;
+    }
+  | { readonly event: 'erasure.requests_not_migrated' };
 
 /** Why a login did not succeed. The response to the client is the same for the credential reasons. */
 export type LoginFailureReason =
@@ -164,6 +177,7 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'auth.mfa_recovery_used': ['personId', 'kind'],
   'auth.mfa_factor_staged': ['personId', 'factor'],
   'auth.mfa_enrolled': ['personId'],
+  'auth.mfa_key_unknown': ['ring', 'keyId'],
   'auth.mfa_reset_by_peer': ['actorId', 'personId'],
   'person.erased': ['personId', 'mode', 'statements'],
   'job.completed': ['job', 'durationMs'],
@@ -174,6 +188,8 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'erasure.ledger_difference': ['revived', 'missing', 'unknown'],
   'erasure.ledger_written': ['entries'],
   'erasure.ledger_unwritten': ['waiting', 'oldestAgeMs'],
+  'erasure.request_finished': ['erasureRequest', 'outcome'],
+  'erasure.requests_not_migrated': [],
 };
 
 const LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error'];

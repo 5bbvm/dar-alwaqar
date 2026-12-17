@@ -67,18 +67,28 @@ export async function newCodes(
  */
 async function matchCode(
   context: MfaContext,
-  personId: string,
+  request: MfaRequest,
   code: string,
   rows: readonly StoredCode[],
 ): Promise<StoredCode | null> {
+  const { personId } = request.pending;
   const macs = new Map<string, string | null>();
   let matched: StoredCode | null = null;
   for (const row of rows) {
     const slot = `${row.kind}|${row.keyId}`;
     if (!macs.has(slot)) {
+      const known = context.codeKeys.entries.has(row.keyId);
+      // The code cannot match, and the person is told it is wrong: the log says why (D-107).
+      if (!known) {
+        request.scope.logger.error({
+          event: 'auth.mfa_key_unknown',
+          ring: 'recovery',
+          keyId: row.keyId,
+        });
+      }
       macs.set(
         slot,
-        context.codeKeys.entries.has(row.keyId)
+        known
           ? await mac(context.codeKeys, codeMessage(row.kind, personId, code), row.keyId)
           : null,
       );
@@ -108,7 +118,7 @@ export async function useCode(
   const { personId, pendingKey } = request.pending;
   const code = normaliseCrockford(rawCode, CODE_LENGTH);
   const rows = code === null ? [] : await context.repo.usableCodes(personId, request.now);
-  const matched = code === null ? null : await matchCode(context, personId, code, rows);
+  const matched = code === null ? null : await matchCode(context, request, code, rows);
   if (matched === null) {
     logFailure(
       request,

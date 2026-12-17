@@ -207,7 +207,7 @@ Values and reasons are in D-064.
   - Dependabot pull requests are merged with `Refs: DEPS` (D-055), after their release notes are removed.
 - Deploying is a deliberate action. Production deploys require approval through GitHub environment protection (D-036):
   - deploys run only from the protected `production` environment, restricted to `main`;
-  - the production Cloudflare token is an environment secret, never a repository secret or a token on a developer machine, so there are no local production deploys. The one exception is the account holder's operator commands (bootstrap, break-glass, the importer, an operator erasure), run with a short-lived D1-only token because they handle personal data (D-104);
+  - the production Cloudflare token is an environment secret, never a repository secret or a token on a developer machine, so there are no local production deploys. The one exception is the account holder's operator commands (bootstrap, break-glass, the importer, the erasure commands of D-107), run with a short-lived D1-only token because they handle personal data (D-104);
   - with a single maintainer, approval is a deliberate pause, not a two-person control;
   - the pipeline is built as D-105 records: a secretless build job, then a token job that runs only the pinned wrangler (hardened against `.env` and config redirects) and `scripts/deploy`. Staging deploys after green CI on `main`; production, rollback and data changes are dispatched by hand with a typed confirmation (runbook: `docs/operations/deploy.md`).
 

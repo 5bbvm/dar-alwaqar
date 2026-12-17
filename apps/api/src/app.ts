@@ -7,6 +7,7 @@ import {
   createSessionResolver,
 } from './modules/accounts/index.ts';
 import { auditModule, createAuditErasure } from './modules/audit/index.ts';
+import { createLedgerJob } from './modules/erasure/index.ts';
 import { healthModule } from './modules/health/index.ts';
 import {
   createMfaErasure,
@@ -28,6 +29,7 @@ import { serviceMode } from './platform/http/service-mode.ts';
 import type { ApiApp, ApiModule, AppDeps, AppEnv } from './platform/http/types.ts';
 import type { ScheduledJob } from './platform/jobs/job.ts';
 import type { LogSink } from './platform/observability/logger.ts';
+import type { ObjectStore } from './platform/storage/object-store.ts';
 
 /** The registry: a new module is added here, and nowhere else. */
 export const MODULES: readonly ApiModule[] = [
@@ -55,10 +57,11 @@ export function createErasure(deps: AppDeps) {
 
 /**
  * The scheduled jobs (D-107), the most important first: the jobs of one schedule share its CPU limit.
- * A new job is added here, and nowhere else.
+ * A new job is added here, and nowhere else. The erasure ledger goes only to the job that needs it:
+ * no request handler can reach it.
  */
-export function createJobs(deps: AppDeps): readonly ScheduledJob[] {
-  return [createAccountsCleanup(deps)];
+export function createJobs(deps: AppDeps, ledger: ObjectStore): readonly ScheduledJob[] {
+  return [createLedgerJob(deps, ledger), createAccountsCleanup(deps)];
 }
 
 export interface AppOptions {

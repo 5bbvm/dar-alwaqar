@@ -53,13 +53,24 @@
       "migrations_dir": "migrations"
     }
   ],
+  // The erasure ledger (D-107): one small object per erased person, kept outside the database so a
+  // restore cannot undo an erasure. The account holder creates each bucket, in the EU, before the
+  // first deploy that needs it. The Worker has no code that deletes or overwrites an entry.
+  "r2_buckets": [{ "binding": "ERASURE_LEDGER", "bucket_name": "dar-alwaqar-local-ledger" }],
   // The scheduled jobs, in UTC (D-107): platform/jobs/schedules.ts holds the list and its reasons.
-  "triggers": { "crons": ["30 0 * * *"] },
+  "triggers": { "crons": ["*/5 * * * *", "30 0 * * *"] },
   // Settings that do not inherit are repeated in each environment (checked by `pnpm check`).
   "env": {
     "staging": {
       "name": "dar-alwaqar-api-staging",
-      "triggers": { "crons": ["30 0 * * *"] },
+      "r2_buckets": [
+        {
+          "binding": "ERASURE_LEDGER",
+          "bucket_name": "dar-alwaqar-staging-ledger",
+          "jurisdiction": "eu"
+        }
+      ],
+      "triggers": { "crons": ["*/5 * * * *", "30 0 * * *"] },
       // Served from workers.dev behind Cloudflare Access (D-042, D-106); no preview URLs (D-093). The
       // deploy checks that Access answers, before it changes anything and again straight after.
       "workers_dev": true,
@@ -98,7 +109,14 @@
     },
     "production": {
       "name": "dar-alwaqar-api-production",
-      "triggers": { "crons": ["30 0 * * *"] },
+      "r2_buckets": [
+        {
+          "binding": "ERASURE_LEDGER",
+          "bucket_name": "dar-alwaqar-production-ledger",
+          "jurisdiction": "eu"
+        }
+      ],
+      "triggers": { "crons": ["*/5 * * * *", "30 0 * * *"] },
       // Served only from its custom domain (D-092), added to routes in T0.8f.
       "workers_dev": false,
       "preview_urls": false,

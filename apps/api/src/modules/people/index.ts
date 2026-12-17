@@ -6,6 +6,7 @@ export type {
   PersonName,
   PersonStatus,
   PersonSummary,
+  Tombstone,
 } from './model.ts';
 export { ERASURE_MODES, GENDERS } from './model.ts';
 export { createPerson, getPersonNames, getPersonSummary } from './service/create.ts';
@@ -15,3 +16,4 @@ export {
   ErasureRefusedError,
   type ErasureRequest,
 } from './service/erasure.ts';
+export { getPersonStatuses, listTombstones } from './service/tombstones.ts';

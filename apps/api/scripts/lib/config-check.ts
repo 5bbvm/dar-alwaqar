@@ -138,12 +138,32 @@ export function d1Check(
   return problems;
 }
 
+export interface R2Entry {
+  readonly binding: string;
+  readonly bucket_name?: string | undefined;
+  readonly jurisdiction?: string | undefined;
+}
+
+/** The erasure ledger's bucket (D-107): present everywhere, and in the EU wherever it is real. */
+export function r2Check(
+  entries: readonly R2Entry[] | undefined,
+  env: string | undefined,
+): string[] {
+  const ledger = (entries ?? []).find((entry) => entry.binding === 'ERASURE_LEDGER');
+  if (!ledger?.bucket_name) return ['the ERASURE_LEDGER bucket is missing (D-107)'];
+  if (env !== undefined && ledger.jurisdiction !== 'eu') {
+    return [`ERASURE_LEDGER.jurisdiction in ${env} must be "eu" (D-068)`];
+  }
+  return [];
+}
+
 /** The parts of a resolved environment the cross-environment rules read. */
 export interface DeployedEnvironment extends ResolvedWorkerConfig {
   readonly name?: string | undefined;
   readonly workers_dev?: boolean | undefined;
   readonly preview_urls?: boolean | undefined;
   readonly d1_databases?: readonly D1Entry[] | undefined;
+  readonly r2_buckets?: readonly R2Entry[] | undefined;
 }
 
 /** Production is served only from its custom domain (D-092). Absent keys fail: no default is assumed. */
@@ -197,6 +217,10 @@ export function crossEnvironmentProblems(
     const id = db(config)?.database_id;
     return id ? [id] : [];
   });
+  // A shared ledger would replay one environment's erasures on the other (D-107).
+  distinct('R2 bucket names must differ', (config) =>
+    (config.r2_buckets ?? []).flatMap((entry) => entry.bucket_name ?? []),
+  );
   distinct('rate-limit namespace_id must differ (account-wide, D-092)', (config) =>
     (config.ratelimits ?? []).map((entry) => entry.namespace_id),
   );

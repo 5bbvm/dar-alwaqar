@@ -101,6 +101,19 @@ export type LogEvent =
       readonly sessions: number;
       readonly throttleRows: number;
       readonly complete: boolean;
+    }
+  // The erasure ledger (D-107): counts only, never whom.
+  | {
+      readonly event: 'erasure.ledger_difference';
+      readonly revived: number;
+      readonly missing: number;
+      readonly unknown: number;
+    }
+  | { readonly event: 'erasure.ledger_written'; readonly entries: number }
+  | {
+      readonly event: 'erasure.ledger_unwritten';
+      readonly waiting: number;
+      readonly oldestAgeMs: number;
     };
 
 /** Why a login did not succeed. The response to the client is the same for the credential reasons. */
@@ -156,6 +169,9 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'job.skipped': ['job', 'reason'],
   'job.failed': ['job', 'errorName', 'frames'],
   'accounts.cleaned': ['sessions', 'throttleRows', 'complete'],
+  'erasure.ledger_difference': ['revived', 'missing', 'unknown'],
+  'erasure.ledger_written': ['entries'],
+  'erasure.ledger_unwritten': ['waiting', 'oldestAgeMs'],
 };
 
 const LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error'];

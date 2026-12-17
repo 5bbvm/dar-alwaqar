@@ -13,6 +13,8 @@ describe('Worker entry', () => {
     const entry = exports.default as unknown as {
       scheduled(event: { cron: string }): Promise<void>;
     };
-    await expect(entry.scheduled({ cron: '30 0 * * *' })).resolves.toBeUndefined();
+    for (const cron of ['*/5 * * * *', '30 0 * * *']) {
+      await expect(entry.scheduled({ cron })).resolves.toBeUndefined();
+    }
   });
 });

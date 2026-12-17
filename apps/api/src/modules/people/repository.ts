@@ -5,8 +5,11 @@ import {
   type Gender,
   type PersonName,
   PersonNameSchema,
+  PersonStatusRowSchema,
   type PersonSummary,
   PersonSummarySchema,
+  type Tombstone,
+  TombstoneSchema,
 } from './model.ts';
 
 export interface PersonRow {
@@ -55,6 +58,24 @@ export function createPeopleRepository(db: Database) {
       return db.first(
         sql`SELECT id, full_name AS fullName, gender, status FROM people WHERE id = ${id}`,
         PersonSummarySchema,
+      );
+    },
+
+    /** Every erased person's row (D-107). */
+    tombstones(): Promise<Tombstone[]> {
+      return db.all(
+        sql`SELECT id AS personId, status AS erasedAs, erased_at AS erasedAt FROM people
+            WHERE status <> 'active' ORDER BY erased_at, id`,
+        TombstoneSchema,
+      );
+    },
+
+    /** The status of each of these people that has a row (D-107). */
+    statusesOf(ids: readonly string[]) {
+      return db.all(
+        sql`SELECT id, status FROM people
+            WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+        PersonStatusRowSchema,
       );
     },
 

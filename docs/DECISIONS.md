@@ -1382,3 +1382,12 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 - **While closed,** a job runs only if it sets `runsWhenClosed`, so nothing copies people the restore brought back.
 - **Schedules** live in `platform/jobs/schedules.ts`, in UTC. `pnpm contract` requires exactly these in every environment.
 - **The first job, `accounts.cleanup`,** runs daily at 03:30 in Amman. It removes the idle login-throttle rows and expired sessions that sign-in would, in rounds, at most 50,000 of each a day.
+
+**The erasure ledger (T3, approved: D-106 answer 3).** Each erasure is also recorded in an R2 bucket, outside the database: one object per person, `erasures/v1/<person ID>/<anonymised|deleted>`, whose body holds the time. No name, code or reason. Entries are kept until the data-protection gate sets a period (D-020).
+
+- **No outbox table.** The erased person's row stays as a tombstone and commits with the erasure, so it is the atomic record D-027 asks for.
+- **The job `erasure.ledger`** compares the two every five minutes. A tombstone missing from the ledger is written there.
+- **While open, nobody is erased on the ledger's word.** Someone who is in the ledger but active is reported as an error, `erasure.ledger_difference`. A wrong bucket or a forged entry could otherwise delete people.
+- **While closed, the job writes nothing.** An empty or wrong bucket would otherwise fill up from the restored copy and hide that the ledger was lost.
+- **The bucket** is in the EU, one per environment, and `pnpm contract` refuses a shared one. The Worker cannot load without it, and its code can neither overwrite nor delete an entry. No request handler receives it.
+- **Residuals:** an erasure waits up to five minutes for the ledger, or longer while R2 fails, which is logged with its age. Whoever can write to the database can forge a tombstone, which then becomes durable. The ledger is lost with the Cloudflare account.

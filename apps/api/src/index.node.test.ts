@@ -28,6 +28,8 @@ const LIMITER = {
   simple: { limit: 60, period: 60 },
 };
 
+const LEDGER = { binding: 'ERASURE_LEDGER', bucket_name: 'startup-ledger' };
+
 /** Valid vars and keys generated for this run (as a var: the test config has no secrets store). */
 const validVars = (): Record<string, string> => ({
   ENVIRONMENT: 'production',
@@ -41,7 +43,7 @@ const validVars = (): Record<string, string> => ({
 function writeConfig(
   name: string,
   vars: Record<string, string>,
-  bindings: { readonly db?: boolean; readonly limiter?: boolean } = {},
+  bindings: { readonly db?: boolean; readonly limiter?: boolean; readonly ledger?: boolean } = {},
 ): string {
   const path = join(configDir, `${name}.json`);
   const config = {
@@ -52,6 +54,7 @@ function writeConfig(
     vars,
     ...(bindings.db === false ? {} : { d1_databases: [LOCAL_DB] }),
     ...(bindings.limiter === false ? {} : { ratelimits: [LIMITER] }),
+    ...(bindings.ledger === false ? {} : { r2_buckets: [LEDGER] }),
   };
   writeFileSync(path, JSON.stringify(config));
   return path;
@@ -163,6 +166,15 @@ describe('Worker startup (D-058)', () => {
     const text = output.join(NL);
     expect(text).toContain('"path":"LOGIN_IP_LIMITER"');
     expect(text).toContain('"code":"binding_missing"');
+  });
+
+  it('refuses to load without the erasure ledger binding (D-107)', async () => {
+    const output = captureOutput();
+    worker = await start(writeConfig('no-ledger', validVars(), { ledger: false }));
+    expect(await outcome(worker)).toBe('refused');
+
+    await vi.waitFor(() => expect(output.join(NL)).toContain('"path":"ERASURE_LEDGER"'), LOG_WAIT);
+    expect(output.join(NL)).toContain('"code":"binding_missing"');
   });
 
   it('refuses to load with a throttle key that is too short, and never prints it', async () => {

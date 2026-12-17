@@ -10,6 +10,7 @@ import {
   LOCAL_D1_ID,
   productionExposureProblems,
   type ResolvedWorkerConfig,
+  r2Check,
   stagingExposureProblems,
 } from './config-check.ts';
 
@@ -21,7 +22,7 @@ const valid: ResolvedWorkerConfig = {
   ratelimits: [
     { name: 'LOGIN_IP_LIMITER', namespace_id: '1001', simple: { limit: 60, period: 60 } },
   ],
-  triggers: { crons: ['30 0 * * *'] },
+  triggers: { crons: ['*/5 * * * *', '30 0 * * *'] },
   observability: { enabled: true, logs: { invocation_logs: false } },
 };
 
@@ -48,7 +49,12 @@ describe('configProblems', () => {
   });
 
   it('rejects a missing, an extra and a changed schedule', () => {
-    for (const crons of [[], ['30 0 * * *', '* * * * *'], ['0 0 * * *']]) {
+    for (const crons of [
+      [],
+      ['*/5 * * * *', '30 0 * * *', '* * * * *'],
+      ['30 0 * * *'],
+      ['0 0 * * *'],
+    ]) {
       expect(configProblems({ ...valid, triggers: { crons } })).toEqual([
         'triggers.crons must be exactly the schedules of the jobs (D-107)',
       ]);
@@ -170,6 +176,7 @@ describe('crossEnvironmentProblems (D-092, D-093)', () => {
     ...valid,
     name,
     d1_databases: [{ binding: 'DB', database_name: databaseName, database_id: databaseId }],
+    r2_buckets: [{ binding: 'ERASURE_LEDGER', bucket_name: `ledger-${namespace}` }],
     ratelimits: [
       { name: 'LOGIN_IP_LIMITER', namespace_id: namespace, simple: { limit: 60, period: 60 } },
     ],
@@ -241,6 +248,16 @@ describe('crossEnvironmentProblems (D-092, D-093)', () => {
     ]);
   });
 
+  it('refuses a ledger bucket shared by two environments (D-107)', () => {
+    const shared = {
+      ...good,
+      staging: { ...good.staging, r2_buckets: good.production.r2_buckets },
+    };
+    expect(crossEnvironmentProblems(shared)).toEqual([
+      'R2 bucket names must differ: staging and production share a value',
+    ]);
+  });
+
   it('fails closed when an environment lacks a name, a DB binding or a rate limit', () => {
     expect(
       crossEnvironmentProblems({
@@ -251,8 +268,22 @@ describe('crossEnvironmentProblems (D-092, D-093)', () => {
       'Worker names must differ: missing in staging',
       'DB.database_name must differ: missing in staging',
       'DB.database_id must differ: missing in staging',
+      'R2 bucket names must differ: missing in staging',
       'rate-limit namespace_id must differ (account-wide, D-092): missing in staging',
     ]);
+  });
+});
+
+describe('r2Check (D-107)', () => {
+  const bucket = { binding: 'ERASURE_LEDGER', bucket_name: 'x-ledger' };
+
+  it('wants the ledger everywhere, and in the EU wherever it is real', () => {
+    expect(r2Check([bucket], undefined)).toEqual([]);
+    expect(r2Check([{ ...bucket, jurisdiction: 'eu' }], 'staging')).toEqual([]);
+    expect(r2Check([bucket], 'staging')).toEqual([
+      'ERASURE_LEDGER.jurisdiction in staging must be "eu" (D-068)',
+    ]);
+    expect(r2Check(undefined, 'staging')).toEqual(['the ERASURE_LEDGER bucket is missing (D-107)']);
   });
 });
 

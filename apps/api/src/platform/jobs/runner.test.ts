@@ -1,6 +1,8 @@
+import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { createJobs } from '../../app.ts';
 import { NO_DB_DEPS } from '../../testing/deps.ts';
+import { requireObjectStore } from '../storage/binding.ts';
 import type { ScheduledJob } from './job.ts';
 import { createJobRunner } from './runner.ts';
 import { DAILY, SCHEDULES } from './schedules.ts';
@@ -71,7 +73,7 @@ describe('the job runner', () => {
 });
 
 describe("the Worker's jobs", () => {
-  const jobs = createJobs(NO_DB_DEPS);
+  const jobs = createJobs(NO_DB_DEPS, requireObjectStore(env, 'ERASURE_LEDGER'));
 
   it('use every schedule, and have distinct names', () => {
     expect([...new Set(jobs.map((job) => job.schedule))].sort()).toEqual([...SCHEDULES].sort());
@@ -79,6 +81,8 @@ describe("the Worker's jobs", () => {
   });
 
   it('run while closed only if listed here', () => {
-    expect(jobs.filter((job) => job.runsWhenClosed).map((job) => job.name)).toEqual([]);
+    expect(jobs.filter((job) => job.runsWhenClosed).map((job) => job.name)).toEqual([
+      'erasure.ledger',
+    ]);
   });
 });

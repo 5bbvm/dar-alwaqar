@@ -71,10 +71,13 @@ export async function startSession(services: AppServices): Promise<void> {
     // Never signed in on this page: the login screen without the session-ended notice (S24).
     session.set({ status: 'signedOut', notice: undefined });
   } else {
+    const { failure } = result;
+    const closed = failure.kind === 'problem' && failure.code === 'service_unavailable';
     session.set({
       status: 'failed',
-      requestId: result.failure.kind === 'problem' ? result.failure.requestId : undefined,
-      offline: result.failure.kind === 'network',
+      requestId: failure.kind === 'problem' && !closed ? failure.requestId : undefined,
+      offline: failure.kind === 'network',
+      closed,
     });
   }
 }
@@ -85,6 +88,8 @@ function failureMessage(failure: ApiFailure): ShellMessage {
   switch (failure.code) {
     case 'service_busy':
       return { text: strings.errors.busy };
+    case 'service_unavailable':
+      return { text: strings.errors.closed };
     case 'too_many_attempts':
       return { text: strings.errors.tooManyAttempts };
     default:
@@ -115,8 +120,11 @@ export async function signOut(services: AppServices): Promise<ShellMessage> {
   }
   session.setLeaving(false);
   const { failure } = result;
-  if (failure.kind === 'problem' && failure.code === 'service_busy') {
-    return { text: strings.errors.busy };
+  if (
+    failure.kind === 'problem' &&
+    (failure.code === 'service_busy' || failure.code === 'service_unavailable')
+  ) {
+    return failureMessage(failure);
   }
   const { requestId } = failureMessage(failure);
   return { text: strings.shell.signOutFailed, requestId };
@@ -292,7 +300,11 @@ function Gate({ services }: { readonly services: AppServices }) {
       return <div aria-busy="true" className="min-h-dvh" />;
     case 'failed':
       return (
-        <ErrorScreen onRetry={() => void startSession(services)} requestId={session.requestId} />
+        <ErrorScreen
+          onRetry={() => void startSession(services)}
+          requestId={session.requestId}
+          closed={session.closed}
+        />
       );
     case 'signedOut':
       return (

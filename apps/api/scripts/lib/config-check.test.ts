@@ -10,17 +10,19 @@ import {
   LOCAL_D1_ID,
   productionExposureProblems,
   type ResolvedWorkerConfig,
+  r2Check,
   stagingExposureProblems,
 } from './config-check.ts';
 
 const valid: ResolvedWorkerConfig = {
-  vars: { ENVIRONMENT: 'staging', APP_ORIGIN: 'https://staging.example.com' },
+  vars: { ENVIRONMENT: 'staging', APP_ORIGIN: 'https://staging.example.com', SERVICE_MODE: 'open' },
   send_metrics: false,
   limits: { cpu_ms: 80 },
   secrets: { required: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS'] },
   ratelimits: [
     { name: 'LOGIN_IP_LIMITER', namespace_id: '1001', simple: { limit: 60, period: 60 } },
   ],
+  triggers: { crons: ['*/5 * * * *', '30 0 * * *'] },
   observability: { enabled: true, logs: { invocation_logs: false } },
 };
 
@@ -32,17 +34,31 @@ describe('configProblems', () => {
   it('reports every missing setting and invalid var, without values', () => {
     const problems = configProblems({ vars: { ENVIRONMENT: 'S3CRET' } });
     expect(problems).toEqual([
-      'vars: Invalid configuration: ENVIRONMENT (invalid_value), APP_ORIGIN (invalid_type)',
+      'vars: Invalid configuration: ENVIRONMENT (invalid_value), APP_ORIGIN (invalid_type), SERVICE_MODE (invalid_value)',
       'send_metrics must be false',
       'limits.cpu_ms must be set (D-033)',
       'secrets.required must list AUTH_THROTTLE_KEY',
       'secrets.required must list MFA_TOTP_KEYS',
       'secrets.required must list MFA_RECOVERY_KEYS',
       'the LOGIN_IP_LIMITER rate limit is missing (S16)',
+      'triggers.crons must be exactly the schedules of the jobs (D-107)',
       'observability.enabled must be true',
       'observability.logs.invocation_logs must be false (D-060)',
     ]);
     expect(problems.join()).not.toContain('S3CRET');
+  });
+
+  it('rejects a missing, an extra and a changed schedule', () => {
+    for (const crons of [
+      [],
+      ['*/5 * * * *', '30 0 * * *', '* * * * *'],
+      ['30 0 * * *'],
+      ['0 0 * * *'],
+    ]) {
+      expect(configProblems({ ...valid, triggers: { crons } })).toEqual([
+        'triggers.crons must be exactly the schedules of the jobs (D-107)',
+      ]);
+    }
   });
 
   it('rejects a CPU limit above the D-077 ceiling', () => {
@@ -160,6 +176,7 @@ describe('crossEnvironmentProblems (D-092, D-093)', () => {
     ...valid,
     name,
     d1_databases: [{ binding: 'DB', database_name: databaseName, database_id: databaseId }],
+    r2_buckets: [{ binding: 'ERASURE_LEDGER', bucket_name: `ledger-${namespace}` }],
     ratelimits: [
       { name: 'LOGIN_IP_LIMITER', namespace_id: namespace, simple: { limit: 60, period: 60 } },
     ],
@@ -231,6 +248,16 @@ describe('crossEnvironmentProblems (D-092, D-093)', () => {
     ]);
   });
 
+  it('refuses a ledger bucket shared by two environments (D-107)', () => {
+    const shared = {
+      ...good,
+      staging: { ...good.staging, r2_buckets: good.production.r2_buckets },
+    };
+    expect(crossEnvironmentProblems(shared)).toEqual([
+      'R2 bucket names must differ: staging and production share a value',
+    ]);
+  });
+
   it('fails closed when an environment lacks a name, a DB binding or a rate limit', () => {
     expect(
       crossEnvironmentProblems({
@@ -241,8 +268,22 @@ describe('crossEnvironmentProblems (D-092, D-093)', () => {
       'Worker names must differ: missing in staging',
       'DB.database_name must differ: missing in staging',
       'DB.database_id must differ: missing in staging',
+      'R2 bucket names must differ: missing in staging',
       'rate-limit namespace_id must differ (account-wide, D-092): missing in staging',
     ]);
+  });
+});
+
+describe('r2Check (D-107)', () => {
+  const bucket = { binding: 'ERASURE_LEDGER', bucket_name: 'x-ledger' };
+
+  it('wants the ledger everywhere, and in the EU wherever it is real', () => {
+    expect(r2Check([bucket], undefined)).toEqual([]);
+    expect(r2Check([{ ...bucket, jurisdiction: 'eu' }], 'staging')).toEqual([]);
+    expect(r2Check([bucket], 'staging')).toEqual([
+      'ERASURE_LEDGER.jurisdiction in staging must be "eu" (D-068)',
+    ]);
+    expect(r2Check(undefined, 'staging')).toEqual(['the ERASURE_LEDGER bucket is missing (D-107)']);
   });
 });
 

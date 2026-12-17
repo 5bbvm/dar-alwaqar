@@ -40,3 +40,16 @@ export type PersonSummary = z.infer<typeof PersonSummarySchema>;
 /** An active person's name, for the modules that list people (T0.7b). */
 export const PersonNameSchema = z.object({ id: z.string(), fullName: z.string() });
 export type PersonName = z.infer<typeof PersonNameSchema>;
+
+/** An erased person, as the erasure ledger records them (D-107): no personal data is left. */
+export const TombstoneSchema = z.object({
+  personId: z.string(),
+  erasedAs: z.enum(['anonymised', 'deleted']),
+  erasedAt: z.number(),
+});
+export type Tombstone = z.infer<typeof TombstoneSchema>;
+
+export const PersonStatusRowSchema = z.object({
+  id: z.string(),
+  status: z.enum(PERSON_STATUSES),
+});

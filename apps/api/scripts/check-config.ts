@@ -7,6 +7,7 @@ import {
   type DeployedEnvironment,
   d1Check,
   productionExposureProblems,
+  r2Check,
   stagingExposureProblems,
 } from './lib/config-check.ts';
 
@@ -34,6 +35,7 @@ for (const env of ENVIRONMENTS) {
     ...configProblems(config),
     ...assetsProblems(config.assets),
     ...d1Check(config.d1_databases, env),
+    ...r2Check(config.r2_buckets, env),
     ...(env === 'production' ? productionExposureProblems(config) : []),
     ...(env === 'staging' ? stagingExposureProblems(config) : []),
   ]);

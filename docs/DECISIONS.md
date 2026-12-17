@@ -658,7 +658,7 @@ Argon2id wasm (T0.5a) and the MFA libraries (T0.5b) do not fit under 150 KB gzip
 - The alert is logged once per 24-hour window and only for an existing account, so it cannot be used to probe which codes exist. The throttle is keyed by an HMAC of the login code under `AUTH_THROTTLE_KEY`, so the table holds no login codes.
 - **Order of work (review of T0.5a):** the hash slot is taken before the throttle is charged, so a `503 service_busy` costs the user no attempt. B1 still holds: at most five attempts reach the hash. A request that is then throttled holds a slot only for the charge's database round trip, and the per-IP limit bounds how often an address can do that.
 - **Same limits everywhere:** `/reauth` and `/password` apply the per-IP limit like login (skipped without `CF-Connecting-IP`), and the verifier runs one derive at the current parameters even for a corrupt stored hash, so every credential check costs one derive.
-- Residual: an attacker can keep one code permanently delayed (the deliberate trade against a hard lock, D-075), and unknown codes create throttle rows. Rows older than 24 hours are removed by housekeeping on login.
+- Residual: an attacker can keep one code permanently delayed (the deliberate trade against a hard lock, D-075), and unknown codes create throttle rows. Rows older than 24 hours are removed by housekeeping on login, and daily by `accounts.cleanup` (D-107).
 
 ## D-084: Two new places: `testing/*.workerd.ts` and `scripts/maintenance` (T1, pattern; amends D-062)
 
@@ -1359,3 +1359,56 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 - **Residual:** the suite proves which page is live, not which API version. The public health route shows no version, by design.
 
 **Revert:** for part 3, remove the job and `staging-suite.ts`. For part 2, set `workers_dev` to false, restore the placeholder origin and revert part 3 with it. For part 1, remove `--remote` and `remote-d1.ts`; the local path stands alone. The data migrations are forward-only; a later migration can empty the table.
+
+## D-107: Erasures that survive a restore, closed mode and scheduled jobs (T0.8d; amends D-089, D-098 and D-104 answer 10)
+
+**Structure (new places, D-062).**
+
+- `platform/jobs/`: the scheduled-job port and its runner.
+- `platform/storage/`: the object-store port over R2.
+- `modules/erasure/`: the erasure ledger and the operator's requests. It uses `people` and `accounts` through their entry files; neither imports it.
+
+**Closed mode (T3, approved: D-106 answer 3).** `SERVICE_MODE` is `open` or `closed`, a variable written out for each environment.
+
+- **Why a variable:** a flag in the database would be rolled back by the very restore it protects.
+- **Closed:** every API path, unknown ones included, answers 503 `service_unavailable` before the origin check, the cookies or the body are read. No request reaches the database. Only `/api/health` stays open.
+- **The app** shows its own closed screen and message instead of a connection error.
+- **The smoke checks** ask a protected route and require the checkout's mode: 401 when open, 503 when closed. While staging is closed, its suite skips sign-in, so a drill does not turn `ci` red.
+- **Changing the mode** is a deploy: edit `SERVICE_MODE` in `wrangler.jsonc`, run `pnpm generate`, and commit both files. `pnpm check` passes with either environment closed.
+- **A rollback is refused** while the checkout or the live app says closed: an older version could open the service before the erasures are repeated. The live app is asked because the checkout may already say open. An app that does not answer does not block the rollback.
+- **Residual:** re-running an old deploy or rollback run uses its own old commit, and could open the service. The runbook forbids it, and production still needs its approval.
+- **Residual:** a commit checked while staging is closed passes `ci` without the sign-in checks. Except for the closing and the reopening themselves, ship to production only a commit whose suite ran open.
+
+**Scheduled jobs (T2).** A module builds its job, and `createJobs` in `app.ts` lists them in order of importance.
+
+- **The runner** gives each job its own trace (origin `cron`) and one line about its outcome. A thrown error does not stop the next job, and the run then shows as failed in Cloudflare. Running out of CPU time does stop the rest, so the order matters.
+- **While closed,** a job runs only if it sets `runsWhenClosed`, so nothing copies people the restore brought back.
+- **Schedules** live in `platform/jobs/schedules.ts`, in UTC. `pnpm contract` requires exactly these in every environment.
+- **The first job, `accounts.cleanup`,** runs daily at 03:30 in Amman. It removes the idle login-throttle rows and expired sessions that sign-in would, in rounds, at most 50,000 of each a day. That is at most 100 D1 statements, within Workers Paid's limit and above the free plan's. It warns when rows are left: a flood from several addresses can create more than that in a day, and the table then grows until the flood ends.
+
+**The erasure ledger (T3, approved: D-106 answer 3).** Each erasure is also recorded in an R2 bucket, outside the database: one object per person, `erasures/v1/<person ID>/<anonymised|deleted>`, whose body holds the time. No name, code or reason. Entries are kept until the data-protection gate sets a period (D-020).
+
+- **No outbox table.** The erased person's row stays as a tombstone and commits with the erasure, so it is the atomic record D-027 asks for.
+- **The job `erasure.ledger`** compares the two every five minutes. A tombstone missing from the ledger is written there.
+- **While open, nobody is erased on the ledger's word.** Someone who is in the ledger but active is reported as an error, `erasure.ledger_difference`. A wrong bucket or a forged entry could otherwise delete people.
+- **While closed, the job writes nothing.** An empty or wrong bucket would otherwise fill up from the restored copy and hide that the ledger was lost.
+- **The bucket** is in the EU, one per environment, and `pnpm contract` refuses a shared one. The Worker cannot load without it, and its code can neither overwrite nor delete an entry. No request handler receives it.
+- **Residuals:** an erasure waits up to five minutes for the ledger, or longer while R2 fails, which is logged with its age. Whoever can write to the database can forge a tombstone, which then becomes durable. The ledger is lost with the Cloudflare account.
+
+**The account holder's requests (T3, approved: D-106 answer 3).** `erase:person`, `erasures:reconcile` and `erasures:status` run on the holder's computer. They only store a row in `erasure_requests` (migration 0008), and the job `erasure.requests` carries it out every five minutes with the normal erasure service, so there is no second implementation and no endpoint.
+
+- **These three commands join the list in D-104 answer 10** (to be confirmed by the maintainer: the answer named only "an operator erasure").
+- **A request holds** opaque IDs, what was confirmed, counts and times. It never holds a name. A request that has not begun within an hour, or that began and then erased nobody for an hour, is given up. It is deleted 24 hours after it finishes. Its ID is the audit entry's request ID.
+- **Open: one person at a time, at most five a day (T2).** A place is taken before the erasure, so a failing ledger cannot bypass it. The cap limits what a stolen D1 token can do through the app. It does not limit the token itself, which can write any table.
+- **Closed: preview, then reconcile.** The preview changes nothing and cancels every other request, also between two people of a running one. The reconciliation starts only if the number of people is exactly the one typed; an empty ledger, entries missing from it and no remaining admin each need a typed phrase of their own. Every later run checks the same again. It erases 20 people per run, and ends only when a fresh comparison finds no difference.
+- **The last admin:** the erasure's own batch requires that an active admin remains, unless the operator allowed otherwise. `erasePerson` takes this as an optional condition (`onlyIf`, amends D-089), so two overlapping runs cannot remove the last two.
+- **Every step can be repeated.** A killed run's request is taken again after ten minutes, and refused after five runs in a row without a result.
+- **A copy older than migration 0008** has no table: the job logs it and does nothing until `data.yml` has migrated.
+- **Residual:** a forgotten reconciliation is only logged until alerts exist (T0.8e).
+- **Residual:** if a restore point lies inside a reconciliation of the last hour, that request can go on before the new preview. It then erases only people in the ledger, no more of them than the number typed, and may add as many missing entries as were accepted then. Those entries no longer show as missing in the new preview.
+- **Residual:** someone the ledger calls deleted but who is only anonymised here cannot be deleted by this tool (D-089). The comparison shows the number.
+- **CPU:** in Node, with an in-memory database, a comparison and 20 erasures took about 16 ms; with 1,000 ledger entries 24 ms, with 5,000 47 ms. The limit is 80 ms. Workers' own figures come from the staging drill.
+
+**A missing MFA key (T2; amends D-098).** If a stored app secret names a key that is not in the ring, the answer is 503 `service_unavailable` for every code, and nothing is charged: the fault is ours. It was a 500 after the charge. The secret's key is therefore looked up before the charge; in every other case the charge still comes first. A recovery code under a missing key still looks wrong, and `auth.mfa_key_unknown` names the key ID for both. The app shows the general "stopped for maintenance" text for this 503; a better text needs the maintainer's approval (follow-up). `docs/operations/mfa-keys.md` covers changing and retiring keys.
+
+**Revert:** the jobs, the ledger and the commands are additions. Removing the ledger brings back D-104's blocker, so no restore could reopen the service. Migration 0008 is forward-only; an unused table is harmless.

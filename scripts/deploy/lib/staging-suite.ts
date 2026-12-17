@@ -2,7 +2,15 @@
 // as the synthetic CI admin. No browser and no dependency, so nothing but this folder and Node runs
 // next to the smoke credentials. Messages hold only fixed names, statuses and problem codes.
 import { sha256 } from './artifact.ts';
-import { apiProblems, type Observed, pageProblems } from './smoke.ts';
+import {
+  apiProblems,
+  modeProblems,
+  type Observed,
+  PROTECTED_PATH,
+  pageProblems,
+  problemCode,
+} from './smoke.ts';
+import type { ServiceMode } from './target.ts';
 import { totpAt } from './totp.ts';
 
 export interface SmokeCredentials {
@@ -61,6 +69,8 @@ interface Answer {
 
 export interface SuiteOptions {
   readonly origin: string;
+  /** The checkout's mode. Closed: only the 503 and the page are checked, with no sign-in (D-107). */
+  readonly serviceMode: ServiceMode;
   readonly credentials: SmokeCredentials;
   /** The `/*` rule of `_headers`, and the build's index.html hash from the deploy manifest. */
   readonly pageHeaders: Readonly<Record<string, string>>;
@@ -74,17 +84,6 @@ const observed = (answer: Answer): Observed => ({
   status: answer.status,
   headers: Object.fromEntries(answer.headers),
 });
-
-/** The problem code of an API refusal, or a fixed word: a response never reaches the output as is. */
-function codeOf(answer: Answer): string {
-  try {
-    const body = JSON.parse(new TextDecoder().decode(answer.body)) as { code?: unknown } | null;
-    const code = body?.code;
-    return typeof code === 'string' && /^[a-z_]{1,40}$/.test(code) ? code : 'no code';
-  } catch {
-    return 'no code';
-  }
-}
 
 export async function runStagingSuite(options: SuiteOptions): Promise<void> {
   const { origin, credentials, report } = options;
@@ -132,8 +131,9 @@ export async function runStagingSuite(options: SuiteOptions): Promise<void> {
   }
 
   const expectStatus = (what: string, answer: Answer, status: number, code?: string): void => {
-    const actual = answer.status >= 400 ? `${answer.status} ${codeOf(answer)}` : answer.status;
-    if (answer.status !== status || (code !== undefined && codeOf(answer) !== code)) {
+    const actual =
+      answer.status >= 400 ? `${answer.status} ${problemCode(answer.body)}` : answer.status;
+    if (answer.status !== status || (code !== undefined && problemCode(answer.body) !== code)) {
       const wanted = code === undefined ? status : `${status} ${code}`;
       throw new SmokeError(`${what}: answered ${actual}, not ${wanted}`);
     }
@@ -181,6 +181,11 @@ export async function runStagingSuite(options: SuiteOptions): Promise<void> {
     throw new SmokeError('missing asset: not answered with the not-found page');
   }
   report('ok: a missing asset gets the not-found page');
+
+  const guarded = await request('service mode', PROTECTED_PATH);
+  failOn(modeProblems(options.serviceMode, guarded.status, guarded.body));
+  report(`ok: the service is ${options.serviceMode}`);
+  if (options.serviceMode === 'closed') return;
 
   // The control for the last check: without a session the same request stops at authentication.
   expectStatus(

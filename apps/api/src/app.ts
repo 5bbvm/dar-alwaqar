@@ -1,11 +1,17 @@
 // Composition root: platform middleware, then the domain modules (D-062).
 import { OpenAPIHono } from '@hono/zod-openapi';
 import {
+  createAccountsCleanup,
   createAccountsErasure,
   createAccountsModule,
   createSessionResolver,
 } from './modules/accounts/index.ts';
 import { auditModule, createAuditErasure } from './modules/audit/index.ts';
+import {
+  createErasureRequestsErasure,
+  createErasureRequestsJob,
+  createLedgerJob,
+} from './modules/erasure/index.ts';
 import { healthModule } from './modules/health/index.ts';
 import {
   createMfaErasure,
@@ -23,8 +29,11 @@ import { type PendingResolver, pendingContext } from './platform/http/pending.ts
 import type { SessionResolver } from './platform/http/principal.ts';
 import { requestContext } from './platform/http/request-context.ts';
 import { securityHeaders } from './platform/http/security-headers.ts';
+import { serviceMode } from './platform/http/service-mode.ts';
 import type { ApiApp, ApiModule, AppDeps, AppEnv } from './platform/http/types.ts';
+import type { ScheduledJob } from './platform/jobs/job.ts';
 import type { LogSink } from './platform/observability/logger.ts';
+import type { ObjectStore } from './platform/storage/object-store.ts';
 
 /** The registry: a new module is added here, and nowhere else. */
 export const MODULES: readonly ApiModule[] = [
@@ -42,12 +51,31 @@ export const MODULES: readonly ApiModule[] = [
  * nowhere else. The coverage test checks this list against the migrated schema.
  */
 export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[] {
-  return [createAccountsErasure(deps), createAuditErasure(), createMfaErasure(deps)];
+  return [
+    createAccountsErasure(deps),
+    createAuditErasure(),
+    createMfaErasure(deps),
+    createErasureRequestsErasure(),
+  ];
 }
 
-/** The erasure service, wired with every participant. No route calls it yet (ROADMAP). */
+/** The erasure service, wired with every participant. No route calls it yet (ROADMAP); the
+ * account holder's requests do (D-107). */
 export function createErasure(deps: AppDeps) {
   return createErasureService(deps, erasureParticipants(deps));
+}
+
+/**
+ * The scheduled jobs (D-107), the most important first: the jobs of one schedule share its CPU limit.
+ * A new job is added here, and nowhere else. The erasure ledger goes only to the job that needs it:
+ * no request handler can reach it.
+ */
+export function createJobs(deps: AppDeps, ledger: ObjectStore): readonly ScheduledJob[] {
+  return [
+    createLedgerJob(deps, ledger),
+    createErasureRequestsJob(deps, ledger, { erasure: createErasure(deps) }),
+    createAccountsCleanup(deps),
+  ];
 }
 
 export interface AppOptions {
@@ -74,6 +102,7 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): ApiApp {
     }),
   );
   app.use('*', securityHeaders);
+  app.use('*', serviceMode(config.serviceMode));
   app.use('*', apiBodyLimit);
   app.use('*', normalizeThrown);
   // CSRF runs before the session is read: a cross-origin request never reaches the database.

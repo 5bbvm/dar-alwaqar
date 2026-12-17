@@ -26,6 +26,7 @@ export function buildContract(): string {
     config: {
       environment: 'production',
       appOrigin: 'https://app.example.com',
+      serviceMode: 'open',
       authThrottleKey: '',
       mfaTotpKeys: '',
       mfaRecoveryKeys: '',

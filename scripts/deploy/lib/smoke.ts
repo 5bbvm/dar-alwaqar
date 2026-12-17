@@ -14,6 +14,65 @@ export const API_HEADERS: Readonly<Record<string, string>> = {
 /** The API's CSP starts with this; the rest is checked by the API's own tests. */
 export const API_CSP_PREFIX = "default-src 'none'";
 
+/** A protected route, and what it answers without a session in each mode (D-107). */
+export const PROTECTED_PATH = '/api/auth/me';
+export const MODE_ANSWERS = {
+  open: { status: 401, code: 'unauthenticated' },
+  closed: { status: 503, code: 'service_unavailable' },
+} as const;
+
+/** The problem code of an API refusal, or a fixed word: a response never reaches the output as is. */
+export function problemCode(body: Uint8Array): string {
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(body)) as { code?: unknown } | null;
+    const code = parsed?.code;
+    return typeof code === 'string' && /^[a-z_]{1,40}$/.test(code) ? code : 'no code';
+  } catch {
+    return 'no code';
+  }
+}
+
+/** The live app must be in the mode of the checkout: open, or closed while a restore is finished. */
+export function modeProblems(
+  mode: keyof typeof MODE_ANSWERS,
+  status: number,
+  body: Uint8Array,
+): string[] {
+  const expected = MODE_ANSWERS[mode];
+  const code = problemCode(body);
+  if (status === expected.status && code === expected.code) return [];
+  return [
+    `${PROTECTED_PATH} answered ${status} ${code}, not ${expected.status} ${expected.code} (the service should be ${mode})`,
+  ];
+}
+
+export interface Answer {
+  readonly status: number;
+  readonly body: Uint8Array;
+}
+
+/**
+ * What the live app says about its mode, asked up to three times: a lost request must not hide that
+ * it is closed. `unknown` is any other answer, or none.
+ */
+export async function liveMode(
+  ask: () => Promise<Answer>,
+  pause: () => Promise<void>,
+): Promise<'open' | 'closed' | 'unknown'> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (attempt > 0) await pause();
+    try {
+      const { status, body } = await ask();
+      for (const mode of ['open', 'closed'] as const) {
+        if (modeProblems(mode, status, body).length === 0) return mode;
+      }
+    } catch {
+      // No answer: ask again.
+    }
+  }
+  return 'unknown';
+}
+
 /** The headers the `/*` rule of `apps/web/public/_headers` sets, lower-cased, in file order. */
 export function pageHeaders(headersFile: string): Record<string, string> {
   const result: Record<string, string> = {};

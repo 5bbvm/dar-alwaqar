@@ -52,6 +52,8 @@ export const strings = {
   errors: {
     invalidCredentials: 'رمز الدخول أو كلمة المرور غير صحيحة.',
     busy: 'الخدمة مشغولة، يُرجى المحاولة بعد لحظات.',
+    // The service is closed after a restore (T0.8d).
+    closed: 'الخدمة متوقفة مؤقتاً للصيانة. يُرجى المحاولة لاحقاً.',
     adminUnavailable: 'دخول حسابات الإدارة غير متاح حالياً.',
     unexpected: 'حدث خطأ غير متوقع.',
     reference: 'رقم المرجع:',
@@ -76,6 +78,8 @@ export const strings = {
   errorScreen: {
     title: 'تعذّر تحميل الصفحة',
     body: 'يُرجى التحقّق من الاتصال ثم المحاولة مرة أخرى.',
+    closedTitle: 'الخدمة متوقفة مؤقتاً',
+    closedBody: 'نُجري أعمال صيانة. يُرجى المحاولة لاحقاً.',
   },
   shell: {
     loading: 'جارٍ التحميل…', // The skeleton's screen-reader text
@@ -305,6 +309,8 @@ export function problemMessage(code: ProblemCode): string {
       return strings.errors.invalidCredentials;
     case 'service_busy':
       return strings.errors.busy;
+    case 'service_unavailable':
+      return strings.errors.closed;
     case 'admin_login_unavailable':
       return strings.errors.adminUnavailable;
     case 'unauthenticated':

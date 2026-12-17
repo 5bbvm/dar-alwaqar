@@ -14,7 +14,7 @@ import {
 } from './config-check.ts';
 
 const valid: ResolvedWorkerConfig = {
-  vars: { ENVIRONMENT: 'staging', APP_ORIGIN: 'https://staging.example.com' },
+  vars: { ENVIRONMENT: 'staging', APP_ORIGIN: 'https://staging.example.com', SERVICE_MODE: 'open' },
   send_metrics: false,
   limits: { cpu_ms: 80 },
   secrets: { required: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS'] },
@@ -32,7 +32,7 @@ describe('configProblems', () => {
   it('reports every missing setting and invalid var, without values', () => {
     const problems = configProblems({ vars: { ENVIRONMENT: 'S3CRET' } });
     expect(problems).toEqual([
-      'vars: Invalid configuration: ENVIRONMENT (invalid_value), APP_ORIGIN (invalid_type)',
+      'vars: Invalid configuration: ENVIRONMENT (invalid_value), APP_ORIGIN (invalid_type), SERVICE_MODE (invalid_value)',
       'send_metrics must be false',
       'limits.cpu_ms must be set (D-033)',
       'secrets.required must list AUTH_THROTTLE_KEY',

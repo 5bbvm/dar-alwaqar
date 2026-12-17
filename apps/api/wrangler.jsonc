@@ -29,7 +29,12 @@
   },
   // APP_ORIGIN is the one origin the web app is served from (CSRF, D-080). Production
   // carries a placeholder until T0.8f sets its domain; the deploy check rejects ".invalid".
-  "vars": { "ENVIRONMENT": "development", "APP_ORIGIN": "http://localhost:8787" },
+  // SERVICE_MODE: "open", or "closed" while the erasures are repeated after a restore (D-107).
+  "vars": {
+    "ENVIRONMENT": "development",
+    "APP_ORIGIN": "http://localhost:8787",
+    "SERVICE_MODE": "open"
+  },
   // Declared, not inferred from .dev.vars, so the generated types are deterministic (D-058).
   "secrets": { "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS"] },
   // D-025: generous per-IP limit for the login route; the per-account throttle is the real control.
@@ -67,7 +72,8 @@
       },
       "vars": {
         "ENVIRONMENT": "staging",
-        "APP_ORIGIN": "https://dar-alwaqar-api-staging.webapps-jo.workers.dev"
+        "APP_ORIGIN": "https://dar-alwaqar-api-staging.webapps-jo.workers.dev",
+        "SERVICE_MODE": "open"
       },
       "secrets": { "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS"] },
       "d1_databases": [
@@ -99,7 +105,11 @@
         "head_sampling_rate": 1,
         "logs": { "invocation_logs": false }
       },
-      "vars": { "ENVIRONMENT": "production", "APP_ORIGIN": "https://app.invalid" },
+      "vars": {
+        "ENVIRONMENT": "production",
+        "APP_ORIGIN": "https://app.invalid",
+        "SERVICE_MODE": "open"
+      },
       "secrets": { "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS"] },
       "d1_databases": [
         {

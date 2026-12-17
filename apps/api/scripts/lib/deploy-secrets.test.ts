@@ -38,7 +38,12 @@ describe('generateWorkerSecrets', () => {
   it("produces keys the Worker's own config schema accepts", () => {
     const secrets = generateWorkerSecrets();
     expect(() =>
-      parseConfig({ ENVIRONMENT: 'staging', APP_ORIGIN: 'https://app.example', ...secrets }),
+      parseConfig({
+        ENVIRONMENT: 'staging',
+        APP_ORIGIN: 'https://app.example',
+        SERVICE_MODE: 'open',
+        ...secrets,
+      }),
     ).not.toThrow();
   });
 

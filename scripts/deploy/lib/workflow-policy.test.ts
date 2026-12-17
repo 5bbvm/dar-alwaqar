@@ -105,6 +105,7 @@ describe('the token jobs keep every gate, in order (a golden list)', () => {
         steps: [
           ...SETUP,
           'Read the target from the checkout',
+          'Refuse a rollback while the service is closed',
           'Roll back to the previous version',
           'Smoke check (health and headers)',
         ],

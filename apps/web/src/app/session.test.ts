@@ -71,7 +71,7 @@ describe('requiredPath', () => {
   it('leaves the address alone while loading or after a failed start', () => {
     expect(requiredPath({ status: 'loading' }, '/x')).toBeNull();
     expect(
-      requiredPath({ status: 'failed', requestId: undefined, offline: true }, '/x'),
+      requiredPath({ status: 'failed', requestId: undefined, offline: true, closed: false }, '/x'),
     ).toBeNull();
   });
 

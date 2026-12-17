@@ -23,6 +23,7 @@ import { type PendingResolver, pendingContext } from './platform/http/pending.ts
 import type { SessionResolver } from './platform/http/principal.ts';
 import { requestContext } from './platform/http/request-context.ts';
 import { securityHeaders } from './platform/http/security-headers.ts';
+import { serviceMode } from './platform/http/service-mode.ts';
 import type { ApiApp, ApiModule, AppDeps, AppEnv } from './platform/http/types.ts';
 import type { LogSink } from './platform/observability/logger.ts';
 
@@ -74,6 +75,7 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): ApiApp {
     }),
   );
   app.use('*', securityHeaders);
+  app.use('*', serviceMode(config.serviceMode));
   app.use('*', apiBodyLimit);
   app.use('*', normalizeThrown);
   // CSRF runs before the session is read: a cross-origin request never reaches the database.

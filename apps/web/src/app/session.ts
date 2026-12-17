@@ -7,7 +7,13 @@ export type Session =
   /** The first /me has not answered yet. */
   | { readonly status: 'loading' }
   /** The first /me failed for a reason other than 401: offline, or a server error. */
-  | { readonly status: 'failed'; readonly requestId: string | undefined; readonly offline: boolean }
+  | {
+      readonly status: 'failed';
+      readonly requestId: string | undefined;
+      readonly offline: boolean;
+      /** The service is closed (D-107): the screen says so, and needs no reference. */
+      readonly closed: boolean;
+    }
   /** Signed out. `notice` is set only when a session that was in use ended (design S24). */
   | { readonly status: 'signedOut'; readonly notice: string | undefined }
   /**

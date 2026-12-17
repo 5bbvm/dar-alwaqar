@@ -1359,3 +1359,19 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 - **Residual:** the suite proves which page is live, not which API version. The public health route shows no version, by design.
 
 **Revert:** for part 3, remove the job and `staging-suite.ts`. For part 2, set `workers_dev` to false, restore the placeholder origin and revert part 3 with it. For part 1, remove `--remote` and `remote-d1.ts`; the local path stands alone. The data migrations are forward-only; a later migration can empty the table.
+
+## D-107: Erasures that survive a restore, closed mode and scheduled jobs (T0.8d; amends D-089, D-098 and D-104 answer 10)
+
+**Structure (new places, D-062).**
+
+- `platform/jobs/`: the scheduled-job port and its runner.
+- `platform/storage/`: the object-store port over R2.
+- `modules/erasure/`: the erasure ledger and the operator's requests. It uses `people` and `accounts` through their entry files; neither imports it.
+
+**Closed mode (T3, approved: D-106 answer 3).** `SERVICE_MODE` is `open` or `closed`, a variable written out for each environment.
+
+- **Why a variable:** a flag in the database would be rolled back by the very restore it protects.
+- **Closed:** every API path, unknown ones included, answers 503 `service_unavailable` before the origin check, the cookies or the body are read. No request reaches the database. Only `/api/health` stays open.
+- **The app** shows its own closed screen and message instead of a connection error.
+- **The smoke checks** ask a protected route and require the checkout's mode: 401 when open, 503 when closed. While staging is closed, its suite skips sign-in, so a drill does not turn `ci` red.
+- **A rollback is refused** while the checkout says closed: an older version could open the service before the erasures are repeated.

@@ -248,6 +248,10 @@ jobs:
       - name: Read the target from the checkout
         run: node scripts/deploy/read-target.ts production
 
+      # A version from before the closing would open the service before the erasures are repeated.
+      - name: Refuse a rollback while the service is closed
+        run: node scripts/deploy/read-target.ts production --open
+
       # One version back is safe under expand/contract; further back needs the migrations checked
       # by hand first (docs/operations/deploy.md).
       - name: Roll back to the previous version

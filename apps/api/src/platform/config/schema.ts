@@ -10,6 +10,10 @@ z.config({ jitless: true });
 export const ENVIRONMENTS = ['development', 'staging', 'production'] as const;
 export type Environment = (typeof ENVIRONMENTS)[number];
 
+/** `closed`: the API answers 503, until the erasures are repeated after a restore (D-107). */
+export const SERVICE_MODES = ['open', 'closed'] as const;
+export type ServiceMode = (typeof SERVICE_MODES)[number];
+
 /** The secrets every environment must declare in `wrangler.jsonc` (`secrets.required`, S14). */
 export const REQUIRED_SECRETS = [
   'AUTH_THROTTLE_KEY',
@@ -61,6 +65,7 @@ const varsSchema = z
     ENVIRONMENT: z.enum(ENVIRONMENTS),
     // The single origin the web app is served from; the CSRF check compares against it (D-080).
     APP_ORIGIN: z.string().refine(isOrigin),
+    SERVICE_MODE: z.enum(SERVICE_MODES),
   })
   .refine((vars) => vars.ENVIRONMENT === 'development' || vars.APP_ORIGIN.startsWith('https://'), {
     path: ['APP_ORIGIN'],
@@ -109,6 +114,7 @@ export interface AppConfig {
   readonly environment: Environment;
   /** The web app's origin, without a trailing slash. */
   readonly appOrigin: string;
+  readonly serviceMode: ServiceMode;
   /** Base64 key for the per-account throttle's HMAC (rotating it resets every counter). */
   readonly authThrottleKey: string;
   /** The AES-256-GCM keyring that seals TOTP secrets. */
@@ -168,6 +174,7 @@ export function parseConfig(env: unknown): AppConfig {
   return {
     environment: vars.data.ENVIRONMENT,
     appOrigin: vars.data.APP_ORIGIN,
+    serviceMode: vars.data.SERVICE_MODE,
     authThrottleKey: secrets.data.AUTH_THROTTLE_KEY,
     mfaTotpKeys: secrets.data.MFA_TOTP_KEYS,
     mfaRecoveryKeys: secrets.data.MFA_RECOVERY_KEYS,

@@ -73,7 +73,7 @@ Every step follows this structure (D-062). Placement and dependency rules are en
 apps/api/src/
   index.ts              Worker entry: validates config at global scope (D-058) and exports the handler
   app.ts                composition root: platform middleware and the module registry
-  platform/             cross-cutting infrastructure, no business rules (config, crypto, db, erasure, http, observability, ratelimit)
+  platform/             cross-cutting infrastructure, no business rules (config, crypto, db, erasure, http, jobs, observability, ratelimit, storage)
   modules/<domain>/
     index.ts            the module's only public entry point
     routes.ts           HTTP layer: thin handlers, declared with defineRoute (contract and access)

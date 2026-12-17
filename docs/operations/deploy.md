@@ -70,6 +70,7 @@ Staging holds synthetic data only (D-067), so this exposes the app, not people.
 5. Approve the `deploy-production` job when GitHub asks.
 6. The job then checks the artifact, reads the target, checks the migrations and the blocklist (enforced), deploys, and runs the detective check and the smoke check:
    - `/api/health` answers 200;
+   - a protected route answers 401, or 503 while the service is closed (D-107);
    - the exact security headers are present;
    - `index.html` is byte-identical to the build.
 
@@ -78,6 +79,8 @@ Staging holds synthetic data only (D-067), so this exposes the app, not people.
 ## A production rollback
 
 Actions → `deploy` → Run workflow on `main`. Choose action `rollback`, type `production`, and approve the job. It runs `wrangler rollback` to the previous version, then the smoke check without the hash (the older `index.html` differs).
+
+**A rollback is refused while `SERVICE_MODE` is `closed`.** Also never roll back across a change of mode: after reopening, the previous version is the closed one, and after closing it is the open one. Change the mode with a deploy.
 
 **Going back one version is safe:** migrations are expand/contract, so the previous release works with the current schema. To go further back, first check every migration in between. If any of them contracted the schema, do not roll back: fix forward instead.
 

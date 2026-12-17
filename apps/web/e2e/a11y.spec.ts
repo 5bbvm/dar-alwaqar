@@ -117,7 +117,10 @@ test.describe('with the keyboard only', () => {
     await page.keyboard.press('Enter');
     const sheet = page.getByRole('dialog');
     await expect(sheet).toBeVisible();
-    expect(await sheet.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+    // Focus moves in just after the sheet appears, so wait for it.
+    await expect
+      .poll(() => sheet.evaluate((element) => element.contains(document.activeElement)))
+      .toBe(true);
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
     await expect(accountButton).toBeFocused();

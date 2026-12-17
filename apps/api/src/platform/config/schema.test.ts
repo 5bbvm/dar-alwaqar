@@ -13,6 +13,7 @@ const RECOVERY_KEY = pattern(129);
 const GOOD = {
   ENVIRONMENT: 'production',
   APP_ORIGIN: 'https://app.example.com',
+  SERVICE_MODE: 'open',
   AUTH_THROTTLE_KEY: KEY,
   MFA_TOTP_KEYS: `t1:${TOTP_KEY}`,
   MFA_RECOVERY_KEYS: `r1:${RECOVERY_KEY}`,
@@ -35,6 +36,7 @@ describe('parseConfig', () => {
     expect(parseConfig({ ...GOOD, ENVIRONMENT: environment, APP_ORIGIN: appOrigin })).toEqual({
       environment,
       appOrigin,
+      serviceMode: 'open',
       authThrottleKey: KEY,
       mfaTotpKeys: `t1:${TOTP_KEY}`,
       mfaRecoveryKeys: `r1:${RECOVERY_KEY}`,
@@ -49,6 +51,7 @@ describe('parseConfig', () => {
     expect(configErrorOf({}).issues).toEqual([
       { path: 'ENVIRONMENT', code: 'invalid_value' },
       { path: 'APP_ORIGIN', code: 'invalid_type' },
+      { path: 'SERVICE_MODE', code: 'invalid_value' },
       { path: 'AUTH_THROTTLE_KEY', code: 'invalid_type' },
       { path: 'MFA_TOTP_KEYS', code: 'invalid_type' },
       { path: 'MFA_RECOVERY_KEYS', code: 'invalid_type' },
@@ -59,6 +62,11 @@ describe('parseConfig', () => {
     const error = configErrorOf({ ...GOOD, ENVIRONMENT: SECRET });
     expect(error.message).toBe('Invalid configuration: ENVIRONMENT (invalid_value)');
     expect(JSON.stringify(error.issues)).not.toContain(SECRET);
+  });
+
+  it.each(['Open', 'paused', '', undefined])('refuses the service mode %s', (mode) => {
+    const error = configErrorOf({ ...GOOD, SERVICE_MODE: mode });
+    expect(error.issues).toEqual([{ path: 'SERVICE_MODE', code: 'invalid_value' }]);
   });
 
   it('reports a non-object environment at the root', () => {
@@ -123,14 +131,22 @@ describe('key separation', () => {
 
 describe('parseVars', () => {
   it('validates the plain vars without the secrets', () => {
-    expect(parseVars({ ENVIRONMENT: 'staging', APP_ORIGIN: 'https://s.example.com' })).toEqual({
+    expect(
+      parseVars({
+        ENVIRONMENT: 'staging',
+        APP_ORIGIN: 'https://s.example.com',
+        SERVICE_MODE: 'closed',
+      }),
+    ).toEqual({
       environment: 'staging',
       appOrigin: 'https://s.example.com',
     });
   });
 
   it('rejects invalid vars with paths only', () => {
-    expect(() => parseVars({ ENVIRONMENT: 'staging', APP_ORIGIN: SECRET })).toThrow(ConfigError);
+    expect(() =>
+      parseVars({ ENVIRONMENT: 'staging', APP_ORIGIN: SECRET, SERVICE_MODE: 'open' }),
+    ).toThrow(ConfigError);
   });
 });
 

@@ -21,7 +21,11 @@ const staging = (overrides: Partial<EnvBlock> = {}, drop: string[] = []): string
     workers_dev: false,
     preview_urls: false,
     routes: [],
-    vars: { ENVIRONMENT: 'staging', APP_ORIGIN: 'https://staging.app.invalid' },
+    vars: {
+      ENVIRONMENT: 'staging',
+      APP_ORIGIN: 'https://staging.app.invalid',
+      SERVICE_MODE: 'open',
+    },
     secrets: { required: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS'] },
     ...overrides,
   };
@@ -41,6 +45,7 @@ describe('readTarget on the repository configuration', () => {
       previewUrls: false,
       routeCount: 0,
       appOrigin: 'https://dar-alwaqar-api-staging.webapps-jo.workers.dev',
+      serviceMode: 'open',
       requiredSecrets: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS'],
       reachable: true,
       blocklistEnforced: true,
@@ -71,7 +76,10 @@ describe('readTarget refusals', () => {
       staging({
         workers_dev: true,
         routes: [{ pattern: 'open.example', custom_domain: true }],
-        vars: { APP_ORIGIN: 'https://dar-alwaqar-api-staging.example.workers.dev' },
+        vars: {
+          APP_ORIGIN: 'https://dar-alwaqar-api-staging.example.workers.dev',
+          SERVICE_MODE: 'open',
+        },
       }),
       'staging routes must be empty',
     ],
@@ -82,20 +90,25 @@ describe('readTarget refusals', () => {
     ],
     ['a singular route', staging({ route: 'x.example/*' }), 'route is not allowed'],
     ['a custom domain key', staging({ custom_domain: true }), 'custom_domain is not allowed'],
+    [
+      'an unknown service mode',
+      staging({ vars: { APP_ORIGIN: 'https://staging.app.invalid', SERVICE_MODE: 'paused' } }),
+      'vars.SERVICE_MODE must be open or closed',
+    ],
     ['a missing origin', staging({ vars: {} }), 'vars.APP_ORIGIN must be declared'],
     [
       'an http origin',
-      staging({ vars: { APP_ORIGIN: 'http://x.example' } }),
+      staging({ vars: { APP_ORIGIN: 'http://x.example', SERVICE_MODE: 'open' } }),
       'must be an https origin',
     ],
     [
       'a path in the origin',
-      staging({ vars: { APP_ORIGIN: 'https://x.example/app' } }),
+      staging({ vars: { APP_ORIGIN: 'https://x.example/app', SERVICE_MODE: 'open' } }),
       'must be an https origin',
     ],
     [
       'a malformed origin',
-      staging({ vars: { APP_ORIGIN: 'not an origin' } }),
+      staging({ vars: { APP_ORIGIN: 'not an origin', SERVICE_MODE: 'open' } }),
       'must be an https origin',
     ],
     ['a reachable placeholder', staging({ workers_dev: true }), 'placeholder'],
@@ -125,14 +138,17 @@ describe('readTarget refusals', () => {
   });
 
   it('refuses workers.dev on production', () => {
-    const text = staging({ workers_dev: true, vars: { APP_ORIGIN: 'https://app.example' } });
+    const text = staging({
+      workers_dev: true,
+      vars: { APP_ORIGIN: 'https://app.example', SERVICE_MODE: 'open' },
+    });
     expect(() => readTarget(text, 'production')).toThrow('production workers_dev must be false');
   });
 });
 
 describe('the origin of a workers.dev target', () => {
   const at = (origin: string): string =>
-    staging({ workers_dev: true, vars: { APP_ORIGIN: origin } });
+    staging({ workers_dev: true, vars: { APP_ORIGIN: origin, SERVICE_MODE: 'open' } });
 
   it('accepts exactly its own workers.dev address', () => {
     expect(
@@ -163,7 +179,7 @@ describe('reachability and the blocklist rule', () => {
     const origin = block.workers_dev
       ? 'https://dar-alwaqar-api-staging.example.workers.dev'
       : 'https://app.example';
-    const text = staging({ ...block, vars: { APP_ORIGIN: origin } });
+    const text = staging({ ...block, vars: { APP_ORIGIN: origin, SERVICE_MODE: 'open' } });
     const target = readTarget(text, environment);
     expect(target.reachable).toBe(reachable);
     expect(target.blocklistEnforced).toBe(enforced);

@@ -18,12 +18,18 @@ export interface Target {
   readonly previewUrls: boolean;
   readonly routeCount: number;
   readonly appOrigin: string;
+  readonly serviceMode: ServiceMode;
   readonly requiredSecrets: readonly string[];
   /** Whether anything can reach the Worker: workers.dev, preview URLs or any route. */
   readonly reachable: boolean;
   /** The breached-password list must be loaded: always in production, and whenever reachable. */
   readonly blocklistEnforced: boolean;
 }
+
+/** The modes the Worker accepts (D-107); the parity test compares the value with wrangler's. */
+export type ServiceMode = 'open' | 'closed';
+const isServiceMode = (value: unknown): value is ServiceMode =>
+  value === 'open' || value === 'closed';
 
 export class TargetError extends Error {
   override readonly name = 'TargetError';
@@ -93,6 +99,9 @@ export function readTarget(
   const appOrigin = asObject(env['vars'])?.['APP_ORIGIN'];
   if (typeof appOrigin !== 'string') problems.push('vars.APP_ORIGIN must be declared');
 
+  const serviceMode = asObject(env['vars'])?.['SERVICE_MODE'];
+  if (!isServiceMode(serviceMode)) problems.push('vars.SERVICE_MODE must be open or closed');
+
   const required = asObject(env['secrets'])?.['required'];
   const requiredSecrets = Array.isArray(required)
     ? required.filter((item): item is string => typeof item === 'string')
@@ -147,6 +156,7 @@ export function readTarget(
     previewUrls,
     routeCount,
     appOrigin: appOrigin as string,
+    serviceMode: serviceMode as ServiceMode,
     requiredSecrets,
     reachable,
     blocklistEnforced: environment === 'production' || reachable,

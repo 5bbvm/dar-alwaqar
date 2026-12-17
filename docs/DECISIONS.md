@@ -1356,5 +1356,6 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 - **The whole job is fixed** in `workflow-policy.ts`: any difference fails `pnpm check`.
 - **The cost of a failure:** `ci` on `main` is red, so that commit cannot go to production.
 - **The admin it signs in as** is synthetic, and exists on staging only.
+- **Residual:** the suite proves which page is live, not which API version. The public health route shows no version, by design.
 
-**Revert:** for part 3, remove the job and `staging-suite.ts`. For part 2, set `workers_dev` to false and restore the placeholder origin. For part 1, remove `--remote` and `remote-d1.ts`; the local path stands alone. The data migrations are forward-only; a later migration can empty the table.
+**Revert:** for part 3, remove the job and `staging-suite.ts`. For part 2, set `workers_dev` to false, restore the placeholder origin and revert part 3 with it. For part 1, remove `--remote` and `remote-d1.ts`; the local path stands alone. The data migrations are forward-only; a later migration can empty the table.

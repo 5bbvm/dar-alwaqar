@@ -145,11 +145,12 @@ export async function runStagingSuite(options: SuiteOptions): Promise<void> {
     const [pair = '', ...attributes] = (line ?? '').split(/;\s*/);
     const value = pair.slice(name.length + 1);
     if (value === '') throw new SmokeError(`${what}: ${name} was not set`);
+    // Kept before it is judged, so that a session with wrong attributes is still signed out.
+    cookies.set(name, value);
     const missing = COOKIE_ATTRIBUTES[name].filter((attribute) => !attributes.includes(attribute));
     if (missing.length > 0 || attributes.some((attribute) => /^domain=/i.test(attribute))) {
       throw new SmokeError(`${what}: ${name} has the wrong attributes`);
     }
-    cookies.set(name, value);
   };
 
   const failOn = (problems: readonly string[]): void => {
@@ -197,16 +198,16 @@ export async function runStagingSuite(options: SuiteOptions): Promise<void> {
   });
   expectStatus('sign-in', login, 202);
   keep('sign-in', login, STEP);
-  const second = await request('second factor', '/api/auth/mfa/totp', {
-    method: 'POST',
-    body: { code: totpAt(totpSecret, now()) },
-  });
-  expectStatus('second factor', second, 200);
-  keep('second factor', second, SESSION);
-  cookies.delete(STEP);
-  report('ok: sign-in with the password and the app code');
-
   try {
+    const second = await request('second factor', '/api/auth/mfa/totp', {
+      method: 'POST',
+      body: { code: totpAt(totpSecret, now()) },
+    });
+    expectStatus('second factor', second, 200);
+    keep('second factor', second, SESSION);
+    cookies.delete(STEP);
+    report('ok: sign-in with the password and the app code');
+
     expectStatus('session', await request('session', '/api/auth/me'), 200);
     // D-095: the refusal comes from the remote database's own constraint error. A 500 here means its
     // text differs from the one the API recognises.

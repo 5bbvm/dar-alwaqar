@@ -268,6 +268,19 @@ describe('runStagingSuite', () => {
     expect(calls.at(-1)?.path).toBe('/api/auth/logout');
   });
 
+  it('signs out a session whose cookie has the wrong attributes', async () => {
+    const { calls, run } = staging((call) =>
+      call.path === '/api/auth/mfa/totp'
+        ? new Response('{}', {
+            headers: { 'set-cookie': `__Host-session=${SESSION_TOKEN}; Path=/; Secure` },
+          })
+        : undefined,
+    );
+    expect(await run()).toBe('second factor: __Host-session has the wrong attributes');
+    expect(calls.at(-1)?.path).toBe('/api/auth/logout');
+    expect(calls.at(-1)?.headers['cookie']).toContain(SESSION_TOKEN);
+  });
+
   it('never shows an unexpected problem code', async () => {
     const { run } = staging(on('/api/auth/login', () => problem(400, `x ${CREDENTIALS.password}`)));
     expect(await run()).toBe('sign-in: answered 400 no code, not 202');

@@ -178,9 +178,10 @@ function expressions(value: Yaml): string[] {
   const text = typeof value === 'string' ? value : JSON.stringify(value ?? '');
   return [...text.matchAll(/\$\{\{([\s\S]*?)\}\}/g)].map((match) => (match[1] ?? '').trim());
 }
+/** Context names are case-insensitive in GitHub expressions. */
 const usesSecrets = (value: Yaml): boolean =>
-  expressions(value).some((expression) => /\bsecrets\b/.test(expression)) ||
-  /\bsecrets:\s*inherit\b|"secrets":/.test(JSON.stringify(value ?? ''));
+  expressions(value).some((expression) => /\bsecrets\b/i.test(expression)) ||
+  /\bsecrets:\s*inherit\b|"secrets":/i.test(JSON.stringify(value ?? ''));
 
 function sameMap(actual: Yaml, expected: Readonly<Record<string, Yaml>>): boolean {
   const map = isMap(actual) ? actual : {};
@@ -397,7 +398,7 @@ function tokenStepProblems(
     if (!TOKEN_STEP_KEYS.has(key)) add(where, `step key ${key} is not allowed in a token job`);
   }
   for (const expression of expressions(step)) {
-    if (/\bsecrets\b/.test(expression) && !/^secrets\.[A-Z_]+$/.test(expression)) {
+    if (/\bsecrets\b/i.test(expression) && !/^secrets\.[A-Z_]+$/.test(expression)) {
       add(where, 'secrets are read only as ${{ secrets.NAME }}');
     }
   }

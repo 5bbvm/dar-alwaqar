@@ -210,6 +210,19 @@ describe('the Access checks keep their exact command', () => {
   });
 });
 
+describe('secrets outside the token jobs', () => {
+  it.each(['${{ secrets.X }}', '${{ SECRETS.X }}', "${{ Secrets['X'] }}"])(
+    'refuses %s',
+    (value) => {
+      const workflow = structuredClone(load('ci.yml'));
+      Object.assign(jobOf(workflow, 'check'), { env: { X: value } });
+      expect(workflowProblems(`${DIR}/ci.yml`, workflow).join('\n')).toContain(
+        'a job without an environment may not use secrets',
+      );
+    },
+  );
+});
+
 describe('workflowProblems refuses each broken rule', () => {
   const FILE = `${DIR}/deploy.yml`;
   const broken = (mutate: (workflow: Workflow) => void): string => {

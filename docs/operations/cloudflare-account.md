@@ -38,7 +38,14 @@ The account holder does this once staging is behind Access and `bootstrap:admin 
 2. Add a second policy to staging's Access application, beside the one for named people: action **Service Auth**, including only this service token. Never use "Bypass" or "Allow" for it.
 3. Run the fix `0001_synthetic_member.sql` if it has not run yet (`deploy.md`, "Proving the audit log's triggers on staging").
 4. Sign in to staging as the CI admin. Choose a new random password, register a passkey on your own device, and set up the authenticator app. Choose to enter the key by hand and copy it: it is the app secret below.
-5. Set the five secrets in the `staging-smoke` environment. Each command asks for the value and hides it:
+5. Confirm that the `staging-smoke` environment allows `main` only and has no admin bypass. Otherwise a workflow on any branch could read the secrets. This must print `false`, then `main` and nothing else:
+
+```
+gh api repos/5bbvm/dar-alwaqar/environments/staging-smoke --jq .can_admins_bypass
+gh api repos/5bbvm/dar-alwaqar/environments/staging-smoke/deployment-branch-policies --jq '.branch_policies[].name'
+```
+
+6. Set the five secrets in that environment. Each command asks for the value and hides it:
 
 ```
 gh secret set SMOKE_ACCESS_ID --env staging-smoke
@@ -50,7 +57,7 @@ gh secret set SMOKE_TOTP_SECRET --env staging-smoke
 
 The app secret is 32 capital letters and digits, without spaces. Keep the account's password and recovery codes in the password manager, and clear the clipboard history.
 
-After the break-glass drill on this admin, or any restore that clears second factors, repeat steps 4 and 5 for the password and the app secret.
+After the break-glass drill on this admin, or any restore that clears second factors, repeat steps 4 and 6 for the password and the app secret.
 
 ## Tokens
 

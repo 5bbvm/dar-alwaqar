@@ -30,15 +30,45 @@ The account holder does this in the dashboard, after a staging deploy has create
 
 Between enabling the address and enabling Access, staging is briefly open. At that point it has no account except the synthetic one, and its password hash matches no password.
 
+## Giving CI its own way into staging, once
+
+The account holder does this once staging is behind Access and `bootstrap:admin --remote staging` has created the synthetic CI admin, and **before** merging the change that adds the `staging-smoke` job. Without these secrets the job fails, and so does `ci` on `main`.
+
+1. In the Zero Trust dashboard, create an Access **service token** for CI, valid for one year at most. Put a reminder in your calendar two weeks before it expires.
+2. Add a second policy to staging's Access application, beside the one for named people: action **Service Auth**, including only this service token. Never use "Bypass" or "Allow" for it.
+3. Run the fix `0001_synthetic_member.sql` if it has not run yet (`deploy.md`, "Proving the audit log's triggers on staging").
+4. Sign in to staging as the CI admin. Choose a new random password, register a passkey on your own device, and set up the authenticator app. Choose to enter the key by hand and copy it: it is the app secret below.
+5. Confirm that the `staging-smoke` environment allows `main` only and has no admin bypass. Otherwise a workflow on any branch could read the secrets. This must print `false`, then `main` and nothing else:
+
+```
+gh api repos/5bbvm/dar-alwaqar/environments/staging-smoke --jq .can_admins_bypass
+gh api repos/5bbvm/dar-alwaqar/environments/staging-smoke/deployment-branch-policies --jq '.branch_policies[].name'
+```
+
+6. Set the five secrets in that environment. Each command asks for the value and hides it:
+
+```
+gh secret set SMOKE_ACCESS_ID --env staging-smoke
+gh secret set SMOKE_ACCESS_SECRET --env staging-smoke
+gh secret set SMOKE_LOGIN_CODE --env staging-smoke
+gh secret set SMOKE_PASSWORD --env staging-smoke
+gh secret set SMOKE_TOTP_SECRET --env staging-smoke
+```
+
+The app secret is 32 capital letters and digits, without spaces. Keep the account's password and recovery codes in the password manager, and clear the clipboard history.
+
+After the break-glass drill on this admin, or any restore that clears second factors, repeat steps 4 and 6 for the password and the app secret.
+
 ## Tokens
 
 Every token is a custom API token with the narrowest permissions the job needs. Workers and D1 permissions cannot be narrowed below the account (D-092).
 
-| Token             | Used by                                     | Where it is stored                   | Expiry and rotation       |
-| ----------------- | ------------------------------------------- | ------------------------------------ | ------------------------- |
-| Staging deploy    | the staging deploy job, from `main` only    | GitHub Environment `staging` only    | 90 days (D-104)           |
-| Production deploy | the production deploy job, after approval   | GitHub Environment `production` only | 90 days; created in T0.8f |
-| Operator run      | one operator command (`bootstrap-admin.md`) | nowhere: pasted once, hidden         | revoked after the run     |
+| Token             | Used by                                     | Where it is stored                      | Expiry and rotation       |
+| ----------------- | ------------------------------------------- | --------------------------------------- | ------------------------- |
+| Staging deploy    | the staging deploy job, from `main` only    | GitHub Environment `staging` only       | 90 days (D-104)           |
+| Production deploy | the production deploy job, after approval   | GitHub Environment `production` only    | 90 days; created in T0.8f |
+| CI's Access token | the `staging-smoke` job, from `main` only   | GitHub Environment `staging-smoke` only | one year at most (D-104)  |
+| Operator run      | one operator command (`bootstrap-admin.md`) | nowhere: pasted once, hidden            | revoked after the run     |
 
 - **Permissions** (D-105): start with Workers Scripts Edit and D1 Edit, on this account only. Add one permission at a time, only when a run fails for its lack, and record it here with the failing message (names only). Never added: User Details, Memberships, R2 Storage Edit, or any zone permission. The permissions in use are recorded here after the first staging runs.
 - **Scope:** Cloudflare secrets (the token and the account ID) exist only as environment secrets, never at repository or organisation level, where a workflow dispatched from any branch could read them. Only steps that run wrangler receive them (D-105).

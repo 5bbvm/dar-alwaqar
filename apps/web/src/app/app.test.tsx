@@ -106,6 +106,8 @@ function setup({
     notices: vi.fn(async () => offline<never>()),
     noticesSeen: vi.fn(async () => offline<never>()),
     peerReset: vi.fn(async () => offline<never>()),
+    latestBackup: vi.fn(async () => offline<never>()),
+    downloadBackup: vi.fn(async () => offline<never>()),
   } satisfies Api;
   const env = {
     replace: vi.fn(),

@@ -4,6 +4,7 @@ import { createApp } from '../../app.ts';
 import { createFixture, sharedDb, TEST_ACCOUNTS } from '../../testing/accounts-fixture.workerd.ts';
 import { recordingDatabase, seedSession, send } from '../../testing/harness.ts';
 import { testModule } from '../../testing/test-modules.ts';
+import { UNAVAILABLE_OBJECT_READER } from '../storage/object-store.ts';
 import {
   clearedSessionCookie,
   isSessionToken,
@@ -88,6 +89,7 @@ describe('the access guard', () => {
         db: recorder.db,
         passwordHasher: probe.spy,
         loginIpLimiter: probe.limiter,
+        backups: UNAVAILABLE_OBJECT_READER,
       },
       { logSink: () => {}, extraModules: [testModule] },
     );

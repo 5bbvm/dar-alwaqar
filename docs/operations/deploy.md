@@ -16,15 +16,15 @@ Every job that holds a Cloudflare token follows D-105's rules, and `scripts/depl
 
 It runs after `check` on every push to `main`:
 
-1. `build-staging` builds the web app and the Worker bundle with no secrets. It writes `deploy-manifest.json` and uploads the artifact, which is kept for 7 days.
+1. `build-staging` builds the web app and the bundles of both Workers (the API and the jobs Worker, D-108) with no secrets. It writes `deploy-manifest.json` and uploads the artifact, which is kept for 7 days.
 2. `deploy-staging`, holding the staging token, then:
    1. installs only the pinned wrangler;
    2. checks the artifact against its allowlist;
-   3. reads the target from the checked-out `wrangler.jsonc`;
+   3. reads the targets from the checked-out `wrangler.jsonc` and `wrangler.jobs.jsonc`;
    4. requires Cloudflare Access if staging is reachable;
    5. applies the migrations and counts the breached-password list;
-   6. writes the secrets file, deploys, checks again that Cloudflare Access answers, and removes the file;
-   7. confirms that no top-level `dar-alwaqar-api` Worker exists.
+   6. writes the secrets file, deploys the API, checks again that Cloudflare Access answers, deploys the jobs Worker, and removes the file;
+   7. confirms that no top-level `dar-alwaqar-api` or `dar-alwaqar-jobs` Worker exists.
 
 Staging is reachable (`workers_dev: true`), so the blocklist count and both Access checks are enforced. The checks ask for the page and for one API route, without credentials.
 
@@ -69,7 +69,7 @@ Staging holds synthetic data only (D-067), so this exposes the app, not people.
 3. Actions → `deploy` → Run workflow on `main`. Choose action `deploy`, and type `production`.
 4. `verify` checks the inputs, and that `ci` succeeded on a push to `main` for this exact commit.
 5. Approve the `deploy-production` job when GitHub asks.
-6. The job then checks the artifact, reads the target, checks the migrations and the blocklist (enforced), deploys, and runs the detective check and the smoke check:
+6. The job then checks the artifact, reads the target, checks the migrations and the blocklist (enforced), deploys the API and then the jobs Worker, and runs the detective check and the smoke check:
    - `/api/health` answers 200;
    - a protected route answers 401, or 503 while the service is closed (D-107);
    - the exact security headers are present;
@@ -86,6 +86,8 @@ Actions → `deploy` → Run workflow on `main`. Choose action `rollback`, type 
 - **Never roll back across a change of mode:** after reopening, the previous version is the closed one.
 - **While closed, never re-run an older deploy or rollback run.** It uses its own old commit, which says open. Always start a new run.
 - **After a rollback across a change of the schedules,** compare the Worker's cron triggers in the dashboard with `triggers` in that version's `wrangler.jsonc`. The rollback may leave the newer ones. The log line `job.unknown_schedule` shows such a leftover.
+
+**A rollback moves only the API.** Fix the jobs Worker forward with a new deploy (D-108).
 
 **Going back one version is safe:** migrations are expand/contract, so the previous release works with the current schema. To go further back, first check every migration in between. If any of them contracted the schema, do not roll back: fix forward instead.
 
@@ -136,6 +138,24 @@ These steps run on the account holder's computer, never in CI or an agent's term
    - It refuses if any of the three secrets already exists in that environment. A second run would replace the MFA keys and make every stored TOTP secret and recovery code unusable. To change them, follow `mfa-keys.md`.
    - It stores the entry in the password manager first, then sets each GitHub secret from stdin. It prints names only.
    - If it fails partway, it names the secrets already set. Delete those environment secrets, and that run's password-manager entry (its title carries the run's time), then run it again. Nothing has used them yet, and a leftover entry would hold keys that match nothing.
+
+## The backups bucket
+
+Create it once per environment, **before the first deploy that needs it:** in the dashboard, R2 → Create bucket, with the jurisdiction **European Union**. The names are `dar-alwaqar-staging-backups` and `dar-alwaqar-production-backups`. Then, in the bucket's settings:
+
+1. add a **bucket lock rule** for all objects, with a retention of **35 days**;
+2. add an **object lifecycle rule** for all objects that deletes them after **40 days**.
+
+Never make a bucket public. Then make the key pair (`backup-keys.md`) and commit the public key as `BACKUP_RECIPIENT`.
+
+These log lines need attention:
+
+| Log event                     | What it means                                                                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backup.stale`                | The newest backup is missing or older than 36 hours: look at the jobs Worker's logs. Normal in the first days of a new environment, and while the service is closed |
+| `job.failed`, `backup.export` | That night's backup was not written: no key, an unreadable database, or more than 10 MB                                                                             |
+| `backup.incomplete`           | The backup was written, but a table is not classified, a listed table has other columns, or a value could not be restored. Change `modules/backup/model/format.ts`  |
+| `backup.written` as a warning | The backup passed half of its size limit: plan the next step in D-108                                                                                               |
 
 ## Recovery
 

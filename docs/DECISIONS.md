@@ -1435,7 +1435,9 @@ T0.8c is split. This part covers the export and the weekly download. The importe
 - **`cpu_ms` is 300,** the ceiling of D-077 (**provisional,** measured on staging).
 - **A missing backup is noticed:** a killed run logs nothing, so the API Worker checks every day and logs an error when the newest backup is older than 36 hours.
 
-**Keys.** `BACKUP_RECIPIENT` is the environment's public key, or `unset` until the account holder makes the pair. While it is unset the job fails with an error every night, and a production deploy is refused. Only `platform/crypto/age.ts` may import the library, and only `jobs.ts` may import that file.
+**The secrets scan skips `.wrangler/tmp/` (T2).** Wrangler leaves its temporary bundles there, git-ignored like `dist/`, and the library's own source trips a generic rule. Nothing there is ever committed, and the history and everything else stay scanned.
+
+**Keys.** `age-keygen` makes a post-quantum hybrid pair by default, and that is the kind to use: backups hold children's data, and a stolen file can be kept until old encryption falls. A classic key works too. `BACKUP_RECIPIENT` is the environment's public key, or `unset` until the account holder makes the pair. While it is unset the job fails with an error every night, and a production deploy is refused. Only `platform/crypto/age.ts` may import the library, and only `jobs.ts` may import that file.
 
 **The download (T3, approved: D-040, D-041, D-104 answer 19).** An admin with a second factor and a password entered in the last five minutes downloads the newest backup. The request names the backup the screen showed, and the API can only list and read the bucket.
 

@@ -1,6 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import type { AdminList, CurrentUser, SecurityNotice } from '../../platform/api/client.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  AdminList,
+  CurrentUser,
+  LatestBackup,
+  SecurityNotice,
+} from '../../platform/api/client.ts';
 import { formatDateTime, isolate } from '../../platform/i18n/format.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { RouterProvider } from '../../platform/router/react.tsx';
@@ -33,6 +38,14 @@ const ADMINS: AdminList = {
 const AT = Date.UTC(2026, 11, 11, 6, 14);
 const notice = (id: number, rest: Partial<SecurityNotice> & Pick<SecurityNotice, 'action'>) =>
   ({ id, actorId: null, subjectId: SELF, occurredAt: AT, details: {}, ...rest }) as SecurityNotice;
+const BACKUP: LatestBackup = {
+  latest: {
+    key: 'exports/v1/2026-12-11T00-00-09Z-0a1b2c3d.age',
+    takenAt: AT,
+    sizeBytes: 1_250_000,
+  },
+  stale: false,
+};
 const RESET = notice(1, { action: 'mfa.reset_by_peer', actorId: PEER, subjectId: OTHER });
 const FAILURES = notice(2, {
   action: 'account.failure_pattern',
@@ -43,6 +56,7 @@ function setup(path: string, prepare?: (api: ReturnType<typeof fakeApi>) => void
   const api = fakeApi();
   api.admins.mockResolvedValue(ok(ADMINS));
   api.notices.mockResolvedValue(ok({ notices: [], more: false }));
+  api.latestBackup.mockResolvedValue(ok(BACKUP));
   prepare?.(api);
   const history = createMemoryHistory(path);
   render(
@@ -120,6 +134,14 @@ describe('describing a notice (design 4.6)', () => {
     [
       notice(1, { action: 'mfa.break_glass', details: { origin: 'maintenance' } }),
       strings.admin.noticeTitles['mfa.break_glass'],
+      null,
+    ],
+    [
+      notice(1, {
+        action: 'backup.downloaded',
+        details: { takenAt: AT, bytes: 5, sha256: 'ab'.repeat(32) },
+      }),
+      strings.admin.noticeTitles['backup.downloaded'],
       null,
     ],
     [
@@ -426,5 +448,107 @@ describe('admin account security (design 4.7)', () => {
     await click(button(strings.admin.resetConfirm));
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(screen.getByText(strings.errors.offline)).toBeTruthy();
+  });
+});
+
+describe('the backups (T0.8c)', () => {
+  const FILE = new Blob(['ciphertext']);
+  const saved: { href: string; name: string }[] = [];
+  const NAME = '2026-12-11T00-00-09Z-0a1b2c3d.age';
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    saved.length = 0;
+  });
+
+  async function openDownload() {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:synthetic');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push({ href: this.href, name: this.download });
+    });
+    const context = setup('/settings');
+    await click(await screen.findByRole('button', { name: strings.admin.backupDownload }));
+    const dialog = await screen.findByRole('dialog', { name: strings.admin.backupDownload });
+    return { ...context, dialog };
+  }
+  const start = (dialog: HTMLElement) =>
+    click(within(dialog).getByRole('button', { name: strings.admin.backupDownload }));
+
+  it('shows when the newest backup was made and its size, without a warning', async () => {
+    setup('/settings');
+    expect(await screen.findByText(formatDateTime(new Date(AT)))).toBeTruthy();
+    expect(screen.getByText(strings.admin.backupSize('1.3'))).toBeTruthy();
+    expect(screen.queryByText(strings.admin.backupStale)).toBeNull();
+  });
+
+  it('warns when the newest backup is old, and still offers it', async () => {
+    setup('/settings', (api) => api.latestBackup.mockResolvedValue(ok({ ...BACKUP, stale: true })));
+    expect(await screen.findByText(strings.admin.backupStale)).toBeTruthy();
+    expect(button(strings.admin.backupDownload)).toBeTruthy();
+  });
+
+  it('warns when there is none, and offers nothing', async () => {
+    setup('/settings', (api) =>
+      api.latestBackup.mockResolvedValue(ok({ latest: null, stale: true })),
+    );
+    expect(await screen.findByText(strings.admin.backupNone)).toBeTruthy();
+    expect(screen.getByText(strings.admin.backupStale)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: strings.admin.backupDownload })).toBeNull();
+  });
+
+  it('offers a retry when the read fails', async () => {
+    setup('/settings', (api) => api.latestBackup.mockResolvedValueOnce(offline()));
+    await click(await screen.findByRole('button', { name: strings.errors.retry }));
+    expect(await screen.findByText(formatDateTime(new Date(AT)))).toBeTruthy();
+  });
+
+  it('downloads nothing before the confirmation', async () => {
+    const { api, dialog } = await openDownload();
+    expect(within(dialog).getByText(strings.admin.backupNotified)).toBeTruthy();
+    await click(within(dialog).getByRole('button', { name: strings.shell.cancel }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.downloadBackup).not.toHaveBeenCalled();
+  });
+
+  it('asks for the password, then saves the file under its own name, and again on request', async () => {
+    const { api, dialog } = await openDownload();
+    api.downloadBackup
+      .mockResolvedValueOnce(problem(403, 'reauth_required'))
+      .mockResolvedValueOnce(ok(FILE));
+    await start(dialog);
+    expect(saved).toEqual([]);
+    api.reauth.mockResolvedValueOnce(ok(USER));
+    fireEvent.change(screen.getByLabelText(strings.admin.currentPassword), {
+      target: { value: 'a synthetic password' },
+    });
+    await click(button(strings.admin.continue));
+    expect(api.downloadBackup).toHaveBeenLastCalledWith(BACKUP.latest?.key);
+    expect(screen.getByRole('status').textContent).toBe(strings.admin.backupReady);
+    expect(saved).toEqual([{ href: 'blob:synthetic', name: NAME }]);
+    await click(button(strings.admin.backupSave));
+    expect(saved).toHaveLength(2);
+    expect(api.downloadBackup).toHaveBeenCalledTimes(2);
+    await click(button(strings.admin.done));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps the sheet open, and saves nothing, when the transfer breaks off', async () => {
+    const { api, dialog } = await openDownload();
+    api.downloadBackup.mockResolvedValueOnce(offline());
+    await start(dialog);
+    expect(screen.getByText(strings.errors.offline)).toBeTruthy();
+    expect(saved).toEqual([]);
+  });
+
+  it('says so and reads again when the file is gone', async () => {
+    const { api, dialog } = await openDownload();
+    api.downloadBackup.mockResolvedValueOnce(problem(404, 'not_found'));
+    await start(dialog);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(strings.admin.backupGone)).toBeTruthy();
+    expect(api.latestBackup).toHaveBeenCalledTimes(2);
   });
 });

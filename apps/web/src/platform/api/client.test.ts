@@ -205,6 +205,8 @@ describe('the admin security calls (T0.7b)', () => {
     ['notices', 'GET', '/api/admin/notices', undefined],
     ['noticesSeen', 'POST', '/api/admin/notices/seen', { upToId: 7 }],
     ['peerReset', 'POST', '/api/admin/mfa/reset', { personId: 'b'.repeat(32) }],
+    ['latestBackup', 'GET', '/api/admin/backups/latest', undefined],
+    ['downloadBackup', 'POST', '/api/admin/backups/download', { key: 'a key' }],
   ] as const)(
     '%s sends %s %s, uncached, and a 401 ends the session',
     async (name, method, path, sent) => {
@@ -221,6 +223,23 @@ describe('the admin security calls (T0.7b)', () => {
       expect(text === '' ? undefined : JSON.parse(text)).toEqual(sent);
     },
   );
+
+  it('returns a backup as the bytes sent, and a transfer that breaks off as a failure', async () => {
+    const bytes = new Uint8Array([0, 255, 10]);
+    const whole = await setup(new Response(bytes)).api.downloadBackup('k');
+    if (!whole.ok) throw new Error('not downloaded');
+    expect(new Uint8Array(await whole.data.arrayBuffer())).toEqual(bytes);
+    const broken = new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes);
+        controller.error(new Error('the connection broke'));
+      },
+    });
+    expect(await setup(new Response(broken)).api.downloadBackup('k')).toEqual({
+      ok: false,
+      failure: { kind: 'network' },
+    });
+  });
 
   it('returns the reset answer as sent', async () => {
     const reset = { enrolmentCode: 'ABCDE-FGHJK-MNPQR-STVWX-YZ1234', expiresAt: 1 };

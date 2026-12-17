@@ -32,6 +32,8 @@ const GOOD: ArtifactEntry[] = [
   { path: 'dist/assets/app.js', kind: 'file' },
   { path: 'dist/index.html', kind: 'file' },
   { path: 'index.js', kind: 'file' },
+  { path: 'jobs', kind: 'directory' },
+  { path: 'jobs/index.js', kind: 'file' },
   { path: WASM, kind: 'file' },
 ];
 
@@ -99,6 +101,16 @@ describe('artifactProblems', () => {
       'exactly one .wasm module, found 2',
     ],
     ['no wasm', GOOD.filter((entry) => entry.path !== WASM), 'found 0'],
+    [
+      'no jobs bundle',
+      GOOD.filter((entry) => entry.path !== 'jobs/index.js'),
+      'jobs/index.js is missing',
+    ],
+    [
+      'another file beside the jobs bundle',
+      [...GOOD, { path: 'jobs/other.js', kind: 'file' }],
+      'unexpected file jobs/other.js',
+    ],
     ['no bundle', GOOD.filter((entry) => entry.path !== 'index.js'), 'index.js is missing'],
     ['no manifest', GOOD.filter((entry) => entry.path !== 'deploy-manifest.json'), 'is missing'],
     [

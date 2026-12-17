@@ -33,7 +33,7 @@ export type Loaded<T> =
  * One read, re-runnable. A later run wins: an answer that arrives after a newer request started is
  * dropped, so a slow first read never overwrites a fresh one.
  */
-function useRead<T>(read: () => Promise<ApiResult<T>>) {
+export function useRead<T>(read: () => Promise<ApiResult<T>>) {
   const [state, setState] = useState<Loaded<T>>({ status: 'loading' });
   const latest = useRef(0);
   const reload = useCallback(async (): Promise<void> => {

@@ -13,17 +13,18 @@ import { loadDatabase } from './platform/db/binding.ts';
 import { type CronEvent, createJobRunner } from './platform/jobs/runner.ts';
 import { createLogger } from './platform/observability/logger.ts';
 import { loadRateLimiter } from './platform/ratelimit/binding.ts';
-import { loadObjectStore } from './platform/storage/binding.ts';
+import { loadObjectReader, loadObjectStore } from './platform/storage/binding.ts';
 
 const logger = createLogger({ minLevel: 'info' });
 const config = loadConfig(env, logger);
 const db = loadDatabase(env, logger);
 const loginIpLimiter = loadRateLimiter(env, 'LOGIN_IP_LIMITER', logger);
 const ledger = loadObjectStore(env, 'ERASURE_LEDGER', logger);
+const backups = loadObjectReader(env, 'BACKUPS', logger);
 // The module is precompiled by the platform: Workers refuses to compile wasm from bytes at runtime.
 const passwordHasher = createPasswordHasher(() => new Argon2(new WebAssembly.Instance(wasm)));
 
-const deps = { config, db, passwordHasher, loginIpLimiter };
+const deps = { config, db, passwordHasher, loginIpLimiter, backups };
 const runJobs = createJobRunner(createJobs(deps, ledger), { serviceMode: config.serviceMode });
 
 export default {

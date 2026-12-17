@@ -161,8 +161,12 @@ jobs:
         working-directory: apps/api
         run: pnpm exec wrangler deploy --dry-run --env staging --outdir "$RUNNER_TEMP/bundle"
 
+      - name: Bundle the jobs Worker for staging (dry run, uploads nothing)
+        working-directory: apps/api
+        run: pnpm exec wrangler deploy --dry-run -c wrangler.jobs.jsonc --env staging --outdir "$RUNNER_TEMP/jobs-bundle"
+
       - name: Assemble the deploy artifact and its manifest
-        run: node scripts/deploy/prepare.ts staging "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/artifact"
+        run: node scripts/deploy/prepare.ts staging "$RUNNER_TEMP/bundle" "$RUNNER_TEMP/jobs-bundle" "$RUNNER_TEMP/artifact"
 
       - name: Upload the deploy artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -189,6 +193,7 @@ jobs:
     env:
       WRANGLER: ${{ github.workspace }}/tools/deploy/node_modules/.bin/wrangler
       CONFIG: ${{ github.workspace }}/apps/api/wrangler.jsonc
+      JOBS_CONFIG: ${{ github.workspace }}/apps/api/wrangler.jobs.jsonc
       WRANGLER_SEND_METRICS: "false"
     steps:
       - name: Check out
@@ -268,6 +273,16 @@ jobs:
         if: always()
         run: node scripts/deploy/access-check.ts staging
 
+      # After the API, so a failure here never keeps the API from closing (D-108).
+      - name: Deploy the jobs Worker
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" deploy "$RUNNER_TEMP/artifact/jobs/index.js" --no-bundle --message "$GITHUB_SHA" -c "$JOBS_CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env staging
+
       - name: Remove the secrets file
         if: always()
         run: rm -f "$RUNNER_TEMP/secrets.json"
@@ -283,11 +298,15 @@ jobs:
           set +e
           "$WRANGLER" deployments list --name dar-alwaqar-api --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" > "$RUNNER_TEMP/top-level.out" 2>&1
           echo "$?" > "$RUNNER_TEMP/top-level.code"
+          "$WRANGLER" deployments list --name dar-alwaqar-jobs --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" > "$RUNNER_TEMP/top-level-jobs.out" 2>&1
+          echo "$?" > "$RUNNER_TEMP/top-level-jobs.code"
           exit 0
 
       - name: Confirm no top-level Worker exists (D-093)
         if: always()
-        run: node scripts/deploy/remote-check.ts top-level "$RUNNER_TEMP/top-level.out" "$RUNNER_TEMP/top-level.code"
+        run: |
+          node scripts/deploy/remote-check.ts top-level "$RUNNER_TEMP/top-level.out" "$RUNNER_TEMP/top-level.code"
+          node scripts/deploy/remote-check.ts top-level "$RUNNER_TEMP/top-level-jobs.out" "$RUNNER_TEMP/top-level-jobs.code"
 
   # Checks the live staging through Cloudflare Access as the synthetic CI admin (D-104, D-106). It
   # installs no package and holds no Cloudflare or Worker secret. workflow-policy.ts fixes the job.

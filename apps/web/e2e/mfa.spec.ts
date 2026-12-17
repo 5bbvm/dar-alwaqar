@@ -3,6 +3,7 @@
 // state the last left: two admin personas, each with one context, page and authenticator for the
 // whole run, so the passkey made in flow 1 serves flow 2. Every new screen is audited with axe at
 // 360 and 1280 px (so these contexts bypass the CSP; csp.spec.ts runs an admin under it).
+import { readFileSync } from 'node:fs';
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
 import { account } from './support/accounts.ts';
@@ -239,7 +240,45 @@ test.describe
       await expect(notice(b.page, strings.admin.enrolmentCodeUsed)).toBeVisible();
     });
 
-    test('7. a step that died returns to the login form with its own notice', async () => {
+    test('7. the backup: downloaded after the password, as a file, and every admin is told', async () => {
+      const { page } = a;
+      await page.goto('/settings');
+      const section = page.getByRole('region', { name: strings.admin.backupsTitle });
+      await expect(section.getByText(strings.admin.backupLatest)).toBeVisible();
+      await expect(section.getByText(strings.admin.backupStale)).toHaveCount(0);
+      await audit(page, 'backups');
+      await section.getByRole('button', { name: strings.admin.backupDownload }).click();
+      const sheet = page.getByRole('dialog', { name: strings.admin.backupDownload });
+      await expect(sheet).toBeVisible();
+      await audit(page, 'backup confirmation');
+      const saving = page.waitForEvent('download');
+      await sheet.getByRole('button', { name: strings.admin.backupDownload }).click();
+      const file = await saving;
+      expect(file.suggestedFilename()).toMatch(/^\d{4}-\d{2}-\d{2}T[\d-]{8}Z-[0-9a-f]{8}\.age$/);
+      // Made by the real jobs Worker for this run: only ciphertext, behind the format's own header.
+      const bytes = readFileSync(await file.path());
+      expect(bytes.subarray(0, 22).toString()).toBe('age-encryption.org/v1\n');
+      expect(bytes.length).toBeGreaterThan(1_000);
+      expect(bytes.includes(NAME_A)).toBe(false);
+      await expect(sheet.getByText(strings.admin.backupReady)).toBeVisible();
+      await audit(page, 'backup ready');
+      await sheet.getByRole('button', { name: strings.admin.done }).click();
+      // No cache of the service worker or the page kept it.
+      const cached = await page.evaluate(async () => {
+        const keys = await Promise.all(
+          (await caches.keys()).map(async (name) => (await caches.open(name)).keys()),
+        );
+        return keys.flat().map((request) => new URL(request.url).pathname);
+      });
+      expect(cached.filter((path) => path.startsWith('/api/'))).toEqual([]);
+
+      await b.page.reload();
+      await openNotices(b.page);
+      const told = notice(b.page, strings.admin.noticeTitles['backup.downloaded']);
+      await expect(told.getByText(strings.admin.noticeAccount(isolate(NAME_A)))).toBeVisible();
+    });
+
+    test('8. a step that died returns to the login form with its own notice', async () => {
       const { page, context } = a;
       await signOutThroughSheet(page);
       await submitLogin(page, a.key, a.password);

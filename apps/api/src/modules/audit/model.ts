@@ -1,5 +1,5 @@
 // The audit module's schemas (D-087): the registry of actions, each with the one subject type it is
-// about and a strict schema for `details`. Details are built ONLY from the six builders below, so a
+// about and a strict schema for `details`. Details are built ONLY from the builders below, so a
 // free-text field cannot be added by accident: IDs, enums, machine names, integers, booleans and
 // timestamps only.
 // A new action is registered by the ticket that adds its emitter.
@@ -20,7 +20,7 @@ export const ID_PATTERN = /^[0-9a-f]{32}$/;
 /** A machine name (an erasure participant): lowercase letters, digits and hyphens, never free text. */
 export const NAME_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 
-/** The six builders. There is deliberately no free-text builder (D-087). */
+/** The builders (D-087; `sha256` is D-108's). There is deliberately no free-text builder (D-087). */
 export const detail = {
   /** A list of machine names: a closed character set (NAME_PATTERN), not a closed list. */
   nameList: () => built(z.array(z.string().regex(NAME_PATTERN)).max(16)),
@@ -31,6 +31,8 @@ export const detail = {
     built(z.array(z.enum(values)).max(16)),
   int: () => built(z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)),
   bool: () => built(z.boolean()),
+  /** A SHA-256, in lowercase hex. */
+  sha256: () => built(z.string().regex(/^[0-9a-f]{64}$/)),
   /** An epoch-millisecond timestamp. */
   time: () => built(z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)),
 } as const;
@@ -125,6 +127,12 @@ export const AUDIT_ACTIONS = {
       windowFailures: detail.int(),
       windowStartedAt: detail.time(),
     }),
+  },
+  /** An admin started the download of a backup (D-108): about the admin themself. */
+  'backup.downloaded': {
+    subjectType: 'person',
+    notice: true,
+    details: details({ takenAt: detail.time(), bytes: detail.int(), sha256: detail.sha256() }),
   },
   'person.deleted': { subjectType: 'person', notice: false, details: erasureDetails },
 } as const satisfies Record<

@@ -8,6 +8,7 @@ import {
   PASSWORD,
   TEST_ACCOUNTS,
 } from '../../../testing/accounts-fixture.workerd.ts';
+import { NO_DB_DEPS } from '../../../testing/deps.ts';
 import { createAccountsContext } from './context.ts';
 import { chargeAttempt, remainingDelay } from './throttle.ts';
 
@@ -90,6 +91,7 @@ describe('login throttle', () => {
         db: fx.db,
         passwordHasher: fx.spy,
         loginIpLimiter: fx.limiter,
+        backups: NO_DB_DEPS.backups,
       },
       TEST_ACCOUNTS,
     );
@@ -206,6 +208,7 @@ describe('chargeAttempt and remainingDelay', () => {
         db: fx.db,
         passwordHasher: fx.spy,
         loginIpLimiter: fx.limiter,
+        backups: NO_DB_DEPS.backups,
       },
       TEST_ACCOUNTS,
     );

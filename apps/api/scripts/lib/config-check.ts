@@ -1,8 +1,10 @@
 // Checks each Wrangler environment's resolved configuration (D-058, D-060, D-033): its vars pass
 // the runtime schema, the settings that do not inherit are present in every environment, and the
 // environments sharing one account never collide (D-092, D-093).
+
+import { parseJobsConfig } from '../../src/platform/config/jobs-schema.ts';
 import { ConfigError, parseVars, REQUIRED_SECRETS } from '../../src/platform/config/schema.ts';
-import { SCHEDULES } from '../../src/platform/jobs/schedules.ts';
+import { JOBS_WORKER_SCHEDULES, SCHEDULES } from '../../src/platform/jobs/schedules.ts';
 
 /** D-077: the absolute ceiling for `limits.cpu_ms`. */
 export const CPU_MS_MAX = 300;
@@ -144,17 +146,27 @@ export interface R2Entry {
   readonly jurisdiction?: string | undefined;
 }
 
-/** The erasure ledger's bucket (D-107): present everywhere, and in the EU wherever it is real. */
+/** The API's buckets: the erasure ledger (D-107) and the backups it serves (D-108). */
+export const API_BUCKETS = ['ERASURE_LEDGER', 'BACKUPS'] as const;
+
+/** Exactly these buckets: present everywhere, and in the EU wherever they are real. */
 export function r2Check(
   entries: readonly R2Entry[] | undefined,
   env: string | undefined,
+  expected: readonly string[] = API_BUCKETS,
 ): string[] {
-  const ledger = (entries ?? []).find((entry) => entry.binding === 'ERASURE_LEDGER');
-  if (!ledger?.bucket_name) return ['the ERASURE_LEDGER bucket is missing (D-107)'];
-  if (env !== undefined && ledger.jurisdiction !== 'eu') {
-    return [`ERASURE_LEDGER.jurisdiction in ${env} must be "eu" (D-068)`];
+  const problems: string[] = [];
+  for (const binding of expected) {
+    const entry = entries?.find((candidate) => candidate.binding === binding);
+    if (!entry?.bucket_name) problems.push(`the ${binding} bucket is missing (D-107, D-108)`);
+    else if (env !== undefined && entry.jurisdiction !== 'eu') {
+      problems.push(`${binding}.jurisdiction in ${env} must be "eu" (D-068)`);
+    }
   }
-  return [];
+  for (const { binding } of entries ?? []) {
+    if (!expected.includes(binding)) problems.push(`the bucket ${binding} is not expected`);
+  }
+  return problems;
 }
 
 /** The parts of a resolved environment the cross-environment rules read. */
@@ -164,6 +176,64 @@ export interface DeployedEnvironment extends ResolvedWorkerConfig {
   readonly preview_urls?: boolean | undefined;
   readonly d1_databases?: readonly D1Entry[] | undefined;
   readonly r2_buckets?: readonly R2Entry[] | undefined;
+}
+
+/** The parts of the jobs Worker's resolved configuration its check reads (D-108). */
+export interface JobsWorkerConfig extends DeployedEnvironment {
+  readonly compatibility_date?: string | undefined;
+  readonly routes?: readonly unknown[] | undefined;
+  readonly assets?: unknown;
+}
+
+/**
+ * The jobs Worker against the API's configuration of the same environment: the same mode, database and
+ * backups bucket, its own name and schedule, nothing that reaches it, and no other binding or secret.
+ */
+export function jobsWorkerProblems(
+  jobs: JobsWorkerConfig,
+  api: JobsWorkerConfig,
+  env: string | undefined,
+): string[] {
+  const problems: string[] = [];
+  try {
+    parseJobsConfig(jobs.vars);
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    problems.push(`vars: ${error.message}`);
+  }
+  for (const key of ['ENVIRONMENT', 'SERVICE_MODE']) {
+    if (jobs.vars[key] !== api.vars[key]) problems.push(`vars.${key} must be the API's (D-108)`);
+  }
+  if (jobs.compatibility_date !== api.compatibility_date) {
+    problems.push("compatibility_date must be the API's");
+  }
+  if (jobs.workers_dev !== false) problems.push('workers_dev must be false');
+  if (jobs.preview_urls !== false) problems.push('preview_urls must be false');
+  if ((jobs.routes ?? []).length > 0) problems.push('routes must be empty');
+  if (jobs.assets !== undefined) problems.push('assets are not allowed');
+  if ((jobs.secrets?.required ?? []).length > 0) problems.push('it must hold no secret');
+  if ((jobs.ratelimits ?? []).length > 0) problems.push('it must hold no rate limit');
+  if (jobs.send_metrics !== false) problems.push('send_metrics must be false');
+  const cpuMs = jobs.limits?.cpu_ms;
+  if (cpuMs === undefined || cpuMs > CPU_MS_MAX) {
+    problems.push(`limits.cpu_ms must be set, up to ${CPU_MS_MAX} (D-077)`);
+  }
+  if ((jobs.triggers?.crons ?? []).join('|') !== JOBS_WORKER_SCHEDULES.join('|')) {
+    problems.push('triggers.crons must be exactly the nightly export (D-108)');
+  }
+  if (jobs.observability?.enabled !== true) problems.push('observability.enabled must be true');
+  if (jobs.observability?.logs?.invocation_logs !== false) {
+    problems.push('observability.logs.invocation_logs must be false (D-060)');
+  }
+  problems.push(...d1Check(jobs.d1_databases, env), ...r2Check(jobs.r2_buckets, env, ['BACKUPS']));
+  if ((jobs.d1_databases ?? []).length !== 1) problems.push('DB must be its only database');
+  const id = (config: JobsWorkerConfig) =>
+    config.d1_databases?.find((entry) => entry.binding === 'DB')?.database_id;
+  const bucket = (config: JobsWorkerConfig) =>
+    config.r2_buckets?.find((entry) => entry.binding === 'BACKUPS')?.bucket_name;
+  if (id(jobs) !== id(api)) problems.push("DB must be the API's database");
+  if (bucket(jobs) !== bucket(api)) problems.push("BACKUPS must be the API's bucket");
+  return problems;
 }
 
 /** Production is served only from its custom domain (D-092). Absent keys fail: no default is assumed. */

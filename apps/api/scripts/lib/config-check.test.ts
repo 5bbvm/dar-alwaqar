@@ -7,6 +7,8 @@ import {
   type DeployedEnvironment,
   d1Check,
   EXPECTED_ASSETS,
+  type JobsWorkerConfig,
+  jobsWorkerProblems,
   LOCAL_D1_ID,
   productionExposureProblems,
   type ResolvedWorkerConfig,
@@ -274,16 +276,35 @@ describe('crossEnvironmentProblems (D-092, D-093)', () => {
   });
 });
 
-describe('r2Check (D-107)', () => {
-  const bucket = { binding: 'ERASURE_LEDGER', bucket_name: 'x-ledger' };
+describe('r2Check (D-107, D-108)', () => {
+  const ledger = { binding: 'ERASURE_LEDGER', bucket_name: 'x-ledger' };
+  const backups = { binding: 'BACKUPS', bucket_name: 'x-backups' };
+  const eu = { jurisdiction: 'eu' };
 
-  it('wants the ledger everywhere, and in the EU wherever it is real', () => {
-    expect(r2Check([bucket], undefined)).toEqual([]);
-    expect(r2Check([{ ...bucket, jurisdiction: 'eu' }], 'staging')).toEqual([]);
-    expect(r2Check([bucket], 'staging')).toEqual([
+  it('wants both buckets everywhere, and in the EU wherever they are real', () => {
+    expect(r2Check([ledger, backups], undefined)).toEqual([]);
+    expect(
+      r2Check(
+        [
+          { ...ledger, ...eu },
+          { ...backups, ...eu },
+        ],
+        'staging',
+      ),
+    ).toEqual([]);
+    expect(r2Check([ledger, { ...backups, ...eu }], 'staging')).toEqual([
       'ERASURE_LEDGER.jurisdiction in staging must be "eu" (D-068)',
     ]);
-    expect(r2Check(undefined, 'staging')).toEqual(['the ERASURE_LEDGER bucket is missing (D-107)']);
+    expect(r2Check(undefined, 'staging')).toEqual([
+      'the ERASURE_LEDGER bucket is missing (D-107, D-108)',
+      'the BACKUPS bucket is missing (D-107, D-108)',
+    ]);
+  });
+
+  it('refuses a bucket it does not know', () => {
+    expect(r2Check([ledger, backups, { binding: 'X', bucket_name: 'x' }], undefined)).toEqual([
+      'the bucket X is not expected',
+    ]);
   });
 });
 
@@ -318,5 +339,75 @@ describe('assetsProblems (D-100)', () => {
     for (const run_worker_first of [undefined, true, false, [], ['/*'], ['/api/*', '/x']]) {
       expect(assetsProblems({ ...EXPECTED_ASSETS, run_worker_first })).toEqual([rule]);
     }
+  });
+});
+
+describe('jobsWorkerProblems', () => {
+  const bucket = { bucket_name: 'b-backups', jurisdiction: 'eu' };
+  const database = {
+    binding: 'DB',
+    database_name: 'd',
+    database_id: '11111111-1111-4111-8111-111111111111',
+    migrations_dir: 'migrations',
+    jurisdiction: 'eu',
+  };
+  const api = {
+    ...valid,
+    compatibility_date: '2026-11-27',
+    d1_databases: [database],
+    r2_buckets: [{ binding: 'BACKUPS', ...bucket }],
+  };
+  const jobs: JobsWorkerConfig = {
+    vars: { ENVIRONMENT: 'staging', SERVICE_MODE: 'open', BACKUP_RECIPIENT: 'unset' },
+    compatibility_date: '2026-11-27',
+    workers_dev: false,
+    preview_urls: false,
+    routes: [],
+    send_metrics: false,
+    limits: { cpu_ms: 300 },
+    triggers: { crons: ['0 0 * * *'] },
+    observability: { enabled: true, logs: { invocation_logs: false } },
+    d1_databases: [database],
+    r2_buckets: [{ binding: 'BACKUPS', ...bucket }],
+  };
+  const problems = (change: Partial<JobsWorkerConfig>) =>
+    jobsWorkerProblems({ ...jobs, ...change }, api, 'staging');
+
+  it('accepts the expected configuration', () => {
+    expect(problems({})).toEqual([]);
+  });
+
+  it.each<[string, Partial<JobsWorkerConfig>, string]>([
+    ['a closed API', { vars: { ...jobs.vars, SERVICE_MODE: 'closed' } }, 'vars.SERVICE_MODE'],
+    ['another environment', { vars: { ...jobs.vars, ENVIRONMENT: 'production' } }, 'ENVIRONMENT'],
+    ['an invalid key', { vars: { ...jobs.vars, BACKUP_RECIPIENT: 'S3CRET' } }, 'BACKUP_RECIPIENT'],
+    ['another date', { compatibility_date: '2026-01-01' }, 'compatibility_date'],
+    ['workers.dev', { workers_dev: true }, 'workers_dev'],
+    ['preview URLs', { preview_urls: undefined }, 'preview_urls'],
+    ['a route', { routes: ['x.example/*'] }, 'routes'],
+    ['assets', { assets: { directory: 'x' } }, 'assets'],
+    ['a secret', { secrets: { required: ['MFA_TOTP_KEYS'] } }, 'secret'],
+    ['a rate limit', { ratelimits: valid.ratelimits }, 'rate limit'],
+    ['telemetry', { send_metrics: undefined }, 'send_metrics'],
+    ['too much CPU', { limits: { cpu_ms: CPU_MS_MAX + 1 } }, 'cpu_ms'],
+    ['no CPU limit', { limits: undefined }, 'cpu_ms'],
+    ['another schedule', { triggers: { crons: ['30 0 * * *'] } }, 'triggers.crons'],
+    ['no logs', { observability: undefined }, 'observability.enabled'],
+    ['the ledger', { r2_buckets: [{ binding: 'ERASURE_LEDGER', ...bucket }] }, 'ERASURE_LEDGER'],
+    [
+      'another bucket',
+      { r2_buckets: [{ binding: 'BACKUPS', bucket_name: 'other', jurisdiction: 'eu' }] },
+      "BACKUPS must be the API's",
+    ],
+    [
+      'another database',
+      { d1_databases: [{ ...database, database_id: '22222222-2222-4222-8222-222222222222' }] },
+      "DB must be the API's",
+    ],
+    ['a second database', { d1_databases: [database, { binding: 'X' }] }, 'its only database'],
+  ])('refuses %s', (_, change, message) => {
+    const found = problems(change).join('\n');
+    expect(found).toContain(message);
+    expect(found).not.toContain('S3CRET');
   });
 });

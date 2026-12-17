@@ -12,7 +12,7 @@ This document describes **how** an erasure reaches every copy of a person's data
 | Copy                     | How long it holds the data  | What to do                                                                                                                     |
 | ------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | D1 Time Travel           | 30 days                     | Nothing: it expires. A restore inside this window brings the person back, so re-apply erasures (below).                        |
-| Nightly export (R2)      | The bucket lock period      | Nothing: it expires with the lock. The export is age-encrypted (D-028).                                                        |
+| Nightly export (R2)      | 40 days                     | Nothing: the bucket deletes it. It is locked for 35 days and encrypted (D-108).                                                |
 | Weekly off-platform copy | Until the holder deletes it | The holder deletes copies older than the retention period set by the data-protection gate. Record the deletion date, no names. |
 
 ## The erasure ledger
@@ -48,11 +48,11 @@ Only the Cloudflare account holder does this, in their own terminal, never in CI
 
 A restore brings erased people back. The service stays closed until they are erased again.
 
-**1. Close the service.** Set `SERVICE_MODE` to `closed` for that environment in `wrangler.jsonc`, run `pnpm generate`, merge, and deploy (`deploy.md`). Check that the app shows the closed screen.
+**1. Close the service.** Set `SERVICE_MODE` to `closed` for that environment in **both** `wrangler.jsonc` and `wrangler.jobs.jsonc` (`pnpm contract` refuses a difference), run `pnpm generate`, merge, and deploy (`deploy.md`). Check that the **whole run is green** and that the app shows the closed screen. Restore nothing before that: an open jobs Worker would copy the erased people into a backup that stays locked for 35 days.
 
 From now until step 9, **merge nothing else:** a merge to `main` would deploy staging again.
 
-> If a deploy is impossible, close it in the dashboard: remove the Worker's route **and** its cron triggers. Removing only the route would let the jobs run on the restored copy. On staging, remove only the cron triggers and keep the address: it is behind Access and holds synthetic data, and `data.yml` needs it to answer.
+> If a deploy is impossible, close it in the dashboard: remove the API Worker's route **and** the cron triggers of **both** Workers (`dar-alwaqar-api-<env>` and `dar-alwaqar-jobs-<env>`). Removing only the route would let the jobs run on the restored copy. On staging, remove only the cron triggers and keep the address: it is behind Access and holds synthetic data, and `data.yml` needs it to answer.
 
 **2. If the database still answers, run `erasures:reconcile --remote <env>` once before restoring.** It records erasures of the last minutes that the ledger does not have yet. Here, a small number of missing entries is normal.
 
@@ -64,7 +64,7 @@ SELECT id, status, erased_at FROM people WHERE status <> 'active';
 
 **3. Restore the database.** Use the runbook for the kind of copy (T0.8c).
 
-**4. Bring the copy up to date:** `data.yml` → `migrate`. If you closed from the dashboard, then deploy with `SERVICE_MODE` closed, **before any other change**. Check that the app answers closed and that the cron triggers are back.
+**4. Bring the copy up to date:** `data.yml` → `migrate`. If you closed from the dashboard, then deploy with `SERVICE_MODE` closed in both files, **before any other change**. Check that the app answers closed and that the cron triggers of both Workers are back.
 
 **5. Run `erasures:reconcile --remote <env>`.** It first compares and shows four numbers, and erases nothing:
 
@@ -87,7 +87,7 @@ Then type the number of people to erase again. An empty ledger, missing entries 
 
 **8. Compare once more:** run `erasures:reconcile` again. It must end with "No difference". If nobody was ever erased, the ledger is empty and the command asks its questions again: check that all numbers are zero, and stop by pressing Enter.
 
-**9. Open the service:** `SERVICE_MODE` back to `open`, `pnpm generate`, merge and deploy. In the next ten minutes, check the logs for `erasure.ledger_difference`. If it appears, close the service again and repeat from step 5.
+**9. Open the service:** `SERVICE_MODE` back to `open` in both files, `pnpm generate`, merge and deploy. In the next ten minutes, check the logs for `erasure.ledger_difference`. If it appears, close the service again and repeat from step 5.
 
 Never roll back, and never re-run an older deploy, while the service is closed (`deploy.md`).
 

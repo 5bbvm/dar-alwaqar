@@ -2,6 +2,7 @@
 // the runtime schema, the settings that do not inherit are present in every environment, and the
 // environments sharing one account never collide (D-092, D-093).
 import { ConfigError, parseVars, REQUIRED_SECRETS } from '../../src/platform/config/schema.ts';
+import { SCHEDULES } from '../../src/platform/jobs/schedules.ts';
 
 /** D-077: the absolute ceiling for `limits.cpu_ms`. */
 export const CPU_MS_MAX = 300;
@@ -21,6 +22,7 @@ export interface ResolvedWorkerConfig {
         readonly simple: { readonly limit: number; readonly period: number };
       }[]
     | undefined;
+  readonly triggers?: { readonly crons?: readonly string[] | undefined } | undefined;
   readonly observability?:
     | {
         readonly enabled?: boolean | undefined;
@@ -49,6 +51,10 @@ export function configProblems(config: ResolvedWorkerConfig): string[] {
   const limiter = config.ratelimits?.find((entry) => entry.name === LOGIN_LIMITER_BINDING);
   if (limiter === undefined)
     problems.push(`the ${LOGIN_LIMITER_BINDING} rate limit is missing (S16)`);
+  const crons = [...(config.triggers?.crons ?? [])].sort();
+  if (crons.join('|') !== [...SCHEDULES].sort().join('|')) {
+    problems.push('triggers.crons must be exactly the schedules of the jobs (D-107)');
+  }
   if (config.observability?.enabled !== true) problems.push('observability.enabled must be true');
   if (config.observability?.logs?.invocation_logs !== false) {
     problems.push('observability.logs.invocation_logs must be false (D-060)');

@@ -21,6 +21,7 @@ const valid: ResolvedWorkerConfig = {
   ratelimits: [
     { name: 'LOGIN_IP_LIMITER', namespace_id: '1001', simple: { limit: 60, period: 60 } },
   ],
+  triggers: { crons: ['30 0 * * *'] },
   observability: { enabled: true, logs: { invocation_logs: false } },
 };
 
@@ -39,10 +40,19 @@ describe('configProblems', () => {
       'secrets.required must list MFA_TOTP_KEYS',
       'secrets.required must list MFA_RECOVERY_KEYS',
       'the LOGIN_IP_LIMITER rate limit is missing (S16)',
+      'triggers.crons must be exactly the schedules of the jobs (D-107)',
       'observability.enabled must be true',
       'observability.logs.invocation_logs must be false (D-060)',
     ]);
     expect(problems.join()).not.toContain('S3CRET');
+  });
+
+  it('rejects a missing, an extra and a changed schedule', () => {
+    for (const crons of [[], ['30 0 * * *', '* * * * *'], ['0 0 * * *']]) {
+      expect(configProblems({ ...valid, triggers: { crons } })).toEqual([
+        'triggers.crons must be exactly the schedules of the jobs (D-107)',
+      ]);
+    }
   });
 
   it('rejects a CPU limit above the D-077 ceiling', () => {

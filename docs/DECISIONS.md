@@ -1375,3 +1375,10 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 - **The app** shows its own closed screen and message instead of a connection error.
 - **The smoke checks** ask a protected route and require the checkout's mode: 401 when open, 503 when closed. While staging is closed, its suite skips sign-in, so a drill does not turn `ci` red.
 - **A rollback is refused** while the checkout says closed: an older version could open the service before the erasures are repeated.
+
+**Scheduled jobs (T1, approved plan).** A module builds its job, and `createJobs` in `app.ts` lists them in order of importance.
+
+- **The runner** gives each job its own trace (origin `cron`) and one log line. A thrown error does not stop the next job, and the run then shows as failed in Cloudflare. Running out of CPU time does stop the rest, so the order matters.
+- **While closed,** a job runs only if it sets `runsWhenClosed`, so nothing copies people the restore brought back.
+- **Schedules** live in `platform/jobs/schedules.ts`, in UTC. `pnpm contract` requires exactly these in every environment.
+- **The first job, `accounts.cleanup`,** runs daily at 03:30 in Amman. It removes the idle login-throttle rows and expired sessions that sign-in would, in rounds, at most 50,000 of each a day.

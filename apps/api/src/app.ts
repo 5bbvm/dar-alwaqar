@@ -1,6 +1,7 @@
 // Composition root: platform middleware, then the domain modules (D-062).
 import { OpenAPIHono } from '@hono/zod-openapi';
 import {
+  createAccountsCleanup,
   createAccountsErasure,
   createAccountsModule,
   createSessionResolver,
@@ -25,6 +26,7 @@ import { requestContext } from './platform/http/request-context.ts';
 import { securityHeaders } from './platform/http/security-headers.ts';
 import { serviceMode } from './platform/http/service-mode.ts';
 import type { ApiApp, ApiModule, AppDeps, AppEnv } from './platform/http/types.ts';
+import type { ScheduledJob } from './platform/jobs/job.ts';
 import type { LogSink } from './platform/observability/logger.ts';
 
 /** The registry: a new module is added here, and nowhere else. */
@@ -49,6 +51,14 @@ export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[
 /** The erasure service, wired with every participant. No route calls it yet (ROADMAP). */
 export function createErasure(deps: AppDeps) {
   return createErasureService(deps, erasureParticipants(deps));
+}
+
+/**
+ * The scheduled jobs (D-107), the most important first: the jobs of one schedule share its CPU limit.
+ * A new job is added here, and nowhere else.
+ */
+export function createJobs(deps: AppDeps): readonly ScheduledJob[] {
+  return [createAccountsCleanup(deps)];
 }
 
 export interface AppOptions {

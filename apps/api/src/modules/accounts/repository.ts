@@ -441,19 +441,19 @@ export function createAccountsRepository(db: Database) {
     // ---- End of the role writers ----
 
     /**
-     * Opportunistic cleanup inside a write batch (S9): at most `HOUSEKEEPING_LIMIT` expired sessions
-     * and idle throttle rows. A throttle row with a future delay or an open alert window is never
+     * Opportunistic cleanup inside a write batch (S9), and the daily cleanup job (D-107): at most
+     * `limit` expired sessions and idle throttle rows. A throttle row with a future delay or an open alert window is never
      * removed: its last update is within a day, so it is not idle.
      */
-    housekeeping: (now: number): SqlStatement[] => [
+    housekeeping: (now: number, limit: number = HOUSEKEEPING_LIMIT): SqlStatement[] => [
       sql`DELETE FROM sessions WHERE rowid IN (
             SELECT rowid FROM sessions
-            WHERE absolute_expires_at < ${now} OR idle_expires_at < ${now} LIMIT ${HOUSEKEEPING_LIMIT})`,
+            WHERE absolute_expires_at < ${now} OR idle_expires_at < ${now} LIMIT ${limit})`,
       sql`DELETE FROM login_throttle WHERE rowid IN (
             SELECT rowid FROM login_throttle
             WHERE updated_at < ${now - THROTTLE.decayMs} AND delay_until <= ${now}
               AND (alerted_at IS NULL OR window_started_at < ${now - THROTTLE.windowMs})
-            LIMIT ${HOUSEKEEPING_LIMIT})`,
+            LIMIT ${limit})`,
     ],
   };
 }

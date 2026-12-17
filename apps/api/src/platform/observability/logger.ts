@@ -85,6 +85,22 @@ export type LogEvent =
       readonly personId: string;
       readonly mode: 'anonymise' | 'hard_delete';
       readonly statements: number;
+    }
+  // Scheduled jobs (T0.8d). One line per job and run; a failure carries no error message.
+  | { readonly event: 'job.completed'; readonly job: string; readonly durationMs: number }
+  | { readonly event: 'job.skipped'; readonly job: string; readonly reason: 'closed' }
+  | {
+      readonly event: 'job.failed';
+      readonly job: string;
+      readonly errorName: string;
+      readonly frames: readonly string[];
+    }
+  // The daily cleanup: `complete` is false when it stopped at its limit and rows may be left.
+  | {
+      readonly event: 'accounts.cleaned';
+      readonly sessions: number;
+      readonly throttleRows: number;
+      readonly complete: boolean;
     };
 
 /** Why a login did not succeed. The response to the client is the same for the credential reasons. */
@@ -136,6 +152,10 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'auth.mfa_enrolled': ['personId'],
   'auth.mfa_reset_by_peer': ['actorId', 'personId'],
   'person.erased': ['personId', 'mode', 'statements'],
+  'job.completed': ['job', 'durationMs'],
+  'job.skipped': ['job', 'reason'],
+  'job.failed': ['job', 'errorName', 'frames'],
+  'accounts.cleaned': ['sessions', 'throttleRows', 'complete'],
 };
 
 const LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error'];

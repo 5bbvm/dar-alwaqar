@@ -8,4 +8,11 @@ describe('Worker entry', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: 'ok' });
   });
+
+  it('runs the scheduled jobs (D-107)', async () => {
+    const entry = exports.default as unknown as {
+      scheduled(event: { cron: string }): Promise<void>;
+    };
+    await expect(entry.scheduled({ cron: '30 0 * * *' })).resolves.toBeUndefined();
+  });
 });

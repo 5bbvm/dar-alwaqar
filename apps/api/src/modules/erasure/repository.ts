@@ -80,7 +80,7 @@ export function createErasureRequestRepository(db: Database) {
     read: (id: string): Promise<ErasureRequestRow | null> =>
       db.first(
         sql`SELECT id, kind, person_id AS personId, mode, allow_no_admin AS allowNoAdmin,
-                   allow_empty_ledger AS allowEmptyLedger, allow_missing AS allowMissing,
+                   allow_empty_ledger AS allowEmptyLedger, expected_missing AS expectedMissing,
                    expected_count AS expectedCount, attempts, started_at AS startedAt,
                    progress_at AS progressAt
             FROM erasure_requests WHERE id = ${id}`,

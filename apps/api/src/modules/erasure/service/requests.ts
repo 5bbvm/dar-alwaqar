@@ -155,7 +155,7 @@ function unconfirmed(request: Request<'reconcile'>, counts: Counts): Outcome | n
     request.startedAt === null ? counts.toErase === expected : counts.toErase <= expected;
   if (!matches) return 'count_changed';
   if (counts.entries === 0 && !request.allowEmptyLedger) return 'ledger_empty';
-  if (counts.missing > 0 && !request.allowMissing) return 'missing_from_ledger';
+  if (counts.missing > request.expectedMissing) return 'missing_from_ledger';
   if (counts.noAdminLeft && !request.allowNoAdmin) return 'no_admin_left';
   return null;
 }

@@ -105,7 +105,7 @@ const asRequest = (row: Row | undefined) =>
     personId: row?.['person_id'],
     allowNoAdmin: row?.['allow_no_admin'],
     allowEmptyLedger: row?.['allow_empty_ledger'],
-    allowMissing: row?.['allow_missing'],
+    expectedMissing: row?.['expected_missing'],
     expectedCount: row?.['expected_count'],
     startedAt: row?.['started_at'],
     progressAt: row?.['progress_at'],
@@ -229,7 +229,7 @@ describe('erasures:reconcile', () => {
     expect(asRequest(fx.requests()[1])).toMatchObject({
       expectedCount: 2,
       allowEmptyLedger: false,
-      allowMissing: false,
+      expectedMissing: 0,
       allowNoAdmin: false,
     });
     expect(fx.text()).toContain('People erased again: 2');
@@ -249,7 +249,7 @@ describe('erasures:reconcile', () => {
     expect(await reconcileCommand(fx.deps)).toBe('ok');
     expect(asRequest(fx.requests()[1])).toMatchObject({
       allowEmptyLedger: true,
-      allowMissing: true,
+      expectedMissing: 4,
       allowNoAdmin: true,
     });
   });
@@ -261,8 +261,25 @@ describe('erasures:reconcile', () => {
     expect(fx.text()).toContain('No difference');
   });
 
+  it('never calls it "no difference" when the copy looks wrong or an erasure is weaker', async () => {
+    const cases = [
+      { found: { to_erase: 0, unknown: 3 }, phrase: 'THE COPY IS OLDER' },
+      { found: { to_erase: 0, weaker: 2 }, phrase: '2 ONLY ANONYMISED' },
+    ];
+    for (const { found, phrase } of cases) {
+      const refused = setup(['0', ''], worker(found));
+      expect(await reconcileCommand(refused.deps)).toBe('stopped');
+      expect(refused.text()).not.toContain('No difference');
+      const accepted = setup(['0', phrase], worker(found));
+      expect(await reconcileCommand(accepted.deps)).toBe('ok');
+    }
+    const noAdmin = setup([], worker({ to_erase: 0, no_admin_left: 1 }));
+    expect(await reconcileCommand(noAdmin.deps)).toBe('ok');
+    expect(noAdmin.text()).toContain('No active admin remains');
+  });
+
   it('warns when nobody in the ledger is known, and stops while the service is open', async () => {
-    const other = setup(['x'], worker({ unknown: 3 }));
+    const other = setup(['2', 'x'], worker({ unknown: 3 }));
     await reconcileCommand(other.deps);
     expect(other.text()).toContain('knows nobody in the ledger');
     const open = setup([], () => finished('service_open', 'refused'));

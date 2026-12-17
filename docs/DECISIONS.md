@@ -1405,7 +1405,7 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 - **Every step can be repeated.** A killed run's request is taken again after ten minutes, and refused after five runs in a row without a result.
 - **A copy older than migration 0008** has no table: the job logs it and does nothing until `data.yml` has migrated.
 - **Residual:** a forgotten reconciliation is only logged until alerts exist (T0.8e).
-- **Residual:** if a restore point lies inside a reconciliation of the last hour, that request can go on before the new preview. It then repeats only erasures that are in the ledger and were confirmed.
+- **Residual:** if a restore point lies inside a reconciliation of the last hour, that request can go on before the new preview. It then erases only people in the ledger, no more of them than the number typed, and may add as many missing entries as were accepted then. Those entries no longer show as missing in the new preview.
 - **Residual:** someone the ledger calls deleted but who is only anonymised here cannot be deleted by this tool (D-089). The comparison shows the number.
 - **CPU:** in Node, with an in-memory database, a comparison and 20 erasures took about 16 ms; with 1,000 ledger entries 24 ms, with 5,000 47 ms. The limit is 80 ms. Workers' own figures come from the staging drill.
 

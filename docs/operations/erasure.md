@@ -75,9 +75,9 @@ SELECT id, status, erased_at FROM people WHERE status <> 'active';
 | Erasures missing from the ledger       | Should be zero. Otherwise the ledger lost entries, and others may be missing that nothing shows: investigate |
 | In the ledger but not in this database | People added after the restore point and then erased. If it is everyone, it is the wrong bucket or copy      |
 
-A fifth number, "deleted in the ledger, only anonymised here", should be zero. The tool cannot repair it.
+A fifth number, "deleted in the ledger, only anonymised here", should be zero. The tool cannot repair it, and asks for a phrase. It asks for one too when the database knows nobody in the ledger.
 
-If you kept a list in step 2, everyone on it must now be erased or in the ledger. Otherwise erase them by person ID after step 9.
+If you kept a list in step 2, everyone on it must now be erased or in the ledger. Otherwise erase them by person ID right after step 9, before telling anyone that the service is back. If they are more than five, stop and ask first.
 
 Then type the number of people to erase again. An empty ledger, missing entries and no remaining admin each need a phrase of their own. The app erases 20 people per run, every five minutes.
 

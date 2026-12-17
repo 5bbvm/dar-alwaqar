@@ -14,9 +14,10 @@ CREATE TABLE erasure_requests (
   -- What the operator confirmed with a typed phrase of its own.
   allow_no_admin INTEGER NOT NULL DEFAULT 0 CHECK (allow_no_admin IN (0, 1)),
   allow_empty_ledger INTEGER NOT NULL DEFAULT 0 CHECK (allow_empty_ledger IN (0, 1)),
-  allow_missing INTEGER NOT NULL DEFAULT 0 CHECK (allow_missing IN (0, 1)),
   -- How many people the operator typed that the reconciliation erases.
   expected_count INTEGER CHECK (expected_count IS NULL OR expected_count >= 0),
+  -- How many erasures the operator accepted as missing from the ledger.
+  expected_missing INTEGER NOT NULL DEFAULT 0 CHECK (expected_missing >= 0),
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL CHECK (expires_at > created_at),
   state TEXT NOT NULL,

@@ -40,7 +40,7 @@ export interface NewRequest {
   readonly mode?: 'anonymise' | 'hard_delete';
   readonly allowNoAdmin?: boolean;
   readonly allowEmptyLedger?: boolean;
-  readonly allowMissing?: boolean;
+  readonly expectedMissing?: number;
   readonly expectedCount?: number;
 }
 
@@ -51,10 +51,10 @@ export function requestStatement(id: string, request: NewRequest, builtAt: numbe
   if (!HEX_ID.test(id)) throw new RangeError('The request ID is 32 lowercase hex.');
   const dbNow = sql`CAST(strftime('%s', 'now') AS INTEGER) * 1000`;
   return sql`INSERT INTO erasure_requests (id, kind, person_id, mode, allow_no_admin,
-               allow_empty_ledger, allow_missing, expected_count, created_at, expires_at, state)
+               allow_empty_ledger, expected_missing, expected_count, created_at, expires_at, state)
       SELECT ${id}, ${request.kind}, ${request.personId ?? null}, ${request.mode ?? null},
              ${flag(request.allowNoAdmin)}, ${flag(request.allowEmptyLedger)},
-             ${flag(request.allowMissing)}, ${request.expectedCount ?? null},
+             ${request.expectedMissing ?? 0}, ${request.expectedCount ?? null},
              ${dbNow}, ${dbNow} + ${REQUEST_VALID_MS}, 'pending'
       WHERE ${dbNow} <= ${builtAt + SUBMIT_VALID_MS}
         AND NOT EXISTS (SELECT 1 FROM erasure_requests WHERE id = ${id})`;
@@ -287,10 +287,11 @@ export async function reconcileCommand(deps: CommandDeps): Promise<CommandResult
   const preview = await submitAndWait(deps, 'erasures-preview', { kind: 'preview' });
   if (preview?.outcome !== 'previewed') return 'stopped';
   say(describeCounts(preview));
-  if (preview.entries !== 0 && preview.unknown === preview.entries) {
-    say('Warning: this database knows nobody in the ledger. Is it the right bucket and copy?\n');
-  }
-  if (preview.entries !== 0 && preview.toErase === 0 && preview.missing === 0) {
+  const nobodyKnown = preview.entries !== 0 && preview.unknown === preview.entries;
+  const unrepairable = (preview.weaker ?? 0) > 0;
+  const settled = preview.toErase === 0 && preview.missing === 0;
+  if (preview.noAdminLeft) say('No active admin remains, or would remain: see bootstrap:admin.\n');
+  if (settled && preview.entries !== 0 && !nobodyKnown && !unrepairable) {
     say('No difference: every erasure in the ledger holds in the database. Nothing to repeat.\n');
     return 'ok';
   }
@@ -304,6 +305,16 @@ export async function reconcileCommand(deps: CommandDeps): Promise<CommandResult
       await ask('Type the number of people to erase again: '),
       String(preview.toErase),
     ) &&
+    (!nobodyKnown ||
+      (await phrase(
+        'This database knows nobody in the ledger. That is right only if the copy is older than all of them. Otherwise it is the wrong bucket or the wrong copy.',
+        'THE COPY IS OLDER',
+      ))) &&
+    (!unrepairable ||
+      (await phrase(
+        'Some people should be deleted but are only anonymised here. This tool cannot repair that.',
+        `${preview.weaker} ONLY ANONYMISED`,
+      ))) &&
     (preview.entries !== 0 ||
       (await phrase(
         'The ledger is empty. If anyone was ever erased, it was lost: stop and investigate.',
@@ -324,11 +335,12 @@ export async function reconcileCommand(deps: CommandDeps): Promise<CommandResult
     kind: 'reconcile',
     expectedCount: preview.toErase ?? 0,
     allowEmptyLedger: preview.entries === 0,
-    allowMissing: (preview.missing ?? 0) > 0,
+    expectedMissing: preview.missing ?? 0,
     allowNoAdmin: preview.noAdminLeft,
   });
   if (result?.outcome === 'reconciled') {
     say(`People erased again: ${result.erased}\n`);
+    if (unrepairable) say(`Still only anonymised, not deleted: ${preview.weaker}\n`);
     return 'ok';
   }
   say('The service must stay closed until this command ends without a difference.\n');

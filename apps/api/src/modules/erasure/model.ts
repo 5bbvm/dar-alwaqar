@@ -51,7 +51,7 @@ export const OUTCOMES = [
   'already_erased',
   'previewed',
   'reconciled',
-  // Refused before anything was erased, except `failed` and `expired` for work that had begun.
+  // Refused. A reconciliation that had begun, and any `failed` request, may have erased people.
   'expired',
   'malformed',
   'failed',
@@ -83,7 +83,7 @@ const common = {
   id: z.string(),
   allowNoAdmin: flag,
   allowEmptyLedger: flag,
-  allowMissing: flag,
+  expectedMissing: z.number().int(),
   attempts: z.number(),
   startedAt: z.number().nullable(),
   progressAt: z.number().nullable(),

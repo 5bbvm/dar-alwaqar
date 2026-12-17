@@ -376,7 +376,7 @@ describe('after a restore, while closed', () => {
     }
     expect(refusals).toEqual(['ledger_empty', 'missing_from_ledger']);
     expect(await ledger()).toEqual([]);
-    const apply = await reconcile(0, { allow_empty_ledger: 1, allow_missing: 1 });
+    const apply = await reconcile(0, { allow_empty_ledger: 1, expected_missing: 1 });
     await run({ mode: 'closed' });
     expect(await outcomeOf(apply)).toBe('reconciled');
     expect(await ledger()).toEqual([`${child}/deleted`]);
@@ -467,7 +467,7 @@ describe('after a restore, while closed', () => {
     const revived = [
       // Begun long ago, begun just now without the confirmation, and claimed but never begun.
       await reconcile(5, {
-        allow_missing: 1,
+        expected_missing: 1,
         started_at: old,
         progress_at: old,
         expires_at: old + 1,
@@ -475,7 +475,7 @@ describe('after a restore, while closed', () => {
       }),
       await reconcile(5, { started_at: NOW - MINUTE, progress_at: NOW - MINUTE }),
       await reconcile(1, {
-        allow_missing: 1,
+        expected_missing: 1,
         claimed_at: old,
         expires_at: old + 1,
         created_at: old,
@@ -529,6 +529,30 @@ describe('after a restore, while closed', () => {
     expect(await rowOf(id)).toMatchObject({ outcome: 'reconciled', erased: 8 });
   });
 
+  it('refuses more missing entries than the operator accepted', async () => {
+    await admin();
+    const people = [await person(), await person()];
+    for (const personId of people) await erase(personId);
+    await run();
+    for (const { key } of (await bucket.list()).objects) await bucket.delete(key);
+    await record(await person());
+    const id = await reconcile(1, { expected_missing: 1 });
+    await run({ mode: 'closed' });
+    expect(await outcomeOf(id)).toBe('missing_from_ledger');
+    expect(await ledger()).toHaveLength(1);
+  });
+
+  it('does not expire while it keeps erasing', async () => {
+    await admin();
+    const people = [await person(), await person(), await person()];
+    for (const personId of people) await record(personId);
+    const id = await reconcile(3);
+    for (const minutes of [0, 40, 80]) {
+      await run({ mode: 'closed', perRun: 1, now: NOW + minutes * MINUTE });
+    }
+    expect(await outcomeOf(id)).toBe('reconciled');
+  });
+
   it('stops between two people when a newer preview cancels it', async () => {
     await admin();
     const people = [await person(), await person(), await person()];
@@ -558,11 +582,16 @@ describe('after a restore, while closed', () => {
     await record(weak);
     await record(both, 'anonymised');
     await record(both);
+    // Whatever order the bucket lists the two entries in.
+    const reversed: ObjectStore = {
+      ...store,
+      listKeys: async (prefix) => (await store.listKeys(prefix)).reverse(),
+    };
     const preview = await request('preview');
-    await run({ mode: 'closed' });
+    await run({ mode: 'closed', store: reversed });
     expect(await rowOf(preview)).toMatchObject({ to_erase: 1, weaker: 1 });
     await reconcile(1);
-    await run({ mode: 'closed' });
+    await run({ mode: 'closed', store: reversed });
     expect(await statusOf(both)).toBe('deleted');
   });
 

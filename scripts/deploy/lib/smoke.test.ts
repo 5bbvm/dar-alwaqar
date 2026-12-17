@@ -4,6 +4,7 @@ import {
   API_HEADERS,
   apiProblems,
   headerProblems,
+  liveMode,
   modeProblems,
   pageHeaders,
   pageProblems,
@@ -80,5 +81,32 @@ describe('modeProblems', () => {
     expect(problemCode(body('x <secret>'))).toBe('no code');
     expect(problemCode(body(7))).toBe('no code');
     expect(problemCode(new TextEncoder().encode('<html>'))).toBe('no code');
+  });
+});
+
+describe('liveMode', () => {
+  const answer = (status: number, code: string) => ({
+    status,
+    body: new TextEncoder().encode(JSON.stringify({ code })),
+  });
+  const closed = answer(503, 'service_unavailable');
+  const broken = answer(500, 'internal_error');
+  /** Answers in turn; null stands for a request with no answer. */
+  const asked = (...answers: (typeof closed | null)[]) =>
+    liveMode(
+      async () => {
+        const next = answers.shift();
+        if (next === undefined || next === null) throw new Error('no answer');
+        return next;
+      },
+      async () => {},
+    );
+
+  it('recognises both modes, and asks again after a failure before it gives up', async () => {
+    expect(await asked(closed)).toBe('closed');
+    expect(await asked(answer(401, 'unauthenticated'))).toBe('open');
+    expect(await asked(null, broken, closed)).toBe('closed');
+    expect(await asked(null, null, null, closed)).toBe('unknown');
+    expect(await asked(broken, broken, broken)).toBe('unknown');
   });
 });

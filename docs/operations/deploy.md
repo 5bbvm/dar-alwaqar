@@ -41,6 +41,7 @@ Staging is reachable (`workers_dev: true`), so the blocklist count and both Acce
 | "sign-in: answered 401" or "second factor: … 401"                                | The CI admin's password or app secret changed. Update the environment's secrets.                                          |
 | "answered 429 too_many_attempts"                                                 | Runs with an old password or app secret used up the attempts. Fix the secret first, wait up to an hour, then re-run once. |
 | "reset of a member with no role: answered 500"                                   | The remote error text differs from the one the API expects. **Stop and report it** (D-095).                               |
+| "the service should be open" or "should be closed"                               | The live version is not the one this run deployed, or `SERVICE_MODE` was changed in the dashboard. Deploy again.          |
 | "differs from the build"                                                         | Something changed the page between the Worker and the browser. Check the Worker's settings in the dashboard.              |
 
 Wait a minute before re-running the job: one app code is accepted only once.
@@ -80,7 +81,11 @@ Staging holds synthetic data only (D-067), so this exposes the app, not people.
 
 Actions → `deploy` → Run workflow on `main`. Choose action `rollback`, type `production`, and approve the job. It runs `wrangler rollback` to the previous version, then the smoke check without the hash (the older `index.html` differs).
 
-**A rollback is refused while `SERVICE_MODE` is `closed`.** Also never roll back across a change of mode: after reopening, the previous version is the closed one, and after closing it is the open one. Change the mode with a deploy.
+**A rollback is refused while the service is closed** (D-107), in the checkout or live. Going back could open it before the erasures are repeated.
+
+- **Never roll back across a change of mode:** after reopening, the previous version is the closed one.
+- **While closed, never re-run an older deploy or rollback run.** It uses its own old commit, which says open. Always start a new run.
+- **After a rollback across a change of the schedules,** compare the Worker's cron triggers in the dashboard with `triggers` in that version's `wrangler.jsonc`. The rollback may leave the newer ones. The log line `job.unknown_schedule` shows such a leftover.
 
 **Going back one version is safe:** migrations are expand/contract, so the previous release works with the current schema. To go further back, first check every migration in between. If any of them contracted the schema, do not roll back: fix forward instead.
 

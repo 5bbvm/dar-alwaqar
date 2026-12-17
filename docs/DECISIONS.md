@@ -658,7 +658,7 @@ Argon2id wasm (T0.5a) and the MFA libraries (T0.5b) do not fit under 150 KB gzip
 - The alert is logged once per 24-hour window and only for an existing account, so it cannot be used to probe which codes exist. The throttle is keyed by an HMAC of the login code under `AUTH_THROTTLE_KEY`, so the table holds no login codes.
 - **Order of work (review of T0.5a):** the hash slot is taken before the throttle is charged, so a `503 service_busy` costs the user no attempt. B1 still holds: at most five attempts reach the hash. A request that is then throttled holds a slot only for the charge's database round trip, and the per-IP limit bounds how often an address can do that.
 - **Same limits everywhere:** `/reauth` and `/password` apply the per-IP limit like login (skipped without `CF-Connecting-IP`), and the verifier runs one derive at the current parameters even for a corrupt stored hash, so every credential check costs one derive.
-- Residual: an attacker can keep one code permanently delayed (the deliberate trade against a hard lock, D-075), and unknown codes create throttle rows. Rows older than 24 hours are removed by housekeeping on login.
+- Residual: an attacker can keep one code permanently delayed (the deliberate trade against a hard lock, D-075), and unknown codes create throttle rows. Rows older than 24 hours are removed by housekeeping on login, and daily by `accounts.cleanup` (D-107).
 
 ## D-084: Two new places: `testing/*.workerd.ts` and `scripts/maintenance` (T1, pattern; amends D-062)
 
@@ -1374,14 +1374,17 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 - **Closed:** every API path, unknown ones included, answers 503 `service_unavailable` before the origin check, the cookies or the body are read. No request reaches the database. Only `/api/health` stays open.
 - **The app** shows its own closed screen and message instead of a connection error.
 - **The smoke checks** ask a protected route and require the checkout's mode: 401 when open, 503 when closed. While staging is closed, its suite skips sign-in, so a drill does not turn `ci` red.
-- **A rollback is refused** while the checkout says closed: an older version could open the service before the erasures are repeated.
+- **Changing the mode** is a deploy: edit `SERVICE_MODE` in `wrangler.jsonc`, run `pnpm generate`, and commit both files. `pnpm check` passes with either environment closed.
+- **A rollback is refused** while the checkout or the live app says closed: an older version could open the service before the erasures are repeated. The live app is asked because the checkout may already say open. An app that does not answer does not block the rollback.
+- **Residual:** re-running an old deploy or rollback run uses its own old commit, and could open the service. The runbook forbids it, and production still needs its approval.
+- **Residual:** a commit checked while staging is closed passes `ci` without the sign-in checks. Except for the closing and the reopening themselves, ship to production only a commit whose suite ran open.
 
-**Scheduled jobs (T1, approved plan).** A module builds its job, and `createJobs` in `app.ts` lists them in order of importance.
+**Scheduled jobs (T2).** A module builds its job, and `createJobs` in `app.ts` lists them in order of importance.
 
-- **The runner** gives each job its own trace (origin `cron`) and one log line. A thrown error does not stop the next job, and the run then shows as failed in Cloudflare. Running out of CPU time does stop the rest, so the order matters.
+- **The runner** gives each job its own trace (origin `cron`) and one line about its outcome. A thrown error does not stop the next job, and the run then shows as failed in Cloudflare. Running out of CPU time does stop the rest, so the order matters.
 - **While closed,** a job runs only if it sets `runsWhenClosed`, so nothing copies people the restore brought back.
 - **Schedules** live in `platform/jobs/schedules.ts`, in UTC. `pnpm contract` requires exactly these in every environment.
-- **The first job, `accounts.cleanup`,** runs daily at 03:30 in Amman. It removes the idle login-throttle rows and expired sessions that sign-in would, in rounds, at most 50,000 of each a day.
+- **The first job, `accounts.cleanup`,** runs daily at 03:30 in Amman. It removes the idle login-throttle rows and expired sessions that sign-in would, in rounds, at most 50,000 of each a day. That is at most 100 D1 statements, within Workers Paid's limit and above the free plan's. It warns when rows are left: a flood from several addresses can create more than that in a day, and the table then grows until the flood ends.
 
 **The erasure ledger (T3, approved: D-106 answer 3).** Each erasure is also recorded in an R2 bucket, outside the database: one object per person, `erasures/v1/<person ID>/<anonymised|deleted>`, whose body holds the time. No name, code or reason. Entries are kept until the data-protection gate sets a period (D-020).
 

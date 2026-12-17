@@ -70,9 +70,10 @@ describe('the daily cleanup', () => {
 
   it('finds the idle throttle rows through the index', async () => {
     const statement = createAccountsRepository(db).housekeeping(NOW, 1)[1];
-    expect(statement?.text).toContain('updated_at <');
+    if (statement === undefined) throw new Error('The throttle statement is missing.');
+    // The fragment is the repository's own statement, so this explains the DELETE that runs.
     const plan = await db.all(
-      sql`EXPLAIN QUERY PLAN SELECT rowid FROM login_throttle WHERE updated_at < ${NOW} AND delay_until <= ${NOW} LIMIT 1`,
+      sql`EXPLAIN QUERY PLAN ${statement}`,
       z.object({ detail: z.string() }),
     );
     expect(plan.map(({ detail }) => detail).join()).toContain('login_throttle_updated_at');

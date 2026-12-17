@@ -97,6 +97,7 @@ const PINNED_STEP_LINES: Readonly<Record<string, readonly string[]>> = {
   ],
   'Refuse a rollback while the service is closed': [
     'node scripts/deploy/read-target.ts {env} --open',
+    'node scripts/deploy/check-open.ts {env}',
   ],
   'Confirm Cloudflare Access still answers after the deploy': [
     'node scripts/deploy/access-check.ts {env}',

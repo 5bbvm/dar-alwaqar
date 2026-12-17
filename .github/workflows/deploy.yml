@@ -250,7 +250,9 @@ jobs:
 
       # A version from before the closing would open the service before the erasures are repeated.
       - name: Refuse a rollback while the service is closed
-        run: node scripts/deploy/read-target.ts production --open
+        run: |
+          node scripts/deploy/read-target.ts production --open
+          node scripts/deploy/check-open.ts production
 
       # One version back is safe under expand/contract; further back needs the migrations checked
       # by hand first (docs/operations/deploy.md).

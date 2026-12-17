@@ -88,6 +88,7 @@ export type LogEvent =
     }
   // Scheduled jobs (T0.8d). One line per job and run; a failure carries no error message.
   | { readonly event: 'job.completed'; readonly job: string; readonly durationMs: number }
+  | { readonly event: 'job.unknown_schedule' }
   | { readonly event: 'job.skipped'; readonly job: string; readonly reason: 'closed' }
   | {
       readonly event: 'job.failed';
@@ -166,6 +167,7 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'auth.mfa_reset_by_peer': ['actorId', 'personId'],
   'person.erased': ['personId', 'mode', 'statements'],
   'job.completed': ['job', 'durationMs'],
+  'job.unknown_schedule': [],
   'job.skipped': ['job', 'reason'],
   'job.failed': ['job', 'errorName', 'frames'],
   'accounts.cleaned': ['sessions', 'throttleRows', 'complete'],

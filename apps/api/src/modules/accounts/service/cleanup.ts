@@ -23,8 +23,7 @@ export function createAccountsCleanup(
   return {
     name: 'accounts.cleanup',
     schedule: DAILY,
-    // Only deletes rows that could not be used anyway, and reads nothing: harmless while closed, but
-    // after a restore nothing may change before the erasures are repeated.
+    // After a restore nothing may change before the erasures are repeated.
     runsWhenClosed: false,
     async run(scope, now) {
       let sessions = 0;
@@ -36,7 +35,12 @@ export function createAccountsCleanup(
         throttleRows += idle;
         complete = ended < limits.rows && idle < limits.rows;
       }
-      scope.logger.info({ event: 'accounts.cleaned', sessions, throttleRows, complete });
+      scope.logger[complete ? 'info' : 'warn']({
+        event: 'accounts.cleaned',
+        sessions,
+        throttleRows,
+        complete,
+      });
     },
   };
 }

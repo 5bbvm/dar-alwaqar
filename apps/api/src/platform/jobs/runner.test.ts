@@ -67,8 +67,11 @@ describe('the job runner', () => {
   });
 
   it('refuses a schedule no job runs on', async () => {
-    const { job, run } = setup();
+    const { job, run, events } = setup();
     await expect(run([job('a')], '* * * * *')).rejects.toThrow('No job runs on this schedule.');
+    expect(events()).toEqual([
+      expect.objectContaining({ level: 'error', event: 'job.unknown_schedule' }),
+    ]);
   });
 });
 

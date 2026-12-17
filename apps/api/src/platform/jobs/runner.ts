@@ -1,5 +1,5 @@
 // Runs the jobs of one cron trigger (T0.8d, D-107): in the order of the list, each with its own trace
-// and one log line. The jobs share the invocation's CPU limit, and running out of it stops the
+// and one line about its outcome. The jobs share the invocation's CPU limit, and running out of it stops the
 // remaining ones, so the list puts the most important job first.
 import { startTrace } from '@dar-alwaqar/shared';
 import type { ServiceMode } from '../config/schema.ts';
@@ -23,7 +23,15 @@ export function createJobRunner(
 ): (event: CronEvent) => Promise<void> {
   return async ({ cron }) => {
     const due = jobs.filter((job) => job.schedule === cron);
-    if (due.length === 0) throw new Error('No job runs on this schedule.');
+    if (due.length === 0) {
+      // A schedule left behind by another version, for example after a rollback.
+      createLogger({
+        minLevel: 'info',
+        trace: startTrace('cron', newTraceId()),
+        ...(options.sink === undefined ? {} : { sink: options.sink }),
+      }).error({ event: 'job.unknown_schedule' });
+      throw new Error('No job runs on this schedule.');
+    }
     let failed = 0;
     for (const job of due) {
       const trace = startTrace('cron', newTraceId());

@@ -45,7 +45,8 @@ describe('readTarget on the repository configuration', () => {
       previewUrls: false,
       routeCount: 0,
       appOrigin: 'https://dar-alwaqar-api-staging.webapps-jo.workers.dev',
-      serviceMode: 'open',
+      // Either mode: closing staging for a drill must not fail this test.
+      serviceMode: expect.stringMatching(/^(?:open|closed)$/),
       requiredSecrets: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS'],
       reachable: true,
       blocklistEnforced: true,

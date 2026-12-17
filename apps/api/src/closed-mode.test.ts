@@ -43,12 +43,24 @@ describe('a closed service', () => {
     await expectClosed(await call(path, { method: method.toUpperCase() }));
   });
 
-  it.each(['/api/nope', '/api', '/api/health/', '/API/health', '/api/health/x'])(
-    '%s answers 503',
-    async (path) => {
-      await expectClosed(await call(path));
-    },
-  );
+  // What the app answers when asked: deployed, only `/api/*` reaches it (`run_worker_first`).
+  it.each([
+    '/api/%61uth/me',
+    '/api//auth/me',
+    '/api/nope',
+    '/api',
+    '/api/health/',
+    '/API/health',
+    '/api/health/x',
+  ])('%s answers 503', async (path) => {
+    await expectClosed(await call(path));
+  });
+
+  it.each(['HEAD', 'OPTIONS', 'PUT'])('answers 503 to %s', async (method) => {
+    for (const path of ['/api/auth/me', '/api/nope']) {
+      expect((await call(path, { method })).status).toBe(503);
+    }
+  });
 
   it('answers the same to a cross-origin request and to an oversized body', async () => {
     const body = 'x'.repeat(2_000_000);

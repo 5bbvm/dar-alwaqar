@@ -157,6 +157,8 @@ These log lines need attention:
 | `backup.incomplete`           | The backup was written, but a table is not classified, a listed table has other columns, or a value could not be restored. Change `modules/backup/model/format.ts`                                                                                                                            |
 | `backup.written` as a warning | The backup passed half of its size limit: plan the next step in D-108                                                                                                                                                                                                                         |
 
+The error alerts, the audit digest and the web app's reports have their own runbook: `observability.md`. It includes the read token each environment needs (`ANALYTICS_READ`, an optional secret: without it the admins get the "error alerts stopped" notice once a day).
+
 ## Recovery
 
 | Symptom                                          | What to do                                                                                         |

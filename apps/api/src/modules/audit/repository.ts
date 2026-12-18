@@ -127,3 +127,28 @@ export function noEntrySince(action: string, subjectId: string, since: number): 
   return sql`NOT EXISTS (SELECT 1 FROM audit_log
       WHERE action = ${action} AND subject_id = ${subjectId} AND occurred_at > ${since})`;
 }
+
+const DigestRow = z.object({
+  id: z.number().int(),
+  occurredAt: z.number().int(),
+  actorId: z.string().nullable(),
+  action: z.string(),
+  subjectType: z.string(),
+  subjectId: z.string(),
+  requestId: z.string(),
+  details: z.string(),
+});
+export type DigestRow = z.infer<typeof DigestRow>;
+
+/**
+ * The digest's view of the log (T0.8e, D-109): a fixed list of columns, so a column added later does
+ * not change the digest of old rows. Every row after `afterId`, oldest first.
+ */
+export function readAuditRowsAfter(db: Database, afterId: number): Promise<DigestRow[]> {
+  return db.all(
+    sql`SELECT id, occurred_at AS occurredAt, actor_id AS actorId, action,
+               subject_type AS subjectType, subject_id AS subjectId, request_id AS requestId, details
+        FROM audit_log WHERE id > ${afterId} ORDER BY id`,
+    DigestRow,
+  );
+}

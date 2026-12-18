@@ -4,12 +4,15 @@
 import { startTrace } from '@dar-alwaqar/shared';
 import type { ServiceMode } from '../config/schema.ts';
 import { newTraceId } from '../http/request-context.ts';
+import type { ErrorCounter } from '../observability/error-counter.ts';
 import { createLogger, type LogSink, stackFrames } from '../observability/logger.ts';
 import type { ScheduledJob } from './job.ts';
 
 export interface JobRunnerOptions {
   readonly serviceMode: ServiceMode;
   readonly sink?: LogSink;
+  /** Counts failures for the alert (D-109). The jobs Worker has none: its absence is checked instead. */
+  readonly errors?: ErrorCounter;
 }
 
 /** The part of a cron event the runner reads. */
@@ -30,6 +33,7 @@ export function createJobRunner(
         trace: startTrace('cron', newTraceId()),
         ...(options.sink === undefined ? {} : { sink: options.sink }),
       }).error({ event: 'job.unknown_schedule' });
+      options.errors?.count('job', 'unknown_schedule');
       throw new Error('No job runs on this schedule.');
     }
     let failed = 0;
@@ -50,6 +54,7 @@ export function createJobRunner(
         logger.info({ event: 'job.completed', job: job.name, durationMs: Date.now() - started });
       } catch (error) {
         failed += 1;
+        options.errors?.count('job', 'job_failed');
         logger.error({
           event: 'job.failed',
           job: job.name,

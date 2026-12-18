@@ -40,7 +40,13 @@
   // D-025: generous per-IP limit for the login route; the per-account throttle is the real control.
   // Namespaces are account-wide (D-092): 1000 local, 1001 production, 1002 staging.
   "ratelimits": [
-    { "name": "LOGIN_IP_LIMITER", "namespace_id": "1000", "simple": { "limit": 60, "period": 60 } }
+    { "name": "LOGIN_IP_LIMITER", "namespace_id": "1000", "simple": { "limit": 60, "period": 60 } },
+    // The web app's reports (D-109): 1003 local, 1004 production, 1005 staging.
+    { "name": "REPORT_IP_LIMITER", "namespace_id": "1003", "simple": { "limit": 30, "period": 60 } }
+  ],
+  // The error counts (D-109): one dataset per environment, created on the first write. Not inherited.
+  "analytics_engine_datasets": [
+    { "binding": "ERRORS", "dataset": "dar_alwaqar_development_errors" }
   ],
   // D-072: local development and tests only. The all-zero ID can never match a real database, and
   // an explicit ID stops wrangler from provisioning one automatically. Staging and production have
@@ -113,7 +119,15 @@
           "name": "LOGIN_IP_LIMITER",
           "namespace_id": "1002",
           "simple": { "limit": 60, "period": 60 }
+        },
+        {
+          "name": "REPORT_IP_LIMITER",
+          "namespace_id": "1005",
+          "simple": { "limit": 30, "period": 60 }
         }
+      ],
+      "analytics_engine_datasets": [
+        { "binding": "ERRORS", "dataset": "dar_alwaqar_staging_errors" }
       ]
     },
     "production": {
@@ -161,7 +175,15 @@
           "name": "LOGIN_IP_LIMITER",
           "namespace_id": "1001",
           "simple": { "limit": 60, "period": 60 }
+        },
+        {
+          "name": "REPORT_IP_LIMITER",
+          "namespace_id": "1004",
+          "simple": { "limit": 30, "period": 60 }
         }
+      ],
+      "analytics_engine_datasets": [
+        { "binding": "ERRORS", "dataset": "dar_alwaqar_production_errors" }
       ]
     }
   }

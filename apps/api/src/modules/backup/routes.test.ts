@@ -135,7 +135,7 @@ describe('the daily check', () => {
   const run = async (now: number) => {
     const lines: string[] = [];
     const logger = createLogger({ minLevel: 'info', sink: (_level, line) => lines.push(line) });
-    const job = createFreshnessJob(requireObjectReader(env, 'BACKUPS'));
+    const job = createFreshnessJob({ db: fx.db, backups: requireObjectReader(env, 'BACKUPS') });
     await job.run({ logger, trace: startTrace('cron', randomId()) }, now);
     return lines.map((line) => JSON.parse(line) as Record<string, unknown>);
   };

@@ -116,6 +116,58 @@
         ],
         "type": "object"
       },
+      "ErrorReport": {
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "enum": [
+              "start",
+              "login",
+              "step",
+              "student",
+              "teacher",
+              "parent",
+              "admin"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "render",
+              "uncaught",
+              "rejection",
+              "chunk",
+              "network"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "TypeError",
+              "ReferenceError",
+              "RangeError",
+              "SyntaxError",
+              "ChunkLoadError",
+              "other"
+            ],
+            "type": "string"
+          },
+          "release": {
+            "pattern": "^[A-Za-z0-9_-]{8}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "area",
+          "release"
+        ],
+        "type": "object"
+      },
       "Health": {
         "properties": {
           "status": {
@@ -1290,6 +1342,120 @@
                   "type": "object"
                 },
                 {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "service.errors"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "appErrors": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "errors": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "windowMinutes": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "errors",
+                        "appErrors",
+                        "windowMinutes"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "service.alert"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "backup_missing",
+                            "audit_digest",
+                            "erasure_ledger",
+                            "alerting"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
                   "$ref": "#/components/schemas/UnreadableSecurityNotice"
                 }
               ]
@@ -1372,7 +1538,9 @@
               "mfa.enrolled",
               "mfa.recovery_used",
               "mfa.failure_pattern",
-              "backup.downloaded"
+              "backup.downloaded",
+              "service.errors",
+              "service.alert"
             ],
             "type": "string"
           },
@@ -1403,6 +1571,50 @@
           "actorId",
           "subjectId",
           "details"
+        ],
+        "type": "object"
+      },
+      "VitalsReport": {
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "enum": [
+              "start",
+              "login",
+              "step",
+              "student",
+              "teacher",
+              "parent",
+              "admin"
+            ],
+            "type": "string"
+          },
+          "clsMilli": {
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "device": {
+            "enum": [
+              "phone",
+              "other"
+            ],
+            "type": "string"
+          },
+          "inpMs": {
+            "maximum": 60000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lcpMs": {
+            "maximum": 60000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "area",
+          "device"
         ],
         "type": "object"
       }
@@ -2103,6 +2315,66 @@
           }
         },
         "summary": "Liveness check"
+      }
+    },
+    "/api/reports/error": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Received, or dropped over the limit"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Report an error in the web app: closed lists only, no message or stack"
+      }
+    },
+    "/api/reports/vitals": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VitalsReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Received, or dropped over the limit"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Report one page view's LCP, INP and CLS"
       }
     }
   },

@@ -68,6 +68,7 @@ const WORKER_ENV: Readonly<Record<string, string>> = {
   AUTH_THROTTLE_KEY: '${{ secrets.AUTH_THROTTLE_KEY }}',
   MFA_TOTP_KEYS: '${{ secrets.MFA_TOTP_KEYS }}',
   MFA_RECOVERY_KEYS: '${{ secrets.MFA_RECOVERY_KEYS }}',
+  ANALYTICS_READ: '${{ secrets.ANALYTICS_READ }}',
 };
 const FIX_PATH_ENV = '${{ needs.validate.outputs.fix_path }}';
 const WRANGLER_FOLDER = '${{ runner.temp }}/wr';

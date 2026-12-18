@@ -6,8 +6,11 @@ import type { z } from '@hono/zod-openapi';
 import type { ErasureParticipant } from '../../platform/erasure/participant.ts';
 import type { AppDeps, RequestScope } from '../../platform/http/types.ts';
 import {
+  ALERT_KINDS,
+  type AlertKind,
   AUDIT_ACTIONS,
   type AuditEntryInput,
+  COMPONENT_IDS,
   FAILURE_PATTERN_DEDUP_MS,
   ID_PATTERN,
   NAME_PATTERN,
@@ -16,6 +19,7 @@ import {
   type NoticePageSchema,
   NoticeSchema,
   type NoticesSeenSchema,
+  SYSTEM_NOTICE_DEDUP_MS,
   UnreadableNoticeSchema,
 } from './model.ts';
 import {
@@ -100,6 +104,45 @@ export function noRecentFailurePattern(
   action: 'account.failure_pattern' | 'mfa.failure_pattern' = 'account.failure_pattern',
 ): AuditStatement {
   return noEntrySince(action, personId, now - FAILURE_PATTERN_DEDUP_MS);
+}
+
+/** What a system notice says: the error burst, or one failure that matters at once (D-109). */
+export type SystemNotice =
+  | {
+      readonly action: 'service.errors';
+      readonly details: { errors: number; appErrors: number; windowMinutes: number };
+    }
+  | { readonly action: 'service.alert'; readonly kind: AlertKind };
+
+/**
+ * The entry for a system notice, by the system (actor null), about its component, written only if
+ * there was none of the same action about that component in the last 24 hours. The condition is part
+ * of the statement, so two runs at once cannot both write one.
+ */
+export function systemNotice(
+  scope: Pick<RequestScope, 'trace'>,
+  notice: SystemNotice,
+  now: number,
+): AuditStatement {
+  const entry: AuditEntryInput =
+    notice.action === 'service.errors'
+      ? {
+          action: 'service.errors',
+          actorId: null,
+          subjectId: COMPONENT_IDS.server,
+          occurredAt: now,
+          details: notice.details,
+        }
+      : {
+          action: 'service.alert',
+          actorId: null,
+          subjectId: COMPONENT_IDS[ALERT_KINDS[notice.kind]],
+          occurredAt: now,
+          details: { kind: notice.kind },
+        };
+  return auditEntry(scope, entry, {
+    onlyIf: noEntrySince(entry.action, entry.subjectId, now - SYSTEM_NOTICE_DEDUP_MS),
+  });
 }
 
 /**

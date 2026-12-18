@@ -7,6 +7,23 @@ import { SecretsFileError, secretsJson, writeSecretsFile } from './secrets-file.
 const NAMES = ['A_KEY', 'B_KEY'];
 
 describe('secretsJson', () => {
+  it('adds an optional secret only when it has a value', () => {
+    const source = { A_KEY: 'a', B_KEY: 'b', OPT: 'o' };
+    expect(JSON.parse(secretsJson(NAMES, source, ['OPT']))).toEqual({
+      A_KEY: 'a',
+      B_KEY: 'b',
+      OPT: 'o',
+    });
+    expect(JSON.parse(secretsJson(NAMES, { ...source, OPT: ' ' }, ['OPT']))).toEqual({
+      A_KEY: 'a',
+      B_KEY: 'b',
+    });
+    expect(JSON.parse(secretsJson(NAMES, { A_KEY: 'a', B_KEY: 'b' }, ['OPT']))).toEqual({
+      A_KEY: 'a',
+      B_KEY: 'b',
+    });
+  });
+
   it('holds exactly the required names, values kept literally', () => {
     const json = secretsJson(NAMES, { A_KEY: 'a$HOME${X}', B_KEY: 'b', OTHER: 'o' });
     expect(JSON.parse(json)).toEqual({ A_KEY: 'a$HOME${X}', B_KEY: 'b' });

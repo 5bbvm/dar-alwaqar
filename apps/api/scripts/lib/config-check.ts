@@ -10,6 +10,8 @@ import { JOBS_WORKER_SCHEDULES, SCHEDULES } from '../../src/platform/jobs/schedu
 export const CPU_MS_MAX = 300;
 /** The per-IP login limiter's binding name (D-025). */
 export const LOGIN_LIMITER_BINDING = 'LOGIN_IP_LIMITER';
+/** The per-IP limiter of the web app's reports (D-109). */
+export const REPORT_LIMITER_BINDING = 'REPORT_IP_LIMITER';
 
 /** The parts of wrangler's resolved configuration this check reads. */
 export interface ResolvedWorkerConfig {
@@ -25,6 +27,9 @@ export interface ResolvedWorkerConfig {
       }[]
     | undefined;
   readonly triggers?: { readonly crons?: readonly string[] | undefined } | undefined;
+  readonly analytics_engine_datasets?:
+    | readonly { readonly binding: string; readonly dataset?: string | undefined }[]
+    | undefined;
   readonly observability?:
     | {
         readonly enabled?: boolean | undefined;
@@ -53,6 +58,21 @@ export function configProblems(config: ResolvedWorkerConfig): string[] {
   const limiter = config.ratelimits?.find((entry) => entry.name === LOGIN_LIMITER_BINDING);
   if (limiter === undefined)
     problems.push(`the ${LOGIN_LIMITER_BINDING} rate limit is missing (S16)`);
+  if (!config.ratelimits?.some((entry) => entry.name === REPORT_LIMITER_BINDING)) {
+    problems.push(`the ${REPORT_LIMITER_BINDING} rate limit is missing (D-109)`);
+  }
+  // One error dataset per environment, named after it, so two environments never share counts.
+  const datasets = config.analytics_engine_datasets ?? [];
+  const expected = `dar_alwaqar_${String(config.vars['ENVIRONMENT'])}_errors`;
+  if (
+    datasets.length !== 1 ||
+    datasets[0]?.binding !== 'ERRORS' ||
+    datasets[0].dataset !== expected
+  ) {
+    problems.push(
+      "analytics_engine_datasets must be exactly ERRORS on the environment's own dataset (D-109)",
+    );
+  }
   const crons = [...(config.triggers?.crons ?? [])].sort();
   if (crons.join('|') !== [...SCHEDULES].sort().join('|')) {
     problems.push('triggers.crons must be exactly the schedules of the jobs (D-107)');

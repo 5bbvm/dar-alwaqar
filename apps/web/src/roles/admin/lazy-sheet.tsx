@@ -2,6 +2,7 @@
 // download gets one reload when that may help (S7), else the section shows a message.
 import { Component, type ComponentType, lazy, type ReactNode, Suspense, useState } from 'react';
 import { ChunkLoadError } from '../../platform/pwa/chunk.ts';
+import { reportError } from '../../platform/telemetry/report.ts';
 import { Skeleton } from '../../ui/skeleton.tsx';
 
 interface Failure {
@@ -20,6 +21,7 @@ class SheetBoundary extends Component<
   }
 
   override componentDidCatch(error: unknown): void {
+    reportError(error instanceof ChunkLoadError ? 'chunk' : 'render', error);
     const reloading = error instanceof ChunkLoadError && this.props.onChunkFailure();
     if (!reloading) this.props.onFailed();
   }

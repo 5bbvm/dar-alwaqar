@@ -1001,6 +1001,100 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/reports/error": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report an error in the web app: closed lists only, no message or stack */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ErrorReport"];
+                };
+            };
+            responses: {
+                /** @description Received, or dropped over the limit */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/vitals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report one page view's LCP, INP and CLS */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["VitalsReport"];
+                };
+            };
+            responses: {
+                /** @description Received, or dropped over the limit */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 };
 export type webhooks = Record<string, never>;
 export type components = {
@@ -1027,6 +1121,15 @@ export type components = {
             mustChangePassword: boolean;
             personId: string;
             roles: ("admin" | "teacher" | "parent" | "student")[];
+        };
+        ErrorReport: {
+            /** @enum {string} */
+            area: "start" | "login" | "step" | "student" | "teacher" | "parent" | "admin";
+            /** @enum {string} */
+            kind: "render" | "uncaught" | "rejection" | "chunk" | "network";
+            /** @enum {string} */
+            name: "TypeError" | "ReferenceError" | "RangeError" | "SyntaxError" | "ChunkLoadError" | "other";
+            release: string | null;
         };
         Health: {
             /** @enum {string} */
@@ -1271,6 +1374,29 @@ export type components = {
                 id: number;
                 occurredAt: number;
                 subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "service.errors";
+                actorId: string | null;
+                details: {
+                    appErrors: number;
+                    errors: number;
+                    windowMinutes: number;
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "service.alert";
+                actorId: string | null;
+                details: {
+                    /** @enum {string} */
+                    kind: "backup_missing" | "audit_digest" | "erasure_ledger" | "alerting";
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
             } | components["schemas"]["UnreadableSecurityNotice"])[];
         };
         SecurityNoticesSeen: {
@@ -1289,12 +1415,21 @@ export type components = {
         };
         UnreadableSecurityNotice: {
             /** @enum {string} */
-            action: "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.break_glass" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern" | "backup.downloaded";
+            action: "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.break_glass" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern" | "backup.downloaded" | "service.errors" | "service.alert";
             actorId: string | null;
             details: null;
             id: number;
             occurredAt: number;
             subjectId: string;
+        };
+        VitalsReport: {
+            /** @enum {string} */
+            area: "start" | "login" | "step" | "student" | "teacher" | "parent" | "admin";
+            clsMilli?: number;
+            /** @enum {string} */
+            device: "phone" | "other";
+            inpMs?: number;
+            lcpMs?: number;
         };
     };
     responses: never;

@@ -24,6 +24,7 @@ import type { InstallStore } from '../platform/pwa/install.ts';
 import type { PwaUpdates } from '../platform/pwa/register.ts';
 import { RouterProvider, usePath } from '../platform/router/react.tsx';
 import type { RouterHistory } from '../platform/router/router.ts';
+import { type ReportArea, reportError, setReportArea } from '../platform/telemetry/report.ts';
 import { ErrorScreen } from '../ui/error-screen.tsx';
 import { Skeleton } from '../ui/skeleton.tsx';
 import { ToastProvider, useToast } from '../ui/toast.tsx';
@@ -192,6 +193,7 @@ class LayoutBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 
   override componentDidCatch(error: unknown): void {
+    reportError(error instanceof ChunkLoadError ? 'chunk' : 'render', error);
     const reloading = error instanceof ChunkLoadError && reloadForChunk(this.props.env);
     this.setState({ state: reloading ? 'reloading' : 'failed' });
   }
@@ -292,6 +294,19 @@ function Gate({ services }: { readonly services: AppServices }) {
   useEffect(() => {
     if (updateReady) toast(strings.pwa.updateReady);
   }, [updateReady, toast]);
+
+  // Which screen family an error report names (D-109): never a path or an ID.
+  const area: ReportArea =
+    session.status === 'signedOut'
+      ? 'login'
+      : session.status === 'step'
+        ? 'step'
+        : session.status === 'signedIn'
+          ? session.user.mustChangePassword
+            ? 'login'
+            : session.user.activeRole
+          : 'start';
+  useEffect(() => setReportArea(area), [area]);
 
   switch (session.status) {
     case 'loading':

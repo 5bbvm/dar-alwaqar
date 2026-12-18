@@ -1,8 +1,11 @@
 // The newest backup, and the daily check that there is one (T0.8c, D-108). The jobs Worker cannot report
-// its own absence: a run killed for memory or CPU logs nothing. The API Worker therefore looks itself.
+// its own absence: a run killed for memory or CPU logs nothing. The API Worker therefore looks itself, and
+// every admin is told on the first day without one (D-109, maintainer's answer 11).
+import type { AppDeps } from '../../../platform/http/types.ts';
 import type { ScheduledJob } from '../../../platform/jobs/job.ts';
 import { DAILY } from '../../../platform/jobs/schedules.ts';
 import type { ObjectReader } from '../../../platform/storage/object-store.ts';
+import { systemNotice } from '../../audit/index.ts';
 import { BACKUP_PREFIX, backupTime } from '../model/format.ts';
 
 /** One missed night is seen the next day; the daily check runs half an hour after the export. */
@@ -28,16 +31,22 @@ export async function findLatest(backups: ObjectReader): Promise<LatestBackup | 
 export const isStale = (latest: LatestBackup | null, now: number): boolean =>
   latest === null || now - latest.takenAt > STALE_AFTER_MS;
 
-export function createFreshnessJob(backups: ObjectReader): ScheduledJob {
+export function createFreshnessJob(deps: Pick<AppDeps, 'db' | 'backups'>): ScheduledJob {
   return {
     name: 'backup.freshness',
     schedule: DAILY,
     // While closed no backup is made, on purpose.
     runsWhenClosed: false,
-    async run({ logger }, now) {
-      const latest = await findLatest(backups);
+    async run(scope, now) {
+      const latest = await findLatest(deps.backups);
       if (!isStale(latest, now)) return;
-      logger.error({ event: 'backup.stale', ageMs: latest === null ? null : now - latest.takenAt });
+      scope.logger.error({
+        event: 'backup.stale',
+        ageMs: latest === null ? null : now - latest.takenAt,
+      });
+      await deps.db.commit([
+        systemNotice(scope, { action: 'service.alert', kind: 'backup_missing' }, now),
+      ]);
     },
   };
 }

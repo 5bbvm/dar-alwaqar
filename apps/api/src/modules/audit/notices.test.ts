@@ -94,6 +94,8 @@ describe('the security notices', () => {
       'mfa.login_totp',
       'mfa.recovery_used',
       'mfa.reset_by_peer',
+      'service.alert',
+      'service.errors',
     ]);
   });
 

@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Smartphone,
+  TriangleAlert,
 } from '../../ui/icons.ts';
 import { InlineAlert } from '../../ui/inline-alert.tsx';
 import { RequestReference } from '../../ui/request-reference.tsx';
@@ -40,7 +41,13 @@ const ICONS: Record<SecurityNotice['action'], IconGlyph> = {
   'mfa.reset_by_peer': RotateCcw,
   'mfa.break_glass': RotateCcw,
   'backup.downloaded': Download,
+  'service.errors': TriangleAlert,
+  'service.alert': TriangleAlert,
 };
+
+/** A notice about the system itself (D-109): it names no account. */
+export const isSystemNotice = (action: SecurityNotice['action']): boolean =>
+  action === 'service.errors' || action === 'service.alert';
 
 /** The title and the detail line of a notice, from its action and details (design 4.6). */
 export function describeNotice(
@@ -69,6 +76,16 @@ export function describeNotice(
             title: titles[notice.action],
             detail: strings.admin.codesRemaining(notice.details.remaining),
           };
+    case 'service.errors':
+      return {
+        title: titles[notice.action],
+        detail: strings.admin.serverErrors(notice.details.errors, notice.details.appErrors),
+      };
+    case 'service.alert':
+      return {
+        title: strings.admin.alertTitles[notice.details.kind],
+        detail: strings.admin.alertDetails[notice.details.kind],
+      };
     case 'mfa.reset_by_peer':
       return {
         title: titles[notice.action],
@@ -175,9 +192,11 @@ function NoticesBody({ state, admins, reloadAdmins, ensureAdmins, selfId }: Noti
               </span>
               <div className="flex min-w-0 flex-col gap-0.5">
                 <p className="font-semibold">{title}</p>
-                <p className="text-sm">
-                  {strings.admin.noticeAccount(isolate(name(notice.subjectId)))}
-                </p>
+                {isSystemNotice(notice.action) ? null : (
+                  <p className="text-sm">
+                    {strings.admin.noticeAccount(isolate(name(notice.subjectId)))}
+                  </p>
+                )}
                 {detail === null ? null : <p className="text-sm text-ink-muted">{detail}</p>}
                 <p className="text-sm text-ink-muted">
                   {formatDateTime(new Date(notice.occurredAt))}

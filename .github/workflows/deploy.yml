@@ -177,6 +177,7 @@ jobs:
           AUTH_THROTTLE_KEY: ${{ secrets.AUTH_THROTTLE_KEY }}
           MFA_TOTP_KEYS: ${{ secrets.MFA_TOTP_KEYS }}
           MFA_RECOVERY_KEYS: ${{ secrets.MFA_RECOVERY_KEYS }}
+          ANALYTICS_READ: ${{ secrets.ANALYTICS_READ }}
         run: node scripts/deploy/write-secrets.ts production "$RUNNER_TEMP/secrets.json"
 
       - name: Deploy the artifact

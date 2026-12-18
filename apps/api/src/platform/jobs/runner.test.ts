@@ -76,7 +76,7 @@ describe('the job runner', () => {
 });
 
 describe("the Worker's jobs", () => {
-  const jobs = createJobs(NO_DB_DEPS, requireObjectStore(env, 'ERASURE_LEDGER'));
+  const jobs = createJobs(NO_DB_DEPS, requireObjectStore(env, 'ERASURE_LEDGER'), null);
 
   it('use every schedule, and have distinct names', () => {
     expect([...new Set(jobs.map((job) => job.schedule))].sort()).toEqual([...SCHEDULES].sort());

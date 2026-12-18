@@ -297,9 +297,25 @@ export function jobsWorkerSurfaceProblems(resolved: Readonly<Record<string, unkn
   if (Object.entries(build).some(([key, value]) => key !== 'watch_dir' && !isEmptySetting(value))) {
     problems.push('build may set only watch_dir: no build command');
   }
-  const observability = resolved['observability'] as Record<string, unknown> | undefined;
-  if (!isEmptySetting(observability?.['traces']))
-    problems.push('observability.traces is not allowed');
+  // Logs stay in Workers Logs: no trace, no export destination, nothing this list does not know.
+  const observability = (resolved['observability'] as Record<string, unknown> | undefined) ?? {};
+  const logs = (observability['logs'] as Record<string, unknown> | undefined) ?? {};
+  const extra = [
+    ...Object.entries(observability)
+      .filter(
+        ([key, value]) =>
+          !['enabled', 'head_sampling_rate', 'logs'].includes(key) && !isEmptySetting(value),
+      )
+      .map(([key]) => key),
+    ...Object.entries(logs)
+      .filter(
+        ([key, value]) =>
+          !['enabled', 'invocation_logs', 'head_sampling_rate'].includes(key) &&
+          !isEmptySetting(value),
+      )
+      .map(([key]) => `logs.${key}`),
+  ];
+  for (const key of extra) problems.push(`observability.${key} is not allowed`);
   return problems;
 }
 

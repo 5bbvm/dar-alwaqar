@@ -119,10 +119,6 @@ export function eraseNoticeMark(personId: string): SqlStatement {
   return sql`DELETE FROM audit_notice_marks WHERE person_id = ${personId}`;
 }
 
-/**
- * A condition that holds while no `action` entry for `subjectId` is newer than `since`. It reads
- * `audit_log` through the `(subject_id, action)` index (migration 0005).
- */
 /** When the newest entry of this action about this subject was written, or null. */
 export async function lastEntryAt(
   db: Database,
@@ -136,6 +132,10 @@ export async function lastEntryAt(
   return row?.at ?? null;
 }
 
+/**
+ * A condition that holds while no `action` entry for `subjectId` is newer than `since`. It reads
+ * `audit_log` through the `(subject_id, action)` index (migration 0005).
+ */
 export function noEntrySince(action: string, subjectId: string, since: number): SqlStatement {
   return sql`NOT EXISTS (SELECT 1 FROM audit_log
       WHERE action = ${action} AND subject_id = ${subjectId} AND occurred_at > ${since})`;

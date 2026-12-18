@@ -5,6 +5,7 @@ import { UNAVAILABLE_PASSWORD_HASHER } from '../platform/crypto/password-hasher.
 import { UNAVAILABLE_DATABASE } from '../platform/db/unavailable.ts';
 import type { AppDeps } from '../platform/http/types.ts';
 import { UNAVAILABLE_RATE_LIMITER } from '../platform/ratelimit/binding.ts';
+import { UNAVAILABLE_OBJECT_READER } from '../platform/storage/object-store.ts';
 
 /** The one origin the test apps accept state-changing requests from. */
 export const TEST_APP_ORIGIN = 'https://app.test';
@@ -30,4 +31,5 @@ export const NO_DB_DEPS: AppDeps = {
   db: UNAVAILABLE_DATABASE,
   passwordHasher: UNAVAILABLE_PASSWORD_HASHER,
   loginIpLimiter: UNAVAILABLE_RATE_LIMITER,
+  backups: UNAVAILABLE_OBJECT_READER,
 };

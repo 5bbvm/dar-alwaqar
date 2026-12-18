@@ -87,6 +87,7 @@ describe('the security notices', () => {
   it('lists the notice actions, and nothing else', () => {
     expect([...NOTICE_ACTIONS].sort()).toEqual([
       'account.failure_pattern',
+      'backup.downloaded',
       'mfa.break_glass',
       'mfa.enrolled',
       'mfa.failure_pattern',
@@ -257,6 +258,7 @@ describe('the query plan and statement budgets (design §6)', () => {
         return fx.db.first(statement, row);
       },
       run: (statement) => fx.db.run(statement),
+      snapshot: (statements) => fx.db.snapshot(statements),
       commit: (statements) => fx.db.commit(statements),
     };
     const notices = createNoticeRepository(capturing, NOTICE_ACTIONS);

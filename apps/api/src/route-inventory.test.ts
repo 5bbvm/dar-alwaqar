@@ -17,6 +17,8 @@ const PUBLIC_ROUTES = ['GET /api/health', 'POST /api/auth/login', 'POST /api/aut
 const ALL_ROLES = 'admin,teacher,parent,student';
 const AUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
   'GET /api/admin/admins': 'admin none',
+  'GET /api/admin/backups/latest': 'admin none',
+  'POST /api/admin/backups/download': 'admin none',
   'GET /api/admin/notices': 'admin none',
   'POST /api/admin/notices/seen': 'admin none',
   'POST /api/admin/mfa/reset': 'admin policy',

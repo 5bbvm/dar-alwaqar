@@ -25,6 +25,8 @@ export class RowShapeError extends Error {
   }
 }
 
+export type RawRow = Readonly<Record<string, unknown>>;
+
 export interface Database {
   /** Every row, parsed with `row`. */
   all<T>(statement: SqlStatement, row: z.ZodType<T>): Promise<T[]>;
@@ -32,6 +34,11 @@ export interface Database {
   first<T>(statement: SqlStatement, row: z.ZodType<T>): Promise<T | null>;
   /** Runs a statement and returns the number of changed rows. */
   run(statement: SqlStatement): Promise<number>;
+  /**
+   * Reads every row of each statement in one transaction, unparsed: for the backup, which copies whole
+   * tables and checks each value itself (D-108). Every other read uses `all` or `first`.
+   */
+  snapshot(statements: readonly SqlStatement[]): Promise<readonly (readonly RawRow[])[]>;
   /**
    * Runs the statements in order as one transaction: all of them apply, or none (D1 `batch`).
    * Returns the number of rows each statement changed, in order.
@@ -76,6 +83,14 @@ export function createDatabase(d1: D1Like): Database {
     async run(statement) {
       const result = await prepare(statement).run();
       return result.meta.changes;
+    },
+    async snapshot(statements) {
+      const results = await d1.batch(statements.map(prepare));
+      return results.map((result) => {
+        const rows = (result as { results?: unknown } | null)?.results;
+        if (!Array.isArray(rows)) throw new TypeError('A batch result has no rows.');
+        return rows as RawRow[];
+      });
     },
     async commit(statements) {
       if (statements.length === 0) return [];

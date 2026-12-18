@@ -13,6 +13,7 @@ import { requireD1 } from '../platform/db/binding.ts';
 import { createDatabase, type Database } from '../platform/db/database.ts';
 import { sql } from '../platform/db/sql.ts';
 import type { ApiApp, ApiModule } from '../platform/http/types.ts';
+import { requireObjectReader } from '../platform/storage/binding.ts';
 import { testConfig } from './deps.ts';
 import { type SeededAccount, type SeedOptions, seedAccount, send, tokenFrom } from './harness.ts';
 import { realHasher, type SpyHasher, spyHasher } from './wasm-hasher.workerd.ts';
@@ -95,7 +96,13 @@ export function createFixture(
   const limiter = fakeLimiter();
   const lines: string[] = [];
   const app = createApp(
-    { config, db: options.appDb ?? sharedDb, passwordHasher: spy, loginIpLimiter: limiter },
+    {
+      config,
+      db: options.appDb ?? sharedDb,
+      passwordHasher: spy,
+      loginIpLimiter: limiter,
+      backups: requireObjectReader(env, 'BACKUPS'),
+    },
     {
       logSink: (_level, line) => lines.push(line),
       moduleOverrides: { accounts: createAccountsModule(accounts) },

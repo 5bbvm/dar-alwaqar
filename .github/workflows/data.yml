@@ -79,6 +79,7 @@ jobs:
     env:
       WRANGLER: ${{ github.workspace }}/tools/deploy/node_modules/.bin/wrangler
       CONFIG: ${{ github.workspace }}/apps/api/wrangler.jsonc
+      JOBS_CONFIG: ${{ github.workspace }}/apps/api/wrangler.jobs.jsonc
       WRANGLER_SEND_METRICS: "false"
     steps:
       - name: Check out
@@ -141,6 +142,7 @@ jobs:
     env:
       WRANGLER: ${{ github.workspace }}/tools/deploy/node_modules/.bin/wrangler
       CONFIG: ${{ github.workspace }}/apps/api/wrangler.jsonc
+      JOBS_CONFIG: ${{ github.workspace }}/apps/api/wrangler.jobs.jsonc
       WRANGLER_SEND_METRICS: "false"
     steps:
       - name: Check out

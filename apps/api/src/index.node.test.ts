@@ -29,6 +29,7 @@ const LIMITER = {
 };
 
 const LEDGER = { binding: 'ERASURE_LEDGER', bucket_name: 'startup-ledger' };
+const BACKUPS = { binding: 'BACKUPS', bucket_name: 'startup-backups' };
 
 /** Valid vars and keys generated for this run (as a var: the test config has no secrets store). */
 const validVars = (): Record<string, string> => ({
@@ -54,7 +55,7 @@ function writeConfig(
     vars,
     ...(bindings.db === false ? {} : { d1_databases: [LOCAL_DB] }),
     ...(bindings.limiter === false ? {} : { ratelimits: [LIMITER] }),
-    ...(bindings.ledger === false ? {} : { r2_buckets: [LEDGER] }),
+    ...(bindings.ledger === false ? {} : { r2_buckets: [LEDGER, BACKUPS] }),
   };
   writeFileSync(path, JSON.stringify(config));
   return path;

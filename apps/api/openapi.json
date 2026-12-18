@@ -34,6 +34,18 @@
         ],
         "type": "object"
       },
+      "BackupDownloadRequest": {
+        "properties": {
+          "key": {
+            "pattern": "^exports\\/v1\\/\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}Z-[0-9a-f]{8}\\.age$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "newPassword": {
@@ -115,6 +127,43 @@
         },
         "required": [
           "status"
+        ],
+        "type": "object"
+      },
+      "LatestBackup": {
+        "properties": {
+          "latest": {
+            "properties": {
+              "key": {
+                "pattern": "^exports\\/v1\\/\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}Z-[0-9a-f]{8}\\.age$",
+                "type": "string"
+              },
+              "sizeBytes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "takenAt": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "key",
+              "takenAt",
+              "sizeBytes"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "latest",
+          "stale"
         ],
         "type": "object"
       },
@@ -1181,6 +1230,66 @@
                   "type": "object"
                 },
                 {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "backup.downloaded"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "bytes": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "sha256": {
+                          "pattern": "^[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "takenAt": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "takenAt",
+                        "bytes",
+                        "sha256"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
                   "$ref": "#/components/schemas/UnreadableSecurityNotice"
                 }
               ]
@@ -1262,7 +1371,8 @@
               "mfa.break_glass",
               "mfa.enrolled",
               "mfa.recovery_used",
-              "mfa.failure_pattern"
+              "mfa.failure_pattern",
+              "backup.downloaded"
             ],
             "type": "string"
           },
@@ -1329,6 +1439,71 @@
           }
         },
         "summary": "The active admins, by name (ID and name only)"
+      }
+    },
+    "/api/admin/backups/download": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupDownloadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The age-encrypted backup"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Download one encrypted backup; every admin is notified"
+      }
+    },
+    "/api/admin/backups/latest": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestBackup"
+                }
+              }
+            },
+            "description": "The newest backup"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "The newest nightly backup, or null when there is none"
       }
     },
     "/api/admin/mfa/reset": {

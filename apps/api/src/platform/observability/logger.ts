@@ -109,6 +109,22 @@ export type LogEvent =
       readonly throttleRows: number;
       readonly complete: boolean;
     }
+  // The backups (D-108): sizes, counts, table names and the file's hash, never a value.
+  | {
+      readonly event: 'backup.written';
+      readonly rows: number;
+      readonly plaintextBytes: number;
+      readonly maxPlaintextBytes: number;
+      readonly bytes: number;
+      readonly sha256: string;
+    }
+  | {
+      readonly event: 'backup.incomplete';
+      readonly unclassifiedTables: readonly string[];
+      readonly changedTables: readonly string[];
+      readonly unrestorableValues: number;
+    }
+  | { readonly event: 'backup.stale'; readonly ageMs: number | null }
   // The erasure ledger (D-107): counts only, never whom.
   | {
       readonly event: 'erasure.ledger_difference' | 'erasure.ledger_compared';
@@ -186,6 +202,9 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'job.skipped': ['job', 'reason'],
   'job.failed': ['job', 'errorName', 'frames'],
   'accounts.cleaned': ['sessions', 'throttleRows', 'complete'],
+  'backup.written': ['rows', 'plaintextBytes', 'maxPlaintextBytes', 'bytes', 'sha256'],
+  'backup.incomplete': ['unclassifiedTables', 'changedTables', 'unrestorableValues'],
+  'backup.stale': ['ageMs'],
   'erasure.ledger_difference': ['revived', 'missing', 'unknown', 'weaker'],
   'erasure.ledger_compared': ['revived', 'missing', 'unknown', 'weaker'],
   'erasure.ledger_written': ['entries'],

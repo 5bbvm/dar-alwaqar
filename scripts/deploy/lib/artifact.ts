@@ -8,6 +8,9 @@ import { posix } from 'node:path';
 import type { DeployEnvironment } from './target.ts';
 
 export const MANIFEST_FILE = 'deploy-manifest.json';
+/** The jobs Worker's bundle (D-108). */
+export const JOBS_FOLDER = 'jobs';
+export const JOBS_ENTRY = 'jobs/index.js';
 export const MANIFEST_KEYS = ['environment', 'commit', 'migrations', 'indexSha256'] as const;
 
 export interface Manifest {
@@ -91,20 +94,29 @@ export function listArtifact(root: string): ArtifactEntry[] {
   return entries;
 }
 
-/** The artifact may hold only the bundle, one wasm module, the manifest and the web build. */
+/**
+ * The artifact may hold only the API's bundle with its one wasm module, the jobs Worker's bundle, the
+ * manifest and the web build. The jobs bundle has a folder of its own: wrangler attaches the modules it
+ * finds beside an unbundled entry.
+ */
 export function artifactProblems(entries: readonly ArtifactEntry[]): string[] {
   const problems: string[] = [];
   let wasm = 0;
   let index = false;
+  let jobs = false;
   let manifest = false;
   let webIndex = false;
   for (const { path, kind } of entries) {
     if (kind === 'other') {
       problems.push(`${path} is neither a file nor a folder (links are refused)`);
     } else if (kind === 'directory') {
-      if (path !== 'dist' && !path.startsWith('dist/')) problems.push(`unexpected folder ${path}`);
+      if (path !== JOBS_FOLDER && path !== 'dist' && !path.startsWith('dist/')) {
+        problems.push(`unexpected folder ${path}`);
+      }
     } else if (path === 'index.js') {
       index = true;
+    } else if (path === JOBS_ENTRY) {
+      jobs = true;
     } else if (path === MANIFEST_FILE) {
       manifest = true;
     } else if (/^[0-9a-f]{40}-[a-z0-9-]+\.wasm$/.test(path)) {
@@ -116,6 +128,7 @@ export function artifactProblems(entries: readonly ArtifactEntry[]): string[] {
     }
   }
   if (!index) problems.push('index.js is missing');
+  if (!jobs) problems.push(`${JOBS_ENTRY} is missing`);
   if (!manifest) problems.push(`${MANIFEST_FILE} is missing`);
   if (!webIndex) problems.push('dist/index.html is missing');
   if (wasm !== 1) problems.push(`expected exactly one .wasm module, found ${wasm}`);

@@ -3,7 +3,12 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { ConfigError } from '../config/schema.ts';
 import { createLogger } from '../observability/logger.ts';
-import { loadObjectStore, requireObjectStore } from './binding.ts';
+import {
+  loadObjectReader,
+  loadObjectStore,
+  requireObjectReader,
+  requireObjectStore,
+} from './binding.ts';
 import { createObjectStore, type R2Like } from './object-store.ts';
 
 const store = requireObjectStore(env, 'ERASURE_LEDGER');
@@ -13,6 +18,18 @@ describe('the object store', () => {
     expect(await store.putIfAbsent('once/a', 'first')).toBe(true);
     expect(await store.putIfAbsent('once/a', 'second')).toBe(false);
     expect(await (await env.ERASURE_LEDGER.get('once/a'))?.text()).toBe('first');
+  });
+
+  it('writes bytes with their metadata, and a reader streams them back', async () => {
+    const bytes = new Uint8Array([0, 255, 7]);
+    expect(await store.putIfAbsent('bytes/a', bytes, { sha256: 'x' })).toBe(true);
+    const reader = requireObjectReader(env, 'ERASURE_LEDGER');
+    expect(await reader.list('bytes/')).toEqual([{ key: 'bytes/a', size: 3 }]);
+    const object = await reader.open('bytes/a');
+    expect(object).toMatchObject({ size: 3, metadata: { sha256: 'x' } });
+    expect(new Uint8Array(await new Response(object?.body).arrayBuffer())).toEqual(bytes);
+    expect(await reader.open('bytes/none')).toBeNull();
+    expect(reader).not.toHaveProperty('putIfAbsent');
   });
 
   it('lists every key under the prefix, over several pages', async () => {
@@ -55,5 +72,6 @@ describe('the bucket binding', () => {
     expect(lines.join()).not.toContain('S3CRET');
     expect(() => requireObjectStore(undefined, 'LEDGER')).toThrow(ConfigError);
     expect(loadObjectStore(env, 'ERASURE_LEDGER', logger)).toBeDefined();
+    expect(loadObjectReader(env, 'BACKUPS', logger)).toBeDefined();
   });
 });

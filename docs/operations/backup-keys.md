@@ -5,7 +5,7 @@ This document describes **how** the backup encryption key is handled. It contain
 ## What the key protects
 
 - The nightly export (D-028) is encrypted with [age](https://age-encryption.org) to a **public key** (recipient).
-  - The public key is not secret. It is set as a configuration variable of the production Worker.
+  - The public key is not secret. It is `BACKUP_RECIPIENT` in `apps/api/wrangler.jobs.jsonc`, committed in this public repository (D-108). Whoever has it can make a file, but can read none.
   - Staging has its own, separate key pair, and that key never decrypts production data.
 - Only the matching **private key** can decrypt an export. Whoever holds it can read every backup, so it is never stored on Cloudflare, on GitHub or in this repository.
 
@@ -20,27 +20,30 @@ No one else holds a copy. Holders are identified by role only in this document.
 
 ## Generating a key pair (once per environment, and at rotation)
 
-1. On the maintainer's own trusted computer, generate the pair with `age-keygen`. Do this outside the repository folder.
+1. On the maintainer's own trusted computer, generate the pair with `age-keygen` (version 1.3 or later). Keep its default kind, a post-quantum key, whose public key starts with `age1pq1` and is about 2,000 characters long. Do this outside the repository folder.
 2. Store the private key in the password manager immediately. Name the entry by environment and the date it was generated.
 3. Prepare the secondary copy, seal it, and hand it to the center director in person. Record the handover date in the password-manager entry, without the key.
-4. Set the public key as the production Worker's backup recipient variable.
+4. Set the public key as `BACKUP_RECIPIENT` for that environment in `apps/api/wrangler.jobs.jsonc`, merge and deploy. While it says `unset`, no backup is made, and a production deploy is refused.
 5. Securely delete any file containing the private key from disk.
 6. Run the verification below before relying on the new key.
 
 ## Verification (after generation, then every 6 months)
 
-1. Trigger an export on **staging** with that environment's key, and confirm it decrypts with the staging private key.
+1. Download the newest backup of **staging**, and confirm it decrypts with the staging private key, showing only its first and last lines, never the rows: `age -d -i <key file> <backup>.age | head -n 1`, then the same with `| tail -n 1` (in Git Bash). The first line names the environment and the time, and the last one starts with `{"end":true`. It must be there: without it, the file is cut. Delete the key file afterwards.
 2. For production, check that the public key configured in the Worker matches the primary copy. `age-keygen -y` derives the public key from the private key.
 3. Once a year, the director unseals the secondary copy in the maintainer's presence. Confirm it derives the same public key, then reseal it in a new envelope.
 4. Record each verification date (no key material) in the operations log.
 
 ## Weekly off-platform download
 
-1. An admin signs in, re-enters their password (D-040), and downloads the latest encrypted export through the admin-only endpoint. The download is audited.
+1. An admin opens «الإعدادات» → «النسخ الاحتياطية» and downloads the newest backup, re-entering their password when asked (D-040). The download is audited, and every admin gets a notice.
+   - If the page warns that no backup was made for a day and a half, tell the maintainer at once.
 2. The file stays encrypted. It is kept only in the off-platform location agreed with the center, which is not recorded here.
 3. Older copies are destroyed on the schedule set by the retention procedure (D-020).
 
 ## Restoring from an export
+
+> The importer does not exist yet (T0.8c part 2). Until then a backup can be decrypted and read, but not restored.
 
 1. Work on a trusted computer, never on a shared one.
 2. Decrypt the export locally with the private key from the password manager.
@@ -52,7 +55,7 @@ No one else holds a copy. Holders are identified by role only in this document.
 Rotate the key when a holder changes, when either copy may have been exposed, or when the secondary seal is found broken.
 
 1. Generate a new key pair (see above) and switch the Worker to the new public key.
-2. **Keep the old private key** until every export encrypted with it has been destroyed under the retention procedure. Then destroy both copies of the old key.
+2. **Keep the old private key** until every export, the weekly copies included, encrypted with it has been destroyed under the retention procedure. Then destroy both copies of the old key.
 3. Record the rotation date and reason in the operations log.
 
 ## Loss of a copy

@@ -268,6 +268,7 @@ export const strings = {
       'mfa.recovery_used': 'استخدام رمز استرداد',
       'mfa.reset_by_peer': 'إعادة ضبط التحقق بخطوتين',
       'mfa.break_glass': 'إعادة ضبط من مسؤول النظام',
+      'backup.downloaded': 'بدء تنزيل نسخة احتياطية',
     },
     enrolmentCodeUsed: 'استخدام رمز إعداد',
     unreadableTitle: 'تنبيه أمني',
@@ -292,6 +293,19 @@ export const strings = {
     validUntil: (when: string) => `صالح حتى ${when}`,
     done: 'تم',
     resetGone: 'تعذّرت إعادة الضبط: الحساب لم يعد حساب إدارة نشطاً.',
+    // The backups (T0.8c, D-108).
+    backupsTitle: 'النسخ الاحتياطية',
+    backupLatest: 'آخر نسخة احتياطية',
+    backupSize: (megabytes: string) => `الحجم: ${megabytes} ميغابايت`,
+    backupNone: 'لا توجد نسخة احتياطية بعد.',
+    backupStale: 'لم تُنشأ نسخة احتياطية جديدة منذ أكثر من يوم ونصف. يُرجى إبلاغ مسؤول النظام.',
+    backupDownload: 'تنزيل النسخة',
+    backupLead:
+      'الملف مشفّر، ولا يُفتح إلا بمفتاح خاص محفوظ خارج النظام. يُرجى حفظه في المكان المتفق عليه فقط.',
+    backupNotified: 'يصل تنبيه بالتنزيل إلى كل حسابات الإدارة.',
+    backupReady: 'الملف جاهز. إذا لم يبدأ الحفظ تلقائياً، يُرجى الضغط على «حفظ الملف».',
+    backupSave: 'حفظ الملف',
+    backupGone: 'لم تعد هذه النسخة متوفرة. تم تحديث الصفحة.',
   },
   roles: {
     // Neutral labels for the role chip and the role sheet.

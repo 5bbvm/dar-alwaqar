@@ -55,6 +55,7 @@ const TOKEN_ACTIONS: Readonly<
 const JOB_ENV: Readonly<Record<string, string>> = {
   WRANGLER: '${{ github.workspace }}/tools/deploy/node_modules/.bin/wrangler',
   CONFIG: '${{ github.workspace }}/apps/api/wrangler.jsonc',
+  JOBS_CONFIG: '${{ github.workspace }}/apps/api/wrangler.jobs.jsonc',
   WRANGLER_SEND_METRICS: 'false',
 };
 const API_BASE_URL = 'https://api.cloudflare.com/client/v4';
@@ -107,10 +108,13 @@ const PINNED_STEP_LINES: Readonly<Record<string, readonly string[]>> = {
     'set +e',
     '"$WRANGLER" deployments list --name dar-alwaqar-api --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" > "$RUNNER_TEMP/top-level.out" 2>&1',
     'echo "$?" > "$RUNNER_TEMP/top-level.code"',
+    '"$WRANGLER" deployments list --name dar-alwaqar-jobs --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" > "$RUNNER_TEMP/top-level-jobs.out" 2>&1',
+    'echo "$?" > "$RUNNER_TEMP/top-level-jobs.code"',
     'exit 0',
   ],
   'Confirm no top-level Worker exists (D-093)': [
     'node scripts/deploy/remote-check.ts top-level "$RUNNER_TEMP/top-level.out" "$RUNNER_TEMP/top-level.code"',
+    'node scripts/deploy/remote-check.ts top-level "$RUNNER_TEMP/top-level-jobs.out" "$RUNNER_TEMP/top-level-jobs.code"',
   ],
   'Apply the migrations': [
     '"$WRANGLER" d1 migrations apply DB --remote -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env {env}',
@@ -124,10 +128,15 @@ const WRANGLER_STEP_EXTRAS = new Set(['set +e', 'exit 0']);
 const RUNNER = 'ubuntu-24.04';
 
 /**
- * Every wrangler command a token job may run, between `"$WRANGLER"` and the hardened flags. The two
- * with a `step` run without --env by design, each only in its named step.
+ * Every wrangler command a token job may run, between `"$WRANGLER"` and the hardened flags. Those with a
+ * `step` run without --env by design, each only in its named step; `jobs` marks the one that reads the
+ * jobs Worker's configuration (D-108).
  */
-export const WRANGLER_COMMANDS: readonly { readonly args: string; readonly step?: string }[] = [
+export const WRANGLER_COMMANDS: readonly {
+  readonly args: string;
+  readonly step?: string;
+  readonly jobs?: true;
+}[] = [
   { args: 'd1 migrations apply DB --remote' },
   {
     args: 'd1 execute DB --remote --json --command "SELECT COUNT(*) AS n FROM password_blocklist"',
@@ -137,6 +146,10 @@ export const WRANGLER_COMMANDS: readonly { readonly args: string; readonly step?
   { args: 'd1 time-travel info DB --json' },
   {
     args: 'deploy "$RUNNER_TEMP/artifact/index.js" --no-bundle --assets "$RUNNER_TEMP/artifact/dist" --secrets-file "$RUNNER_TEMP/secrets.json" --message "$GITHUB_SHA"',
+  },
+  {
+    args: 'deploy "$RUNNER_TEMP/artifact/jobs/index.js" --no-bundle --message "$GITHUB_SHA"',
+    jobs: true,
   },
   {
     args: 'versions upload "$RUNNER_TEMP/artifact/index.js" --no-bundle --assets "$RUNNER_TEMP/artifact/dist" --var APP_ORIGIN:not-an-origin',
@@ -150,8 +163,13 @@ export const WRANGLER_COMMANDS: readonly { readonly args: string; readonly step?
     args: 'deployments list --name dar-alwaqar-api --json',
     step: 'List the top-level Worker (detective check)',
   },
+  {
+    args: 'deployments list --name dar-alwaqar-jobs --json',
+    step: 'List the top-level Worker (detective check)',
+  },
 ];
 export const HARDENED = ' -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env"';
+const HARDENED_JOBS = HARDENED.replace('$CONFIG', '$JOBS_CONFIG');
 const REDIRECT = /^(?: > "\$RUNNER_TEMP\/[a-z-]+\.(?:json|out)"(?: 2>&1)?)?$/;
 
 /** The other command lines a token job may run, exactly. */
@@ -380,7 +398,10 @@ function tokenJobProblems(where: string, job: Map, isCi: boolean, add: Add): voi
     add(where, `concurrency must be group deploy-${env} without cancel-in-progress`);
   }
   if (!sameMap(job['env'], JOB_ENV)) {
-    add(where, 'the job env must be exactly WRANGLER, CONFIG and WRANGLER_SEND_METRICS');
+    add(
+      where,
+      'the job env must be exactly WRANGLER, CONFIG, JOBS_CONFIG and WRANGLER_SEND_METRICS',
+    );
   }
   const steps = Array.isArray(job['steps']) ? (job['steps'] as Yaml[]) : [];
   for (const [index, step] of steps.entries()) {
@@ -499,8 +520,9 @@ function wranglerLineProblems(
 ): void {
   const rest = line.slice('"$WRANGLER" '.length);
   for (const command of WRANGLER_COMMANDS) {
-    if (!rest.startsWith(`${command.args}${HARDENED}`)) continue;
-    let tail = rest.slice(command.args.length + HARDENED.length);
+    const hardened = command.jobs === true ? HARDENED_JOBS : HARDENED;
+    if (!rest.startsWith(`${command.args}${hardened}`)) continue;
+    let tail = rest.slice(command.args.length + hardened.length);
     if (command.step === undefined) {
       const envFlag = ` --env ${environment}`;
       if (!tail.startsWith(envFlag)) {
@@ -517,6 +539,6 @@ function wranglerLineProblems(
   }
   add(
     where,
-    'not an allowed wrangler command (each takes -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" and a literal --env)',
+    'not an allowed wrangler command (each takes its -c "$CONFIG" or "$JOBS_CONFIG", --env-file "$RUNNER_TEMP/empty.env" and a literal --env)',
   );
 }

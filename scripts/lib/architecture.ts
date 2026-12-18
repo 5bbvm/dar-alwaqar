@@ -55,6 +55,9 @@ const LAYERS: readonly Layer[] = ['routes', 'service', 'repository', 'model'];
 export type ApiPlace =
   | { readonly kind: 'entry-index' }
   | { readonly kind: 'entry-app' }
+  // The jobs Worker's entry, and a module's entry for it (D-108): neither may reach the routes.
+  | { readonly kind: 'entry-jobs' }
+  | { readonly kind: 'module-jobs'; readonly module: string }
   | { readonly kind: 'platform'; readonly area: string }
   | { readonly kind: 'module-index'; readonly module: string }
   | { readonly kind: 'layer'; readonly module: string; readonly layer: Layer }
@@ -83,6 +86,7 @@ const CODE_EXTENSIONS = /\.(?:[cm]?[jt]sx?)$/;
 export function classifyApi(relative: string): ApiPlace | undefined {
   if (relative === 'index.ts') return { kind: 'entry-index' };
   if (relative === 'app.ts') return { kind: 'entry-app' };
+  if (relative === 'jobs.ts') return { kind: 'entry-jobs' };
   const parts = relative.split('/');
   const [top, second, third] = parts;
   if (top === 'platform' && second !== undefined && parts.length >= 3) {
@@ -93,6 +97,7 @@ export function classifyApi(relative: string): ApiPlace | undefined {
   }
   if (top === 'modules' && second !== undefined && /^[a-z][a-z0-9-]*$/.test(second)) {
     if (parts.length === 3 && third === 'index.ts') return { kind: 'module-index', module: second };
+    if (parts.length === 3 && third === 'jobs.ts') return { kind: 'module-jobs', module: second };
     if (parts.length === 3 && third === ACCESS_CASES_FILE) {
       return { kind: 'test-support', module: second };
     }
@@ -133,11 +138,19 @@ export function apiEdgeAllowed(from: ApiPlace, to: ApiPlace): boolean {
       return to.kind === 'entry-app' || to.kind === 'platform';
     case 'entry-app':
       return to.kind === 'module-index' || to.kind === 'platform';
+    case 'entry-jobs':
+      return to.kind === 'module-jobs' || to.kind === 'platform';
     case 'module-index':
       return (
         to.kind === 'layer' &&
         to.module === from.module &&
         (to.layer === 'routes' || to.layer === 'service' || to.layer === 'model')
+      );
+    case 'module-jobs':
+      return (
+        to.kind === 'layer' &&
+        to.module === from.module &&
+        (to.layer === 'service' || to.layer === 'model')
       );
     case 'layer': {
       if (from.layer === 'model')
@@ -176,11 +189,20 @@ export function apiEdgeAllowed(from: ApiPlace, to: ApiPlace): boolean {
   }
 }
 
-/** A test may import its own module, any module's entry, testing, the app, and platform. */
-function apiTestEdgeAllowed(owner: string | null, to: ApiPlace): boolean {
+/**
+ * A test may import its own module, any module's entry, testing, the app, and platform; the jobs entry
+ * only its own test, which runs in that Worker's configuration (D-108).
+ */
+function apiTestEdgeAllowed(owner: string | null, to: ApiPlace, from: string): boolean {
   if (to.kind === 'layer') return to.module === owner;
+  if (to.kind === 'entry-jobs') return from === 'jobs.test.ts';
   return to.kind !== 'entry-index';
 }
+
+/** A package one file wraps, and the one entry that may use the wrapper (D-108). */
+const WRAPPED_PACKAGES: Readonly<
+  Record<string, { readonly wrapper: string; readonly user: string }>
+> = { 'age-encryption': { wrapper: 'platform/crypto/age.ts', user: 'jobs.ts' } };
 
 const packageName = (specifier: string): string => {
   const parts = specifier.split('/');
@@ -407,9 +429,16 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
           add(specifier, 'testing/ is imported only by tests');
           continue;
         }
+        const wrapped = Object.values(WRAPPED_PACKAGES).find(
+          ({ wrapper }) => wrapper === targetRelative,
+        );
+        if (wrapped !== undefined && !isTest && relative !== wrapped.user) {
+          add(specifier, `only ${wrapped.user} may import ${targetRelative} (D-108)`);
+          continue;
+        }
         const allowed =
           isTest || place === undefined
-            ? apiTestEdgeAllowed(testOwner, to)
+            ? apiTestEdgeAllowed(testOwner, to, relative)
             : apiEdgeAllowed(place, to);
         if (!allowed) {
           add(
@@ -429,7 +458,7 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
       if (specifier.startsWith('cloudflare:')) {
         const entryUse =
           project.structure === 'api' &&
-          place?.kind === 'entry-index' &&
+          (place?.kind === 'entry-index' || place?.kind === 'entry-jobs') &&
           specifier === 'cloudflare:workers';
         const testUse =
           project.structure === 'api' &&
@@ -461,6 +490,11 @@ export function checkArchitecture(input: ArchitectureInput): Violation[] {
           (project.devDependencies?.has(name) === true || input.rootDevDependencies.has(name)));
       if (!declared) {
         add(specifier, `package ${name} is not declared in ${project.dir}/package.json`);
+        continue;
+      }
+      const wrapper = WRAPPED_PACKAGES[name]?.wrapper;
+      if (project.structure === 'api' && !isTest && wrapper !== undefined && relative !== wrapper) {
+        add(specifier, `only ${wrapper} may import ${name} (D-108)`);
         continue;
       }
       if (webPlace !== undefined && !webPackageAllowed(webPlace, name)) {
@@ -507,6 +541,8 @@ function describe(place: ApiPlace | undefined, testOwner: string | null): string
       return `${place.module}/${place.layer}`;
     case 'module-index':
       return `${place.module}/index`;
+    case 'module-jobs':
+      return `${place.module}/jobs`;
     case 'platform':
       return `platform/${place.area}`;
     case 'test-support':

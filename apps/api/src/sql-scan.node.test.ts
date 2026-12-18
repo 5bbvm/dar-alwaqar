@@ -244,12 +244,26 @@ describe('the application source', () => {
     expect([...written].filter((table) => !tables.has(table))).toEqual([]);
   });
 
-  it('touches audit_log nowhere outside the audit repository', () => {
+  it('touches audit_log nowhere outside the audit repository, but for the backup (D-108)', () => {
     const touching = files
       .filter((file) =>
         extractSqlTemplates(file.source).some((template) => /\baudit_log\b/i.test(template.text)),
       )
       .map((file) => file.path);
-    expect(touching).toEqual(['modules/audit/repository.ts']);
+    expect(touching.toSorted()).toEqual([
+      'modules/audit/repository.ts',
+      'modules/backup/repository.ts',
+    ]);
+    const backup = files.find((file) => file.path === 'modules/backup/repository.ts');
+    const texts = extractSqlTemplates(backup?.source ?? '').map((template) => template.text);
+    expect(texts.length).toBeGreaterThan(5);
+    for (const text of texts) expect(text).toMatch(/^SELECT /);
+  });
+
+  it('reads the unparsed snapshot only in the backup repository (D-108)', () => {
+    const callers = files
+      .filter((file) => /\.snapshot\(/.test(file.source))
+      .map((file) => file.path);
+    expect(callers).toEqual(['modules/backup/repository.ts']);
   });
 });

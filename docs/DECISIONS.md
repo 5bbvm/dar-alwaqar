@@ -1412,3 +1412,43 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 **A missing MFA key (T2; amends D-098).** If a stored app secret names a key that is not in the ring, the answer is 503 `service_unavailable` for every code, and nothing is charged: the fault is ours. It was a 500 after the charge. The secret's key is therefore looked up before the charge; in every other case the charge still comes first. A recovery code under a missing key still looks wrong, and `auth.mfa_key_unknown` names the key ID for both. The app shows the general "stopped for maintenance" text for this 503; a better text needs the maintainer's approval (follow-up). `docs/operations/mfa-keys.md` covers changing and retiring keys.
 
 **Revert:** the jobs, the ledger and the commands are additions. Removing the ledger brings back D-104's blocker, so no restore could reopen the service. Migration 0008 is forward-only; an unused table is harmless.
+
+## D-108: Nightly backups in a second Worker, and their download (T0.8c part 1; applies D-104 answer 11, amends D-062 and D-087)
+
+T0.8c is split. This part covers the export and the weekly download. The importer, the sign-in reset after a restore, the restore runbook and the drills wait for the maintainer's answers and come as part 2. **Until part 2, a backup can be decrypted and read with the `age` tool, but no tool restores it.**
+
+**A second Worker (T3, approved: D-104 answer 11).** The encryption library brings the API bundle to 226 KB against its 200 KB ceiling, so the export runs in `dar-alwaqar-jobs-<env>`.
+
+- **Reading of answer 11 (to be confirmed by the maintainer):** only the export moves. The answer binds this Worker to the database and the backups bucket only, and the erasure jobs need the ledger bucket.
+- **It is bound to `DB` and `BACKUPS` only.** It has no request handler, no address, no secret and no assets. `pnpm contract` checks this in every environment.
+- **New places (D-062):** the entry `apps/api/src/jobs.ts`, its configuration `apps/api/wrangler.jobs.jsonc`, and `modules/<name>/jobs.ts`, a module's second entry file. `jobs.ts` may import only platform and those entries, never `app.ts` or a module's `index.ts`, because they bring in the routes. A module's `jobs.ts` may import its own service and model.
+- **`SERVICE_MODE` is the same in both Workers:** `pnpm contract` refuses a difference. Otherwise the export could copy erased people, whom a restore brought back, into an object locked for 35 days.
+- **One deploy run deploys both,** the API first, so a failing jobs deploy never keeps the API from closing. Nothing is restored until the whole run is green. A rollback moves only the API; the jobs Worker is fixed forward.
+- **Maintainer-merge-only:** its configuration joins the paths in D-104 answer 18.
+
+**The export (T1, inside D-028 and D-041).** Every night at 03:00 in Amman, one D1 batch reads every included table in one transaction. The rows are encrypted with `age` to the environment's public key, and written once as `exports/v1/<UTC time>-<random>.age`.
+
+- **The format, version 1,** is JSON lines: a header with the version, the environment, the time, the applied migrations, and each table's columns and row count; then one array per row, in the header's order; then a last line with the total, so a cut file is recognised. Locked objects outlive code, so a change needs a new version.
+- **Every table is classified** as included or excluded with a reason. A test compares the list with the migrated schema. At run time a table or column the list does not know is an error in the log, after the backup is written; columns come from the database, so a new one is never lost.
+- **Excluded:** sessions, sign-in steps and throttle rows (D-104 answer 19); the breached-password list, which the migrations bring; erasure requests, which live for a day; and the four tables of admins' second factors and codes (**T2, flagged:** wider than answer 19). A restore clears the factors anyway (D-106 answer 4), so copying them would only add exposure.
+- **At most 5 MB before encryption,** with a warning from 2.5 MB (**provisional:** local tools enforce neither the memory nor the CPU limit, so the staging drill confirms it). Measured in Node, 4.8 MB of plaintext peaks at 63 MB of memory and 156 ms of CPU, and 9.6 MB at about 110 MB and 281 ms, too close to 128 MB and `cpu_ms` 300. The rows and the text are released before encryption. The next step is the one in D-028: read the audit log in pages.
+- **`cpu_ms` is 300,** the ceiling of D-077 (**provisional,** measured on staging).
+- **A missing backup is noticed:** a killed run logs nothing, so the API Worker checks every day and logs an error when the newest backup is older than 36 hours.
+
+**The secrets scan skips `.wrangler/tmp/` (T2).** Wrangler leaves its temporary bundles there, git-ignored like `dist/`, and the library's own source trips a generic rule. Nothing there is ever committed, and the history and everything else stay scanned.
+
+**Keys.** `age-keygen` makes a post-quantum hybrid pair by default, and that is the kind to use: backups hold children's data, and a stolen file can be kept until old encryption falls. A classic key works too. `BACKUP_RECIPIENT` is the environment's public key, or `unset` until the account holder makes the pair. While it is unset the job fails with an error every night, and a production deploy is refused. Only `platform/crypto/age.ts` may import the library, and only `jobs.ts` may import that file.
+
+**The download (T3, approved: D-040, D-041, D-104 answer 19).** An admin with a second factor and a password entered in the last five minutes downloads the newest backup. The request names the backup the screen showed, and the API can only list and read the bucket.
+
+- **`backup.downloaded`** is recorded before the first byte, about the admin themself, with the backup's time, size and SHA-256. Every admin sees it. It means the download started; the transfer can still fail.
+- **`detail.sha256` (T2):** a seventh builder for audit details (amends D-087), 64 hex characters only.
+- **The hash shows which file was taken.** It does not prove who wrote the file: the public key is public, so anyone who can write to the bucket can make a valid one.
+
+**Residuals.**
+
+- A compromised jobs Worker can read the whole database, as the API Worker can.
+- Backups are lost with the Cloudflare account, except for the weekly copy.
+- The bucket lock can be removed by whoever can edit the bucket's settings.
+
+**Revert:** remove the second Worker and the endpoints. Objects already written stay until their retention ends.

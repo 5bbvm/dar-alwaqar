@@ -46,6 +46,100 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/backups/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download one encrypted backup; every admin is notified */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BackupDownloadRequest"];
+                };
+            };
+            responses: {
+                /** @description The age-encrypted backup */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/backups/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The newest nightly backup, or null when there is none */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The newest backup */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LatestBackup"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/mfa/reset": {
         parameters: {
             query?: never;
@@ -918,6 +1012,9 @@ export type components = {
                 self: boolean;
             }[];
         };
+        BackupDownloadRequest: {
+            key: string;
+        };
         ChangePasswordRequest: {
             newPassword: string;
         };
@@ -934,6 +1031,14 @@ export type components = {
         Health: {
             /** @enum {string} */
             status: "ok";
+        };
+        LatestBackup: {
+            latest: {
+                key: string;
+                sizeBytes: number;
+                takenAt: number;
+            } | null;
+            stale: boolean;
         };
         LoginRequest: {
             code: string;
@@ -1154,6 +1259,18 @@ export type components = {
                 id: number;
                 occurredAt: number;
                 subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "backup.downloaded";
+                actorId: string | null;
+                details: {
+                    bytes: number;
+                    sha256: string;
+                    takenAt: number;
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
             } | components["schemas"]["UnreadableSecurityNotice"])[];
         };
         SecurityNoticesSeen: {
@@ -1172,7 +1289,7 @@ export type components = {
         };
         UnreadableSecurityNotice: {
             /** @enum {string} */
-            action: "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.break_glass" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern";
+            action: "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.break_glass" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern" | "backup.downloaded";
             actorId: string | null;
             details: null;
             id: number;

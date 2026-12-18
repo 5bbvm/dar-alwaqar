@@ -10,6 +10,7 @@ import type {
   CurrentUser,
   EnrolProgress,
   EnrolStep,
+  LatestBackup,
   LoginResult,
   NoticePage,
   NoticesSeen,
@@ -162,5 +163,7 @@ export function fakeApi() {
     notices: vi.fn(async () => offline<NoticePage>()),
     noticesSeen: vi.fn(async (_upToId: number) => offline<NoticesSeen>()),
     peerReset: vi.fn(async (_personId: string) => offline<PeerReset>()),
+    latestBackup: vi.fn(async () => offline<LatestBackup>()),
+    downloadBackup: vi.fn(async (_key: string, _signal?: AbortSignal) => offline<Blob>()),
   } satisfies Api;
 }

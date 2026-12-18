@@ -72,17 +72,17 @@ Every step follows this structure (D-062). Placement and dependency rules are en
 ```
 apps/api/src/
   index.ts              Worker entry: validates config at global scope (D-058) and exports the request and cron handlers
-  jobs.ts               the jobs Worker's entry: the nightly backup, configured by wrangler.jobs.jsonc (D-108)
+  jobs.ts               the jobs Worker's entry: the nightly backup and audit digest, configured by wrangler.jobs.jsonc (D-108, D-109)
   app.ts                composition root: platform middleware and the module registry
   platform/             cross-cutting infrastructure, no business rules (config, crypto, db, erasure, http, jobs, observability, ratelimit, storage)
   modules/<domain>/
     index.ts            the module's only public entry point
     jobs.ts             its entry point for the jobs Worker, imported only by src/jobs.ts (D-108)
     routes.ts           HTTP layer: thin handlers, declared with defineRoute (contract and access)
-    service.ts          business rules (a folder service/ when it grows)
+    service.ts          business rules (a folder service/ when it grows, never both at once)
     access.cases.ts     the module's access-matrix cases, as data (D-086)
     repository.ts       persistence
-    model.ts            the module's schemas, types and config slice (usable by every layer of the module)
+    model.ts            the module's schemas, types and config slice (usable by every layer of the module; a folder model/ when it grows, never both)
   testing/              test-only helpers, imported only by tests (*.setup.ts: Vitest setup files; *.workerd.ts: helpers that need workerd, D-084; may import vitest, D-089). Module fixtures for erasure sit next to the module as *.fixture.workerd.ts (D-089)
 apps/api/migrations/    forward-only SQL migrations, migrations.lock.json and a README (D-072)
 apps/api/data-fixes/    reviewed SQL data fixes run only by data.yml; staging/ for staging-only fixes (D-105)
@@ -90,7 +90,7 @@ apps/api/scripts/       build-time checks, generators and maintenance commands (
 apps/web/src/
   main.tsx              entry: mounts the app and registers the service worker
   app/                  the router table, the session gate, the root and the browser wiring
-  platform/<area>/      cross-cutting code with no screens (api, i18n, router, pwa)
+  platform/<area>/      cross-cutting code with no screens (api, i18n, router, pwa, telemetry)
   ui/                   design-system components, tokens, the font and the one icon set
   features/<name>/      one folder per screen area (auth, shell, ...)
   roles/<role>/         one layout per role, loaded only for that role; never imports another role;

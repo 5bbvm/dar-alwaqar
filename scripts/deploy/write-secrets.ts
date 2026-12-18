@@ -3,7 +3,7 @@
 // Usage: node scripts/deploy/write-secrets.ts <staging|production> <file>
 import { readFileSync } from 'node:fs';
 import { main, UsageError } from './lib/cli.ts';
-import { secretsJson, writeSecretsFile } from './lib/secrets-file.ts';
+import { OPTIONAL_SECRET_NAMES, secretsJson, writeSecretsFile } from './lib/secrets-file.ts';
 import { isDeployEnvironment, readTarget } from './lib/target.ts';
 
 await main(() => {
@@ -12,6 +12,9 @@ await main(() => {
     throw new UsageError('usage: write-secrets.ts <staging|production> <file>');
   }
   const target = readTarget(readFileSync('apps/api/wrangler.jsonc', 'utf8'), environment);
-  writeSecretsFile(file, secretsJson(target.requiredSecrets, process.env));
-  process.stdout.write(`Secrets file written: ${target.requiredSecrets.join(', ')}\n`);
+  const content = secretsJson(target.requiredSecrets, process.env, OPTIONAL_SECRET_NAMES);
+  writeSecretsFile(file, content);
+  // Names only, never a value.
+  const written = Object.keys(JSON.parse(content) as Record<string, string>);
+  process.stdout.write(`Secrets file written: ${written.join(', ')}\n`);
 });

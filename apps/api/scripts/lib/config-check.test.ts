@@ -24,7 +24,9 @@ const valid: ResolvedWorkerConfig = {
   secrets: { required: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS'] },
   ratelimits: [
     { name: 'LOGIN_IP_LIMITER', namespace_id: '1001', simple: { limit: 60, period: 60 } },
+    { name: 'REPORT_IP_LIMITER', namespace_id: '1004', simple: { limit: 30, period: 60 } },
   ],
+  analytics_engine_datasets: [{ binding: 'ERRORS', dataset: 'dar_alwaqar_staging_errors' }],
   triggers: { crons: ['*/5 * * * *', '30 0 * * *'] },
   observability: { enabled: true, logs: { invocation_logs: false } },
 };
@@ -44,6 +46,8 @@ describe('configProblems', () => {
       'secrets.required must list MFA_TOTP_KEYS',
       'secrets.required must list MFA_RECOVERY_KEYS',
       'the LOGIN_IP_LIMITER rate limit is missing (S16)',
+      'the REPORT_IP_LIMITER rate limit is missing (D-109)',
+      "analytics_engine_datasets must be exactly ERRORS on the environment's own dataset (D-109)",
       'triggers.crons must be exactly the schedules of the jobs (D-107)',
       'observability.enabled must be true',
       'observability.logs.invocation_logs must be false (D-060)',
@@ -78,6 +82,39 @@ describe('configProblems', () => {
         observability: { enabled: true, logs: { invocation_logs: true } },
       }),
     ).toEqual(['observability.logs.invocation_logs must be false (D-060)']);
+  });
+});
+
+describe('configProblems: the report limiter (D-109)', () => {
+  it.each([
+    { limit: 31, period: 60 },
+    { limit: 30, period: 10 },
+  ])('refuses other settings: %j', (simple) => {
+    const ratelimits = (valid.ratelimits ?? []).map((entry) =>
+      entry.name === 'REPORT_IP_LIMITER' ? { ...entry, simple } : entry,
+    );
+    expect(configProblems({ ...valid, ratelimits })).toEqual([
+      'the REPORT_IP_LIMITER rate limit must be 30 a minute (D-109)',
+    ]);
+  });
+});
+
+describe('configProblems: the error dataset (D-109)', () => {
+  it.each<[string, ResolvedWorkerConfig['analytics_engine_datasets']]>([
+    ['none', []],
+    ['another environment', [{ binding: 'ERRORS', dataset: 'dar_alwaqar_production_errors' }]],
+    ['another binding', [{ binding: 'OTHER', dataset: 'dar_alwaqar_staging_errors' }]],
+    [
+      'a second dataset',
+      [
+        { binding: 'ERRORS', dataset: 'dar_alwaqar_staging_errors' },
+        { binding: 'MORE', dataset: 'x' },
+      ],
+    ],
+  ])('refuses %s', (_, datasets) => {
+    expect(configProblems({ ...valid, analytics_engine_datasets: datasets })).toEqual([
+      "analytics_engine_datasets must be exactly ERRORS on the environment's own dataset (D-109)",
+    ]);
   });
 });
 

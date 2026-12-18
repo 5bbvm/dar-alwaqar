@@ -269,7 +269,25 @@ export const strings = {
       'mfa.reset_by_peer': 'إعادة ضبط التحقق بخطوتين',
       'mfa.break_glass': 'إعادة ضبط من مسؤول النظام',
       'backup.downloaded': 'بدء تنزيل نسخة احتياطية',
+      'service.errors': 'أخطاء متكررة في النظام',
     },
+    /** The system's own notices (T0.8e, D-109): a title and what to do, per kind. */
+    alertTitles: {
+      backup_missing: 'لا توجد نسخة احتياطية حديثة',
+      audit_digest: 'تغيّر غير متوقع في سجل الأمان',
+      erasure_ledger: 'عاد حساب سبق حذفه',
+      alerting: 'تنبيهات الأخطاء متوقفة',
+    },
+    alertDetails: {
+      backup_missing: 'لم تُحفظ نسخة احتياطية منذ يوم ونصف. أخبر المسؤول التقني.',
+      audit_digest: 'سجل الأمان لا يطابق ما حُفظ عنه سابقاً. أخبر المسؤول التقني فوراً.',
+      erasure_ledger: 'حساب حُذف سابقاً ظهر من جديد. أخبر المسؤول التقني فوراً.',
+      alerting: 'تعذّرت قراءة عدد الأخطاء، فلن تصل تنبيهاتها. أخبر المسؤول التقني.',
+    },
+    serverErrors: (errors: number, appErrors: number) =>
+      appErrors > 0
+        ? `عدد الأخطاء في الخادم: ${errors} خلال ساعة · وفي التطبيق على الأجهزة: ${appErrors}`
+        : `عدد الأخطاء في الخادم: ${errors} خلال ساعة`,
     enrolmentCodeUsed: 'استخدام رمز إعداد',
     unreadableTitle: 'تنبيه أمني',
     unreadableDetail: 'تعذّر عرض التفاصيل.',

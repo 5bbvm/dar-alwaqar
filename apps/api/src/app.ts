@@ -6,7 +6,7 @@ import {
   createAccountsModule,
   createSessionResolver,
 } from './modules/accounts/index.ts';
-import { auditModule, createAuditErasure } from './modules/audit/index.ts';
+import { auditModule, createAuditErasure, createDigestCheckJob } from './modules/audit/index.ts';
 import { backupModule, createFreshnessJob } from './modules/backup/index.ts';
 import {
   createErasureRequestsErasure,
@@ -20,11 +20,17 @@ import {
   createSecondFactorGate,
   mfaModule,
 } from './modules/mfa/index.ts';
+import { createAlertJob, observabilityModule } from './modules/observability/index.ts';
 import { createErasureService } from './modules/people/index.ts';
 import type { ErasureParticipant } from './platform/erasure/participant.ts';
 import { sessionContext } from './platform/http/auth.ts';
 import { csrf } from './platform/http/csrf.ts';
-import { normalizeThrown, notFound, onError, validationHook } from './platform/http/errors.ts';
+import {
+  createOnError,
+  normalizeThrown,
+  notFound,
+  validationHook,
+} from './platform/http/errors.ts';
 import { apiBodyLimit } from './platform/http/limits.ts';
 import { type PendingResolver, pendingContext } from './platform/http/pending.ts';
 import type { SessionResolver } from './platform/http/principal.ts';
@@ -33,6 +39,7 @@ import { securityHeaders } from './platform/http/security-headers.ts';
 import { serviceMode } from './platform/http/service-mode.ts';
 import type { ApiApp, ApiModule, AppDeps, AppEnv } from './platform/http/types.ts';
 import type { ScheduledJob } from './platform/jobs/job.ts';
+import type { AnalyticsReader } from './platform/observability/analytics-reader.ts';
 import type { LogSink } from './platform/observability/logger.ts';
 import type { ObjectStore } from './platform/storage/object-store.ts';
 
@@ -47,6 +54,8 @@ export const MODULES: readonly ApiModule[] = [
   auditModule,
   // The newest backup and its download (D-108).
   backupModule,
+  // The web app's error and Web Vitals reports (D-109).
+  observabilityModule,
 ];
 
 /**
@@ -73,12 +82,19 @@ export function createErasure(deps: AppDeps) {
  * A new job is added here, and nowhere else. The erasure ledger goes only to the job that needs it:
  * no request handler can reach it.
  */
-export function createJobs(deps: AppDeps, ledger: ObjectStore): readonly ScheduledJob[] {
+export function createJobs(
+  deps: AppDeps,
+  ledger: ObjectStore,
+  analytics: AnalyticsReader | null,
+): readonly ScheduledJob[] {
   return [
     createLedgerJob(deps, ledger),
     createErasureRequestsJob(deps, ledger, { erasure: createErasure(deps) }),
-    createFreshnessJob(deps.backups),
+    createFreshnessJob(deps),
+    createDigestCheckJob(deps),
     createAccountsCleanup(deps),
+    // Last: it only reads the counts, and the jobs before it may add to them.
+    createAlertJob(deps, analytics),
   ];
 }
 
@@ -117,6 +133,6 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): ApiApp {
   const registered = MODULES.map((module) => options.moduleOverrides?.[module.name] ?? module);
   for (const module of [...registered, ...(options.extraModules ?? [])]) module.register(app, deps);
   app.notFound(notFound);
-  app.onError(onError);
+  app.onError(createOnError(deps.errors));
   return app;
 }

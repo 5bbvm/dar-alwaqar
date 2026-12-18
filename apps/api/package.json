@@ -17,6 +17,7 @@
     "erase:person": "node scripts/maintenance/erasures.ts person",
     "erasures:reconcile": "node scripts/maintenance/erasures.ts reconcile",
     "erasures:status": "node scripts/maintenance/erasures.ts status",
+    "audit:digest": "node scripts/maintenance/audit-digest.ts",
     "deploy:secrets": "node scripts/deploy-secrets.ts",
     "blocklist": "node scripts/blocklist.ts",
     "capture:webauthn": "node scripts/capture-webauthn-vectors.ts"

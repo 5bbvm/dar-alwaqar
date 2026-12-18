@@ -10,7 +10,10 @@
 // sliding-expiry touch (at most one `UPDATE sessions` every five minutes), documented in ARCHITECTURE.
 import { ROLES, type Role } from '@dar-alwaqar/shared';
 import { createRoute, type RouteConfig } from '@hono/zod-openapi';
+import { bodyLimit } from 'hono/body-limit';
 import { accessGuard } from './auth.ts';
+import { payloadTooLarge } from './errors.ts';
+import { API_BODY_LIMIT_BYTES } from './limits.ts';
 import { type OwnershipPolicyRef, POLICY_NAME } from './ownership.ts';
 import { PENDING_PURPOSES, type PendingPurpose, pendingGuard } from './pending.ts';
 import { PROBLEM_CONTENT_TYPE, ProblemSchema } from './problem.ts';
@@ -42,6 +45,8 @@ export type RouteAccess = 'public' | RouteAccessRule | PendingAccessRule;
 /** What a route declares on top of its OpenAPI definition. */
 export interface RouteGuards {
   readonly access: RouteAccess;
+  /** A lower body ceiling for this route only, checked before anything else (D-109). */
+  readonly bodyLimitBytes?: number;
 }
 
 /** What the register keeps about a route, for the inventory and the access matrix. */
@@ -135,7 +140,13 @@ function declare(key: string, path: string, access: RouteAccess): RouteDeclarati
 export function defineRoute<const R extends RouteConfig>(
   config: R & RouteGuards,
 ): R & { readonly getRoutingPath: () => string } {
-  const { access, ...route } = config;
+  const { access, bodyLimitBytes, ...route } = config;
+  if (
+    bodyLimitBytes !== undefined &&
+    !(bodyLimitBytes > 0 && bodyLimitBytes < API_BODY_LIMIT_BYTES)
+  ) {
+    throw new Error(`${routeKey(route.method, route.path)}: a body limit may only lower the API's`);
+  }
   const key = routeKey(route.method, route.path);
   if (route.request?.body !== undefined && route.request.body.required !== true) {
     throw new Error(`${key}: a request body must be required (D-062)`);
@@ -154,9 +165,13 @@ export function defineRoute<const R extends RouteConfig>(
       : declaration.access === 'pending'
         ? [pendingGuard(declaration.purpose)]
         : [];
+  const limit =
+    bodyLimitBytes === undefined
+      ? []
+      : [bodyLimit({ maxSize: bodyLimitBytes, onError: payloadTooLarge })];
   return createRoute({
     ...route,
-    middleware,
+    middleware: [...limit, ...middleware],
     responses: { ...route.responses, default: problemResponse },
   } as unknown as R) as R & { readonly getRoutingPath: () => string };
 }

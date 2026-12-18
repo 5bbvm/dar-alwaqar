@@ -4,10 +4,15 @@ import { NO_DB_DEPS, TEST_APP_ORIGIN } from './testing/deps.ts';
 import { SECRET_MARKER, testModule } from './testing/test-modules.ts';
 
 const lines: string[] = [];
-const app = createApp(NO_DB_DEPS, {
-  extraModules: [testModule],
-  logSink: (_level, line) => lines.push(line),
-});
+/** What the error counter received (D-109). */
+const counted: string[] = [];
+const app = createApp(
+  { ...NO_DB_DEPS, errors: { count: (source, kind) => counted.push(`${source}:${kind}`) } },
+  {
+    extraModules: [testModule],
+    logSink: (_level, line) => lines.push(line),
+  },
+);
 
 // Every request is same-origin unless a test says otherwise (the CSRF check, D-080).
 async function call(path: string, init?: RequestInit): Promise<Response> {
@@ -243,6 +248,16 @@ describe('no runtime contract or docs (D-059)', () => {
 describe('error mapping', () => {
   it('maps an AppError to its own status and code', async () => {
     await expectProblem(await call('/api/test/fail/app-error'), 404, 'not_found');
+  });
+
+  it('counts every 500 once, and never a refusal the app chose (D-109)', async () => {
+    counted.length = 0;
+    await call('/api/test/fail/app-error');
+    await call('/api/nowhere');
+    expect(counted).toEqual([]);
+    await call('/api/test/fail/crash');
+    await call('/api/test/fail/string');
+    expect(counted).toEqual(['api:request_failed', 'api:request_failed']);
   });
 
   it('turns an HTTPException with an unmapped status into a logged 500, ignoring its message', async () => {

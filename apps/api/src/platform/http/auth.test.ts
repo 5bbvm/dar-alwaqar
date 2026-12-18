@@ -1,9 +1,11 @@
 // The session cookie, the lazy session lookup and the guards of `authenticated` routes (D-080).
+
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../../app.ts';
 import { createFixture, sharedDb, TEST_ACCOUNTS } from '../../testing/accounts-fixture.workerd.ts';
 import { recordingDatabase, seedSession, send } from '../../testing/harness.ts';
 import { testModule } from '../../testing/test-modules.ts';
+import { NO_ERROR_COUNTER } from '../observability/error-counter.ts';
 import { UNAVAILABLE_OBJECT_READER } from '../storage/object-store.ts';
 import {
   clearedSessionCookie,
@@ -90,6 +92,8 @@ describe('the access guard', () => {
         passwordHasher: probe.spy,
         loginIpLimiter: probe.limiter,
         backups: UNAVAILABLE_OBJECT_READER,
+        reportIpLimiter: probe.limiter,
+        errors: NO_ERROR_COUNTER,
       },
       { logSink: () => {}, extraModules: [testModule] },
     );

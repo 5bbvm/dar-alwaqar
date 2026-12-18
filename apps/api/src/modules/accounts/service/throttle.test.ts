@@ -92,6 +92,8 @@ describe('login throttle', () => {
         passwordHasher: fx.spy,
         loginIpLimiter: fx.limiter,
         backups: NO_DB_DEPS.backups,
+        reportIpLimiter: NO_DB_DEPS.reportIpLimiter,
+        errors: NO_DB_DEPS.errors,
       },
       TEST_ACCOUNTS,
     );
@@ -209,6 +211,8 @@ describe('chargeAttempt and remainingDelay', () => {
         passwordHasher: fx.spy,
         loginIpLimiter: fx.limiter,
         backups: NO_DB_DEPS.backups,
+        reportIpLimiter: NO_DB_DEPS.reportIpLimiter,
+        errors: NO_DB_DEPS.errors,
       },
       TEST_ACCOUNTS,
     );

@@ -48,6 +48,8 @@ Only the Cloudflare account holder does this, in their own terminal, never in CI
 
 A restore brings erased people back. The service stays closed until they are erased again.
 
+The next night's audit digest after reopening reports one mismatch, and every admin gets the "security log changed" notice: the log went back to the restore point (D-109). Tell the admins beforehand, and note it in the maintainer's log.
+
 **1. Close the service.** Set `SERVICE_MODE` to `closed` for that environment in **both** `wrangler.jsonc` and `wrangler.jobs.jsonc` (`pnpm contract` refuses a difference), run `pnpm generate`, merge, and deploy (`deploy.md`). Check that the **whole run is green** and that the app shows the closed screen. Restore nothing before that: an open jobs Worker would copy the erased people into a backup that stays locked for 35 days.
 
 From now until step 9, **merge nothing else:** a merge to `main` would deploy staging again.
@@ -98,3 +100,4 @@ The audit log is append-only: triggers abort `UPDATE` and `DELETE`. A purge past
 1. Take a fresh export first.
 2. In one maintenance session: drop the `audit_log_no_delete` trigger, delete the expired rows, then recreate the trigger exactly as in migration 0004.
 3. Confirm the trigger exists again (`sqlite_master`) and record the purge in the maintainer's log.
+4. The next night's audit digest reports one mismatch, and every admin gets the "security log changed" notice (D-109). Tell them beforehand. A rewrite made in the same window would be masked by it, so purge only right after a night whose digest matched, and keep the session short.

@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import type { Database } from '../../platform/db/database.ts';
 import { type SqlStatement, sql } from '../../platform/db/sql.ts';
-import type { SubjectType } from './model.ts';
+import type { SubjectType } from './model/actions.ts';
 
 /** A statement an audit entry contributes to another module's batch (D-088). */
 export type AuditStatement = SqlStatement;
@@ -119,6 +119,19 @@ export function eraseNoticeMark(personId: string): SqlStatement {
   return sql`DELETE FROM audit_notice_marks WHERE person_id = ${personId}`;
 }
 
+/** When the newest entry of this action about this subject was written, or null. */
+export async function lastEntryAt(
+  db: Database,
+  action: string,
+  subjectId: string,
+): Promise<number | null> {
+  const row = await db.first(
+    sql`SELECT MAX(occurred_at) AS at FROM audit_log WHERE action = ${action} AND subject_id = ${subjectId}`,
+    z.object({ at: z.number().int().nullable() }),
+  );
+  return row?.at ?? null;
+}
+
 /**
  * A condition that holds while no `action` entry for `subjectId` is newer than `since`. It reads
  * `audit_log` through the `(subject_id, action)` index (migration 0005).
@@ -126,4 +139,29 @@ export function eraseNoticeMark(personId: string): SqlStatement {
 export function noEntrySince(action: string, subjectId: string, since: number): SqlStatement {
   return sql`NOT EXISTS (SELECT 1 FROM audit_log
       WHERE action = ${action} AND subject_id = ${subjectId} AND occurred_at > ${since})`;
+}
+
+const DigestRow = z.object({
+  id: z.number().int(),
+  occurredAt: z.number().int(),
+  actorId: z.string().nullable(),
+  action: z.string(),
+  subjectType: z.string(),
+  subjectId: z.string(),
+  requestId: z.string(),
+  details: z.string(),
+});
+export type DigestRow = z.infer<typeof DigestRow>;
+
+/**
+ * The digest's view of the log (T0.8e, D-109): a fixed list of columns, so a column added later does
+ * not change the digest of old rows. Every row after `afterId`, oldest first.
+ */
+export function readAuditRowsAfter(db: Database, afterId: number): Promise<DigestRow[]> {
+  return db.all(
+    sql`SELECT id, occurred_at AS occurredAt, actor_id AS actorId, action,
+               subject_type AS subjectType, subject_id AS subjectId, request_id AS requestId, details
+        FROM audit_log WHERE id > ${afterId} ORDER BY id`,
+    DigestRow,
+  );
 }

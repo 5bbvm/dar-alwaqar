@@ -8,6 +8,8 @@ import {
   type TrustedTypesLike,
 } from '../platform/pwa/register.ts';
 import { createBrowserHistory, isAppPath, type RouterHistory } from '../platform/router/router.ts';
+import { currentReportArea, installErrorReports } from '../platform/telemetry/report.ts';
+import { startVitals } from '../platform/telemetry/vitals.ts';
 import type { AppServices } from './app.tsx';
 import { type BrowserWindow, createBrowserEnv } from './browser.ts';
 import { roleLayouts, shareLoads } from './role-layouts.ts';
@@ -85,6 +87,9 @@ export function installHost(win: BrowserWindow): InstallHost {
 }
 
 export function createServices(win: BrowserWindow): AppServices {
+  // First, so an error while starting is reported too (D-109).
+  installErrorReports(win);
+  startVitals(win, currentReportArea);
   const session = createSessionStore();
   const pwa = startPwa(pwaHost(win));
   const history = updatingHistory(createBrowserHistory(win), pwa);

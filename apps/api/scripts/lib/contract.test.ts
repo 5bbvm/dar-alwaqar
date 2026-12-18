@@ -44,6 +44,8 @@ describe('buildContract', () => {
       '/api/auth/reauth',
       '/api/auth/role',
       '/api/health',
+      '/api/reports/error',
+      '/api/reports/vitals',
     ]);
   });
 

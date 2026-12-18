@@ -1,6 +1,7 @@
 // A ready app for the accounts tests: real Argon2 with a call counter, a controllable per-IP limiter,
 // captured log lines, and read helpers over the throttle and session tables. It is `.workerd.ts`
 // because it builds the real hasher from the wasm module.
+
 import { env } from 'cloudflare:workers';
 import { z } from 'zod';
 import { createApp } from '../app.ts';
@@ -13,6 +14,8 @@ import { requireD1 } from '../platform/db/binding.ts';
 import { createDatabase, type Database } from '../platform/db/database.ts';
 import { sql } from '../platform/db/sql.ts';
 import type { ApiApp, ApiModule } from '../platform/http/types.ts';
+import { NO_ERROR_COUNTER } from '../platform/observability/error-counter.ts';
+import { requireRateLimiter } from '../platform/ratelimit/binding.ts';
 import { requireObjectReader } from '../platform/storage/binding.ts';
 import { testConfig } from './deps.ts';
 import { type SeededAccount, type SeedOptions, seedAccount, send, tokenFrom } from './harness.ts';
@@ -102,6 +105,8 @@ export function createFixture(
       passwordHasher: spy,
       loginIpLimiter: limiter,
       backups: requireObjectReader(env, 'BACKUPS'),
+      reportIpLimiter: requireRateLimiter(env, 'REPORT_IP_LIMITER'),
+      errors: NO_ERROR_COUNTER,
     },
     {
       logSink: (_level, line) => lines.push(line),

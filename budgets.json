@@ -17,8 +17,11 @@
     "paths": [
       { "name": "admin sign-in", "chunk": "src/roles/admin/sign-in/entry.tsx", "maxBytes": 150000 }
     ],
-    "$placementsComment": "A library that must live in one chunk only, so no shared chunk carries it to another first load (T0.7b).",
-    "placements": [{ "package": "lean-qr", "chunk": "src/roles/admin/sign-in/entry.tsx" }],
+    "$placementsComment": "A library that must live in one chunk only, so no shared chunk carries it to another first load (T0.7b). web-vitals loads after the page has (D-109).",
+    "placements": [
+      { "package": "lean-qr", "chunk": "src/roles/admin/sign-in/entry.tsx" },
+      { "package": "web-vitals", "chunk": "src/platform/telemetry/vitals-lib.ts" }
+    ],
     "lazyChunkGzipMaxBytes": 50000,
     "modules": "apps/web/dist/.vite/modules.json",
     "serviceWorker": "apps/web/dist/sw.js"

@@ -7,10 +7,15 @@ import { env } from 'cloudflare:workers';
 import Argon2 from '@phi-ag/argon2';
 import wasm from '@phi-ag/argon2/argon2.wasm';
 import { createApp, createJobs } from './app.ts';
-import { loadConfig } from './platform/config/load.ts';
+import { loadConfig, withConfigLog } from './platform/config/load.ts';
 import { createPasswordHasher } from './platform/crypto/password-hasher.ts';
 import { loadDatabase } from './platform/db/binding.ts';
 import { type CronEvent, createJobRunner } from './platform/jobs/runner.ts';
+import {
+  createAnalyticsReader,
+  parseAnalyticsAccess,
+} from './platform/observability/analytics-reader.ts';
+import { loadErrorCounter } from './platform/observability/error-counter.ts';
 import { createLogger } from './platform/observability/logger.ts';
 import { loadRateLimiter } from './platform/ratelimit/binding.ts';
 import { loadObjectReader, loadObjectStore } from './platform/storage/binding.ts';
@@ -21,11 +26,19 @@ const db = loadDatabase(env, logger);
 const loginIpLimiter = loadRateLimiter(env, 'LOGIN_IP_LIMITER', logger);
 const ledger = loadObjectStore(env, 'ERASURE_LEDGER', logger);
 const backups = loadObjectReader(env, 'BACKUPS', logger);
+const reportIpLimiter = loadRateLimiter(env, 'REPORT_IP_LIMITER', logger);
+const errors = loadErrorCounter(env, 'ERRORS', logger);
+// Optional until the account holder creates the read-only token; the alert job says so (D-109).
+const analyticsAccess = withConfigLog(() => parseAnalyticsAccess(env), logger);
+const analytics = analyticsAccess === null ? null : createAnalyticsReader(analyticsAccess);
 // The module is precompiled by the platform: Workers refuses to compile wasm from bytes at runtime.
 const passwordHasher = createPasswordHasher(() => new Argon2(new WebAssembly.Instance(wasm)));
 
-const deps = { config, db, passwordHasher, loginIpLimiter, backups };
-const runJobs = createJobRunner(createJobs(deps, ledger), { serviceMode: config.serviceMode });
+const deps = { config, db, passwordHasher, loginIpLimiter, backups, reportIpLimiter, errors };
+const runJobs = createJobRunner(createJobs(deps, ledger, analytics), {
+  serviceMode: config.serviceMode,
+  errors,
+});
 
 export default {
   fetch: createApp(deps).fetch,

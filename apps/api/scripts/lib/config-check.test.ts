@@ -485,6 +485,11 @@ describe('jobsWorkerSurfaceProblems (D-108: DB and BACKUPS only)', () => {
       },
       'traces',
     ],
+    [
+      'a log destination',
+      { observability: { enabled: true, logs: { invocation_logs: false, destinations: ['x'] } } },
+      'observability.logs.destinations',
+    ],
   ])('refuses %s', (_, change, message) => {
     const found = problems(change).join('\n');
     expect(found).toContain(message);

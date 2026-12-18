@@ -18,13 +18,26 @@ export interface JobRunnerOptions {
 /** The part of a cron event the runner reads. */
 export interface CronEvent {
   readonly cron: string;
+  /** When the trigger was due. Absent in tests that do not care. */
+  readonly scheduledTime?: number;
 }
+
+/**
+ * The time every job of one run is given: the trigger's scheduled time, so a daily job's runs are
+ * exactly a day apart, however long the jobs before it took. A "once a day" condition then never
+ * swallows the next day's run (D-109).
+ */
+const runTime = (scheduledTime: number | undefined): number =>
+  scheduledTime !== undefined && Number.isSafeInteger(scheduledTime) && scheduledTime > 0
+    ? scheduledTime
+    : Date.now();
 
 export function createJobRunner(
   jobs: readonly ScheduledJob[],
   options: JobRunnerOptions,
 ): (event: CronEvent) => Promise<void> {
-  return async ({ cron }) => {
+  return async ({ cron, scheduledTime }) => {
+    const now = runTime(scheduledTime);
     const due = jobs.filter((job) => job.schedule === cron);
     if (due.length === 0) {
       // A schedule left behind by another version, for example after a rollback.
@@ -50,7 +63,7 @@ export function createJobRunner(
       }
       const started = Date.now();
       try {
-        await job.run({ trace, logger }, started);
+        await job.run({ trace, logger }, now);
         logger.info({ event: 'job.completed', job: job.name, durationMs: Date.now() - started });
       } catch (error) {
         failed += 1;

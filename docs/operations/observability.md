@@ -12,19 +12,19 @@ Every admin sees these as security notices, at most once a day each:
 | No recent backup (`backup_missing`)        | The newest backup is missing or older than 36 hours                                               | `deploy.md` → the backups bucket, the `backup.stale` row                                                                          |
 | Security log changed (`audit_digest`)      | That night's digest did not match the log, or no digest was written for 36 hours                  | Below, "A digest mismatch"                                                                                                        |
 | Erased account returned (`erasure_ledger`) | Someone in the erasure ledger is active while the service is open                                 | Close the service and follow `erasure.md` → "After a restore". This is also how a reconciliation forgotten before reopening shows |
-| Error alerts stopped (`alerting`)          | The error counts could not be read twice in a row, or `ANALYTICS_READ` is unset                   | Below, "The alert cannot read the counts"                                                                                         |
+| Error alerts stopped (`alerting`)          | The error counts could not be read, twice in one run (one retry), or `ANALYTICS_READ` is unset    | Below, "The alert cannot read the counts"                                                                                         |
 
 ## Log events
 
-| Log event               | What it means                                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `errors.burst`          | The error threshold was reached: `server` and `app` are the counts of the last hour                                |
-| `errors.unreadable`     | `reason: unset`, the secret is missing; `reason: failed`, Cloudflare's SQL API did not answer, or answered badly   |
-| `audit.digest_written`  | The night's digest, with `check` (`first` or `match`), the rows covered and the last row ID                        |
-| `audit.digest_mismatch` | The chain did not verify; a new one started over the whole log                                                     |
-| `audit.digest_alert`    | The daily check found a mismatch (`mismatch: true`) or no recent digest (`missing: true`)                          |
-| `browser.error`         | The web app reported an error: kind, name, screen family and release. `kind: network` is a dropped connection only |
-| `browser.vitals`        | One page view's LCP, INP and CLS, with the screen family and `phone` or `other`                                    |
+| Log event               | What it means                                                                                                                                                   |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `errors.burst`          | The error threshold was reached: `server` and `app` are the counts of the last hour                                                                             |
+| `errors.unreadable`     | `reason: unset`, the secret is missing; `reason: failed`, Cloudflare's SQL API did not answer, or answered badly                                                |
+| `audit.digest_written`  | The night's digest, with `check` (`first` or `match`), the rows covered and the last row ID. A warning past 30,000 rows in the log: plan the paged read (D-109) |
+| `audit.digest_mismatch` | The chain did not verify; a new one started over the whole log                                                                                                  |
+| `audit.digest_alert`    | The daily check found a mismatch (`mismatch: true`) or no recent digest (`missing: true`)                                                                       |
+| `browser.error`         | The web app reported an error: kind, name, screen family and release. `kind: network` is a dropped connection only                                              |
+| `browser.vitals`        | One page view's LCP, INP and CLS, with the screen family and `phone` or `other`                                                                                 |
 
 ## Setting up the read token
 
@@ -44,7 +44,7 @@ To rotate it, make the new token, repeat steps 2 and 3, then delete the old toke
 
 ## A digest mismatch
 
-The digest proves that no old row of the security log changed between two nights (D-109). A mismatch is expected once after a restore, or after an audit retention purge (`erasure.md`). Otherwise, treat it as a possible incident (the incident runbook, `incident.md`, T0.8f):
+Each night's digest covers the whole security log up to its last row (`allSha256`), so a mismatch means a row that existed the night before has changed since (D-109). A mismatch is expected once after a restore, or after an audit retention purge (`erasure.md`). Otherwise, treat it as a possible incident (the incident runbook, `incident.md`, T0.8f):
 
 1. Do not restore or purge anything until the comparison below is done.
 2. Take the newest off-platform backup from before the mismatch, and the one after it.
@@ -55,8 +55,9 @@ The digest proves that no old row of the security log changed between two nights
    ```
 
    Use the same `<N>` for both: the `lastId` of the older one.
-4. Equal hashes: the rows up to `<N>` are as they were, and the change is in later rows. Different hashes: an old row was rewritten between the two backups. To find which night, recompute one nightly digest object with `--after <fromId> --up-to <lastId> --prev <prev>` from that object, and compare its `sha256`.
-5. Delete the key file from the machine (`backup-keys.md`).
+4. Equal hashes: the rows up to `<N>` are as they were, and the change is in later rows. Different hashes: an old row was rewritten between the two backups.
+5. To compare a backup with a digest object in the bucket, use that object's `lastId` as `<N>`: the output's `sha256` must equal the object's `allSha256`. To recompute the object's own `sha256`, add `--after <fromId> --prev <prev>` from the object.
+6. Delete the key file from the machine (`backup-keys.md`).
 
 ## The web app's vitals
 

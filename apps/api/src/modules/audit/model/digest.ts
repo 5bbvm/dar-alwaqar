@@ -3,6 +3,9 @@
 //
 // Each night's digest covers the rows added since the previous one and that digest's own hash:
 //   sha256 = SHA-256(prev ?? '' + '\n' + one canonical line per row with fromId < id <= lastId)
+// and the whole log up to its last row, so the oldest rows stay covered after the first digests
+// expire with the bucket's lifecycle (40 days):
+//   allSha256 = SHA-256('' + '\n' + one canonical line per row with id <= lastId)
 // A chain starts again (prev null, from the first row) only when the previous one failed to verify,
 // so a rewrite shows once, as a mismatch, and the chain then covers the log as it now stands.
 import { z } from 'zod';
@@ -30,6 +33,8 @@ export const DigestSchema = z.strictObject({
   lastId: ROW_ID,
   rows: ROW_ID,
   sha256: HEX64,
+  /** Every row with id <= lastId: what `audit:digest --up-to <lastId>` prints. */
+  allSha256: HEX64,
   check: z.enum(DIGEST_CHECKS),
 });
 export type Digest = z.infer<typeof DigestSchema>;

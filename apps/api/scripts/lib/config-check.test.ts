@@ -85,6 +85,20 @@ describe('configProblems', () => {
   });
 });
 
+describe('configProblems: the report limiter (D-109)', () => {
+  it.each([
+    { limit: 31, period: 60 },
+    { limit: 30, period: 10 },
+  ])('refuses other settings: %j', (simple) => {
+    const ratelimits = (valid.ratelimits ?? []).map((entry) =>
+      entry.name === 'REPORT_IP_LIMITER' ? { ...entry, simple } : entry,
+    );
+    expect(configProblems({ ...valid, ratelimits })).toEqual([
+      'the REPORT_IP_LIMITER rate limit must be 30 a minute (D-109)',
+    ]);
+  });
+});
+
 describe('configProblems: the error dataset (D-109)', () => {
   it.each<[string, ResolvedWorkerConfig['analytics_engine_datasets']]>([
     ['none', []],

@@ -6,7 +6,7 @@ export {
   type AuditAction,
   type AuditEntryInput,
   COMPONENT_IDS,
-} from './model.ts';
+} from './model/actions.ts';
 export { auditModule } from './routes.ts';
 export { createDigestCheckJob } from './service/digest.ts';
 export {
@@ -19,4 +19,4 @@ export {
   noticeMarkAtActivation,
   type SystemNotice,
   systemNotice,
-} from './service.ts';
+} from './service/notices.ts';

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { AUDIT_ACTIONS } from '../../src/modules/audit/model.ts';
+import { AUDIT_ACTIONS } from '../../src/modules/audit/model/actions.ts';
 import { isBlocklistData } from './migrations.ts';
 
 const api = join(import.meta.dirname, '..', '..');

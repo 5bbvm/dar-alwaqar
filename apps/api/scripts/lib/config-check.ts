@@ -12,6 +12,8 @@ export const CPU_MS_MAX = 300;
 export const LOGIN_LIMITER_BINDING = 'LOGIN_IP_LIMITER';
 /** The per-IP limiter of the web app's reports (D-109). */
 export const REPORT_LIMITER_BINDING = 'REPORT_IP_LIMITER';
+/** Reports per address and kind (D-109): a page sends at most six, so 30 a minute leaves room for a classroom. */
+const REPORT_LIMIT = { limit: 30, period: 60 } as const;
 
 /** The parts of wrangler's resolved configuration this check reads. */
 export interface ResolvedWorkerConfig {
@@ -58,8 +60,14 @@ export function configProblems(config: ResolvedWorkerConfig): string[] {
   const limiter = config.ratelimits?.find((entry) => entry.name === LOGIN_LIMITER_BINDING);
   if (limiter === undefined)
     problems.push(`the ${LOGIN_LIMITER_BINDING} rate limit is missing (S16)`);
-  if (!config.ratelimits?.some((entry) => entry.name === REPORT_LIMITER_BINDING)) {
+  const reports = config.ratelimits?.find((entry) => entry.name === REPORT_LIMITER_BINDING);
+  if (reports === undefined) {
     problems.push(`the ${REPORT_LIMITER_BINDING} rate limit is missing (D-109)`);
+  } else if (
+    reports.simple.limit !== REPORT_LIMIT.limit ||
+    reports.simple.period !== REPORT_LIMIT.period
+  ) {
+    problems.push(`the ${REPORT_LIMITER_BINDING} rate limit must be 30 a minute (D-109)`);
   }
   // One error dataset per environment, named after it, so two environments never share counts.
   const datasets = config.analytics_engine_datasets ?? [];

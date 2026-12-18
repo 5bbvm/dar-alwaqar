@@ -3,8 +3,8 @@
 // not at all. An entry whose action is not registered, or whose details do not match the action's
 // strict schema, is a programming error and throws before anything is written.
 import type { z } from '@hono/zod-openapi';
-import type { ErasureParticipant } from '../../platform/erasure/participant.ts';
-import type { AppDeps, RequestScope } from '../../platform/http/types.ts';
+import type { ErasureParticipant } from '../../../platform/erasure/participant.ts';
+import type { AppDeps, RequestScope } from '../../../platform/http/types.ts';
 import {
   ALERT_KINDS,
   type AlertKind,
@@ -21,7 +21,7 @@ import {
   type NoticesSeenSchema,
   SYSTEM_NOTICE_DEDUP_MS,
   UnreadableNoticeSchema,
-} from './model.ts';
+} from '../model/actions.ts';
 import {
   type AuditStatement,
   createNoticeRepository,
@@ -30,9 +30,9 @@ import {
   insertAuditRow,
   type NoticeRepository,
   noEntrySince,
-} from './repository.ts';
+} from '../repository.ts';
 
-export type { AuditStatement } from './repository.ts';
+export type { AuditStatement } from '../repository.ts';
 
 export interface AuditOptions {
   /**

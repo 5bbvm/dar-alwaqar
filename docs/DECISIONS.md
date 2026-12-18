@@ -1471,14 +1471,17 @@ The maintainer approved the plan's questions on 2026-12-18 (answers 11 to 15 of 
   - `alerting`: the counts could not be read, or the token is unset.
 - **`alerting` on the first failed read (T2, provisional; the plan said after 24 hours):** after one retry in the same run. Counting the hours would need a state table (T3, a schema change). The 24-hour deduplication keeps it to one notice a day during an outage of Cloudflare's API.
 - **No job runs while the service is closed.**
+- **Jobs run at the trigger's scheduled time.** The runner gives every job of a run the cron's `scheduledTime` as `now`, so a daily job's runs are exactly a day apart. Before this, a run that started a moment earlier than the day before fell inside the 24-hour deduplication, and its notice was silently dropped. The independent review found this.
 
 **The `component` audit subject (T3, approved: answer 13; amends D-087).** `subject_type` gains `component`, a part of the system, used only by the `service.*` actions, which are written by nobody (actor null). Each component ID is the first 128 bits of the SHA-256 of `component:<name>`, for `server`, `backup`, `audit-digest`, `erasure-ledger` and `alerting`. A test recomputes them. No person's random ID can take one by design, and the subject type is validated by zod, not a CHECK, so no table changes. Deduplication is per action and component, written as a condition of the insert, so two runs at once write one notice.
 
 **The audit digest chain (D-104 answer 19).** The jobs Worker writes one digest a night after the export, into the backups bucket (`digests/v1/`, under the same 35-day lock), and runs even when the export failed.
 
-- **The digest** is `sha256 = SHA-256((prev ?? '') + '\n' + one line per row)`, for rows `fromId < id <= lastId`. Each line is a JSON array of a fixed list of eight columns, so a column added later changes no old digest.
-- **Each night verifies the current chain** against the log as it stands: links, row counts and hashes. The verdict, `first`, `match` or `mismatch`, is written into the new object. A mismatch, or a malformed object, starts a new chain over the whole log, so a rewrite shows once.
-- **The API Worker's daily check** reads each night's verdict once, in a 24-hour window, so one mismatch is one notice. It raises the notice if no digest is less than 36 hours old.
+- **The digest** is `sha256 = SHA-256((prev ?? '') + '\n' + one line per row)`, for rows `fromId < id <= lastId`. Each line is a JSON array of a fixed list of eight columns, so a column added later changes no old digest. Each digest also holds `allSha256`, the same hash over every row up to `lastId` with no `prev`, which is what `audit:digest --up-to <lastId>` prints.
+- **Each night verifies the current chain** against the whole log: links, row counts and hashes, and the newest digest's `allSha256`. The verdict, `first`, `match` or `mismatch`, is written into the new object. A mismatch, or a malformed object, starts a new chain over the whole log, so a rewrite shows once.
+- **`allSha256` keeps the oldest rows covered.** The bucket lifecycle deletes digests after 40 days; without it, the rows of expired digests would never be checked again. The independent review found this.
+- **The API Worker's daily check** looks at the last 48 hours' verdicts and raises a notice for a mismatch not yet told about, that is, written after the last `audit_digest` notice. One mismatch is one notice, and a day whose check failed does not lose it. It also raises the notice if no digest is less than 36 hours old.
+- **Measured (provisional until staging):** the nightly work, in Node, takes about 90 ms of CPU and 18 MB for 20,000 audit rows, and 400 ms and 106 MB for 100,000, against the jobs Worker's 300 ms and 128 MB, which the export shares. Each row's line is made once. Past 30,000 rows the digest is written with a warning. The next step, before that, is to page the read, as D-028 plans for the export.
 - **Verification starts at the last restart (T2, flagged; the plan said every digest in the bucket).** After a legitimate restore, the older chain can never verify again: re-checking it would raise a false alarm every night for 35 days.
 - **What it guards against:** a rewrite of old rows through the database, such as a leaked D1 token or a wrong data fix, by someone who cannot write to the bucket. Writing a digest needs the Cloudflare account itself. Against that, the off-platform backups and `audit:digest` are the check, since earlier nights' digests and backups can be neither changed nor deleted while locked.
 - **An expected mismatch:** a restore, or a purge under the retention policy, gives one mismatch. The runbooks say so. It would also mask a rewrite made in the same window (residual).
@@ -1503,12 +1506,16 @@ The maintainer approved the plan's questions on 2026-12-18 (answers 11 to 15 of 
 
 **A route may lower its own body limit (T2, a new pattern).** `defineRoute` takes `bodyLimitBytes`, checked first, before any guard. Only a value below the API-wide limit is accepted.
 
+**`pnpm contract` checks the report limiter's settings,** 30 a minute. A page sends at most five error reports and one vitals report.
+
+**One layout per layer.** The audit module had `model.ts` beside `model/` and `service.ts` beside `service/`. They are now `model/actions.ts` and `service/notices.ts`, and ARCHITECTURE.md says a layer is a file or a folder, never both.
+
 **Measured.** API Worker bundle 173.0 KB gzip (was 170.2 KB; cap 200 KB). First loads: student 94.7 KB and admin 98.7 KB (was 97.3 KB). Jobs Worker 167.8 KB.
 
 **Residuals.**
 
 - Field vitals and the alert read are proven locally only, until staging runs (Workers Paid). The p75 query on staging is pending, never passed.
-- Anyone can send well-formed error reports. They can raise the web count shown in a notice, never the alert.
+- Anyone can send well-formed error reports, from many addresses: the limit is per address. They can raise the web count shown in a notice, never the alert, and the Workers Logs volume, which is billed past the included amount.
 - A mismatch caused by a restore or purge masks a rewrite in the same window.
 
 **Revert:** remove the module, the two jobs, the dataset binding and the web telemetry. The digest objects stay until their retention ends. The `component` entries stay in the append-only log, which is why answer 13 was T3.

@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import type { Database } from '../../platform/db/database.ts';
 import { type SqlStatement, sql } from '../../platform/db/sql.ts';
-import type { SubjectType } from './model.ts';
+import type { SubjectType } from './model/actions.ts';
 
 /** A statement an audit entry contributes to another module's batch (D-088). */
 export type AuditStatement = SqlStatement;
@@ -123,6 +123,19 @@ export function eraseNoticeMark(personId: string): SqlStatement {
  * A condition that holds while no `action` entry for `subjectId` is newer than `since`. It reads
  * `audit_log` through the `(subject_id, action)` index (migration 0005).
  */
+/** When the newest entry of this action about this subject was written, or null. */
+export async function lastEntryAt(
+  db: Database,
+  action: string,
+  subjectId: string,
+): Promise<number | null> {
+  const row = await db.first(
+    sql`SELECT MAX(occurred_at) AS at FROM audit_log WHERE action = ${action} AND subject_id = ${subjectId}`,
+    z.object({ at: z.number().int().nullable() }),
+  );
+  return row?.at ?? null;
+}
+
 export function noEntrySince(action: string, subjectId: string, since: number): SqlStatement {
   return sql`NOT EXISTS (SELECT 1 FROM audit_log
       WHERE action = ${action} AND subject_id = ${subjectId} AND occurred_at > ${since})`;

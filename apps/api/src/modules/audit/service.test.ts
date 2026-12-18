@@ -13,7 +13,7 @@ import {
   erasureParticipantNames,
   noRecentFailurePattern,
 } from './index.ts';
-import { detail, details, isStructuredDetails } from './model.ts';
+import { detail, details, isStructuredDetails } from './model/actions.ts';
 
 const db = createDatabase(requireD1(env, 'DB'));
 const binding = env.DB;

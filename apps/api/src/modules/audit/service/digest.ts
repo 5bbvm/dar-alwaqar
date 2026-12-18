@@ -13,6 +13,7 @@ import type { AppDeps } from '../../../platform/http/types.ts';
 import type { ScheduledJob } from '../../../platform/jobs/job.ts';
 import { DAILY, NIGHTLY_EXPORT } from '../../../platform/jobs/schedules.ts';
 import type { ObjectReader, ObjectStore } from '../../../platform/storage/object-store.ts';
+import { COMPONENT_IDS } from '../model/actions.ts';
 import {
   canonicalLine,
   chainText,
@@ -23,8 +24,8 @@ import {
   digestKey,
   digestTime,
 } from '../model/digest.ts';
-import { type DigestRow, readAuditRowsAfter } from '../repository.ts';
-import { systemNotice } from '../service.ts';
+import { type DigestRow, lastEntryAt, readAuditRowsAfter } from '../repository.ts';
+import { systemNotice } from './notices.ts';
 
 /** The largest digest object read: a valid one is about 300 bytes. */
 const MAX_DIGEST_BYTES = 4_096;
@@ -44,8 +45,49 @@ export async function readDigest(reader: ObjectReader, key: string): Promise<Dig
   }
 }
 
-async function hashRange(prev: string | null, rows: readonly DigestRow[]): Promise<string> {
-  return sha256Hex(chainText(prev, rows.map(canonicalLine)));
+/**
+ * The log as hashed: each row's canonical line, made once, with the IDs in order. Measured in Node,
+ * 20,000 rows take about 90 ms of CPU and 18 MB, 100,000 about 400 ms and 106 MB (D-109), against the
+ * jobs Worker's 300 ms and 128 MB, which the export shares: past DIGEST_ROWS_WARNING the digest is
+ * written with a warning, and the next step is to page the read.
+ */
+interface HashedLog {
+  readonly ids: readonly number[];
+  readonly lines: readonly string[];
+}
+
+export const DIGEST_ROWS_WARNING = 30_000;
+
+const toLog = (rows: readonly DigestRow[]): HashedLog => ({
+  ids: rows.map((row) => row.id),
+  lines: rows.map(canonicalLine),
+});
+
+/** The index of the first ID greater than `id` (the IDs are ascending). */
+function after(ids: readonly number[], id: number): number {
+  let low = 0;
+  let high = ids.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if ((ids[middle] ?? 0) <= id) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** The rows with fromId < id <= lastId: their count and their hash after `prev`. */
+async function hashRange(
+  log: HashedLog,
+  prev: string | null,
+  fromId: number,
+  lastId: number,
+): Promise<{ readonly rows: number; readonly sha256: string }> {
+  const start = after(log.ids, fromId);
+  const end = Math.max(start, after(log.ids, lastId));
+  return {
+    rows: end - start,
+    sha256: await sha256Hex(chainText(prev, log.lines.slice(start, end))),
+  };
 }
 
 /** The digests in key order, which is time order; null for an object that does not parse. */
@@ -61,9 +103,14 @@ async function readChain(reader: ObjectReader): Promise<(Digest | null)[]> {
 
 /**
  * Whether the chain since its last start still matches the log. Every link must name the previous
- * digest and start where it ended, and every range must hash to what was written.
+ * digest and start where it ended, and every range must hash to what was written. The newest digest
+ * must also match the whole log up to its last row: the chain's first digests expire after 40 days,
+ * and the rows they covered would otherwise go unchecked. `rows` is the whole log.
  */
-async function verifyChain(chain: readonly Digest[], rows: readonly DigestRow[]): Promise<boolean> {
+async function verifyChain(chain: readonly Digest[], log: HashedLog): Promise<boolean> {
+  const newest = chain.at(-1);
+  if (newest === undefined) return false;
+  if ((await hashRange(log, null, 0, newest.lastId)).sha256 !== newest.allSha256) return false;
   let previous: Digest | null = null;
   for (const digest of chain) {
     if (
@@ -72,9 +119,8 @@ async function verifyChain(chain: readonly Digest[], rows: readonly DigestRow[])
     ) {
       return false;
     }
-    const range = rows.filter((row) => row.id > digest.fromId && row.id <= digest.lastId);
-    if (range.length !== digest.rows) return false;
-    if ((await hashRange(digest.prev, range)) !== digest.sha256) return false;
+    const range = await hashRange(log, digest.prev, digest.fromId, digest.lastId);
+    if (range.rows !== digest.rows || range.sha256 !== digest.sha256) return false;
     previous = digest;
   }
   return true;
@@ -100,25 +146,25 @@ export function createDigestJob(deps: DigestJobDeps): ScheduledJob {
       const lastStart = stored.findLastIndex((digest) => digest === null || digest.prev === null);
       const chain = stored.slice(Math.max(lastStart, 0));
       const valid = chain.every((digest): digest is Digest => digest !== null);
-      const fromId = valid && chain.length > 0 ? (chain[0]?.fromId ?? 0) : 0;
-      let rows = await readAuditRowsAfter(deps.db, fromId);
-      const verified = valid && chain.length > 0 && (await verifyChain(chain, rows));
-      // A new chain covers the whole log as it now stands.
-      if (!verified && fromId > 0) rows = await readAuditRowsAfter(deps.db, 0);
+      // The whole log, every night: the newest digest is checked against all of it.
+      const log = toLog(await readAuditRowsAfter(deps.db, 0));
+      const verified = valid && (await verifyChain(chain, log));
 
       const check: DigestCheck = stored.length === 0 ? 'first' : verified ? 'match' : 'mismatch';
       const last = verified ? chain.at(-1) : undefined;
       const start = last?.lastId ?? 0;
-      const covered = rows.filter((row) => row.id > start);
       const prev = last?.sha256 ?? null;
+      const lastId = Math.max(start, log.ids.at(-1) ?? 0);
+      const range = await hashRange(log, prev, start, lastId);
       const digest: Digest = {
         v: 1,
         takenAt: now,
         prev,
         fromId: start,
-        lastId: covered.at(-1)?.id ?? start,
-        rows: covered.length,
-        sha256: await hashRange(prev, covered),
+        lastId,
+        rows: range.rows,
+        sha256: range.sha256,
+        allSha256: (await hashRange(log, null, 0, lastId)).sha256,
         check,
       };
       if (!(await deps.store.putIfAbsent(digestKey(now, randomId()), JSON.stringify(digest)))) {
@@ -131,6 +177,7 @@ export function createDigestJob(deps: DigestJobDeps): ScheduledJob {
         lastId: digest.lastId,
       };
       if (check === 'mismatch') logger.error({ ...line, event: 'audit.digest_mismatch' });
+      else if (log.ids.length > DIGEST_ROWS_WARNING) logger.warn(line);
       else logger.info(line);
     },
   };
@@ -139,15 +186,15 @@ export function createDigestJob(deps: DigestJobDeps): ScheduledJob {
 /** A night's digest is looked for this long after it should exist (like the backup, D-108). */
 export const DIGEST_STALE_AFTER_MS = 36 * 60 * 60 * 1000;
 /**
- * The verdicts read by one daily check: those of the last day. The digest is written at 00:00 UTC and
- * read at 00:30, so each night's verdict is read exactly once, and one mismatch is one notice, never
- * one a day for as long as the object is kept.
+ * How far back one daily check reads verdicts: two days, so a mismatch is still raised the next day
+ * if a check failed. A verdict older than the last `audit_digest` notice was already told, so one
+ * mismatch is one notice, never one a day for as long as the object is kept.
  */
-export const DIGEST_VERDICT_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const DIGEST_VERDICT_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 /**
  * The API Worker's daily look at the digests: one notice if none was written for 36 hours, or if a
- * digest of the last day found a mismatch or does not parse. Every digest of that day counts, not only
+ * digest not yet told about found a mismatch or does not parse. Every such digest counts, not only
  * the newest, so an object slipped in after a mismatch cannot cover it up.
  */
 export function createDigestCheckJob(deps: Pick<AppDeps, 'db' | 'backups'>): ScheduledJob {
@@ -159,9 +206,11 @@ export function createDigestCheckJob(deps: Pick<AppDeps, 'db' | 'backups'>): Sch
       const recent = (await deps.backups.list(DIGEST_PREFIX))
         .map(({ key }) => ({ key, at: digestTime(key) }))
         .filter(({ at }) => at !== null && now - at <= DIGEST_STALE_AFTER_MS);
+      const told =
+        (await lastEntryAt(deps.db, 'service.alert', COMPONENT_IDS['audit-digest'])) ?? -1;
       let mismatch = false;
       for (const { key, at } of recent) {
-        if (now - (at ?? 0) > DIGEST_VERDICT_WINDOW_MS) continue;
+        if (at === null || now - at > DIGEST_VERDICT_WINDOW_MS || at <= told) continue;
         const digest = await readDigest(deps.backups, key);
         if (digest === null || digest.check === 'mismatch') mismatch = true;
       }

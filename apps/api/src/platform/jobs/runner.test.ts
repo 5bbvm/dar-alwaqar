@@ -65,6 +65,28 @@ describe('the job runner', () => {
     expect(counted).toEqual(['job:job_failed']);
   });
 
+  it("gives every job the trigger's scheduled time, so daily runs are a day apart (D-109)", async () => {
+    const times: number[] = [];
+    const due = Date.UTC(2020, 0, 1, 0, 30);
+    const timed = (name: string): ScheduledJob => ({
+      name,
+      schedule: DAILY,
+      runsWhenClosed: false,
+      run: async (_scope, now) => {
+        times.push(now);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      },
+    });
+    const runner = createJobRunner([timed('a'), timed('b')], {
+      serviceMode: 'open',
+      sink: () => {},
+    });
+    await runner({ cron: DAILY, scheduledTime: due });
+    await runner({ cron: DAILY });
+    expect(times.slice(0, 2)).toEqual([due, due]);
+    expect(times[2]).toBeGreaterThan(Date.UTC(2026, 0, 1));
+  });
+
   it('counts nothing for a run that succeeded', async () => {
     const { counted, job, run } = setup();
     await run([job('fine')]);

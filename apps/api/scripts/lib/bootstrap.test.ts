@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
-import { AUDIT_ACTIONS } from '../../src/modules/audit/model.ts';
+import { AUDIT_ACTIONS } from '../../src/modules/audit/model/actions.ts';
 import { createPasswordHasher } from '../../src/platform/crypto/password-hasher.ts';
 import { sql } from '../../src/platform/db/sql.ts';
 import {

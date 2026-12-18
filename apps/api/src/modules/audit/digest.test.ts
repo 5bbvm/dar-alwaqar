@@ -11,6 +11,7 @@ import { sql } from '../../platform/db/sql.ts';
 import { requireObjectReader, requireObjectStore } from '../../platform/storage/binding.ts';
 import { createFixture } from '../../testing/accounts-fixture.workerd.ts';
 import { jobScope } from '../../testing/job-scope.ts';
+import { COMPONENT_IDS } from './model/actions.ts';
 import {
   canonicalLine,
   chainText,
@@ -19,7 +20,6 @@ import {
   DigestSchema,
   digestKey,
 } from './model/digest.ts';
-import { COMPONENT_IDS } from './model.ts';
 import {
   createDigestCheckJob,
   createDigestJob,
@@ -129,6 +129,7 @@ describe('the nightly digest', () => {
       lastId,
       rows: (await rowsBetween(0, lastId)).length,
       sha256: await expectedHash(null, 0, lastId),
+      allSha256: await expectedHash(null, 0, lastId),
       check: 'first',
     });
 
@@ -137,6 +138,7 @@ describe('the nightly digest', () => {
     const two = (await digests())[1];
     expect(two).toMatchObject({ prev: one?.sha256, fromId: lastId, rows: 1, check: 'match' });
     expect(two?.sha256).toBe(await expectedHash(one?.sha256 ?? null, lastId, await newestId()));
+    expect(two?.allSha256).toBe(await expectedHash(null, 0, await newestId()));
 
     // A night with no new rows still links, with an empty range.
     await runDigest(first + 48 * HOUR);
@@ -167,6 +169,25 @@ describe('the nightly digest', () => {
     // The next night verifies the new chain.
     await runDigest(at + 48 * HOUR);
     expect((await digests())[2]).toMatchObject({ prev: restarted?.sha256, check: 'match' });
+  });
+
+  it('still finds a rewrite of rows whose digests expired with the bucket lifecycle', async () => {
+    await entry();
+    const old = await newestId();
+    const at = nextNight();
+    await runDigest(at);
+    await entry();
+    await runDigest(at + 24 * HOUR);
+    // The first digest is gone after 40 days: the chain now starts at one with a `prev`.
+    const { objects } = await env.BACKUPS.list({ prefix: DIGEST_PREFIX });
+    const first = objects.map(({ key }) => key).sort()[0] ?? '';
+    await env.BACKUPS.delete(first);
+    await entry();
+    expect(await runDigest(at + 48 * HOUR)).toEqual([expect.objectContaining({ check: 'match' })]);
+    await rewrite(old);
+    expect(await runDigest(at + 72 * HOUR)).toEqual([
+      expect.objectContaining({ event: 'audit.digest_mismatch', check: 'mismatch' }),
+    ]);
   });
 
   it('treats a malformed or oversized object as a mismatch', async () => {
@@ -237,7 +258,22 @@ describe('the daily digest check', () => {
     expect(await noticesFrom(at)).toEqual([
       { subject_id: COMPONENT_IDS['audit-digest'], details: '{"kind":"audit_digest"}' },
     ]);
-    expect(DIGEST_VERDICT_WINDOW_MS).toBeLessThan(DIGEST_STALE_AFTER_MS);
+    expect(DIGEST_VERDICT_WINDOW_MS).toBeGreaterThan(DIGEST_STALE_AFTER_MS);
+  });
+
+  it('raises a mismatch the next day if that day’s check did not run', async () => {
+    await entry();
+    const target = await newestId();
+    const at = nextNight();
+    await runDigest(at);
+    await rewrite(target);
+    await runDigest(at + 24 * HOUR);
+    // No check on that day (it failed); the next day's check still finds the verdict, once.
+    expect(await check(at + 48 * HOUR + 30 * 60 * 1000)).toEqual([
+      expect.objectContaining({ event: 'audit.digest_alert', mismatch: true }),
+    ]);
+    await runDigest(at + 48 * HOUR);
+    expect(await check(at + 72 * HOUR + 30 * 60 * 1000)).toEqual([]);
   });
 
   it('raises a notice when no digest was written for 36 hours', async () => {

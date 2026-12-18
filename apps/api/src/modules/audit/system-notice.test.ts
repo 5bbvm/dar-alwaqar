@@ -7,8 +7,8 @@ import { sha256Hex } from '../../platform/crypto/digest.ts';
 import { sql } from '../../platform/db/sql.ts';
 import { createFixture } from '../../testing/accounts-fixture.workerd.ts';
 import { jobScope } from '../../testing/job-scope.ts';
-import { ALERT_KINDS, COMPONENT_IDS, SYSTEM_NOTICE_DEDUP_MS } from './model.ts';
-import { systemNotice } from './service.ts';
+import { ALERT_KINDS, COMPONENT_IDS, SYSTEM_NOTICE_DEDUP_MS } from './model/actions.ts';
+import { systemNotice } from './service/notices.ts';
 
 const fx = createFixture();
 const DAY = 24 * 60 * 60 * 1000;
@@ -89,8 +89,8 @@ describe('systemNotice', () => {
       COMPONENT_IDS['erasure-ledger'],
       COMPONENT_IDS.server,
     ]);
-    // A day later it may be written again.
-    await alert('alerting', now + SYSTEM_NOTICE_DEDUP_MS + 1);
+    // Exactly a day later, as a daily job at its scheduled time runs, it is written again.
+    await alert('alerting', now + SYSTEM_NOTICE_DEDUP_MS);
     expect(await entriesFrom(now)).toHaveLength(4);
   });
 

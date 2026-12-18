@@ -8,6 +8,30 @@ export const JOBS_TOP_LEVEL_NAME = 'dar-alwaqar-jobs';
 /** An age public key, post-quantum hybrid (the tool's default) or classic. */
 const RECIPIENT = /^age1(?:pq1[02-9ac-hj-np-z]{1952}|[02-9ac-hj-np-z]{58})$/;
 
+/** The only keys the file may set, at the top and in each environment (D-108: DB and BACKUPS only). */
+const ENV_KEYS = new Set([
+  'name',
+  'workers_dev',
+  'preview_urls',
+  'routes',
+  'limits',
+  'observability',
+  'vars',
+  'd1_databases',
+  'r2_buckets',
+  'triggers',
+]);
+const TOP_KEYS = new Set([
+  ...ENV_KEYS,
+  '$schema',
+  'main',
+  'compatibility_date',
+  'send_metrics',
+  'minify',
+  'env',
+]);
+const VARS = ['BACKUP_RECIPIENT', 'ENVIRONMENT', 'SERVICE_MODE'];
+
 export interface JobsTarget {
   readonly name: string;
   readonly serviceMode: string;
@@ -43,7 +67,21 @@ export function readJobsTarget(
     if (key in env || key in top) problems.push(`${key} is not allowed`);
   }
 
+  const extra = [
+    ...Object.keys(top).filter((key) => !TOP_KEYS.has(key)),
+    ...Object.keys(env).filter((key) => !ENV_KEYS.has(key)),
+  ];
+  if (extra.length > 0) problems.push(`not allowed: ${[...new Set(extra)].sort().join(', ')}`);
+  if (top['main'] !== 'src/jobs.ts') problems.push('main must be src/jobs.ts');
+
   const vars = asObject(env['vars']);
+  if (
+    Object.keys(vars ?? {})
+      .sort()
+      .join('|') !== VARS.join('|')
+  ) {
+    problems.push(`vars must be exactly ${VARS.join(', ')}`);
+  }
   if (vars?.['SERVICE_MODE'] !== api.serviceMode) {
     problems.push("vars.SERVICE_MODE must be the API's: both Workers close and open together");
   }

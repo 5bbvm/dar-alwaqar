@@ -9,6 +9,7 @@ import {
   EXPECTED_ASSETS,
   type JobsWorkerConfig,
   jobsWorkerProblems,
+  jobsWorkerSurfaceProblems,
   LOCAL_D1_ID,
   productionExposureProblems,
   type ResolvedWorkerConfig,
@@ -409,5 +410,84 @@ describe('jobsWorkerProblems', () => {
     const found = problems(change).join('\n');
     expect(found).toContain(message);
     expect(found).not.toContain('S3CRET');
+  });
+});
+
+describe('jobsWorkerSurfaceProblems (D-108: DB and BACKUPS only)', () => {
+  // The shape wrangler 4.169 resolves wrangler.jobs.jsonc to, with its filled-in empty defaults.
+  const resolved: Record<string, unknown> = {
+    configPath: 'wrangler.jobs.jsonc',
+    topLevelName: 'dar-alwaqar-jobs',
+    definedEnvironments: ['staging', 'production'],
+    targetEnvironment: 'staging',
+    name: 'dar-alwaqar-jobs-staging',
+    main: 'C:\\repo\\apps\\api\\src\\jobs.ts',
+    compatibility_date: '2026-11-27',
+    compatibility_flags: [],
+    jsx_factory: 'React.createElement',
+    jsx_fragment: 'React.Fragment',
+    send_metrics: false,
+    minify: true,
+    workers_dev: false,
+    preview_urls: false,
+    routes: [],
+    limits: { cpu_ms: 300 },
+    triggers: { crons: ['0 0 * * *'] },
+    build: { watch_dir: './src', command: undefined, cwd: undefined },
+    observability: { enabled: true, head_sampling_rate: 1, logs: { invocation_logs: false } },
+    vars: { ENVIRONMENT: 'staging', SERVICE_MODE: 'open', BACKUP_RECIPIENT: 'unset' },
+    d1_databases: [{ binding: 'DB' }],
+    r2_buckets: [{ binding: 'BACKUPS' }],
+    durable_objects: { bindings: [] },
+    queues: { producers: [], consumers: [] },
+    logfwdr: { bindings: [] },
+    kv_namespaces: [],
+    services: [],
+    tail_consumers: [],
+    logpush: undefined,
+    python_modules: { exclude: ['**/*.pyc'] },
+    dev: { ip: '127.0.0.1' },
+  };
+  const problems = (change: Record<string, unknown>) =>
+    jobsWorkerSurfaceProblems({ ...resolved, ...change });
+
+  it('accepts the resolved configuration with its empty defaults', () => {
+    expect(problems({})).toEqual([]);
+  });
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ['a KV namespace', { kv_namespaces: [{ binding: 'KV', id: 'x' }] }, 'kv_namespaces'],
+    ['a service binding', { services: [{ binding: 'API', service: 'api' }] }, 'services'],
+    ['an email binding', { send_email: [{ name: 'MAIL' }] }, 'send_email'],
+    ['a queue', { queues: { producers: [{ binding: 'Q', queue: 'q' }], consumers: [] } }, 'queues'],
+    ['a dataset', { analytics_engine_datasets: [{ binding: 'AE' }] }, 'analytics_engine_datasets'],
+    ['a tail consumer', { tail_consumers: [{ service: 'tail' }] }, 'tail_consumers'],
+    ['Logpush', { logpush: true }, 'logpush'],
+    ['a compatibility flag', { compatibility_flags: ['nodejs_compat'] }, 'compatibility_flags'],
+    ['a Durable Object', { durable_objects: { bindings: [{ name: 'D' }] } }, 'durable_objects'],
+    ['an unknown key', { browser: { binding: 'B' } }, 'browser'],
+    ['another variable', { vars: { ...(resolved['vars'] as object), EXTRA: 'x' } }, 'vars must be'],
+    [
+      'a missing variable',
+      { vars: { ENVIRONMENT: 'staging', SERVICE_MODE: 'open' } },
+      'vars must be',
+    ],
+    ['the API entry', { main: '/repo/apps/api/src/index.ts' }, 'main must be'],
+    ['a build command', { build: { watch_dir: './src', command: 'x' } }, 'build may'],
+    [
+      'traces',
+      {
+        observability: {
+          enabled: true,
+          logs: { invocation_logs: false },
+          traces: { enabled: true },
+        },
+      },
+      'traces',
+    ],
+  ])('refuses %s', (_, change, message) => {
+    const found = problems(change).join('\n');
+    expect(found).toContain(message);
+    expect(found).not.toContain('nodejs_compat');
   });
 });

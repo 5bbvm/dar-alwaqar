@@ -525,14 +525,36 @@ describe('the backups (T0.8c)', () => {
       target: { value: 'a synthetic password' },
     });
     await click(button(strings.admin.continue));
-    expect(api.downloadBackup).toHaveBeenLastCalledWith(BACKUP.latest?.key);
+    expect(api.downloadBackup).toHaveBeenLastCalledWith(
+      BACKUP.latest?.key,
+      expect.any(AbortSignal),
+    );
     expect(screen.getByRole('status').textContent).toBe(strings.admin.backupReady);
+    expect(document.activeElement).toBe(button(strings.admin.backupSave));
     expect(saved).toEqual([{ href: 'blob:synthetic', name: NAME }]);
     await click(button(strings.admin.backupSave));
     expect(saved).toHaveLength(2);
     expect(api.downloadBackup).toHaveBeenCalledTimes(2);
     await click(button(strings.admin.done));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('stops the transfer when cancelled while it runs', async () => {
+    const { api, dialog } = await openDownload();
+    let signal: AbortSignal | undefined;
+    api.downloadBackup.mockImplementationOnce(
+      (_key, cancel) =>
+        new Promise((resolve) => {
+          signal = cancel;
+          cancel?.addEventListener('abort', () => resolve(offline()));
+        }),
+    );
+    await start(dialog);
+    expect(signal?.aborted).toBe(false);
+    await click(within(dialog).getByRole('button', { name: strings.shell.cancel }));
+    expect(signal?.aborted).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(saved).toEqual([]);
   });
 
   it('keeps the sheet open, and saves nothing, when the transfer breaks off', async () => {

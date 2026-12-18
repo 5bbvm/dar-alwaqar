@@ -150,12 +150,12 @@ Never make a bucket public. Then make the key pair (`backup-keys.md`) and commit
 
 These log lines need attention:
 
-| Log event                     | What it means                                                                                                                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `backup.stale`                | The newest backup is missing or older than 36 hours: look at the jobs Worker's logs. Normal in the first days of a new environment, and while the service is closed |
-| `job.failed`, `backup.export` | That night's backup was not written: no key, an unreadable database, or more than 10 MB                                                                             |
-| `backup.incomplete`           | The backup was written, but a table is not classified, a listed table has other columns, or a value could not be restored. Change `modules/backup/model/format.ts`  |
-| `backup.written` as a warning | The backup passed half of its size limit: plan the next step in D-108                                                                                               |
+| Log event                     | What it means                                                                                                                                                                                                                                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backup.stale`                | The newest backup is missing or older than 36 hours. Look at the jobs Worker's logs, and at its cron events and metrics in the dashboard: a run stopped for CPU or memory leaves no log line. Normal in the first days of a new environment, and on the first check after the service reopens |
+| `job.failed`, `backup.export` | That night's backup was not written: no key, an unreadable database, or more than 5 MB                                                                                                                                                                                                        |
+| `backup.incomplete`           | The backup was written, but a table is not classified, a listed table has other columns, or a value could not be restored. Change `modules/backup/model/format.ts`                                                                                                                            |
+| `backup.written` as a warning | The backup passed half of its size limit: plan the next step in D-108                                                                                                                                                                                                                         |
 
 ## Recovery
 

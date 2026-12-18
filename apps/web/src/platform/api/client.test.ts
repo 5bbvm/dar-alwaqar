@@ -241,6 +241,26 @@ describe('the admin security calls (T0.7b)', () => {
     });
   });
 
+  it('stops a download when its caller cancels it', async () => {
+    let seen: AbortSignal | undefined;
+    const api = createApi(
+      'https://app.example',
+      () => {},
+      async (request) => {
+        seen = (request as Request).signal;
+        return new Promise<Response>((_, reject) =>
+          seen?.addEventListener('abort', () => reject(seen?.reason)),
+        );
+      },
+    );
+    const cancel = new AbortController();
+    const result = api.downloadBackup('k', cancel.signal);
+    await Promise.resolve();
+    cancel.abort();
+    expect((await result).ok).toBe(false);
+    expect(seen?.aborted).toBe(true);
+  });
+
   it('returns the reset answer as sent', async () => {
     const reset = { enrolmentCode: 'ABCDE-FGHJK-MNPQR-STVWX-YZ1234', expiresAt: 1 };
     expect(await setup(json(200, reset)).api.peerReset('b'.repeat(32))).toEqual({

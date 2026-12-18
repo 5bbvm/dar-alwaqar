@@ -29,7 +29,7 @@ No one else holds a copy. Holders are identified by role only in this document.
 
 ## Verification (after generation, then every 6 months)
 
-1. Download the newest backup of **staging**, and confirm it decrypts with the staging private key: `age -d -i <key file> <backup>.age`. The first line names the environment and the time, and the last one starts with `{"end":true`. It must be there: without it, the file is cut.
+1. Download the newest backup of **staging**, and confirm it decrypts with the staging private key, showing only its first and last lines, never the rows: `age -d -i <key file> <backup>.age | head -n 1`, then the same with `| tail -n 1` (in Git Bash). The first line names the environment and the time, and the last one starts with `{"end":true`. It must be there: without it, the file is cut. Delete the key file afterwards.
 2. For production, check that the public key configured in the Worker matches the primary copy. `age-keygen -y` derives the public key from the private key.
 3. Once a year, the director unseals the secondary copy in the maintainer's presence. Confirm it derives the same public key, then reseal it in a new envelope.
 4. Record each verification date (no key material) in the operations log.

@@ -52,7 +52,7 @@ A restore brings erased people back. The service stays closed until they are era
 
 From now until step 9, **merge nothing else:** a merge to `main` would deploy staging again.
 
-> If a deploy is impossible, close it in the dashboard: remove the API Worker's route **and** the cron triggers of **both** Workers (`dar-alwaqar-api-<env>` and `dar-alwaqar-jobs-<env>`). Removing only the route would let the jobs run on the restored copy. On staging, remove only the cron triggers and keep the address: it is behind Access and holds synthetic data, and `data.yml` needs it to answer.
+> If a deploy is impossible, close it in the dashboard: remove the API Worker's route **and** the cron triggers of **both** Workers (`dar-alwaqar-api-<env>` and `dar-alwaqar-jobs-<env>`). Removing only the route would let the jobs run on the restored copy. A trigger change can take up to 15 minutes to reach every location: wait that long before restoring. On staging, remove only the cron triggers and keep the address: it is behind Access and holds synthetic data, and `data.yml` needs it to answer.
 
 **2. If the database still answers, run `erasures:reconcile --remote <env>` once before restoring.** It records erasures of the last minutes that the ledger does not have yet. Here, a small number of missing entries is normal.
 

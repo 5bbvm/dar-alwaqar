@@ -28,6 +28,9 @@ export type NoticePage = components['schemas']['SecurityNoticePage'];
 export type SecurityNotice = NoticePage['notices'][number];
 export type PeerReset = components['schemas']['MfaPeerReset'];
 export type NoticesSeen = components['schemas']['SecurityNoticesSeen'];
+/** The reports' bodies (D-109): typed from the contract, so the closed lists cannot drift apart. */
+export type ErrorReport = components['schemas']['ErrorReport'];
+export type VitalsReport = components['schemas']['VitalsReport'];
 export type LatestBackup = components['schemas']['LatestBackup'];
 
 export type ApiFailure =

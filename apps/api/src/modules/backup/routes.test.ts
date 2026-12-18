@@ -11,6 +11,7 @@ import { createLogger } from '../../platform/observability/logger.ts';
 import { requireObjectReader } from '../../platform/storage/binding.ts';
 import { createFixture, type Fixture } from '../../testing/accounts-fixture.workerd.ts';
 import { seedSession, send } from '../../testing/harness.ts';
+import { COMPONENT_IDS } from '../audit/index.ts';
 import { createFreshnessJob, STALE_AFTER_MS } from './service/latest.ts';
 
 const fx = createFixture();
@@ -149,6 +150,18 @@ describe('the daily check', () => {
     expect(await run(at + STALE_AFTER_MS)).toEqual([]);
     expect(await run(at + STALE_AFTER_MS + 1)).toEqual([
       expect.objectContaining({ event: 'backup.stale', ageMs: STALE_AFTER_MS + 1 }),
+    ]);
+    // Each raised a notice for every admin (D-109, answer 11); a second run the same day adds none.
+    await run(at + STALE_AFTER_MS + 2);
+    const notices = await fx.db.all(
+      sql`SELECT occurred_at AS at, details FROM audit_log WHERE action = 'service.alert'
+          AND subject_id = ${COMPONENT_IDS.backup} AND occurred_at <= ${at + STALE_AFTER_MS + 2}
+          ORDER BY id`,
+      z.object({ at: z.number(), details: z.string() }),
+    );
+    expect(notices).toEqual([
+      { at: 0, details: '{"kind":"backup_missing"}' },
+      { at: at + STALE_AFTER_MS + 1, details: '{"kind":"backup_missing"}' },
     ]);
   });
 });

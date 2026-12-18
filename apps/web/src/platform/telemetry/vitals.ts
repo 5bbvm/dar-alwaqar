@@ -22,7 +22,7 @@ export const deviceOf = (host: Pick<VitalsHost, 'innerWidth' | 'matchMedia'>): '
 export function startVitals(
   host: VitalsHost,
   area: () => ReportArea,
-  load: () => Promise<typeof import('web-vitals')> = () => import('web-vitals'),
+  load: () => Promise<typeof import('./vitals-lib.ts')> = () => import('./vitals-lib.ts'),
 ): void {
   const begin = (): void => {
     void load()

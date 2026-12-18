@@ -13,6 +13,7 @@ function setup(serviceMode: 'open' | 'closed' = 'open') {
   const ran: string[] = [];
   const traces: string[] = [];
   const lines: string[] = [];
+  const counted: string[] = [];
   const job = (name: string, options: Partial<ScheduledJob> = {}): ScheduledJob => ({
     name,
     schedule: DAILY,
@@ -24,9 +25,13 @@ function setup(serviceMode: 'open' | 'closed' = 'open') {
     ...options,
   });
   const run = (jobs: readonly ScheduledJob[], cron: string = DAILY) =>
-    createJobRunner(jobs, { serviceMode, sink: (_level, line) => lines.push(line) })({ cron });
+    createJobRunner(jobs, {
+      serviceMode,
+      sink: (_level, line) => lines.push(line),
+      errors: { count: (source, kind) => counted.push(`${source}:${kind}`) },
+    })({ cron });
   const events = () => lines.map((line) => JSON.parse(line) as Record<string, unknown>);
-  return { ran, traces, lines, job, run, events };
+  return { ran, traces, lines, counted, job, run, events };
 }
 
 describe('the job runner', () => {
@@ -41,8 +46,8 @@ describe('the job runner', () => {
     ]);
   });
 
-  it('goes on after a failure, logs no message, and reports the run as failed', async () => {
-    const { ran, lines, job, run, events } = setup();
+  it('goes on after a failure, logs no message, counts it, and reports the run as failed', async () => {
+    const { ran, lines, counted, job, run, events } = setup();
     const broken = job('broken', {
       run: async () => {
         throw new TypeError(SECRET);
@@ -57,6 +62,13 @@ describe('the job runner', () => {
       errorName: 'TypeError',
     });
     expect(lines.join()).not.toContain(SECRET);
+    expect(counted).toEqual(['job:job_failed']);
+  });
+
+  it('counts nothing for a run that succeeded', async () => {
+    const { counted, job, run } = setup();
+    await run([job('fine')]);
+    expect(counted).toEqual([]);
   });
 
   it('runs only the jobs that allow it while the service is closed', async () => {
@@ -67,8 +79,9 @@ describe('the job runner', () => {
   });
 
   it('refuses a schedule no job runs on', async () => {
-    const { job, run, events } = setup();
+    const { job, run, events, counted } = setup();
     await expect(run([job('a')], '* * * * *')).rejects.toThrow('No job runs on this schedule.');
+    expect(counted).toEqual(['job:unknown_schedule']);
     expect(events()).toEqual([
       expect.objectContaining({ level: 'error', event: 'job.unknown_schedule' }),
     ]);
@@ -81,6 +94,17 @@ describe("the Worker's jobs", () => {
   it('use every schedule, and have distinct names', () => {
     expect([...new Set(jobs.map((job) => job.schedule))].sort()).toEqual([...SCHEDULES].sort());
     expect(new Set(jobs.map((job) => job.name)).size).toBe(jobs.length);
+  });
+
+  it('list the alert job last, so it reads the counts after the others ran', () => {
+    expect(jobs.map((job) => job.name)).toEqual([
+      'erasure.ledger',
+      'erasure.requests',
+      'backup.freshness',
+      'audit.digest_check',
+      'accounts.cleanup',
+      'observability.alert',
+    ]);
   });
 
   it('run while closed only if listed here', () => {

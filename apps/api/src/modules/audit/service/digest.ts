@@ -1,8 +1,12 @@
 // The audit digest (T0.8e, D-109). The jobs Worker writes one digest a night into the backups bucket,
 // whose objects are locked for 35 days, after verifying every digest of the current chain against the
-// log as it stands. A digest written later cannot vouch for rows an older, locked one covers, so a
-// forged newer digest hides nothing. The API Worker reads the verdicts the next half hour and tells
-// every admin about a mismatch, or about a night without a digest (maintainer's answer 11).
+// log as it stands. The API Worker reads the verdict half an hour later and tells every admin about a
+// mismatch, or about a night without a digest (maintainer's answer 11).
+//
+// What it guards against: a rewrite of old audit rows through the database (a leaked D1 token, a wrong
+// data fix), by someone who cannot write to the bucket. Writing a digest needs the Cloudflare account
+// itself; against that, the backups kept off the platform and `audit:digest` are the check, because
+// the locked digests and backups of earlier nights can be neither changed nor deleted.
 import { sha256Hex } from '../../../platform/crypto/digest.ts';
 import { randomId } from '../../../platform/crypto/tokens.ts';
 import type { AppDeps } from '../../../platform/http/types.ts';
@@ -134,11 +138,17 @@ export function createDigestJob(deps: DigestJobDeps): ScheduledJob {
 
 /** A night's digest is looked for this long after it should exist (like the backup, D-108). */
 export const DIGEST_STALE_AFTER_MS = 36 * 60 * 60 * 1000;
+/**
+ * The verdicts read by one daily check: those of the last day. The digest is written at 00:00 UTC and
+ * read at 00:30, so each night's verdict is read exactly once, and one mismatch is one notice, never
+ * one a day for as long as the object is kept.
+ */
+export const DIGEST_VERDICT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The API Worker's daily look at the digests: one notice if none was written for 36 hours, or if any
- * digest of that time found a mismatch. Every recent one counts, not only the newest, so an object
- * slipped in after a mismatch cannot cover it up.
+ * The API Worker's daily look at the digests: one notice if none was written for 36 hours, or if a
+ * digest of the last day found a mismatch or does not parse. Every digest of that day counts, not only
+ * the newest, so an object slipped in after a mismatch cannot cover it up.
  */
 export function createDigestCheckJob(deps: Pick<AppDeps, 'db' | 'backups'>): ScheduledJob {
   return {
@@ -150,7 +160,8 @@ export function createDigestCheckJob(deps: Pick<AppDeps, 'db' | 'backups'>): Sch
         .map(({ key }) => ({ key, at: digestTime(key) }))
         .filter(({ at }) => at !== null && now - at <= DIGEST_STALE_AFTER_MS);
       let mismatch = false;
-      for (const { key } of recent) {
+      for (const { key, at } of recent) {
+        if (now - (at ?? 0) > DIGEST_VERDICT_WINDOW_MS) continue;
         const digest = await readDigest(deps.backups, key);
         if (digest === null || digest.check === 'mismatch') mismatch = true;
       }

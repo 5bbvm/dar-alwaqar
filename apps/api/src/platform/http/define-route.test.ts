@@ -201,3 +201,31 @@ describe('ownership', () => {
     );
   });
 });
+
+describe('defineRoute body limits (D-109)', () => {
+  it('only lowers the API-wide limit', () => {
+    for (const bodyLimitBytes of [0, -1, 100_000, 200_000]) {
+      expect(() =>
+        defineRoute({
+          method: 'post',
+          path: `/api/limit-test-${bodyLimitBytes}`,
+          access: 'public',
+          bodyLimitBytes,
+          responses: ok,
+        }),
+      ).toThrow('a body limit may only lower');
+    }
+  });
+
+  it('puts the limit first, before the access guard', () => {
+    const route = defineRoute({
+      method: 'post',
+      path: '/api/limit-test-guarded',
+      access: { roles: ['admin'], ownership: none },
+      bodyLimitBytes: 500,
+      responses: ok,
+    });
+    expect((route as { middleware?: readonly unknown[] }).middleware).toHaveLength(2);
+    expect('bodyLimitBytes' in route).toBe(false);
+  });
+});

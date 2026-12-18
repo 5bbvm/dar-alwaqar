@@ -2,10 +2,19 @@
 // stack, an address or an ID, so nothing personal leaves the page. At most a few per page load, each
 // kind and name once, and a failed send is dropped: reporting must never add load or loops.
 
-export type ReportArea = 'start' | 'login' | 'step' | 'student' | 'teacher' | 'parent' | 'admin';
-export type ReportKind = 'render' | 'uncaught' | 'rejection' | 'chunk' | 'network';
+import type { ErrorReport, VitalsReport } from '../api/client.ts';
 
-const NAMES = ['TypeError', 'ReferenceError', 'RangeError', 'SyntaxError', 'ChunkLoadError'];
+export type ReportArea = ErrorReport['area'];
+export type ReportKind = ErrorReport['kind'];
+type ReportName = ErrorReport['name'];
+
+const NAMES: readonly ReportName[] = [
+  'TypeError',
+  'ReferenceError',
+  'RangeError',
+  'SyntaxError',
+  'ChunkLoadError',
+];
 const MAX_REPORTS = 5;
 
 /** Network failures as browsers word them; read to sort the report, never sent. */
@@ -29,7 +38,9 @@ function release(doc: Document | undefined): string | null {
 }
 
 /** A POST that may outlive the page, without retries or a result. */
-export function sendReport(path: string, body: unknown): void {
+export function sendReport(path: '/api/reports/error', body: ErrorReport): void;
+export function sendReport(path: '/api/reports/vitals', body: VitalsReport): void;
+export function sendReport(path: string, body: ErrorReport | VitalsReport): void {
   try {
     void fetch(path, {
       method: 'POST',
@@ -43,12 +54,10 @@ export function sendReport(path: string, body: unknown): void {
   }
 }
 
-const nameOf = (error: unknown): string => {
-  const name = error instanceof Error ? error.name : '';
-  return NAMES.includes(name) ? name : 'other';
-};
+const nameOf = (error: unknown): ReportName =>
+  NAMES.find((name) => error instanceof Error && error.name === name) ?? 'other';
 
-export function reportError(kind: ReportKind, error: unknown): void {
+export function sendErrorReport(kind: ReportKind, error: unknown): void {
   const name = nameOf(error);
   const key = `${kind}:${name}`;
   if (sent.has(key) || sent.size >= MAX_REPORTS) return;
@@ -85,10 +94,10 @@ export function installErrorReports(host: ReportHost): void {
   installed = true;
   host.addEventListener('error', (event) => {
     if (!event.filename?.startsWith(`${host.location.origin}/`)) return;
-    reportError('uncaught', event.error);
+    sendErrorReport('uncaught', event.error);
   });
   host.addEventListener('unhandledrejection', (event) => {
-    reportError(isNetworkFailure(event.reason) ? 'network' : 'rejection', event.reason);
+    sendErrorReport(isNetworkFailure(event.reason) ? 'network' : 'rejection', event.reason);
   });
 }
 

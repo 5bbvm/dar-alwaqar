@@ -10,8 +10,12 @@ import type { ObjectStore } from '../../../platform/storage/object-store.ts';
 import { backupKey, encodeBackup, INCLUDED_TABLES, unclassifiedTables } from '../model/format.ts';
 import { readSnapshot } from '../repository.ts';
 
-/** Before encryption. An isolate has 128 MB, and reading, encoding and encrypting each need a copy. */
-export const MAX_PLAINTEXT_BYTES = 10_000_000;
+/**
+ * Before encryption (provisional, D-108). An isolate has 128 MB, and reading, encoding and encrypting
+ * each need a copy: measured in Node, 4.8 MB peaks at 63 MB and 156 ms of CPU, and 9.6 MB at about
+ * 110 MB and 281 ms, which leaves no margin for 128 MB and cpu_ms 300.
+ */
+export const MAX_PLAINTEXT_BYTES = 5_000_000;
 
 export class BackupTooLargeError extends Error {
   override readonly name = 'BackupTooLargeError';
@@ -39,14 +43,11 @@ export function createExportJob(deps: ExportDeps): ScheduledJob {
     runsWhenClosed: false,
     async run({ logger }, now) {
       if (deps.encrypt === null) throw new BackupKeyUnsetError('No backup key is configured.');
-      const snapshot = await readSnapshot(deps.db);
-      const backup = encodeBackup({
-        environment: deps.environment,
-        takenAt: now,
-        migrations: snapshot.migrations,
-        tables: INCLUDED_TABLES.map((table) => ({ ...table, rows: snapshot.rows[table.name] })),
-      });
-      const plaintext = new TextEncoder().encode(backup.text);
+      // The rows and the text go out of scope here, before encryption needs its own copies.
+      const { plaintext, rows, unclassified, changedTables, unrestorableValues } = await encode(
+        deps,
+        now,
+      );
       if (plaintext.length > maxBytes) {
         throw new BackupTooLargeError('The backup is larger than one run may encrypt.');
       }
@@ -58,14 +59,12 @@ export function createExportJob(deps: ExportDeps): ScheduledJob {
       if (!written) throw new Error('The backup key already exists.');
       logger[plaintext.length > maxBytes / 2 ? 'warn' : 'info']({
         event: 'backup.written',
-        rows: backup.rows,
+        rows,
         plaintextBytes: plaintext.length,
         maxPlaintextBytes: maxBytes,
         bytes: ciphertext.length,
         sha256,
       });
-      const unclassified = unclassifiedTables(snapshot.liveTables);
-      const { changedTables, unrestorableValues } = backup;
       if (unclassified.length > 0 || changedTables.length > 0 || unrestorableValues > 0) {
         // Written all the same: what it holds is better than no backup.
         logger.error({
@@ -76,5 +75,22 @@ export function createExportJob(deps: ExportDeps): ScheduledJob {
         });
       }
     },
+  };
+}
+
+async function encode(deps: ExportDeps, now: number) {
+  const snapshot = await readSnapshot(deps.db);
+  const backup = encodeBackup({
+    environment: deps.environment,
+    takenAt: now,
+    migrations: snapshot.migrations,
+    tables: INCLUDED_TABLES.map((table) => ({ ...table, rows: snapshot.rows[table.name] })),
+  });
+  return {
+    plaintext: new TextEncoder().encode(backup.text),
+    rows: backup.rows,
+    unclassified: unclassifiedTables(snapshot.liveTables),
+    changedTables: backup.changedTables,
+    unrestorableValues: backup.unrestorableValues,
   };
 }

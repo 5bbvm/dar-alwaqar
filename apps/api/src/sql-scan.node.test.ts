@@ -259,4 +259,11 @@ describe('the application source', () => {
     expect(texts.length).toBeGreaterThan(5);
     for (const text of texts) expect(text).toMatch(/^SELECT /);
   });
+
+  it('reads the unparsed snapshot only in the backup repository (D-108)', () => {
+    const callers = files
+      .filter((file) => /\.snapshot\(/.test(file.source))
+      .map((file) => file.path);
+    expect(callers).toEqual(['modules/backup/repository.ts']);
+  });
 });

@@ -17,12 +17,12 @@ const config = (
     workers_dev: false,
     preview_urls: false,
     routes: [],
-    vars: { SERVICE_MODE: 'open', BACKUP_RECIPIENT: KEY },
+    vars: { ENVIRONMENT: 'staging', SERVICE_MODE: 'open', BACKUP_RECIPIENT: KEY },
     ...overrides,
   };
   for (const key of drop) delete env[key];
   const production = { ...env, name: 'dar-alwaqar-jobs-production' };
-  return JSON.stringify({ ...top, env: { staging: env, production } });
+  return JSON.stringify({ main: 'src/jobs.ts', ...top, env: { staging: env, production } });
 };
 
 describe('readJobsTarget', () => {
@@ -37,7 +37,9 @@ describe('readJobsTarget', () => {
   });
 
   it('refuses a production deploy without a backup key, but not a staging one', () => {
-    const unset = config({ vars: { SERVICE_MODE: 'open', BACKUP_RECIPIENT: 'unset' } });
+    const unset = config({
+      vars: { ENVIRONMENT: 'x', SERVICE_MODE: 'open', BACKUP_RECIPIENT: 'unset' },
+    });
     expect(() => readJobsTarget(unset, 'production', OPEN)).toThrow('is unset');
     expect(readJobsTarget(unset, 'staging', OPEN).hasRecipient).toBe(false);
     expect(readJobsTarget(config(), 'production', OPEN).hasRecipient).toBe(true);
@@ -54,13 +56,28 @@ describe('readJobsTarget', () => {
     ['inherited assets', config({}, [], { assets: {} }), 'assets is not allowed'],
     [
       'another mode than the API',
-      config({ vars: { SERVICE_MODE: 'closed', BACKUP_RECIPIENT: KEY } }),
+      config({ vars: { ENVIRONMENT: 'x', SERVICE_MODE: 'closed', BACKUP_RECIPIENT: KEY } }),
       'close and open together',
     ],
     [
       'a malformed key',
-      config({ vars: { SERVICE_MODE: 'open', BACKUP_RECIPIENT: 'age1x' } }),
+      config({ vars: { ENVIRONMENT: 'x', SERVICE_MODE: 'open', BACKUP_RECIPIENT: 'age1x' } }),
       'must be an age public key',
+    ],
+    ['a service binding', config({ services: [{ binding: 'API' }] }), 'not allowed: services'],
+    [
+      'a tail consumer',
+      config({ tail_consumers: [{ service: 't' }] }),
+      'not allowed: tail_consumers',
+    ],
+    ['top-level Logpush', config({}, [], { logpush: true }), 'not allowed: logpush'],
+    ['another entry point', config({}, [], { main: 'src/index.ts' }), 'main must be src/jobs.ts'],
+    [
+      'another variable',
+      config({
+        vars: { ENVIRONMENT: 'x', SERVICE_MODE: 'open', BACKUP_RECIPIENT: KEY, EXTRA: 'x' },
+      }),
+      'vars must be exactly',
     ],
     ['a missing environment', '{}', 'env.staging is missing'],
     ['broken JSON', '{', 'does not parse'],

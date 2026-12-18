@@ -7,6 +7,7 @@ import {
   type DeployedEnvironment,
   d1Check,
   jobsWorkerProblems,
+  jobsWorkerSurfaceProblems,
   productionExposureProblems,
   r2Check,
   stagingExposureProblems,
@@ -46,6 +47,7 @@ for (const env of ENVIRONMENTS) {
   const name = jobs.name ?? '';
   report(`jobs, ${label}`, [
     ...jobsWorkerProblems(jobs, config, env),
+    ...jobsWorkerSurfaceProblems(jobs as unknown as Record<string, unknown>),
     ...(name === '' || name === config.name || jobsNames.has(name)
       ? ['name must be its own in every environment (D-093)']
       : []),

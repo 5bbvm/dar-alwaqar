@@ -48,7 +48,7 @@ export type ApiResult<T> =
   | { readonly ok: false; readonly failure: ApiFailure };
 
 export const REQUEST_TIMEOUT_MS = 15_000;
-/** A backup is up to 10 MB, over mobile data (T0.8c). */
+/** A backup is up to 5 MB, over mobile data (T0.8c). */
 export const DOWNLOAD_TIMEOUT_MS = 180_000;
 
 /** Called for answers that change the session everywhere: it ended, or a password change is due. */
@@ -111,7 +111,24 @@ export interface Api {
   readonly peerReset: (personId: string) => Promise<ApiResult<PeerReset>>;
   readonly latestBackup: () => Promise<ApiResult<LatestBackup>>;
   /** The encrypted file itself, whole: a transfer that breaks off is a failure. */
-  readonly downloadBackup: (key: string) => Promise<ApiResult<Blob>>;
+  readonly downloadBackup: (key: string, signal?: AbortSignal) => Promise<ApiResult<Blob>>;
+}
+
+/** A timeout, ended early by the caller's signal (AbortSignal.any is too recent for older phones). */
+function withTimeout(timeoutMs: number, cancel?: AbortSignal): AbortSignal {
+  if (cancel === undefined) return AbortSignal.timeout(timeoutMs);
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(new DOMException('The request timed out.', 'TimeoutError')),
+    timeoutMs,
+  );
+  const stop = () => {
+    clearTimeout(timer);
+    controller.abort(cancel.reason);
+  };
+  if (cancel.aborted) stop();
+  else cancel.addEventListener('abort', stop, { once: true });
+  return controller.signal;
 }
 
 export function createApi(
@@ -120,8 +137,8 @@ export function createApi(
   fetchImpl?: typeof fetch,
 ): Api {
   const client: ApiClient = createApiClient(origin, fetchImpl);
-  const init = (timeoutMs = REQUEST_TIMEOUT_MS) =>
-    ({ cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) }) as const;
+  const init = (timeoutMs = REQUEST_TIMEOUT_MS, cancel?: AbortSignal) =>
+    ({ cache: 'no-store', signal: withTimeout(timeoutMs, cancel) }) as const;
 
   /** Sends a request; `read` turns a 2xx response into the result's data. */
   async function call<T>(
@@ -223,11 +240,11 @@ export function createApi(
       ),
     latestBackup: () =>
       call(() => client.GET('/api/admin/backups/latest', init()), body<LatestBackup>()),
-    downloadBackup: (key) =>
+    downloadBackup: (key, signal) =>
       call(
         () =>
           client.POST('/api/admin/backups/download', {
-            ...init(DOWNLOAD_TIMEOUT_MS),
+            ...init(DOWNLOAD_TIMEOUT_MS, signal),
             body: { key },
             parseAs: 'blob',
           }),

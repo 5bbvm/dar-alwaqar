@@ -1,6 +1,6 @@
 // The backup download (T0.8c, D-108): confirm, re-authenticate when the server asks, fetch the
 // encrypted file, then save it. The file lives in this component's state only, never in a cache.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Wait } from '../../features/auth/request-flow.ts';
 import type { Api } from '../../platform/api/client.ts';
 import { strings } from '../../platform/i18n/strings.ts';
@@ -31,10 +31,25 @@ function save(file: Blob, name: string): void {
 
 export default function DownloadSheet({ api, backupKey, onEnd, wait }: DownloadSheetProps) {
   const [file, setFile] = useState<Blob | null>(null);
+  const transfer = useRef<AbortController | null>(null);
+  const ready = useRef<HTMLDivElement>(null);
   const name = backupKey.slice(backupKey.lastIndexOf('/') + 1);
+  // Leaving the sheet stops a transfer still running.
+  useEffect(() => () => transfer.current?.abort(), []);
+  // The confirm button is gone once the file is here: focus moves to saving it.
+  useEffect(() => {
+    if (file !== null) ready.current?.querySelector('button')?.focus();
+  }, [file]);
+  const cancel = () => {
+    transfer.current?.abort();
+    onEnd('closed');
+  };
   const flow = useReauthFlow({
     api,
-    action: () => api.downloadBackup(backupKey),
+    action: () => {
+      transfer.current = new AbortController();
+      return api.downloadBackup(backupKey, transfer.current.signal);
+    },
     onDone: (data) => {
       setFile(data);
       save(data, name);
@@ -48,7 +63,7 @@ export default function DownloadSheet({ api, backupKey, onEnd, wait }: DownloadS
       <div role="status">{file === null ? null : <p>{strings.admin.backupReady}</p>}</div>
       {file !== null ? (
         // A phone may refuse a save that no tap started, so the button stays.
-        <div className="flex flex-col gap-2">
+        <div ref={ready} className="flex flex-col gap-2">
           <Button block onClick={() => save(file, name)}>
             {strings.admin.backupSave}
           </Button>
@@ -73,7 +88,8 @@ export default function DownloadSheet({ api, backupKey, onEnd, wait }: DownloadS
             >
               {strings.admin.backupDownload}
             </Button>
-            <Button block variant="secondary" disabled={flow.busy} onClick={() => onEnd('closed')}>
+            {/* Stays usable during the transfer, which can take minutes on mobile data. */}
+            <Button block variant="secondary" onClick={cancel}>
               {strings.shell.cancel}
             </Button>
           </div>

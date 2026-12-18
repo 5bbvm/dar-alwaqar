@@ -236,6 +236,73 @@ export function jobsWorkerProblems(
   return problems;
 }
 
+/** The resolved keys the jobs Worker may set; every other key must be empty (D-108: DB and BACKUPS only). */
+const JOBS_WORKER_KEYS: ReadonlySet<string> = new Set([
+  // Wrangler's own bookkeeping and build settings.
+  'configPath',
+  'userConfigPath',
+  'topLevelName',
+  'definedEnvironments',
+  'targetEnvironment',
+  'jsx_factory',
+  'jsx_fragment',
+  'python_modules',
+  'dev',
+  'build',
+  'minify',
+  // Checked in jobsWorkerProblems or below.
+  'name',
+  'main',
+  'compatibility_date',
+  'send_metrics',
+  'workers_dev',
+  'preview_urls',
+  'routes',
+  'limits',
+  'triggers',
+  'observability',
+  'vars',
+  'd1_databases',
+  'r2_buckets',
+]);
+const JOBS_WORKER_VARS = ['BACKUP_RECIPIENT', 'ENVIRONMENT', 'SERVICE_MODE'];
+
+/** Absent, false, or made only of empty lists and objects: Wrangler fills some keys this way. */
+function isEmptySetting(value: unknown): boolean {
+  if (value === undefined || value === null || value === false || value === '') return true;
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === 'object') return Object.values(value).every(isEmptySetting);
+  return false;
+}
+
+/**
+ * Everything else the jobs Worker's resolved configuration holds: no other binding of any kind, no
+ * tail consumer, Logpush, trace, compatibility flag, build command or extra variable, and its own
+ * entry point. Names keys only, never values.
+ */
+export function jobsWorkerSurfaceProblems(resolved: Readonly<Record<string, unknown>>): string[] {
+  const problems: string[] = [];
+  for (const [key, value] of Object.entries(resolved)) {
+    if (!JOBS_WORKER_KEYS.has(key) && !isEmptySetting(value)) {
+      problems.push(`${key} is not allowed: it is bound to DB and BACKUPS only (D-108)`);
+    }
+  }
+  const vars = Object.keys((resolved['vars'] as Record<string, unknown> | undefined) ?? {}).sort();
+  if (vars.join('|') !== JOBS_WORKER_VARS.join('|')) {
+    problems.push(`vars must be exactly ${JOBS_WORKER_VARS.join(', ')}`);
+  }
+  const main = String(resolved['main'] ?? '').replaceAll('\\', '/');
+  if (!main.endsWith('/src/jobs.ts')) problems.push('main must be src/jobs.ts');
+  const build = (resolved['build'] as Record<string, unknown> | undefined) ?? {};
+  if (Object.entries(build).some(([key, value]) => key !== 'watch_dir' && !isEmptySetting(value))) {
+    problems.push('build may set only watch_dir: no build command');
+  }
+  const observability = resolved['observability'] as Record<string, unknown> | undefined;
+  if (!isEmptySetting(observability?.['traces']))
+    problems.push('observability.traces is not allowed');
+  return problems;
+}
+
 /** Production is served only from its custom domain (D-092). Absent keys fail: no default is assumed. */
 export function productionExposureProblems(production: DeployedEnvironment): string[] {
   const problems: string[] = [];

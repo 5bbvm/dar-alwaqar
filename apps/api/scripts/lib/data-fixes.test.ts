@@ -10,6 +10,7 @@ import { isBlocklistData } from './migrations.ts';
 const api = join(import.meta.dirname, '..', '..');
 const fix = (name: string): string =>
   readFileSync(join(api, 'data-fixes', 'staging', name), 'utf8');
+const shared = (name: string): string => readFileSync(join(api, 'data-fixes', name), 'utf8');
 
 function migrated(): DatabaseSync {
   const db = new DatabaseSync(':memory:');
@@ -48,4 +49,146 @@ describe('the staging data fixes', () => {
     expect(() => db.exec(fix(name))).toThrow('audit_log is append-only');
     expect(db.prepare('SELECT * FROM audit_log').all()).toEqual(before);
   });
+});
+
+describe('the sign-in reset after a restore (D-110, answer F)', () => {
+  const RESET = '0001_signin_reset_after_restore.sql';
+  const ADMIN = 'a1'.repeat(16);
+  const OTHER = 'b2'.repeat(16);
+  const hex = (n: number) => n.toString(16).padStart(32, '0');
+  const hash = (n: number) => n.toString(16).padStart(64, '0');
+  const TABLES = ['sessions', 'mfa_pending', 'mfa_state', 'mfa_totp', 'mfa_passkeys', 'mfa_codes'];
+  const KEPT = ['people', 'accounts', 'account_roles', 'audit_log', 'erasure_requests'];
+
+  /** Two admins with sessions, steps, both factors and codes, as a restored copy would hold them. */
+  function restored(): DatabaseSync {
+    const db = migrated();
+    const now = Date.now();
+    const run = (text: string, ...values: (string | number | null)[]) =>
+      db.prepare(text).run(...values);
+    [ADMIN, OTHER].forEach((person, i) => {
+      run(
+        `INSERT INTO people (id, full_name, gender, status, created_at, updated_at) VALUES (?, 'مشرف تجريبي', 'female', 'active', ?, ?)`,
+        person,
+        now,
+        now,
+      );
+      run(
+        `INSERT INTO accounts (person_id, login_code, password_hash, must_change_password, status, created_at, updated_at) VALUES (?, ?, 'h', 0, 'active', ?, ?)`,
+        person,
+        String(20_000_000 + i),
+        now,
+        now,
+      );
+      run(`INSERT INTO account_roles (person_id, role) VALUES (?, 'admin')`, person);
+      run(
+        `INSERT INTO sessions (id_hash, person_id, active_role, created_at, last_seen_at, idle_expires_at, absolute_expires_at, reauth_at, mfa_at) VALUES (?, ?, 'admin', ?, ?, ?, ?, ?, ?)`,
+        hash(i + 1),
+        person,
+        now,
+        now,
+        now + 1e9,
+        now + 2e9,
+        now,
+        now,
+      );
+      run(
+        `INSERT INTO mfa_pending (id_hash, person_id, purpose, created_at, expires_at) VALUES (?, ?, 'enroll', ?, ?)`,
+        hash(i + 10),
+        person,
+        now,
+        now + 600_000,
+      );
+      run(
+        `INSERT INTO mfa_state (person_id, phase, activated_at, consecutive_failures, delay_until, window_started_at, window_failures, updated_at) VALUES (?, 'active', ?, 0, 0, 0, 0, ?)`,
+        person,
+        now,
+        now,
+      );
+      run(
+        `INSERT INTO mfa_totp (id, person_id, key_id, iv, ciphertext, last_used_step, created_at, confirmed_at, enrol_id_hash) VALUES (?, ?, 'k1', 'iv', 'ct', 0, ?, ?, NULL)`,
+        hex(i + 1),
+        person,
+        now,
+        now,
+      );
+      run(
+        `INSERT INTO mfa_totp (id, person_id, key_id, iv, ciphertext, last_used_step, created_at, confirmed_at, enrol_id_hash) VALUES (?, ?, 'k1', 'iv', 'ct', 0, ?, NULL, ?)`,
+        hex(i + 20),
+        person,
+        now,
+        hash(i + 10),
+      );
+      run(
+        `INSERT INTO mfa_passkeys (id, person_id, credential_id, public_key, alg, sign_count, backup_eligible, backed_up, created_at) VALUES (?, ?, ?, 'pk', -7, 0, 0, 0, ?)`,
+        hex(i + 40),
+        person,
+        `cred-${i}`,
+        now,
+      );
+      run(
+        `INSERT INTO mfa_codes (id, person_id, kind, code_hmac, key_id, created_at, expires_at) VALUES (?, ?, 'recovery', ?, 'k1', ?, NULL)`,
+        hex(i + 60),
+        person,
+        hash(i + 60),
+        now,
+      );
+    });
+    db.exec(fix('0001_synthetic_member.sql'));
+    return db;
+  }
+
+  /** An erasure request in the state the restore's preview or reconciliation leaves. */
+  function request(db: DatabaseSync, kind: string, state: string, finishedAgoMs: number): void {
+    const now = Date.now();
+    db.prepare(
+      `INSERT INTO erasure_requests (id, kind, created_at, expires_at, state, finished_at) VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(
+      hex(Math.floor(Math.random() * 1e12)),
+      kind,
+      now - finishedAgoMs - 1000,
+      now + 1e9,
+      state,
+      now - finishedAgoMs,
+    );
+  }
+
+  const counts = (db: DatabaseSync, tables: readonly string[]) =>
+    Object.fromEntries(
+      tables.map((table) => [
+        table,
+        Number(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.['n']),
+      ]),
+    );
+
+  it.each([
+    ['no erasure request at all', () => {}],
+    [
+      'only one that finished 7 hours ago',
+      (db: DatabaseSync) => request(db, 'preview', 'done', 7 * 3_600_000),
+    ],
+    ['a preview that was refused', (db: DatabaseSync) => request(db, 'preview', 'refused', 60_000)],
+    ['an erasure of one person', (db: DatabaseSync) => request(db, 'erase', 'done', 60_000)],
+  ])('refuses with %s, and changes nothing', (_name, prepare) => {
+    const db = restored();
+    prepare(db);
+    const before = counts(db, [...TABLES, ...KEPT]);
+    expect(() => db.exec(shared(RESET))).toThrow(/malformed JSON/);
+    expect(counts(db, [...TABLES, ...KEPT])).toEqual(before);
+  });
+
+  it.each(['preview', 'reconcile'])(
+    'after a %s that finished in the last 6 hours, ends every session and removes every factor, once',
+    (kind) => {
+      const db = restored();
+      request(db, kind, 'done', 60_000);
+      const kept = counts(db, KEPT);
+      db.exec(shared(RESET));
+      expect(counts(db, TABLES)).toEqual(Object.fromEntries(TABLES.map((table) => [table, 0])));
+      expect(counts(db, KEPT)).toEqual(kept);
+      // Idempotent: the second run deletes nothing more and does not fail.
+      expect(() => db.exec(shared(RESET))).not.toThrow();
+      expect(counts(db, KEPT)).toEqual(kept);
+    },
+  );
 });

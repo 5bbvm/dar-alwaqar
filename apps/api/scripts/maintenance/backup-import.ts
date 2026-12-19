@@ -1,8 +1,9 @@
-// Usage: node scripts/maintenance/backup-import.ts --file <backup.age> [--persist-to <folder> | --remote <staging|production>]
+// Usage: node scripts/maintenance/backup-import.ts --file <backup.age> --sha256 <recorded hex> [--persist-to <folder> | --remote <staging|production>]
 // Restores a nightly backup (D-028, D-108, D-110) into a database at exactly the backup's migrations
 // that holds no row the backup does not. Asks for the environment's age private key with hidden input
 // and decrypts in memory: no decrypted copy is written to disk (maintainer's answer E), and the key is
-// asked for before any database secret, then dropped. Shows the file's SHA-256, time and row counts and
+// asked for before any database secret, then dropped. The file's SHA-256 must equal the one recorded
+// when it was written or downloaded: anyone can make a valid backup with the public key. Shows the file's SHA-256, time and row counts and
 // asks for a typed confirmation; then imports and compares every table row by row. Running it again
 // completes an interrupted import. A production backup goes only to a remote database: the local path
 // writes its statements to a temporary file. Runbook: docs/operations/restore.md.
@@ -15,9 +16,9 @@ import { AgeKeyError, decryptAge } from '../../src/platform/crypto/age.ts';
 import {
   type Backup,
   BackupFileError,
+  checkBackupFor,
   checkTarget,
   importBackup,
-  knownMigrations,
   parseBackup,
 } from '../lib/backup-import.ts';
 import { PromptError, readHidden } from '../lib/hidden-prompt.ts';
@@ -47,16 +48,22 @@ function args(argv: readonly string[]) {
       args: [...argv],
       options: {
         file: { type: 'string' },
+        sha256: { type: 'string' },
         'persist-to': { type: 'string' },
         remote: { type: 'string' },
       },
     });
-    if (values.file === undefined) throw new Error('no file');
-    return { file: values.file, persistTo: values['persist-to'], remote: values.remote };
+    if (values.file === undefined || values.sha256 === undefined) throw new Error('missing');
+    return {
+      file: values.file,
+      sha256: values.sha256,
+      persistTo: values['persist-to'],
+      remote: values.remote,
+    };
   } catch {
     // A stray argument could be a pasted secret: never echoed.
     throw new RemoteError(
-      'Usage: --file <backup.age> [--persist-to <folder> | --remote <staging|production>], and nothing else.',
+      'Usage: --file <backup.age> --sha256 <recorded SHA-256> [--persist-to <folder> | --remote <staging|production>], and nothing else.',
     );
   }
 }
@@ -94,27 +101,24 @@ async function open(ciphertext: Uint8Array): Promise<Backup> {
 }
 
 async function run(): Promise<void> {
-  const { file, persistTo, remote } = args(process.argv.slice(2));
+  const { file, sha256: recordedSha256, persistTo, remote } = args(process.argv.slice(2));
   const ciphertext = readCiphertext(file);
+  const sha256 = createHash('sha256').update(ciphertext).digest('hex');
+  // Checked before the key is asked for: a file that is not the recorded one is never decrypted.
+  if (sha256 !== recordedSha256) {
+    throw new RemoteError(
+      "This file's SHA-256 is not the recorded one: it is another backup, or it was changed.",
+    );
+  }
   const checkout = migrationNames(MIGRATIONS);
   const backup = await open(ciphertext);
   const last = backup.migrations.at(-1) ?? '';
   say(
-    `Backup: SHA-256 ${createHash('sha256').update(ciphertext).digest('hex')}\n` +
+    `Backup: SHA-256 ${sha256} (the recorded one)\n` +
       `  environment ${backup.environment}, taken ${new Date(backup.takenAt).toISOString()}, last migration ${last}\n` +
       backup.tables.map((table) => `  ${table.name}: ${table.rows.length} rows\n`).join(''),
   );
-  if (remote === undefined && backup.environment === 'production') {
-    throw new RemoteError('A production backup is imported only with --remote production.');
-  }
-  if (remote !== undefined && backup.environment !== remote) {
-    throw new RemoteError(`This is a ${backup.environment} backup; it cannot go to ${remote}.`);
-  }
-  if (!knownMigrations(backup.migrations, checkout)) {
-    throw new RemoteError(
-      'The backup was made by code with migrations this checkout does not have; use a newer checkout.',
-    );
-  }
+  checkBackupFor({ backup, sha256, recordedSha256, remote, checkout });
   const { db, environment } = await openOperator({
     local: { cwd: process.cwd(), persistTo },
     remote,
@@ -162,7 +166,7 @@ async function run(): Promise<void> {
     operationsLine(
       `backup-import ${last.slice(0, 4)}`,
       environment,
-      createHash('sha256').update(ciphertext).digest('hex').slice(0, 32),
+      sha256.slice(0, 32),
       result.confirmed ? 'confirmed' : 'uncertain',
     ),
   );

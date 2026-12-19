@@ -39,6 +39,7 @@ No one else holds a copy. Holders are identified by role only in this document.
 1. An admin opens «الإعدادات» → «النسخ الاحتياطية» and downloads the newest backup, re-entering their password when asked (D-040). The download is audited, and every admin gets a notice.
    - If the page warns that no backup was made for a day and a half, tell the maintainer at once.
 2. The file stays encrypted. It is kept only in the off-platform location agreed with the center, which is not recorded here.
+   - Write its SHA-256 in the operations log, with the date: `certutil -hashfile <file> SHA256` (Windows) or `sha256sum <file>`. It must equal the object's `sha256` metadata in the backups bucket. A restore from this copy needs it (`restore.md`).
 3. Older copies are destroyed on the schedule set by the retention procedure (D-020).
 
 ## Restoring from an export
@@ -46,7 +47,7 @@ No one else holds a copy. Holders are identified by role only in this document.
 Follow `restore.md`. In short, for the key:
 
 1. Work on a trusted computer, never on a shared one.
-2. Run `backup:import` with the encrypted file. It asks for the private key with hidden input, from the password manager, and decrypts in memory (D-110). **Never decrypt a backup to a file to import it.**
+2. Run `backup:import` with the encrypted file and its recorded SHA-256. It asks for the private key with hidden input, from the password manager, and decrypts in memory (D-110). **Never decrypt a backup to a file to import it.**
 3. Close the terminal afterwards. Drills always target staging (D-028).
 
 ## Rotation

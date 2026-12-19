@@ -146,6 +146,17 @@ describe('validateDataInputs', () => {
     expect(validateDataInputs({ ...base, action: 'fix', fixPath }, exists).fixPath).toBe(fixPath);
   });
 
+  it('needs the service closed for a fix under closed/, and only there', () => {
+    const fix = (fixPath: string) =>
+      validateDataInputs({ ...base, action: 'fix', fixPath }, exists);
+    expect(fix('apps/api/data-fixes/closed/0001_reset.sql').needsClosed).toBe(true);
+    expect(fix('apps/api/data-fixes/0001_reset.sql').needsClosed).toBe(false);
+    expect(fix('apps/api/data-fixes/staging/0001_reset.sql').needsClosed).toBe(false);
+    expect(() => fix('apps/api/data-fixes/closed/x/0001_reset.sql')).toThrow(
+      'must be apps/api/data-fixes',
+    );
+  });
+
   it('accepts a production fix outside staging/', () => {
     const input = {
       ...base,

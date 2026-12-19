@@ -148,7 +148,7 @@ export const AUDIT_ACTIONS = {
   /**
    * The sign-in reset after a restore removed this admin's second factors and ended their sessions
    * (D-110, maintainer's answer F). Actor NULL; written by the reviewed data fix
-   * `data-fixes/0001_signin_reset_after_restore.sql`, whose test parses the stored row with this schema.
+   * `data-fixes/closed/0001_signin_reset_after_restore.sql`, whose test parses the stored row with this schema.
    */
   'mfa.cleared_after_restore': {
     subjectType: 'person',

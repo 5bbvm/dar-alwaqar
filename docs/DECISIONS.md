@@ -1530,7 +1530,8 @@ This part makes a backup restorable. Every step runs while the service is closed
 - **It refuses anything the export could not have written:** another format, unknown or missing tables or columns, counts that differ from the lines, a cut file, a value that is not text, a safe integer or null, a control character, a repeated primary key.
 - **It refuses the wrong target.** The backup's environment must be the `--remote` one, and a production backup never goes to the local database (its statements pass through a temporary file there). The database's migrations must equal the backup's exactly, and the backup's must begin the checkout's. The database may hold no row the backup does not hold identically, so two datasets are never mixed.
 - **It inserts parents first,** each row guarded by its primary key (`INSERT … SELECT … WHERE NOT EXISTS`, since `ON CONFLICT` would trip the audit log's trigger), 50 to a request. Then it reads every table back in pages and compares row by row. Running it again completes an interrupted import.
-- **It shows the file's SHA-256,** the backup's time and the row counts, and asks for `IMPORT <rows>`. It prints only its own refusals: another error's text could quote a row.
+- **The file's SHA-256 must be the recorded one** (`--sha256`): the object's metadata, or the operations log for a weekly copy. Anyone who can write to the bucket can make a valid backup with the public key, so a file that is not the recorded one is refused before the key is asked for.
+- **It shows the backup's time and row counts,** and asks for `IMPORT <rows>`. It prints only its own refusals: another error's text could quote a row.
 - **Its table list is a copy** (D-084: maintenance tooling may not import a module). A test compares it with the backup module's.
 
 **Migrate up to a chosen migration in `data.yml` (T3, approved: answer A).** wrangler has no "up to" option. The job removes the later migration files from its own throwaway checkout, after checking every file against the migrations lock, then runs the usual pinned apply. A new step reads `d1_migrations` and confirms the database is at exactly that migration; it runs after every `migrate`, so a plain one is confirmed too.
@@ -1538,18 +1539,20 @@ This part makes a backup restorable. Every step runs while the service is closed
 **A Time Travel restore in `data.yml` (T3, approved: answer B).** The action takes a bookmark, or a whole-second UTC time within the last 30 days, validated before any job holds the token.
 
 - **wrangler restores without asking** when given `--json`, and in CI it would answer its own question with yes anyway. The gates are the typed environment name and, on production, the maintainer's approval of the environment.
-- **Both bookmarks are recorded** in the job summary: the restore point and the undo point. Production also records its usual bookmark before the change.
+- **Both bookmarks are recorded** in the job summary: the restore point and the undo point. **Both environments** also record a bookmark before the change (T1: staging did not), so the undo point survives a restore output that cannot be read.
 
-**Both need the service closed (T2, provisional).** The checkout must say `closed` (`read-target.ts --closed`). A restore also needs proof from the database itself that the Worker ran closed: an erasure preview or reconciliation that finished in the last 6 hours, which the Worker carries out only while closed. The workflow cannot ask the live app, because Cloudflare Access answers for it. A migration up to an older one does not need that proof, because it is meant for a new, empty database.
+**Both need the service closed (T2, provisional).** The checkout must say `closed` (`read-target.ts --closed`). A restore also needs proof from the database itself that the Worker ran closed: an erasure preview or reconciliation that finished in the last 6 hours, which the Worker carries out only while closed. The workflow cannot ask the live app, because Cloudflare Access answers for it. A migration up to an older one does not need that proof, because it is meant for a new, empty database, which may not hold `erasure_requests` yet (**for the maintainer's review of this T2**).
 
 - **The policy pins all of it:** each step's command, condition and environment variables, and the two new inputs reach only their own step through `env:`. Mutation tests prove each weakened gate fails.
 
-**The sign-in reset (T3, approved: D-104 answer 4 and answer F).** `data-fixes/0001_signin_reset_after_restore.sql` is a reviewed data fix that `data.yml` runs.
+**The sign-in reset (T3, approved: D-104 answer 4 and answer F).** `data-fixes/closed/0001_signin_reset_after_restore.sql` is a reviewed data fix that `data.yml` runs.
+
+- **`data-fixes/closed/` (T2, new place):** fixes for a closed service only. `data.yml` refuses them unless the checkout says `closed`, so the reset cannot run again after reopening, when admins have set up new factors.
 
 - **It ends every session and sign-in step, and removes every second factor and code.** That is the state an export restore leaves, since those tables are not in a backup. With no second-factor state, sign-in answers `mfa_grant_required` and never offers enrolment, until `break-glass:mfa` resets one admin face to face, who then resets the others.
-- **It refuses itself unless a restore's erasure preview or reconciliation finished in the last 6 hours.** Its first statement then fails on purpose (`json()` of a sentence), and every other statement carries the same condition, in case D1 does not stop at the first failure. **New pattern (T2):** a data fix that guards itself with a condition on the database. **A drill item:** confirm that D1's remote `--file` stops at that failure.
+- **It refuses itself unless a restore's erasure preview or reconciliation finished in the last 6 hours.** Its first statement then fails on purpose (`json()` of a sentence), and every other statement carries the same condition, in case D1 does not stop at the first failure; a test runs each statement on its own. **New pattern (T2):** a data fix that guards itself with a condition on the database. wrangler 4.169.0 imports a remote `--file` and says a failed import returns the database to its original state. **A drill item:** confirm that, and that a second run of the same file (wrangler skips the upload of a file it has seen) still applies it.
 - **It writes `mfa.cleared_after_restore`** for each admin, which every admin sees in the notices (**T2,** a new audit action, amends D-087). Its wording waits for the maintainer's approval with the other notices.
-- **Idempotent within one restore:** a second run deletes and writes nothing. Run after a later preview, it clears again, including factors set up since. The runbook says to run it once.
+- **A second run while closed deletes and writes nothing:** nobody can sign in to set up a factor. The runbook says to run it once.
 
 **Residuals.**
 

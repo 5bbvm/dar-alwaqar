@@ -5,10 +5,12 @@
 -- backup), and writes one `mfa.cleared_after_restore` entry per admin, which every admin is shown. Admins then sign in with their password only to answer 403, until one is reset face to face
 -- with `break-glass:mfa` and resets the others (docs/operations/restore.md).
 --
--- It runs only after a restore's erasure preview or reconciliation finished in the last 6 hours, which
--- the Worker carries out only while the service is closed: otherwise the first statement fails with
--- "malformed JSON" and nothing changes. Every statement carries the same condition, in case the file is
--- not applied as one transaction. Idempotent: a second run deletes nothing.
+-- It is under closed/, so data.yml runs it only while the checkout says closed. It also runs only after a
+-- restore's erasure preview or reconciliation finished in the last 6 hours, which the Worker carries out
+-- only while the service is closed: otherwise the first statement fails with "malformed JSON" and
+-- nothing changes. Every statement carries the same condition, in case the file is not applied as one
+-- transaction. While the service stays closed nobody can sign in to set up a factor, so a second run
+-- deletes and writes nothing. Run it once (docs/operations/restore.md).
 
 SELECT json(
   CASE

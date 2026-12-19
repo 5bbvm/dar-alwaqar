@@ -5,7 +5,7 @@
 # restore point. Migrating up to a chosen one and restoring run only while the checkout says closed;
 # a restore also needs an erasure preview that finished in the last 6 hours (docs/operations/restore.md). Each
 # environment has its own apply job with a literal environment and --env; production waits for the
-# maintainer's approval and records a Time Travel bookmark right before the change. The maintenance
+# maintainer's approval; both record a Time Travel bookmark right before the change. The maintenance
 # commands (bootstrap, break-glass, importer) never run here (D-104 answer 10).
 name: data
 
@@ -27,7 +27,7 @@ on:
         type: choice
         options: [migrate, fix, time-travel]
       fix_path:
-        description: For fix only, apps/api/data-fixes/[staging/]NNNN_name.sql
+        description: For fix only, apps/api/data-fixes/[staging/|closed/]NNNN_name.sql
         required: false
         type: string
         default: ""
@@ -144,6 +144,19 @@ jobs:
       - name: Require proof that the service is closed
         if: needs.validate.outputs.action == 'time-travel'
         run: node scripts/deploy/remote-check.ts closed "$RUNNER_TEMP/closed.json"
+
+      # Before the change, so the undo point is recorded even if a restore's own output is lost.
+      - name: Take a Time Travel bookmark
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" d1 time-travel info DB --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env staging > "$RUNNER_TEMP/bookmark.json"
+
+      - name: Record the bookmark in the job summary
+        run: node scripts/deploy/remote-check.ts bookmark "$RUNNER_TEMP/bookmark.json"
 
       - name: Keep only the migrations up to the chosen one
         if: needs.validate.outputs.up_to != ''

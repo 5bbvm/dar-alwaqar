@@ -13,6 +13,7 @@ import type { SqlStatement } from '../../src/platform/db/sql.ts';
 import {
   BACKUP_TABLES,
   BackupFileError,
+  checkBackupFor,
   checkTarget,
   compareAll,
   importBackup,
@@ -364,5 +365,38 @@ describe('the target checks', () => {
     expect(knownMigrations(NAMES, NAMES)).toBe(true);
     expect(knownMigrations([...NAMES, '9999_future.sql'], NAMES)).toBe(false);
     expect(knownMigrations(['0001_other.sql'], NAMES)).toBe(false);
+  });
+});
+
+describe('checkBackupFor', () => {
+  const staging = parseBackup(exportOf(source(6)));
+  const production = parseBackup(exportOf(source(6), 'production'));
+  const HASH = 'ab'.repeat(32);
+  const ok = {
+    backup: staging,
+    sha256: HASH,
+    recordedSha256: HASH,
+    remote: 'staging',
+    checkout: NAMES,
+  };
+
+  it('accepts the recorded file for its own environment, and staging locally', () => {
+    expect(() => checkBackupFor(ok)).not.toThrow();
+    expect(() => checkBackupFor({ ...ok, remote: undefined })).not.toThrow();
+    expect(() => checkBackupFor({ ...ok, backup: production, remote: 'production' })).not.toThrow();
+  });
+
+  it.each([
+    ['another file', { sha256: 'cd'.repeat(32) }, 'not the recorded one'],
+    ['a recorded hash that is not one', { recordedSha256: HASH.toUpperCase() }, '64 lowercase hex'],
+    ['another environment', { remote: 'production' }, 'cannot go to production'],
+    [
+      'a production backup locally',
+      { backup: production, remote: undefined },
+      'only with --remote production',
+    ],
+    ['unknown migrations', { checkout: NAMES.slice(0, 2) }, 'does not have'],
+  ])('refuses %s', (_label, overrides, message) => {
+    expect(() => checkBackupFor({ ...ok, ...overrides })).toThrow(message);
   });
 });

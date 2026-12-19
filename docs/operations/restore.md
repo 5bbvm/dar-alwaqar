@@ -46,22 +46,23 @@ Add any role or account-status change the admins remember since then: those acti
 An import needs a database that holds nothing but rows of that backup. In practice that is a new, empty database.
 
 1. **Choose the backup:** the newest one from before the problem. Download it from the environment's backups bucket in the dashboard, or take the weekly off-platform copy. Its file stays encrypted.
+   - **Note its recorded SHA-256.** For a file from the bucket, it is the object's `sha256` metadata in the dashboard. For a weekly copy, it is the one written in the operations log at download time (`backup-keys.md`). Anyone who can write to the bucket can make a valid backup with the public key, so the importer refuses a file whose SHA-256 is not the recorded one.
 2. **If the database is lost,** the account holder creates a new D1 database for that environment, in the EU. Its ID goes into **both** `wrangler.jsonc` and `wrangler.jobs.jsonc`, still `closed`; merge and deploy (`deploy.md`).
-3. **Migrate up to the backup's migrations:** `data.yml` → `migrate`, with `up_to` set to the number of the backup's last migration. The importer prints it, and refuses before asking anything else if this checkout does not know it. The job confirms the database is at exactly that migration.
-4. **Import:** `pnpm --filter @dar-alwaqar/api backup:import --file <backup>.age --remote <env>`, on the account holder's own computer.
+3. **Migrate up to the backup's migrations:** `data.yml` → `migrate`, with `up_to` set to the number of the backup's last migration. The importer prints it after decrypting, and refuses before any Cloudflare secret if this checkout does not know it. The job confirms the database is at exactly that migration.
+4. **Import:** `pnpm --filter @dar-alwaqar/api backup:import --file <backup>.age --sha256 <recorded SHA-256> --remote <env>`, on the account holder's own computer.
    - It asks for the environment's **age private key** first (hidden), from the password manager, and decrypts in memory. Nothing decrypted is written to disk.
-   - It shows the file's SHA-256, the backup's time and each table's row count. Compare the SHA-256 with the operations log or the download's notice when you have one.
+   - It refuses a file whose SHA-256 is not the recorded one before asking for the key. Then it shows the backup's time and each table's row count.
    - Then the account ID and the D1 token (hidden), the environment's name, and `IMPORT <rows>`.
    - It must end with "Every row of the backup is in the database, and nothing else". Otherwise run the same command again: it completes the import. It refuses a database at other migrations or holding rows the backup does not.
 5. Copy its operations-log line, then continue with step 4 of `erasure.md`, which applies the newer migrations.
 
 ### Step 7, the sign-in reset
 
-Within **6 hours** of the reconciliation in step 5: `data.yml` → `fix` → `apps/api/data-fixes/0001_signin_reset_after_restore.sql`.
+Within **6 hours** of the reconciliation in step 5: `data.yml` → `fix` → `apps/api/data-fixes/closed/0001_signin_reset_after_restore.sql`.
 
 - It ends every session and sign-in step and removes every admin's second factors and codes. Every admin sees a notice about it.
-- It refuses itself, changing nothing, if no erasure preview or reconciliation finished in the last 6 hours.
-- **Run it once.** Run again after a later reconciliation, it clears the factors again, including any set up since.
+- `data.yml` runs it only while the checkout says `closed` (it is under `data-fixes/closed/`), and it refuses itself, changing nothing, if no erasure preview or reconciliation finished in the last 6 hours.
+- **Run it once.** A second run while closed changes nothing, because nobody can sign in to set up a factor.
 
 Admins then sign in with their password only to be refused. After opening (step 9), the account holder resets one admin face to face with `break-glass:mfa` (`mfa-break-glass.md`). That admin enrols, then resets each of the others from the app.
 

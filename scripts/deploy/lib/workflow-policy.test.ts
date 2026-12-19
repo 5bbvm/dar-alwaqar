@@ -145,6 +145,8 @@ describe('the token jobs keep every gate, in order (a golden list)', () => {
           ...SETUP,
           'Require Cloudflare Access when the target is reachable',
           ...CLOSED,
+          'Take a Time Travel bookmark',
+          'Record the bookmark in the job summary',
           ...DATA,
         ],
       },

@@ -33,7 +33,9 @@ export function validateDeployInputs(input: {
 export const DATA_ACTIONS = ['migrate', 'fix', 'time-travel'] as const;
 export type DataAction = (typeof DATA_ACTIONS)[number];
 
-const FIX_PATH = /^apps\/api\/data-fixes\/(staging\/)?[0-9]{4}_[a-z0-9_]+\.sql$/;
+const FIX_PATH = /^apps\/api\/data-fixes\/((staging|closed)\/)?[0-9]{4}_[a-z0-9_]+\.sql$/;
+/** Fixes for a closed service only: data.yml refuses them unless the checkout says closed (D-110). */
+const CLOSED_FIXES = 'apps/api/data-fixes/closed/';
 const UP_TO = /^[0-9]{4}$/;
 /** A D1 Time Travel bookmark, as `d1 time-travel info` prints it (D-110). */
 const BOOKMARK = /^[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}$/;
@@ -135,13 +137,21 @@ export function validateDataInputs(
   }
   const path = input.fixPath;
   if (!FIX_PATH.test(path) || path.includes('..')) {
-    throw new InputError('the fix path must be apps/api/data-fixes/[staging/]NNNN_name.sql');
+    throw new InputError(
+      'the fix path must be apps/api/data-fixes/[staging/|closed/]NNNN_name.sql',
+    );
   }
   if (environment === 'production' && path.startsWith('apps/api/data-fixes/staging/')) {
     throw new InputError('a staging-only fix cannot run on production');
   }
   if (!isRegularFile(path)) throw new InputError('the fix file does not exist as a regular file');
-  return { ...none, environment, action, fixPath: path };
+  return {
+    ...none,
+    environment,
+    action,
+    fixPath: path,
+    needsClosed: path.startsWith(CLOSED_FIXES),
+  };
 }
 
 function regularFile(path: string): boolean {

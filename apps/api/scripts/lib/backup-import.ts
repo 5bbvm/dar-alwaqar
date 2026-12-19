@@ -338,6 +338,43 @@ export async function compareAll(
 export const matches = (differences: readonly TableDifference[]): boolean =>
   differences.every((table) => table.missing === 0 && table.different === 0 && table.extra === 0);
 
+const SHA256 = /^[0-9a-f]{64}$/;
+
+/**
+ * Whether this backup may go to this target (D-110): its SHA-256 is the one recorded when it was written
+ * or downloaded (a backup proves nothing about who wrote it: the public key is public), its environment
+ * is the target's, a production backup never goes to the local database, and this checkout knows its
+ * migrations. Throws the reason.
+ */
+export function checkBackupFor(input: {
+  readonly backup: Backup;
+  readonly sha256: string;
+  readonly recordedSha256: string;
+  readonly remote: string | undefined;
+  readonly checkout: readonly string[];
+}): void {
+  const { backup, remote } = input;
+  if (!SHA256.test(input.recordedSha256)) {
+    throw new RemoteError('--sha256 must be the recorded SHA-256, 64 lowercase hex characters.');
+  }
+  if (input.sha256 !== input.recordedSha256) {
+    throw new RemoteError(
+      "This file's SHA-256 is not the recorded one: it is another backup, or it was changed.",
+    );
+  }
+  if (remote === undefined && backup.environment === 'production') {
+    throw new RemoteError('A production backup is imported only with --remote production.');
+  }
+  if (remote !== undefined && backup.environment !== remote) {
+    throw new RemoteError(`This is a ${backup.environment} backup; it cannot go to ${remote}.`);
+  }
+  if (!knownMigrations(backup.migrations, input.checkout)) {
+    throw new RemoteError(
+      'The backup was made by code with migrations this checkout does not have; use a newer checkout.',
+    );
+  }
+}
+
 /** Whether `exported` is the first part of `checkout`: the export was made by code this checkout knows. */
 export const knownMigrations = (
   exported: readonly string[],

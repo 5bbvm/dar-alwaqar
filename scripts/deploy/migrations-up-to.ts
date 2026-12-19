@@ -11,10 +11,13 @@ const FOLDER = 'apps/api/migrations';
 
 await main(() => {
   const upTo = requireEnv(process.env, 'UP_TO');
+  const entries = readdirSync(FOLDER, { withFileTypes: true });
+  // A link or a folder could carry an unlocked migration past the lock check: refused, never skipped.
+  if (entries.some((entry) => !entry.isFile())) {
+    throw new Error('the migrations folder holds something that is not a regular file');
+  }
   const files = new Map(
-    readdirSync(FOLDER, { withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map((entry) => [entry.name, readFileSync(join(FOLDER, entry.name), 'utf8')]),
+    entries.map((entry) => [entry.name, readFileSync(join(FOLDER, entry.name), 'utf8')]),
   );
   const later = migrationsAfter(
     files,

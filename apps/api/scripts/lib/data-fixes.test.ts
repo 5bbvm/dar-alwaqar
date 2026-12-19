@@ -10,7 +10,8 @@ import { isBlocklistData } from './migrations.ts';
 const api = join(import.meta.dirname, '..', '..');
 const fix = (name: string): string =>
   readFileSync(join(api, 'data-fixes', 'staging', name), 'utf8');
-const shared = (name: string): string => readFileSync(join(api, 'data-fixes', name), 'utf8');
+const shared = (name: string): string =>
+  readFileSync(join(api, 'data-fixes', 'closed', name), 'utf8');
 
 function migrated(): DatabaseSync {
   const db = new DatabaseSync(':memory:');
@@ -174,6 +175,21 @@ describe('the sign-in reset after a restore (D-110, answer F)', () => {
     prepare(db);
     const before = counts(db, [...TABLES, ...KEPT, 'audit_log']);
     expect(() => db.exec(shared(RESET))).toThrow(/malformed JSON/);
+    expect(counts(db, [...TABLES, ...KEPT, 'audit_log'])).toEqual(before);
+  });
+
+  it('guards every statement on its own, in case D1 runs them one at a time', () => {
+    const statements = shared(RESET)
+      .split(/;\s*\n/)
+      .map((text) => text.replace(/^\s*--.*$/gm, '').trim())
+      .filter((text) => text !== '');
+    expect(statements.length).toBe(8);
+    const db = restored();
+    request(db, 'preview', 'done', 7 * 3_600_000);
+    const before = counts(db, [...TABLES, ...KEPT, 'audit_log']);
+    const [first, ...rest] = statements;
+    expect(() => db.exec(`${first};`)).toThrow(/malformed JSON/);
+    for (const statement of rest) db.exec(`${statement};`);
     expect(counts(db, [...TABLES, ...KEPT, 'audit_log'])).toEqual(before);
   });
 

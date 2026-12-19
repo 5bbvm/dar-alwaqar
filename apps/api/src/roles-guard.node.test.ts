@@ -15,8 +15,15 @@ const scriptsRoot = fileURLToPath(new URL('../scripts/', import.meta.url));
 const REPOSITORY = 'modules/accounts/repository.ts';
 /** Repository members allowed to write `account_roles`; each must also delete the account's sessions. */
 const ALLOWED_MEMBERS = ['grantRole', 'revokeRole', 'eraseAccount'];
-/** Scripts that create accounts, so no session exists to end (named here, reviewed one by one). */
-const CREATORS = ['scripts/lib/bootstrap.ts', 'scripts/lib/e2e-seed.ts'];
+/**
+ * Scripts that create accounts, so no session exists to end (named here, reviewed one by one). The
+ * importer restores them into a database with no sessions; a restore's sign-in reset ends any (D-110).
+ */
+const CREATORS = [
+  'scripts/lib/backup-import.ts',
+  'scripts/lib/bootstrap.ts',
+  'scripts/lib/e2e-seed.ts',
+];
 const SESSIONS_DELETE = /DELETE\s+FROM\s+sessions\s+WHERE\s+person_id\s*=/i;
 
 interface Offence {

@@ -64,13 +64,15 @@ function read(root: string, label: string): { file: string; source: string }[] {
 }
 
 describe('writers of account_roles', () => {
-  it('are only the repository members that end the sessions, and the two creators', () => {
+  it('are only the repository members that end the sessions, the two creators and the importer', () => {
     const files = [...read(srcRoot, 'src'), ...read(scriptsRoot, 'scripts')];
     const writers = files.flatMap((file) =>
       accountRoleWrites(file.source).map((write) => `${file.file} ${write.statement}`),
     );
     // Not vacuous: the writers that exist are found.
+    // The importer restores roles into a database with no sessions at all (D-110).
     expect(writers.sort()).toEqual([
+      'scripts/lib/backup-import.ts INSERT INTO account_roles',
       'scripts/lib/bootstrap.ts INSERT INTO account_roles',
       'scripts/lib/e2e-seed.ts INSERT INTO account_roles',
       `src/${REPOSITORY} DELETE FROM account_roles`,

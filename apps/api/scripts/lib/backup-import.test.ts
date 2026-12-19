@@ -1,0 +1,368 @@
+// The backup importer against the real schema (T0.8c, D-110): a backup the export's own encoder wrote
+// is decrypted in memory, parsed, imported and confirmed table by table; every malformed file is
+// refused; a database holding foreign rows or other migrations is refused before any write; an
+// interrupted import is completed by running it again. Synthetic data only.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { Encrypter, generateX25519Identity, identityToRecipient } from 'age-encryption';
+import { describe, expect, it } from 'vitest';
+import { encodeBackup, INCLUDED_TABLES } from '../../src/modules/backup/model/format.ts';
+import { decryptAge } from '../../src/platform/crypto/age-decrypt.ts';
+import type { SqlStatement } from '../../src/platform/db/sql.ts';
+import {
+  BACKUP_TABLES,
+  BackupFileError,
+  checkTarget,
+  compareAll,
+  importBackup,
+  knownMigrations,
+  matches,
+  parseBackup,
+  readTable,
+} from './backup-import.ts';
+import { type MaintenanceDb, RemoteError, type Row } from './maintenance-db.ts';
+import { isBlocklistData } from './migrations.ts';
+
+const MIGRATIONS = join(import.meta.dirname, '..', '..', 'migrations');
+const NAMES = readdirSync(MIGRATIONS)
+  .filter((name) => name.endsWith('.sql') && !isBlocklistData(name))
+  .sort();
+
+/** A migrated database with D1's migrations table, as wrangler leaves it. */
+function migrated(upTo = NAMES.length): DatabaseSync {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec('CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE)');
+  for (const name of NAMES.slice(0, upTo)) {
+    db.exec(readFileSync(join(MIGRATIONS, name), 'utf8'));
+    db.prepare('INSERT INTO d1_migrations (name) VALUES (?)').run(name);
+  }
+  return db;
+}
+
+/** The operator commands' database interface over node:sqlite; `failAfter` breaks a later request. */
+function asMaintenance(
+  db: DatabaseSync,
+  failAfter = Number.POSITIVE_INFINITY,
+): MaintenanceDb & { requests: number } {
+  const run = (statement: SqlStatement) =>
+    db.prepare(statement.text).all(...(statement.params as (string | number | null)[])) as Row[];
+  const handle = {
+    requests: 0,
+    confirmDelaysMs: [0],
+    query: async (statement: SqlStatement) => run(statement),
+    apply: async (statements: readonly SqlStatement[]) => {
+      handle.requests += 1;
+      if (handle.requests > failAfter)
+        throw new RemoteError('The database request failed or timed out.');
+      db.exec('BEGIN');
+      try {
+        for (const statement of statements) run(statement);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+  return handle;
+}
+
+const hex = (n: number) => n.toString(16).padStart(32, '0');
+const NOW = 1_800_000_000_000;
+
+/** A source database with every included table filled, including Arabic text and quotes. */
+function source(people = 120): DatabaseSync {
+  const db = migrated();
+  const run = (text: string, ...values: (string | number | null)[]) =>
+    db.prepare(text).run(...values);
+  for (let i = 1; i <= people; i += 1) {
+    const id = hex(i);
+    const erased = i % 10 === 0;
+    run(
+      'INSERT INTO people (id, full_name, gender, status, created_at, updated_at, erased_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      id,
+      erased ? null : `طالب "تجريبي" ${i} — O'Neil \\ ${'ا'.repeat(i % 7)}`,
+      erased ? null : i % 2 === 0 ? 'male' : 'female',
+      erased ? 'anonymised' : 'active',
+      NOW + i,
+      NOW + i,
+      erased ? NOW + 10 * i : null,
+    );
+    if (erased) continue;
+    run(
+      'INSERT INTO accounts (person_id, login_code, password_hash, must_change_password, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      id,
+      String(30_000_000 + i),
+      `$argon2id$synthetic-${i}`,
+      i % 3 === 0 ? 1 : 0,
+      'active',
+      NOW,
+      NOW,
+    );
+    run(
+      'INSERT INTO account_roles (person_id, role) VALUES (?, ?)',
+      id,
+      i % 5 === 0 ? 'admin' : 'student',
+    );
+    if (i % 4 === 0) run('INSERT INTO account_roles (person_id, role) VALUES (?, ?)', id, 'parent');
+  }
+  run('INSERT INTO retired_login_codes (code) VALUES (?)', '29999999');
+  for (let i = 1; i <= 700; i += 1) {
+    run(
+      'INSERT INTO audit_log (occurred_at, actor_id, action, subject_type, subject_id, request_id, details) VALUES (?, NULL, ?, ?, ?, ?, ?)',
+      NOW + i,
+      'account.created',
+      'person',
+      hex((i % people) + 1),
+      hex(10_000 + i),
+      '{"roles":["student"],"mustChangePassword":true}',
+    );
+  }
+  run(
+    'INSERT INTO audit_notice_marks (person_id, seen_audit_id, updated_at) VALUES (?, ?, ?)',
+    hex(5),
+    650,
+    NOW,
+  );
+  return db;
+}
+
+/** What the export writes for a database: the module's own encoder over every included table. */
+function exportOf(db: DatabaseSync, environment = 'staging'): string {
+  return encodeBackup({
+    environment,
+    takenAt: NOW,
+    migrations: (db.prepare('SELECT name FROM d1_migrations ORDER BY id').all() as Row[]).map(
+      (row) => String(row['name']),
+    ),
+    tables: INCLUDED_TABLES.map((table) => ({
+      ...table,
+      rows: db.prepare(`SELECT ${table.columns.join(', ')} FROM ${table.name}`).all() as Row[],
+    })),
+  }).text;
+}
+
+const tableRows = (db: DatabaseSync, name: string) =>
+  db
+    .prepare(`SELECT * FROM ${name}`)
+    .all()
+    .map((row) => JSON.stringify(row))
+    .sort();
+
+describe('the importer’s copy of the table list', () => {
+  it('equals the backup module’s, in the same insert order and with the same columns', () => {
+    expect(BACKUP_TABLES.map(({ name, columns }) => ({ name, columns }))).toEqual(
+      INCLUDED_TABLES.map(({ name, columns }) => ({ name, columns: [...columns] })),
+    );
+  });
+});
+
+describe('a backup round trip', () => {
+  it('decrypts in memory, imports into an empty database and confirms every row', async () => {
+    const from = source();
+    const identity = await generateX25519Identity();
+    const encrypter = new Encrypter();
+    encrypter.addRecipient(await identityToRecipient(identity));
+    const ciphertext = await encrypter.encrypt(exportOf(from));
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(
+      await decryptAge(ciphertext, identity),
+    );
+
+    const backup = parseBackup(text);
+    expect(backup.environment).toBe('staging');
+    expect(backup.migrations).toEqual(NAMES);
+    const target = asMaintenance(migrated());
+    expect(await checkTarget(target, backup)).toEqual({ present: 0 });
+    const result = await importBackup(target, backup);
+    expect(result.confirmed).toBe(true);
+    expect(result.problem).toBeUndefined();
+    expect(await checkTarget(target, backup)).toEqual({ present: backup.rowCount });
+  });
+
+  it('leaves the target identical to the source, table by table', async () => {
+    const from = source(30);
+    const to = migrated();
+    await importBackup(asMaintenance(to), parseBackup(exportOf(from)));
+    for (const { name } of BACKUP_TABLES)
+      expect(tableRows(to, name)).toEqual(tableRows(from, name));
+    // AUTOINCREMENT continues after the restored IDs, so a new entry never reuses one.
+    to.prepare(
+      "INSERT INTO audit_log (occurred_at, actor_id, action, subject_type, subject_id, request_id, details) VALUES (1, NULL, 'account.created', 'person', ?, ?, '{}')",
+    ).run(hex(1), hex(99_999));
+    expect(to.prepare('SELECT MAX(id) AS id FROM audit_log').get()?.['id']).toBe(701);
+  });
+
+  it('refuses a wrong private key and a damaged file', async () => {
+    const identity = await generateX25519Identity();
+    const encrypter = new Encrypter();
+    encrypter.addRecipient(await identityToRecipient(identity));
+    const ciphertext = await encrypter.encrypt('x\n');
+    await expect(decryptAge(ciphertext, await generateX25519Identity())).rejects.toThrow();
+    const damaged = Uint8Array.from(ciphertext);
+    damaged[damaged.length - 5] = (damaged[damaged.length - 5] ?? 0) ^ 1;
+    await expect(decryptAge(damaged, identity)).rejects.toThrow();
+    await expect(decryptAge(ciphertext, 'AGE-PLUGIN-X')).rejects.toThrow('not an age private key');
+  });
+});
+
+describe('parseBackup refuses what the export could not have written', () => {
+  const good = exportOf(source(12));
+  const lines = good.split('\n');
+  const header = JSON.parse(lines[0] ?? '') as Record<string, unknown>;
+  const withHeader = (change: (h: Record<string, unknown>) => void) => {
+    const copy = structuredClone(header);
+    change(copy);
+    return [JSON.stringify(copy), ...lines.slice(1)].join('\n');
+  };
+  const withLine = (index: number, line: string) =>
+    lines.map((value, i) => (i === index ? line : value)).join('\n');
+
+  it('accepts the file as written, and columns in another order', () => {
+    expect(parseBackup(good).rowCount).toBeGreaterThan(0);
+    const reordered = withHeader((h) => {
+      const tables = h['tables'] as { columns: string[] }[];
+      tables[3] = { ...tables[3], columns: ['code'] } as never;
+    });
+    expect(parseBackup(reordered).rowCount).toBe(parseBackup(good).rowCount);
+  });
+
+  it.each([
+    ['a cut file (no end line)', lines.slice(0, -2).join('\n') + '\n', 'cut or padded'],
+    ['no final new line', good.slice(0, -1), 'does not end with a new line'],
+    ['a line after the end', `${good}{}\n`, 'cut or padded'],
+    [
+      'another format',
+      withHeader((h) => {
+        h['format'] = 2;
+      }),
+      'not format version 1',
+    ],
+    [
+      'an extra header key',
+      withHeader((h) => {
+        h['x'] = 1;
+      }),
+      'not a version 1 backup header',
+    ],
+    [
+      'a strange environment',
+      withHeader((h) => {
+        h['environment'] = 'Prod uction';
+      }),
+      'no valid environment',
+    ],
+    [
+      'unsorted migrations',
+      withHeader((h) => {
+        h['migrations'] = [...NAMES].reverse();
+      }),
+      'no valid migrations',
+    ],
+    [
+      'a missing table',
+      withHeader((h) => {
+        (h['tables'] as unknown[]).pop();
+      }),
+      'version 1 tables',
+    ],
+    [
+      'tables out of order',
+      withHeader((h) => {
+        (h['tables'] as unknown[]).reverse();
+      }),
+      'in its place',
+    ],
+    [
+      'an unknown column',
+      withHeader((h) => {
+        ((h['tables'] as { columns: string[] }[])[0] as { columns: string[] }).columns[1] = 'phone';
+      }),
+      'differ from version 1',
+    ],
+    [
+      'a wrong count',
+      withHeader((h) => {
+        ((h['tables'] as { rows: number }[])[3] as { rows: number }).rows = 2;
+      }),
+      'cut or padded',
+    ],
+    [
+      'an end line with another total',
+      withLine(lines.length - 2, '{"end":true,"rows":1}'),
+      'end line',
+    ],
+    ['a row that is not JSON', withLine(1, '['), 'not valid JSON'],
+    ['a row with a missing value', withLine(1, '["a"]'), 'not a valid people row'],
+    [
+      'a fraction',
+      withLine(1, JSON.stringify([hex(1), 'x', 'male', 'active', 1.5, 1, null])),
+      'not a valid people row',
+    ],
+    [
+      'a control character',
+      withLine(1, JSON.stringify([hex(1), 'a\u0007', 'male', 'active', 1, 1, null])),
+      'not a valid people row',
+    ],
+    [
+      'an object value',
+      withLine(1, JSON.stringify([hex(1), {}, 'male', 'active', 1, 1, null])),
+      'not a valid people row',
+    ],
+    ['a repeated primary key', withLine(2, lines[1] ?? ''), 'repeats a primary key'],
+  ])('refuses %s', (_label, text, message) => {
+    expect(() => parseBackup(text)).toThrow(BackupFileError);
+    expect(() => parseBackup(text)).toThrow(message);
+  });
+});
+
+describe('the target checks', () => {
+  const backup = parseBackup(exportOf(source(20)));
+
+  it('refuses a database at other migrations, before any write', async () => {
+    const target = asMaintenance(migrated(NAMES.length - 1));
+    await expect(checkTarget(target, backup)).rejects.toThrow("differ from the backup's");
+    expect(target.requests).toBe(0);
+  });
+
+  it('refuses a database holding a row the backup does not, or a changed one', async () => {
+    const extra = migrated();
+    extra.prepare('INSERT INTO retired_login_codes (code) VALUES (?)').run('12345678');
+    await expect(checkTarget(asMaintenance(extra), backup)).rejects.toThrow('retired_login_codes');
+
+    const changed = migrated();
+    await importBackup(asMaintenance(changed), backup);
+    changed.prepare("UPDATE accounts SET status = 'disabled' WHERE person_id = ?").run(hex(1));
+    await expect(checkTarget(asMaintenance(changed), backup)).rejects.toThrow('accounts');
+  });
+
+  it('completes an interrupted import when run again', async () => {
+    const to = migrated();
+    const first = await importBackup(asMaintenance(to, 3), backup, 10);
+    expect(first.confirmed).toBe(false);
+    expect(first.problem).toBe('The database request failed or timed out.');
+    expect(first.differences.some((table) => table.missing > 0)).toBe(true);
+    const check = await checkTarget(asMaintenance(to), backup);
+    expect(check.present).toBeGreaterThan(0);
+    expect(check.present).toBeLessThan(backup.rowCount);
+    expect((await importBackup(asMaintenance(to), backup, 10)).confirmed).toBe(true);
+    expect(await checkTarget(asMaintenance(to), backup)).toEqual({ present: backup.rowCount });
+  });
+
+  it('reads tables a page at a time, including the composite key', async () => {
+    const from = source(60);
+    const db = asMaintenance(from);
+    for (const spec of BACKUP_TABLES) {
+      expect(await readTable(db, spec, 7)).toEqual(await readTable(db, spec, 100_000));
+    }
+    expect(matches(await compareAll(db, parseBackup(exportOf(from))))).toBe(true);
+  });
+
+  it('knows an export only when its migrations begin the checkout’s', () => {
+    expect(knownMigrations(NAMES.slice(0, 3), NAMES)).toBe(true);
+    expect(knownMigrations(NAMES, NAMES)).toBe(true);
+    expect(knownMigrations([...NAMES, '9999_future.sql'], NAMES)).toBe(false);
+    expect(knownMigrations(['0001_other.sql'], NAMES)).toBe(false);
+  });
+});

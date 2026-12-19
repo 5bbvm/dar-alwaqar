@@ -1541,7 +1541,7 @@ This part makes a backup restorable. Every step runs while the service is closed
 - **wrangler restores without asking** when given `--json`, and in CI it would answer its own question with yes anyway. The gates are the typed environment name and, on production, the maintainer's approval of the environment.
 - **Both bookmarks are recorded** in the job summary: the restore point and the undo point. **Both environments** also record a bookmark before the change (T1: staging did not), so the undo point survives a restore output that cannot be read.
 
-**Both need the service closed (T2, provisional).** The checkout must say `closed` (`read-target.ts --closed`). A restore also needs proof from the database itself that the Worker ran closed: an erasure preview or reconciliation that finished in the last 6 hours, which the Worker carries out only while closed. The workflow cannot ask the live app, because Cloudflare Access answers for it. A migration up to an older one does not need that proof, because it is meant for a new, empty database, which may not hold `erasure_requests` yet (**for the maintainer's review of this T2**).
+**Both need the service closed (T2, approved on 2026-12-19).** The checkout must say `closed` (`read-target.ts --closed`). A restore also needs proof from the database itself that the Worker ran closed: an erasure preview or reconciliation that finished in the last 6 hours, which the Worker carries out only while closed. The workflow cannot ask the live app, because Cloudflare Access answers for it. A migration up to an older one does not need that proof, because it is meant for a new, empty database, which may not hold `erasure_requests` yet (answer 3 below).
 
 - **The policy pins all of it:** each step's command, condition and environment variables, and the two new inputs reach only their own step through `env:`. Mutation tests prove each weakened gate fails.
 
@@ -1551,8 +1551,14 @@ This part makes a backup restorable. Every step runs while the service is closed
 
 - **It ends every session and sign-in step, and removes every second factor and code.** That is the state an export restore leaves, since those tables are not in a backup. With no second-factor state, sign-in answers `mfa_grant_required` and never offers enrolment, until `break-glass:mfa` resets one admin face to face, who then resets the others.
 - **It refuses itself unless a restore's erasure preview or reconciliation finished in the last 6 hours.** Its first statement then fails on purpose (`json()` of a sentence), and every other statement carries the same condition, in case D1 does not stop at the first failure; a test runs each statement on its own. **New pattern (T2):** a data fix that guards itself with a condition on the database. wrangler 4.169.0 imports a remote `--file` and says a failed import returns the database to its original state. **A drill item:** confirm that, and that a second run of the same file (wrangler skips the upload of a file it has seen) still applies it.
-- **It writes `mfa.cleared_after_restore`** for each admin, which every admin sees in the notices (**T2,** a new audit action, amends D-087). Its wording waits for the maintainer's approval with the other notices.
+- **It writes `mfa.cleared_after_restore`** for each admin, which every admin sees in the notices (**T2,** a new audit action, amends D-087). Its wording is approved (answer 1 below).
 - **A second run while closed deletes and writes nothing:** nobody can sign in to set up a factor. The runbook says to run it once.
+
+**The maintainer's answers of 2026-12-19 (T3, all as recommended).**
+
+1. The wording of the five T0.8e notices (D-109, as in the screenshots) and of the title of `mfa.cleared_after_restore`, «إلغاء التحقق بخطوتين بعد استعادة البيانات», is approved.
+2. The T2 items above are kept: the closed gates, `data-fixes/closed/`, the self-refusing data fix, the new audit action and the D-084 amendment. They are no longer provisional.
+3. A migration up to an older one needs only the checkout to say closed, without the database proof.
 
 **Residuals.**
 

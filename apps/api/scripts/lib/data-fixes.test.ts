@@ -183,7 +183,7 @@ describe('the sign-in reset after a restore (D-110, answer F)', () => {
       const db = restored();
       request(db, kind, 'done', 60_000);
       const kept = counts(db, KEPT);
-      const entriesBefore = counts(db, ['audit_log'])['audit_log'];
+      const entriesBefore = counts(db, ['audit_log'])['audit_log'] ?? 0;
       db.exec(shared(RESET));
       expect(counts(db, TABLES)).toEqual(Object.fromEntries(TABLES.map((table) => [table, 0])));
       expect(counts(db, KEPT)).toEqual(kept);

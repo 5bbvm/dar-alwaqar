@@ -56,7 +56,8 @@ function args(argv: readonly string[]) {
     if (values.file === undefined || values.sha256 === undefined) throw new Error('missing');
     return {
       file: values.file,
-      sha256: values.sha256,
+      // Some tools print the hash in capitals, or with spaces between bytes.
+      sha256: values.sha256.replaceAll(' ', '').toLowerCase(),
       persistTo: values['persist-to'],
       remote: values.remote,
     };

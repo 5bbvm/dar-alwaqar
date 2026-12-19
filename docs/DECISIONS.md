@@ -1519,3 +1519,42 @@ The maintainer approved the plan's questions on 2026-12-18 (answers 11 to 15 of 
 - A mismatch caused by a restore or purge masks a rewrite in the same window.
 
 **Revert:** remove the module, the two jobs, the dataset binding and the web telemetry. The digest objects stay until their retention ends. The `component` entries stay in the append-only log, which is why answer 13 was T3.
+
+## D-110: Restoring: the importer, Time Travel and migrate-up-to in `data.yml`, and the sign-in reset (T0.8c part 2; applies D-104 answer 4 and the maintainer's answers A–F of 2026-12-18; amends D-084, D-087 and D-108)
+
+This part makes a backup restorable. Every step runs while the service is closed, in the order of `docs/operations/erasure.md`, and is written down in `docs/operations/restore.md`. **None of it has run on Cloudflare yet:** the drills wait for staging (Workers Paid), and until they pass, the steps are proven only against the real schema in local tests.
+
+**The importer (T3, approved: answers A and E).** `backup:import --file <backup.age> --remote <env>` is an operator command on the account holder's computer.
+
+- **It decrypts in memory.** It asks for the environment's age private key with hidden input, before any database secret, and no decrypted copy is written. JavaScript cannot wipe the key or the plaintext afterwards; the command drops its references and exits. The decryption is `decryptAge` in `platform/crypto/age.ts`, the one file that may import the library (D-108). **D-084 amendment (T2):** this makes the importer the second user of that file, outside the Worker.
+- **It refuses anything the export could not have written:** another format, unknown or missing tables or columns, counts that differ from the lines, a cut file, a value that is not text, a safe integer or null, a control character, a repeated primary key.
+- **It refuses the wrong target.** The backup's environment must be the `--remote` one, and a production backup never goes to the local database (its statements pass through a temporary file there). The database's migrations must equal the backup's exactly, and the backup's must begin the checkout's. The database may hold no row the backup does not hold identically, so two datasets are never mixed.
+- **It inserts parents first,** each row guarded by its primary key (`INSERT … SELECT … WHERE NOT EXISTS`, since `ON CONFLICT` would trip the audit log's trigger), 50 to a request. Then it reads every table back in pages and compares row by row. Running it again completes an interrupted import.
+- **It shows the file's SHA-256,** the backup's time and the row counts, and asks for `IMPORT <rows>`. It prints only its own refusals: another error's text could quote a row.
+- **Its table list is a copy** (D-084: maintenance tooling may not import a module). A test compares it with the backup module's.
+
+**Migrate up to a chosen migration in `data.yml` (T3, approved: answer A).** wrangler has no "up to" option. The job removes the later migration files from its own throwaway checkout, after checking every file against the migrations lock, then runs the usual pinned apply. A new step reads `d1_migrations` and confirms the database is at exactly that migration; it runs after every `migrate`, so a plain one is confirmed too.
+
+**A Time Travel restore in `data.yml` (T3, approved: answer B).** The action takes a bookmark, or a whole-second UTC time within the last 30 days, validated before any job holds the token.
+
+- **wrangler restores without asking** when given `--json`, and in CI it would answer its own question with yes anyway. The gates are the typed environment name and, on production, the maintainer's approval of the environment.
+- **Both bookmarks are recorded** in the job summary: the restore point and the undo point. Production also records its usual bookmark before the change.
+
+**Both need the service closed (T2, provisional).** The checkout must say `closed` (`read-target.ts --closed`). A restore also needs proof from the database itself that the Worker ran closed: an erasure preview or reconciliation that finished in the last 6 hours, which the Worker carries out only while closed. The workflow cannot ask the live app, because Cloudflare Access answers for it. A migration up to an older one does not need that proof, because it is meant for a new, empty database.
+
+- **The policy pins all of it:** each step's command, condition and environment variables, and the two new inputs reach only their own step through `env:`. Mutation tests prove each weakened gate fails.
+
+**The sign-in reset (T3, approved: D-104 answer 4 and answer F).** `data-fixes/0001_signin_reset_after_restore.sql` is a reviewed data fix that `data.yml` runs.
+
+- **It ends every session and sign-in step, and removes every second factor and code.** That is the state an export restore leaves, since those tables are not in a backup. With no second-factor state, sign-in answers `mfa_grant_required` and never offers enrolment, until `break-glass:mfa` resets one admin face to face, who then resets the others.
+- **It refuses itself unless a restore's erasure preview or reconciliation finished in the last 6 hours.** Its first statement then fails on purpose (`json()` of a sentence), and every other statement carries the same condition, in case D1 does not stop at the first failure. **New pattern (T2):** a data fix that guards itself with a condition on the database. **A drill item:** confirm that D1's remote `--file` stops at that failure.
+- **It writes `mfa.cleared_after_restore`** for each admin, which every admin sees in the notices (**T2,** a new audit action, amends D-087). Its wording waits for the maintainer's approval with the other notices.
+- **Idempotent within one restore:** a second run deletes and writes nothing. Run after a later preview, it clears again, including factors set up since. The runbook says to run it once.
+
+**Residuals.**
+
+- If the service had to be closed in the dashboard, no erasure preview can run, so `data.yml` refuses a Time Travel restore until a closed version is deployed.
+- The jobs Worker cannot be asked whether it is closed; the deploy run checks its live `SERVICE_MODE` when closing (D-108).
+- The importer runs on one computer with the private key in memory; a compromised computer exposes both.
+
+**Revert:** remove the two `data.yml` actions with their steps and policy entries, the importer and the data fix. The `mfa.cleared_after_restore` entries stay in the append-only log.

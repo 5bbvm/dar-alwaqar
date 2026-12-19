@@ -95,7 +95,9 @@ Actions → `deploy` → Run workflow on `main`. Choose action `rollback`, type 
 
 **Data fixes** are SQL files in `apps/api/data-fixes/`, reviewed and merged like any change (see that folder's README). Fixes in `staging/` never run on production.
 
-To run a migration or a fix: Actions → `data` → Run workflow on `main`. Choose the environment, type its name again, then choose `migrate`, or `fix` with the fix file's path.
+To run a migration or a fix: Actions → `data` → Run workflow on `main`. Choose the environment, type its name again, then choose `migrate`, or `fix` with the fix file's path. Every `migrate` ends by confirming that no migration is pending.
+
+Two more inputs exist for restores only (`restore.md`, D-110), and both refuse unless the checkout says `closed`: `migrate` with `up_to` stops at an older migration, for a new database that an older backup goes into; `time-travel` with a restore point (a bookmark, or a UTC time within 30 days) restores the database, and also needs an erasure preview that finished in the last 6 hours.
 
 On staging, the job first requires Cloudflare Access once staging is reachable. On production, `ci` must have passed on `main` for the commit, and after you approve the job, it first takes a D1 Time Travel bookmark and writes it to the job summary. **Copy the bookmark into the operations log right away:** job summaries expire, and D-092 keeps the bookmark with the deploy record. It is the restore point if the change goes wrong.
 

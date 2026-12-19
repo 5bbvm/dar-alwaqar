@@ -43,12 +43,11 @@ No one else holds a copy. Holders are identified by role only in this document.
 
 ## Restoring from an export
 
-> The importer does not exist yet (T0.8c part 2). Until then a backup can be decrypted and read, but not restored.
+Follow `restore.md`. In short, for the key:
 
 1. Work on a trusted computer, never on a shared one.
-2. Decrypt the export locally with the private key from the password manager.
-3. Import it with the project's importer into the target environment. Drills always target staging (D-028).
-4. Securely delete the decrypted file as soon as the import is verified.
+2. Run `backup:import` with the encrypted file. It asks for the private key with hidden input, from the password manager, and decrypts in memory (D-110). **Never decrypt a backup to a file to import it.**
+3. Close the terminal afterwards. Drills always target staging (D-028).
 
 ## Rotation
 

@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Encrypter, generateX25519Identity, identityToRecipient } from 'age-encryption';
 import { describe, expect, it } from 'vitest';
 import { encodeBackup, INCLUDED_TABLES } from '../../src/modules/backup/model/format.ts';
-import { decryptAge } from '../../src/platform/crypto/age-decrypt.ts';
+import { decryptAge } from '../../src/platform/crypto/age.ts';
 import type { SqlStatement } from '../../src/platform/db/sql.ts';
 import {
   BACKUP_TABLES,
@@ -229,7 +229,7 @@ describe('parseBackup refuses what the export could not have written', () => {
   });
 
   it.each([
-    ['a cut file (no end line)', lines.slice(0, -2).join('\n') + '\n', 'cut or padded'],
+    ['a cut file (no end line)', `${lines.slice(0, -2).join('\n')}\n`, 'cut or padded'],
     ['no final new line', good.slice(0, -1), 'does not end with a new line'],
     ['a line after the end', `${good}{}\n`, 'cut or padded'],
     [

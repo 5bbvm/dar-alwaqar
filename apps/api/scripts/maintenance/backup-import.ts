@@ -11,7 +11,7 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { createInterface, type Interface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { AgeKeyError, decryptAge } from '../../src/platform/crypto/age-decrypt.ts';
+import { AgeKeyError, decryptAge } from '../../src/platform/crypto/age.ts';
 import {
   type Backup,
   BackupFileError,

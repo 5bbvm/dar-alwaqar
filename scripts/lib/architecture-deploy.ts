@@ -12,7 +12,7 @@ export const DATA_FIXES = 'apps/api/data-fixes/';
 const DEPLOY_FILE = /^scripts\/deploy\/(?:lib\/)?[a-z0-9-]+(?:\.test)?\.ts$/;
 const TEST_FILE = /\.test\.ts$/;
 const TOOLS_FILES = new Set(['tools/deploy/package.json']);
-const DATA_FIX_ENTRY = /^(?:staging\/)?(?:\d{4}_[a-z0-9_]+\.sql|README\.md)$/;
+const DATA_FIX_ENTRY = /^(?:(?:staging|closed)\/)?(?:\d{4}_[a-z0-9_]+\.sql|README\.md)$/;
 
 /** The only Node built-ins deploy code may use: files, paths, hashing and small utilities. */
 const ALLOWED_BUILTINS = new Set(['node:fs', 'node:path', 'node:crypto', 'node:util']);
@@ -47,7 +47,10 @@ export function checkDeployPlace(
   }
   if (file.startsWith(DATA_FIXES)) {
     if (!DATA_FIX_ENTRY.test(file.slice(DATA_FIXES.length))) {
-      add('', 'data-fixes/ holds only NNNN_name.sql files and a README, optionally under staging/');
+      add(
+        '',
+        'data-fixes/ holds only NNNN_name.sql files and a README, optionally under staging/ or closed/',
+      );
     }
     return;
   }

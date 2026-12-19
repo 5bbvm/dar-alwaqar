@@ -59,6 +59,11 @@ export interface OperatorRequest {
   /** Absolute paths of wrangler.jsonc and the migrations folder. */
   readonly config: string;
   readonly migrations: string;
+  /**
+   * The migrations the remote database must have, when not this checkout's: the importer expects an
+   * older backup's (D-110). Checked by the preflight like the default.
+   */
+  readonly expectedMigrations?: readonly string[];
   readonly env: NodeJS.ProcessEnv;
   readonly askHidden: (question: string) => Promise<string>;
   readonly ask: (question: string) => Promise<string>;
@@ -80,7 +85,7 @@ export async function openOperator(request: OperatorRequest): Promise<Operator> 
   assertSafeProcess(request.env, request.execArgv);
   // Everything that can be refused without a secret is refused before one is typed.
   const databaseId = databaseIdOf(request.config, environment);
-  const migrations = migrationNames(request.migrations);
+  const migrations = request.expectedMigrations ?? migrationNames(request.migrations);
   const accountId = parseAccountId(await request.askHidden('Cloudflare account ID (hidden): '));
   const token = parseToken(await request.askHidden('D1 token for this run (hidden): '));
   const typed = await request.ask(

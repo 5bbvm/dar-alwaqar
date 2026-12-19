@@ -1,8 +1,11 @@
-# Guarded data operations (T0.8a, D-092 item 2, D-104, D-105): migrations, and committed data fixes
-# from apps/api/data-fixes/. Started by hand only, with the target's name typed to confirm. Inputs
-# carry no data: only the environment, the confirmation, the action and a fix file's path. Each
+# Guarded data operations (T0.8a, D-092 item 2, D-104, D-105, D-110): migrations (all, or up to a
+# chosen one for an older restored copy), committed data fixes from apps/api/data-fixes/, and a Time
+# Travel restore. Started by hand only, with the target's name typed to confirm. Inputs carry no data:
+# only the environment, the confirmation, the action, a fix file's path, a migration number and a
+# restore point. Migrating up to a chosen one and restoring run only while the checkout says closed;
+# a restore also needs an erasure preview that finished in the last 6 hours (docs/operations/restore.md). Each
 # environment has its own apply job with a literal environment and --env; production waits for the
-# maintainer's approval and records a Time Travel bookmark right before the change. The maintenance
+# maintainer's approval; both record a Time Travel bookmark right before the change. The maintenance
 # commands (bootstrap, break-glass, importer) never run here (D-104 answer 10).
 name: data
 
@@ -22,9 +25,19 @@ on:
         description: What to run
         required: true
         type: choice
-        options: [migrate, fix]
+        options: [migrate, fix, time-travel]
       fix_path:
-        description: For fix only, apps/api/data-fixes/[staging/]NNNN_name.sql
+        description: For fix only, apps/api/data-fixes/[staging/|closed/]NNNN_name.sql
+        required: false
+        type: string
+        default: ""
+      up_to:
+        description: For migrate only, to stop at an older migration (NNNN); empty applies all
+        required: false
+        type: string
+        default: ""
+      restore_point:
+        description: For time-travel only, a bookmark or a UTC time like 2027-01-31T14:05:00Z
         required: false
         type: string
         default: ""
@@ -43,6 +56,10 @@ jobs:
       environment: ${{ steps.inputs.outputs.environment }}
       action: ${{ steps.inputs.outputs.action }}
       fix_path: ${{ steps.inputs.outputs.fix_path }}
+      up_to: ${{ steps.inputs.outputs.up_to }}
+      restore_kind: ${{ steps.inputs.outputs.restore_kind }}
+      restore_point: ${{ steps.inputs.outputs.restore_point }}
+      needs_closed: ${{ steps.inputs.outputs.needs_closed }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,6 +78,8 @@ jobs:
           INPUT_CONFIRM: ${{ inputs.confirm }}
           INPUT_ACTION: ${{ inputs.action }}
           INPUT_FIX_PATH: ${{ inputs.fix_path }}
+          INPUT_UP_TO: ${{ inputs.up_to }}
+          INPUT_RESTORE_POINT: ${{ inputs.restore_point }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/deploy/data-inputs.ts
 
@@ -106,6 +125,45 @@ jobs:
       - name: Require Cloudflare Access when the target is reachable
         run: node scripts/deploy/access-check.ts staging
 
+      - name: Require the checkout to say closed
+        if: needs.validate.outputs.needs_closed == 'true'
+        run: node scripts/deploy/read-target.ts staging --closed
+
+      # The live app answers through Cloudflare Access, so the database is asked instead: the Worker
+      # carries out an erasure preview only while closed (D-107, D-110).
+      - name: Read the latest erasure preview
+        if: needs.validate.outputs.action == 'time-travel'
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" d1 execute DB --remote --json --command "SELECT finished_at FROM erasure_requests WHERE kind IN ('preview', 'reconcile') AND state = 'done' ORDER BY finished_at DESC LIMIT 1" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env staging > "$RUNNER_TEMP/closed.json"
+
+      - name: Require proof that the service is closed
+        if: needs.validate.outputs.action == 'time-travel'
+        run: node scripts/deploy/remote-check.ts closed "$RUNNER_TEMP/closed.json"
+
+      # Before the change, so the undo point is recorded even if a restore's own output is lost.
+      - name: Take a Time Travel bookmark
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" d1 time-travel info DB --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env staging > "$RUNNER_TEMP/bookmark.json"
+
+      - name: Record the bookmark in the job summary
+        run: node scripts/deploy/remote-check.ts bookmark "$RUNNER_TEMP/bookmark.json"
+
+      - name: Keep only the migrations up to the chosen one
+        if: needs.validate.outputs.up_to != ''
+        env:
+          UP_TO: ${{ needs.validate.outputs.up_to }}
+        run: node scripts/deploy/migrations-up-to.ts
+
       - name: Apply the migrations
         if: needs.validate.outputs.action == 'migrate'
         working-directory: ${{ runner.temp }}/wr
@@ -115,6 +173,20 @@ jobs:
           CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
         run: |
           "$WRANGLER" d1 migrations apply DB --remote -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env staging
+
+      - name: Read the migrations now applied
+        if: needs.validate.outputs.action == 'migrate'
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" d1 execute DB --remote --json --command "SELECT name FROM d1_migrations ORDER BY id" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env staging > "$RUNNER_TEMP/applied.json"
+
+      - name: Confirm the database is at the chosen migration
+        if: needs.validate.outputs.action == 'migrate'
+        run: node scripts/deploy/remote-check.ts migrations "$RUNNER_TEMP/applied.json"
 
       - name: Run the data fix
         if: needs.validate.outputs.action == 'fix'
@@ -126,6 +198,35 @@ jobs:
           CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
         run: |
           "$WRANGLER" d1 execute DB --remote --file "$GITHUB_WORKSPACE/$FIX_PATH" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env staging
+
+      # wrangler restores without asking when --json is given; the typed confirmation and, on
+      # production, the maintainer's approval are the gates. The output names the undo point.
+      - name: Restore to a bookmark
+        if: needs.validate.outputs.restore_kind == 'bookmark'
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          RESTORE_POINT: ${{ needs.validate.outputs.restore_point }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" d1 time-travel restore DB --bookmark "$RESTORE_POINT" --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env staging > "$RUNNER_TEMP/restore.json"
+
+      - name: Restore to a time
+        if: needs.validate.outputs.restore_kind == 'timestamp'
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          RESTORE_POINT: ${{ needs.validate.outputs.restore_point }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" d1 time-travel restore DB --timestamp "$RESTORE_POINT" --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env staging > "$RUNNER_TEMP/restore.json"
+
+      # Copy both bookmarks into the operations log: job summaries expire.
+      - name: Record the restore in the job summary
+        if: needs.validate.outputs.action == 'time-travel'
+        run: node scripts/deploy/remote-check.ts restored "$RUNNER_TEMP/restore.json"
 
   apply-production:
     name: apply-production
@@ -166,6 +267,26 @@ jobs:
           mkdir "$RUNNER_TEMP/wr"
           : > "$RUNNER_TEMP/empty.env"
 
+      - name: Require the checkout to say closed
+        if: needs.validate.outputs.needs_closed == 'true'
+        run: node scripts/deploy/read-target.ts production --closed
+
+      # The live app answers through Cloudflare Access, so the database is asked instead: the Worker
+      # carries out an erasure preview only while closed (D-107, D-110).
+      - name: Read the latest erasure preview
+        if: needs.validate.outputs.action == 'time-travel'
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" d1 execute DB --remote --json --command "SELECT finished_at FROM erasure_requests WHERE kind IN ('preview', 'reconcile') AND state = 'done' ORDER BY finished_at DESC LIMIT 1" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env production > "$RUNNER_TEMP/closed.json"
+
+      - name: Require proof that the service is closed
+        if: needs.validate.outputs.action == 'time-travel'
+        run: node scripts/deploy/remote-check.ts closed "$RUNNER_TEMP/closed.json"
+
       # After the approval and right before the change, so no write made while the approval was
       # pending is lost (D-092 item 2). Copy it into the operations log: job summaries expire.
       - name: Take a Time Travel bookmark
@@ -180,6 +301,12 @@ jobs:
       - name: Record the bookmark in the job summary
         run: node scripts/deploy/remote-check.ts bookmark "$RUNNER_TEMP/bookmark.json"
 
+      - name: Keep only the migrations up to the chosen one
+        if: needs.validate.outputs.up_to != ''
+        env:
+          UP_TO: ${{ needs.validate.outputs.up_to }}
+        run: node scripts/deploy/migrations-up-to.ts
+
       - name: Apply the migrations
         if: needs.validate.outputs.action == 'migrate'
         working-directory: ${{ runner.temp }}/wr
@@ -189,6 +316,20 @@ jobs:
           CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
         run: |
           "$WRANGLER" d1 migrations apply DB --remote -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env production
+
+      - name: Read the migrations now applied
+        if: needs.validate.outputs.action == 'migrate'
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" d1 execute DB --remote --json --command "SELECT name FROM d1_migrations ORDER BY id" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env production > "$RUNNER_TEMP/applied.json"
+
+      - name: Confirm the database is at the chosen migration
+        if: needs.validate.outputs.action == 'migrate'
+        run: node scripts/deploy/remote-check.ts migrations "$RUNNER_TEMP/applied.json"
 
       - name: Run the data fix
         if: needs.validate.outputs.action == 'fix'
@@ -200,3 +341,32 @@ jobs:
           CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
         run: |
           "$WRANGLER" d1 execute DB --remote --file "$GITHUB_WORKSPACE/$FIX_PATH" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env production
+
+      # wrangler restores without asking when --json is given; the typed confirmation and, on
+      # production, the maintainer's approval are the gates. The output names the undo point.
+      - name: Restore to a bookmark
+        if: needs.validate.outputs.restore_kind == 'bookmark'
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          RESTORE_POINT: ${{ needs.validate.outputs.restore_point }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" d1 time-travel restore DB --bookmark "$RESTORE_POINT" --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env production > "$RUNNER_TEMP/restore.json"
+
+      - name: Restore to a time
+        if: needs.validate.outputs.restore_kind == 'timestamp'
+        working-directory: ${{ runner.temp }}/wr
+        env:
+          RESTORE_POINT: ${{ needs.validate.outputs.restore_point }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
+        run: |
+          "$WRANGLER" d1 time-travel restore DB --timestamp "$RESTORE_POINT" --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env production > "$RUNNER_TEMP/restore.json"
+
+      # Copy both bookmarks into the operations log: job summaries expire.
+      - name: Record the restore in the job summary
+        if: needs.validate.outputs.action == 'time-travel'
+        run: node scripts/deploy/remote-check.ts restored "$RUNNER_TEMP/restore.json"

@@ -4,10 +4,13 @@ import {
   bareDeployRefused,
   blocklistCount,
   bookmarkOf,
+  CLOSED_PROOF_MS,
+  closedProven,
   d1Rows,
   invalidVersionRefused,
   migrationState,
   RemoteError,
+  restoredBookmarks,
   topLevelAbsent,
 } from './remote.ts';
 
@@ -164,5 +167,55 @@ describe('bookmarkOf', () => {
     ['null', 'null', 'holds no bookmark'],
   ])('refuses %s', (_label, output, message) => {
     expect(() => bookmarkOf(output)).toThrow(message);
+  });
+});
+
+describe('closedProven', () => {
+  const NOW = 1_800_000_000_000;
+  const rows = (results: unknown[]) => JSON.stringify([{ success: true, results }]);
+
+  it('accepts a preview or reconciliation that finished within 6 hours', () => {
+    expect(closedProven(rows([{ finished_at: NOW - 60_000 }]), NOW)).toBe(true);
+    expect(closedProven(rows([{ finished_at: NOW - CLOSED_PROOF_MS + 1 }]), NOW)).toBe(true);
+  });
+
+  it.each([
+    ['none at all', []],
+    ['one exactly 6 hours old', [{ finished_at: NOW - CLOSED_PROOF_MS }]],
+    ['one in the future', [{ finished_at: NOW + 1 }]],
+    ['a time as text', [{ finished_at: String(NOW) }]],
+    ['no time', [{ finished_at: null }]],
+    ['two rows', [{ finished_at: NOW }, { finished_at: NOW }]],
+  ])('refuses %s', (_label, results) => {
+    expect(closedProven(rows(results), NOW)).toBe(false);
+  });
+
+  it('throws on output that is not a successful statement', () => {
+    expect(() => closedProven('[{"success":false}]', NOW)).toThrow('did not succeed');
+  });
+});
+
+describe('restoredBookmarks', () => {
+  const bookmark = '00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683';
+  const previous = '00000090-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683';
+
+  it('reads the restore point and the undo point', () => {
+    expect(restoredBookmarks(JSON.stringify({ bookmark, previous_bookmark: previous }))).toEqual({
+      bookmark,
+      previous,
+    });
+  });
+
+  it.each([
+    ['not JSON', 'x', 'not JSON'],
+    ['no undo point', JSON.stringify({ bookmark }), 'holds no bookmarks'],
+    [
+      'an odd undo point',
+      JSON.stringify({ bookmark, previous_bookmark: '$(x)' }),
+      'holds no bookmarks',
+    ],
+    ['null', 'null', 'holds no bookmarks'],
+  ])('refuses %s', (_label, output, message) => {
+    expect(() => restoredBookmarks(output)).toThrow(message);
   });
 });

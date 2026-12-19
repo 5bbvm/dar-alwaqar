@@ -143,3 +143,38 @@ export function bookmarkOf(output: string): string {
   }
   return bookmark;
 }
+
+/** How recent the erasure preview or reconciliation must be to prove the Worker ran closed (D-110). */
+export const CLOSED_PROOF_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Whether the remote database proves the service is closed (D-107, D-110): its newest finished
+ * erasure preview or reconciliation, which the Worker carries out only while closed, ended within the
+ * last 6 hours. The workflow cannot ask the live app, which answers through Cloudflare Access.
+ */
+export function closedProven(output: string, now: number): boolean {
+  const rows = d1Rows(output);
+  if (rows.length !== 1) return false;
+  const at = rows[0]?.['finished_at'];
+  return (
+    typeof at === 'number' && Number.isSafeInteger(at) && at <= now && at > now - CLOSED_PROOF_MS
+  );
+}
+
+/** The bookmarks of `wrangler d1 time-travel restore --json`: the restore point and the undo point. */
+export function restoredBookmarks(output: string): { bookmark: string; previous: string } {
+  let value: unknown;
+  try {
+    value = JSON.parse(output);
+  } catch {
+    throw new RemoteError('the time-travel restore output is not JSON');
+  }
+  const { bookmark, previous_bookmark: previous } =
+    (value as { bookmark?: unknown; previous_bookmark?: unknown } | null) ?? {};
+  const valid = (text: unknown): text is string =>
+    typeof text === 'string' && /^[0-9a-f-]{8,128}$/.test(text);
+  if (!valid(bookmark) || !valid(previous)) {
+    throw new RemoteError('the time-travel restore output holds no bookmarks');
+  }
+  return { bookmark, previous };
+}

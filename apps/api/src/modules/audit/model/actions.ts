@@ -145,6 +145,16 @@ export const AUDIT_ACTIONS = {
     notice: true,
     details: details({ origin: detail.enum(['maintenance']) }),
   },
+  /**
+   * The sign-in reset after a restore removed this admin's second factors and ended their sessions
+   * (D-110, maintainer's answer F). Actor NULL; written by the reviewed data fix
+   * `data-fixes/0001_signin_reset_after_restore.sql`, whose test parses the stored row with this schema.
+   */
+  'mfa.cleared_after_restore': {
+    subjectType: 'person',
+    notice: true,
+    details: details({ origin: detail.enum(['data-fix']) }),
+  },
   'mfa.enrolled': {
     notice: true,
     subjectType: 'person',

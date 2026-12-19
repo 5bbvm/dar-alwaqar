@@ -58,7 +58,7 @@ describe('the sign-in reset after a restore (D-110, answer F)', () => {
   const hex = (n: number) => n.toString(16).padStart(32, '0');
   const hash = (n: number) => n.toString(16).padStart(64, '0');
   const TABLES = ['sessions', 'mfa_pending', 'mfa_state', 'mfa_totp', 'mfa_passkeys', 'mfa_codes'];
-  const KEPT = ['people', 'accounts', 'account_roles', 'audit_log', 'erasure_requests'];
+  const KEPT = ['people', 'accounts', 'account_roles', 'erasure_requests'];
 
   /** Two admins with sessions, steps, both factors and codes, as a restored copy would hold them. */
   function restored(): DatabaseSync {
@@ -172,9 +172,9 @@ describe('the sign-in reset after a restore (D-110, answer F)', () => {
   ])('refuses with %s, and changes nothing', (_name, prepare) => {
     const db = restored();
     prepare(db);
-    const before = counts(db, [...TABLES, ...KEPT]);
+    const before = counts(db, [...TABLES, ...KEPT, 'audit_log']);
     expect(() => db.exec(shared(RESET))).toThrow(/malformed JSON/);
-    expect(counts(db, [...TABLES, ...KEPT])).toEqual(before);
+    expect(counts(db, [...TABLES, ...KEPT, 'audit_log'])).toEqual(before);
   });
 
   it.each(['preview', 'reconcile'])(
@@ -183,12 +183,30 @@ describe('the sign-in reset after a restore (D-110, answer F)', () => {
       const db = restored();
       request(db, kind, 'done', 60_000);
       const kept = counts(db, KEPT);
+      const entriesBefore = counts(db, ['audit_log'])['audit_log'];
       db.exec(shared(RESET));
       expect(counts(db, TABLES)).toEqual(Object.fromEntries(TABLES.map((table) => [table, 0])));
       expect(counts(db, KEPT)).toEqual(kept);
-      // Idempotent: the second run deletes nothing more and does not fail.
+      // One entry per admin (the synthetic member has no role), valid for the registry.
+      const entries = db
+        .prepare(
+          `SELECT * FROM audit_log WHERE action = 'mfa.cleared_after_restore' ORDER BY subject_id`,
+        )
+        .all();
+      expect(entries.map((entry) => entry['subject_id'])).toEqual([ADMIN, OTHER]);
+      for (const entry of entries) {
+        expect(entry['actor_id']).toBeNull();
+        expect(entry['subject_type']).toBe('person');
+        expect(String(entry['request_id'])).toMatch(/^[0-9a-f]{32}$/);
+        const details: unknown = JSON.parse(String(entry['details']));
+        expect(AUDIT_ACTIONS['mfa.cleared_after_restore'].details.safeParse(details).success).toBe(
+          true,
+        );
+      }
+      // Idempotent: the second run deletes and writes nothing more, and does not fail.
       expect(() => db.exec(shared(RESET))).not.toThrow();
       expect(counts(db, KEPT)).toEqual(kept);
+      expect(counts(db, ['audit_log'])['audit_log']).toBe(entriesBefore + 2);
     },
   );
 });

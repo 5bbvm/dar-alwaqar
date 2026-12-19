@@ -60,7 +60,21 @@ describe('the token jobs keep every gate, in order (a golden list)', () => {
     'Remove the secrets file',
     ...DETECTIVE,
   ];
-  const DATA = ['Apply the migrations', 'Run the data fix'];
+  const CLOSED = [
+    'Require the checkout to say closed',
+    'Read the latest erasure preview',
+    'Require proof that the service is closed',
+  ];
+  const DATA = [
+    'Keep only the migrations up to the chosen one',
+    'Apply the migrations',
+    'Read the migrations now applied',
+    'Confirm the database is at the chosen migration',
+    'Run the data fix',
+    'Restore to a bookmark',
+    'Restore to a time',
+    'Record the restore in the job summary',
+  ];
   const expected: Record<string, Record<string, { needs: unknown; steps: string[] }>> = {
     'ci.yml': {
       'deploy-staging': {
@@ -127,12 +141,18 @@ describe('the token jobs keep every gate, in order (a golden list)', () => {
     'data.yml': {
       'apply-staging': {
         needs: 'validate',
-        steps: [...SETUP, 'Require Cloudflare Access when the target is reachable', ...DATA],
+        steps: [
+          ...SETUP,
+          'Require Cloudflare Access when the target is reachable',
+          ...CLOSED,
+          ...DATA,
+        ],
       },
       'apply-production': {
         needs: 'validate',
         steps: [
           ...SETUP,
+          ...CLOSED,
           'Take a Time Travel bookmark',
           'Record the bookmark in the job summary',
           ...DATA,
@@ -767,6 +787,112 @@ describe('workflowProblems refuses each broken rule', () => {
     expect(workflowProblems(`${DIR}/data.yml`, workflow).join('\n')).toContain(
       "if: must be needs.validate.outputs.action == 'fix'",
     );
+  });
+
+  describe('the restore and migrate-up-to gates of data.yml (D-110)', () => {
+    const dataProblems = (
+      job: string,
+      mutate: (step: (name: string) => Record<string, unknown>) => void,
+    ) => {
+      const workflow = structuredClone(load('data.yml'));
+      mutate((name) => stepOf(jobOf(workflow, job), name));
+      return workflowProblems(`${DIR}/data.yml`, workflow).join('\n');
+    };
+    const BOOKMARK = 'Restore to a bookmark';
+
+    it.each(['apply-staging', 'apply-production'])('%s: refuses each weakened gate', (job) => {
+      const cases: [(step: (name: string) => Record<string, unknown>) => void, string][] = [
+        [
+          (s) => delete s('Require the checkout to say closed')['if'],
+          "if: must be needs.validate.outputs.needs_closed == 'true'",
+        ],
+        [
+          (s) => {
+            s('Require the checkout to say closed')['run'] =
+              `node scripts/deploy/read-target.ts ${job.slice(6)}`;
+          },
+          'runs exactly its own command',
+        ],
+        [
+          (s) => {
+            s('Require proof that the service is closed')['if'] =
+              "needs.validate.outputs.action == 'fix'";
+          },
+          "action == 'time-travel'",
+        ],
+        [
+          (s) => {
+            s('Require proof that the service is closed')['run'] =
+              'node scripts/deploy/remote-check.ts bookmark "$RUNNER_TEMP/closed.json"';
+          },
+          'runs exactly its own command',
+        ],
+        [
+          (s) => {
+            s('Read the latest erasure preview')['run'] = (
+              s('Read the latest erasure preview')['run'] as string
+            ).replace("state = 'done'", "state <> 'x'");
+          },
+          'runs exactly its own command',
+        ],
+        [
+          (s) => {
+            s(BOOKMARK)['if'] = "needs.validate.outputs.action == 'time-travel'";
+          },
+          "restore_kind == 'bookmark'",
+        ],
+        [
+          (s) => {
+            (s(BOOKMARK)['env'] as Record<string, string>)['RESTORE_POINT'] =
+              '${{ inputs.restore_point }}';
+          },
+          "a wrangler step's env is exactly",
+        ],
+        [
+          (s) => {
+            delete (s(BOOKMARK)['env'] as Record<string, string>)['RESTORE_POINT'];
+          },
+          "a wrangler step's env is exactly",
+        ],
+        [
+          (s) => {
+            s(BOOKMARK)['run'] = (s(BOOKMARK)['run'] as string).replace(
+              '"$RESTORE_POINT"',
+              '${{ needs.validate.outputs.restore_point }}',
+            );
+          },
+          'no ${{ }} expression inside run:',
+        ],
+        [
+          (s) => {
+            (s('Keep only the migrations up to the chosen one')['env'] as Record<string, string>)[
+              'UP_TO'
+            ] = '${{ inputs.up_to }}';
+          },
+          "this step's env is exactly UP_TO",
+        ],
+        [
+          (s) => {
+            s('Keep only the migrations up to the chosen one')['if'] = 'always()';
+          },
+          "up_to != ''",
+        ],
+        [
+          (s) => {
+            s('Confirm the database is at the chosen migration')['run'] =
+              'node scripts/deploy/remote-check.ts bookmark "$RUNNER_TEMP/applied.json"';
+          },
+          'runs exactly its own command',
+        ],
+        [
+          (s) => {
+            s('Record the restore in the job summary')['env'] = { RESTORE_POINT: 'x' };
+          },
+          'this step takes no env',
+        ],
+      ];
+      for (const [mutate, expected] of cases) expect(dataProblems(job, mutate)).toContain(expected);
+    });
   });
 
   it('refuses a workflow file that does not end in .yml', () => {

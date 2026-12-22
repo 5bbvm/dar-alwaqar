@@ -359,7 +359,7 @@ Dependabot's first pull request showed its commits are authored by `49699333+dep
 - **Who checks what:**
   - `pnpm check` validates every Wrangler environment's `vars` against the same schema;
   - required secrets are checked by the deploy job (T0.8), because CI holds no secrets (D-053).
-- **Fallback.** If deploy-time validation proves unworkable in T0.8, validation moves to the first request and fails closed with a 503. That move needs a new entry.
+- **Fallback.** If deploy-time validation proves unworkable in T0.8, validation moves to the first request and fails closed with a 503. That move needs a new entry. **Bindings moved (D-111);** the vars and secrets stay at global scope.
 
 ## D-059: The contract is generated, and so is the client
 
@@ -1452,3 +1452,21 @@ T0.8c is split. This part covers the export and the weekly download. The importe
 - The bucket lock can be removed by whoever can edit the bucket's settings.
 
 **Revert:** remove the second Worker and the endpoints. Objects already written stay until their retention ends.
+
+## D-111: Bindings are checked on first use (T3, applies D-058's fallback; approved by the maintainer on 2026-12-22)
+
+**Evidence.** The first staging deploy on Workers Paid (run 49906343856, attempt 2) was refused by Cloudflare's upload check (code 10021) with `ConfigError: Invalid configuration: DB (binding_missing)`, thrown by `requireD1` at global scope. Wrangler had sent the `DB` binding, and `loadConfig` had passed on the line before, so the vars and secrets were visible at global scope and the D1 binding was not. Local workerd (`wrangler dev`, Vitest) gives every binding at global scope, so `pnpm check` could not see it. The exact cause on Cloudflare's side is unconfirmed.
+
+**Choice.**
+
+- The vars and secrets are still validated at global scope (D-058): invalid configuration still stops the Worker from loading.
+- Every binding is checked on the first use of an isolate, from the handler's `env`, by one loader (`depsFor` in the Worker entry) that every handler shares. Each Worker entry, the jobs Worker included, follows the same pattern.
+- A missing binding is logged once per isolate (`config_invalid`, with every missing key and code, never values), and the result stays failed for the isolate's life.
+- `fetch` then serves only `503 internal_error` for every path, health included, with the app's security headers, request ID and access log. No request reaches a module.
+- A `scheduled` handler throws instead, so the cron run fails visibly and no job runs.
+- Any binding the app needs is checked, so a missing optional one (such as an analytics dataset) also turns the whole API to 503. That is deliberate: a Worker missing part of its declared config is misconfigured.
+- An error other than a missing binding is not cached: it surfaces as the platform's error page, and the next request tries again. Either way nothing is served by a module.
+
+**Trade-off.** A misconfigured Worker now deploys and answers 503 instead of failing the upload. `pnpm contract` still checks every environment's Wrangler config, and the staging smoke check after each deploy (T0.8b) sees the 503 on the live app. A failed isolate stays at 503 until Cloudflare recycles it, even if the binding was missing only briefly; the cause on Cloudflare's side is unconfirmed, so this is the fail-closed side of that doubt.
+
+**Revert:** move the binding loads back to global scope in `apps/api/src/index.ts` and restore the startup tests, once Cloudflare's upload check gives D1 at global scope.

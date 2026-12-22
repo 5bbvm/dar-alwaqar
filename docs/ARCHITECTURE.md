@@ -71,8 +71,7 @@ Every step follows this structure (D-062). Placement and dependency rules are en
 
 ```
 apps/api/src/
-  index.ts              Worker entry: validates config at global scope (D-058) and exports the request and cron handlers
-  jobs.ts               the jobs Worker's entry: the nightly backup, configured by wrangler.jobs.jsonc (D-108)
+  index.ts              Worker entry: validates config at global scope (D-058), bindings on first use (D-111), and exports the request and cron handlers
   app.ts                composition root: platform middleware and the module registry
   platform/             cross-cutting infrastructure, no business rules (config, crypto, db, erasure, http, jobs, observability, ratelimit, storage)
   modules/<domain>/

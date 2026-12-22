@@ -1,6 +1,6 @@
-// Startup refusal (D-058): the real Worker entry, bundled and run by wrangler in workerd. With
-// invalid configuration or a missing D1 binding the runtime refuses to load it, so no request is
-// ever served.
+// Startup refusal (D-058, D-111): the real Worker entry, bundled and run by wrangler in workerd. With
+// invalid configuration the runtime refuses to load it, so no request is ever served. With a missing
+// binding it loads, and every request gets a 503 that reaches no module.
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -106,6 +106,22 @@ async function outcome(started: Worker): Promise<string> {
   ]);
 }
 
+/** Every request, health included, gets the same 503 problem with the app's headers. */
+async function expectUnavailable(started: Worker): Promise<void> {
+  for (const [method, path] of [
+    ['GET', '/api/health'],
+    ['POST', '/api/auth/login'],
+    ['GET', '/api/no-such-route'],
+  ] as const) {
+    const res = await started.fetch(`http://startup.test${path}`, { method });
+    expect(res.status).toBe(503);
+    expect(res.headers.get('content-type')).toBe('application/problem+json');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('x-request-id')).toMatch(/\S/);
+    expect(await res.json()).toMatchObject({ status: 503, code: 'internal_error' });
+  }
+}
+
 let worker: Worker | undefined;
 
 afterEach(async () => {
@@ -142,26 +158,41 @@ describe('Worker startup (D-058)', () => {
     expect(text).not.toContain(secret);
   });
 
-  it('refuses to load without the D1 binding (D-072)', async () => {
+  it('serves only 503s without the D1 binding, and logs it once (D-072, D-111)', async () => {
     const output = captureOutput();
     worker = await start(writeConfig('no-db', validVars(), { db: false }));
-    expect(await outcome(worker)).toBe('refused');
+    await expectUnavailable(worker);
 
-    await vi.waitFor(
-      () => expect(output.join('\n')).toContain('"code":"binding_missing"'),
-      LOG_WAIT,
-    );
-    expect(output.join('\n')).toContain('"event":"config_invalid"');
+    await vi.waitFor(() => expect(output.join(NL)).toContain('"code":"binding_missing"'), LOG_WAIT);
+    const text = output.join(NL);
+    expect(text).toContain('"path":"DB"');
+    expect(text.split('"event":"config_invalid"')).toHaveLength(2);
   });
 
-  it('refuses to load without the login rate limit binding (D-025)', async () => {
+  it('serves only 503s without the login rate limit binding (D-025, D-111)', async () => {
     const output = captureOutput();
     worker = await start(writeConfig('no-limiter', validVars(), { limiter: false }));
-    expect(await outcome(worker)).toBe('refused');
+    await expectUnavailable(worker);
 
-    const text = output.join(NL);
-    expect(text).toContain('"path":"LOGIN_IP_LIMITER"');
-    expect(text).toContain('"code":"binding_missing"');
+    await vi.waitFor(
+      () => expect(output.join(NL)).toContain('"path":"LOGIN_IP_LIMITER"'),
+      LOG_WAIT,
+    );
+    expect(output.join(NL)).toContain('"code":"binding_missing"');
+  });
+
+  it('names every missing binding in one log line (D-111)', async () => {
+    const output = captureOutput();
+    worker = await start(writeConfig('no-bindings', validVars(), { db: false, limiter: false }));
+    await expectUnavailable(worker);
+
+    await vi.waitFor(() => expect(output.join(NL)).toContain('"event":"config_invalid"'), LOG_WAIT);
+    const line = output
+      .join(NL)
+      .split(NL)
+      .find((l) => l.includes('"event":"config_invalid"'));
+    expect(line).toContain('"path":"DB"');
+    expect(line).toContain('"path":"LOGIN_IP_LIMITER"');
   });
 
   it('refuses to load with a throttle key that is too short, and never prints it', async () => {

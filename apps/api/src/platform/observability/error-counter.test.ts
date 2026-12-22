@@ -2,13 +2,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { ConfigError } from '../config/schema.ts';
-import {
-  createErrorCounter,
-  type DatasetLike,
-  loadErrorCounter,
-  requireErrorCounter,
-} from './error-counter.ts';
-import { createLogger } from './logger.ts';
+import { createErrorCounter, type DatasetLike, requireErrorCounter } from './error-counter.ts';
 
 function recordingDataset(): DatasetLike & { readonly points: unknown[] } {
   const points: unknown[] = [];
@@ -39,13 +33,9 @@ describe('the error counter', () => {
     expect(() => requireErrorCounter(env, 'ERRORS').count('api', 'request_failed')).not.toThrow();
   });
 
-  it('refuses a missing or wrong binding, and logs it at load (D-058)', () => {
+  it('refuses a missing or wrong binding (D-111)', () => {
     expect(() => requireErrorCounter({}, 'ERRORS')).toThrow(ConfigError);
     expect(() => requireErrorCounter({ ERRORS: {} }, 'ERRORS')).toThrow(ConfigError);
     expect(() => requireErrorCounter(null, 'ERRORS')).toThrow(ConfigError);
-    const lines: string[] = [];
-    const logger = createLogger({ minLevel: 'info', sink: (_level, line) => lines.push(line) });
-    expect(() => loadErrorCounter({}, 'ERRORS', logger)).toThrow(ConfigError);
-    expect(lines.join('\n')).toContain('"path":"ERRORS","code":"binding_missing"');
   });
 });

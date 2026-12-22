@@ -2,7 +2,6 @@
 // happened and a closed kind. Never a message, a path, an ID or an address, so nothing personal can be
 // counted. Writing never throws: a failed count must not turn into a second failure.
 import { ConfigError } from '../config/schema.ts';
-import type { Logger } from './logger.ts';
 
 export const ERROR_SOURCES = ['api', 'job', 'browser'] as const;
 export type ErrorSource = (typeof ERROR_SOURCES)[number];
@@ -57,18 +56,6 @@ export function requireErrorCounter(env: unknown, name: string): ErrorCounter {
     typeof env === 'object' && env !== null ? Reflect.get(env, name) : undefined;
   if (!isDataset(value)) throw new ConfigError([{ path: name, code: 'binding_missing' }]);
   return createErrorCounter(value);
-}
-
-/** Loads the counter; on failure logs `config_invalid` and rethrows (D-058). */
-export function loadErrorCounter(env: unknown, name: string, logger: Logger): ErrorCounter {
-  try {
-    return requireErrorCounter(env, name);
-  } catch (error) {
-    if (error instanceof ConfigError) {
-      logger.error({ event: 'config_invalid', issues: error.issues });
-    }
-    throw error;
-  }
 }
 
 /** For tests and for apps built outside a request path: counts nothing. */

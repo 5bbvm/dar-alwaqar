@@ -1,8 +1,7 @@
 // The D1 binding is checked on the first use of an isolate (D-111): without it every request
 // gets a 503. The binding itself is never printed.
 import { ConfigError } from '../config/schema.ts';
-import type { Logger } from '../observability/logger.ts';
-import { createDatabase, type D1Like, type Database } from './database.ts';
+import type { D1Like } from './database.ts';
 
 const isD1 = (value: unknown): value is D1Like =>
   typeof value === 'object' &&
@@ -16,16 +15,4 @@ export function requireD1(env: unknown, name: string): D1Like {
     typeof env === 'object' && env !== null ? Reflect.get(env, name) : undefined;
   if (!isD1(value)) throw new ConfigError([{ path: name, code: 'binding_missing' }]);
   return value;
-}
-
-/** Builds the database from the `DB` binding; on failure logs `config_invalid` and rethrows. */
-export function loadDatabase(env: unknown, logger: Logger): Database {
-  try {
-    return createDatabase(requireD1(env, 'DB'));
-  } catch (error) {
-    if (error instanceof ConfigError) {
-      logger.error({ event: 'config_invalid', issues: error.issues });
-    }
-    throw error;
-  }
 }

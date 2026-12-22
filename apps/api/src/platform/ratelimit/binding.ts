@@ -2,7 +2,6 @@
 // and eventually consistent, so it is never the control that protects an account.
 // Checked on the first use of an isolate (D-111). Structural types keep Node tooling type-checking.
 import { ConfigError } from '../config/schema.ts';
-import type { Logger } from '../observability/logger.ts';
 
 export interface RateLimiter {
   /** Counts one request against `key`; `success` is false once the limit is exceeded. */
@@ -20,18 +19,6 @@ export function requireRateLimiter(env: unknown, name: string): RateLimiter {
     typeof env === 'object' && env !== null ? Reflect.get(env, name) : undefined;
   if (!isRateLimiter(value)) throw new ConfigError([{ path: name, code: 'binding_missing' }]);
   return value;
-}
-
-/** Loads the limiter; on failure logs `config_invalid` and rethrows. */
-export function loadRateLimiter(env: unknown, name: string, logger: Logger): RateLimiter {
-  try {
-    return requireRateLimiter(env, name);
-  } catch (error) {
-    if (error instanceof ConfigError) {
-      logger.error({ event: 'config_invalid', issues: error.issues });
-    }
-    throw error;
-  }
 }
 
 /** For apps built outside a request path and tests that never reach a limiter. */

@@ -264,6 +264,10 @@ jobs:
         run: |
           "$WRANGLER" deploy "$RUNNER_TEMP/artifact/index.js" --no-bundle --assets "$RUNNER_TEMP/artifact/dist" --secrets-file "$RUNNER_TEMP/secrets.json" --message "$GITHUB_SHA" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env staging
 
+      - name: Confirm Cloudflare Access still answers after the deploy
+        if: always()
+        run: node scripts/deploy/access-check.ts staging
+
       - name: Remove the secrets file
         if: always()
         run: rm -f "$RUNNER_TEMP/secrets.json"

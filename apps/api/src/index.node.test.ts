@@ -148,14 +148,14 @@ describe('Worker startup (D-058)', () => {
     worker = await start(writeConfig('invalid', { ...validVars(), ENVIRONMENT: secret }));
     expect(await outcome(worker)).toBe('refused');
 
-    // The refusal can be seen before its log line arrives under a busy run, so wait for the line.
-    await vi.waitFor(
-      () => expect(output.join('\n')).toContain('"event":"config_invalid"'),
-      LOG_WAIT,
-    );
-    const text = output.join('\n');
-    expect(text).toContain('Invalid configuration: ENVIRONMENT (invalid_value)');
-    expect(text).not.toContain(secret);
+    // The refusal can be seen before its log lines arrive under a busy run, and the structured line
+    // and the runtime's error can come in either order, so wait for both.
+    await vi.waitFor(() => {
+      const text = output.join(NL);
+      expect(text).toContain('"event":"config_invalid"');
+      expect(text).toContain('Invalid configuration: ENVIRONMENT (invalid_value)');
+    }, LOG_WAIT);
+    expect(output.join(NL)).not.toContain(secret);
   });
 
   it('serves only 503s without the D1 binding, and logs it once (D-072, D-111)', async () => {
@@ -201,8 +201,10 @@ describe('Worker startup (D-058)', () => {
     worker = await start(writeConfig('weak-key', { ...validVars(), AUTH_THROTTLE_KEY: weak }));
     expect(await outcome(worker)).toBe('refused');
 
-    const text = output.join(NL);
-    expect(text).toContain('AUTH_THROTTLE_KEY (custom)');
-    expect(text).not.toContain(weak);
+    await vi.waitFor(
+      () => expect(output.join(NL)).toContain('AUTH_THROTTLE_KEY (custom)'),
+      LOG_WAIT,
+    );
+    expect(output.join(NL)).not.toContain(weak);
   });
 });

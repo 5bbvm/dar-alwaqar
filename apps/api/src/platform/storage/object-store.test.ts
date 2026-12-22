@@ -2,13 +2,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { ConfigError } from '../config/schema.ts';
-import { createLogger } from '../observability/logger.ts';
-import {
-  loadObjectReader,
-  loadObjectStore,
-  requireObjectReader,
-  requireObjectStore,
-} from './binding.ts';
+import { requireObjectReader, requireObjectStore } from './binding.ts';
 import { createObjectStore, type R2Like } from './object-store.ts';
 
 const store = requireObjectStore(env, 'ERASURE_LEDGER');
@@ -62,16 +56,15 @@ describe('the object store', () => {
 
 describe('the bucket binding', () => {
   it('is refused when missing or of another kind, and the refusal names only the path', () => {
-    const lines: string[] = [];
-    const logger = createLogger({ minLevel: 'info', sink: (_level, line) => lines.push(line) });
     for (const value of [undefined, {}, 'S3CRET', { put: () => null }]) {
-      expect(() => loadObjectStore({ LEDGER: value }, 'LEDGER', logger)).toThrow(ConfigError);
+      for (const check of [requireObjectStore, requireObjectReader]) {
+        expect(() => check({ LEDGER: value }, 'LEDGER')).toThrow(
+          new ConfigError([{ path: 'LEDGER', code: 'binding_missing' }]),
+        );
+      }
     }
-    expect(lines).toHaveLength(4);
-    expect(lines[0]).toContain('"path":"LEDGER"');
-    expect(lines.join()).not.toContain('S3CRET');
     expect(() => requireObjectStore(undefined, 'LEDGER')).toThrow(ConfigError);
-    expect(loadObjectStore(env, 'ERASURE_LEDGER', logger)).toBeDefined();
-    expect(loadObjectReader(env, 'BACKUPS', logger)).toBeDefined();
+    expect(requireObjectStore(env, 'ERASURE_LEDGER')).toBeDefined();
+    expect(requireObjectReader(env, 'BACKUPS')).toBeDefined();
   });
 });

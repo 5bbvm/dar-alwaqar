@@ -211,6 +211,8 @@ describe('Worker startup (D-058)', () => {
     await expectUnavailable(worker);
 
     await vi.waitFor(() => expect(output.join(NL)).toContain('"path":"ERASURE_LEDGER"'), LOG_WAIT);
+    // Both buckets are left out, and each must be named: neither check may be dropped.
+    expect(output.join(NL)).toContain('"path":"BACKUPS"');
     expect(output.join(NL)).toContain('"code":"binding_missing"');
   });
 
@@ -223,6 +225,7 @@ describe('Worker startup (D-058)', () => {
       () => expect(output.join(NL)).toMatch(/"event":"job\.(completed|failed)"/),
       LOG_WAIT,
     );
+    expect(output.join(NL)).not.toContain('"event":"config_invalid"');
   });
 
   it('runs no cron job without a binding, and fails the run (D-111)', async () => {

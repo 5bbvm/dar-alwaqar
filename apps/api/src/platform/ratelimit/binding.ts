@@ -1,6 +1,6 @@
 // The Workers rate-limit binding, used only for generous per-IP limits (D-025): it is per location
-// and eventually consistent, so it is never the control that protects an account. Checked when the
-// first request builds the app (D-111). Structural types keep Node tooling type-checking.
+// and eventually consistent, so it is never the control that protects an account. Checked on the first
+// use of an isolate (D-111). Structural types keep Node tooling type-checking.
 import { ConfigError } from '../config/schema.ts';
 import type { Logger } from '../observability/logger.ts';
 

@@ -1,4 +1,4 @@
-// The D1 binding is checked when the first request builds the app (D-111): without it every request
+// The D1 binding is checked on the first use of an isolate (D-111): without it every request
 // gets a 503. The binding itself is never printed.
 import { ConfigError } from '../config/schema.ts';
 import type { Logger } from '../observability/logger.ts';

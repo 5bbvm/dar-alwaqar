@@ -20,6 +20,14 @@
     {
       "name": "0005_mfa.sql",
       "sha256": "6a5ec407a0e07df84ec96c9089954f37c645c78ee9b20138bee749a4b6d7fe49"
+    },
+    {
+      "name": "0006_password_blocklist_data.sql",
+      "sha256": "503c3ca24b78b4d820a0be17e7dcf5d44293d0e1f1121dca699a65068c90733c"
+    },
+    {
+      "name": "0007_password_blocklist_data.sql",
+      "sha256": "1599eae3f07728d69b981aa1d02e874ce5374039a7df934f8b0937e5b3d95dc6"
     }
   ]
 }

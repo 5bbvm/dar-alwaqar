@@ -2,11 +2,11 @@
 
 Use this when an admin has lost their password, both second factors and their recovery codes, and no other admin can do a peer reset (or a peer reset is not enough because the password is lost too). It contains no personal data and none may be added (D-043).
 
-**Production has no break-glass yet.** The command works on the local database only. The remote path is decided in T0.8; until then, a locked-out admin in production is helped by another admin's peer reset.
+It works on the local database, or on a deployed one with `--remote` (D-104 answer 10, D-106). **Prefer another admin's peer reset** when one is available.
 
 ## Who may run it
 
-Only the Cloudflare account holder, from a machine with this repository, its dependencies and the database. That person already controls all of the data, so the command adds no new power (D-039). It adds no endpoint and no network surface.
+Only the Cloudflare account holder, from a machine with this repository, its dependencies and the database. That person already controls all of the data, so the command adds no new power (D-039). It adds no endpoint to the app. Run it in your own terminal, never in CI or an agent's terminal.
 
 ## Before running it
 
@@ -19,8 +19,10 @@ Only the Cloudflare account holder, from a machine with this repository, its dep
 From `apps/api`:
 
 ```
-pnpm --filter @dar-alwaqar/api break-glass:mfa
+pnpm --filter @dar-alwaqar/api break-glass:mfa --remote <staging|production>
 ```
+
+With `--remote`, first create a token for this run, and revoke it straight afterwards (`bootstrap-admin.md`, §The token for one run). The command asks for the account ID and the token with the input hidden, then for the environment's name, and checks the database before it changes anything. Without `--remote` it works on the local database.
 
 (add `--persist-to <folder>` only if the local database lives somewhere other than wrangler's default).
 
@@ -42,17 +44,18 @@ In this order, each step only if the previous ones took effect:
 
 Then it checks the stored result and only prints the password if everything is in place.
 
-Locally, the whole file is applied as one batch, so it either applies fully or not at all. A partial result can only arise on the future remote path (T0.8). If the command stops after applying the file but before printing, the reset is complete but no password was shown: run it again. Every partial state is safe: the old password never reaches the enrolment path, and factors are removed only after the password has changed.
+Locally, the statements are applied as one batch. Cloudflare does not document whether its remote API does the same, so the command never relies on it. If the command stops before printing, no password was shown: run it again. Every partial state is safe: the old password never reaches the enrolment path, and factors are removed only after the password has changed.
 
-## If it says "Break-glass did not complete"
+## If it says "Break-glass could not be confirmed"
 
-Nothing was printed, so no one knows any temporary password that may have been set. **Run it again.** A new run completes whatever the previous one left. A file from an earlier run cannot be replayed: its statements stop applying ten minutes after it was built.
+Nothing was printed, so no one knows any temporary password that may have been set. The command has already checked three times over about 15 seconds. **Run it again,** with a new token if you revoked the last one. A new run completes whatever the previous one left. An earlier run that arrives late cannot undo it: its statements stop applying once the account has changed, and in any case ten minutes after it was built.
 
 ## Afterwards
 
 1. The admin signs in with the login code and the temporary password, chooses a new password, and enrols a passkey and TOTP. They receive new recovery codes.
-2. Check that the notices show one `mfa.break_glass` entry for the admin.
-3. If the lockout came from a suspected compromise, review the audit log and the notices for the period before the reset.
+2. Check that the notices show an `mfa.break_glass` entry for each run of the command.
+3. Copy the command's last line into the operations log.
+4. If the lockout came from a suspected compromise, review the audit log and the notices for the period before the reset.
 
 ## Residual risk
 

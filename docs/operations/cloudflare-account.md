@@ -15,15 +15,17 @@ Staging and production share one Cloudflare account. This document lists what li
 - All six resources exist, created and verified as `eu` by the account holder.
 - The account holder creates resources, with every command pinned to the account through `CLOUDFLARE_ACCOUNT_ID` (D-071). The implementer never holds a token.
 - The account ID lives in GitHub environment variables and in the holder's shell, never in the repository.
+- The account also holds another project of the holder's, which runs only locally. The holder accepted this (D-106). If that project is ever deployed here, revisit D-092: every Workers and D1 token reaches the whole account.
 
 ## Tokens
 
 Every token is a custom API token with the narrowest permissions the job needs. Workers and D1 permissions cannot be narrowed below the account (D-092).
 
-| Token             | Used by                                   | Where it is stored                   | Expiry and rotation       |
-| ----------------- | ----------------------------------------- | ------------------------------------ | ------------------------- |
-| Staging deploy    | the staging deploy job, from `main` only  | GitHub Environment `staging` only    | 90 days (D-104)           |
-| Production deploy | the production deploy job, after approval | GitHub Environment `production` only | 90 days; created in T0.8f |
+| Token             | Used by                                     | Where it is stored                   | Expiry and rotation       |
+| ----------------- | ------------------------------------------- | ------------------------------------ | ------------------------- |
+| Staging deploy    | the staging deploy job, from `main` only    | GitHub Environment `staging` only    | 90 days (D-104)           |
+| Production deploy | the production deploy job, after approval   | GitHub Environment `production` only | 90 days; created in T0.8f |
+| Operator run      | one operator command (`bootstrap-admin.md`) | nowhere: pasted once, hidden         | revoked after the run     |
 
 - **Permissions** (D-105): start with Workers Scripts Edit and D1 Edit, on this account only. Add one permission at a time, only when a run fails for its lack, and record it here with the failing message (names only). Never added: User Details, Memberships, R2 Storage Edit, or any zone permission. The permissions in use are recorded here after the first staging runs.
 - **Scope:** Cloudflare secrets (the token and the account ID) exist only as environment secrets, never at repository or organisation level, where a workflow dispatched from any branch could read them. Only steps that run wrangler receive them (D-105).

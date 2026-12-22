@@ -1,20 +1,13 @@
 // Creates the first admin account (T0.5a; the center has no other way to get one). It builds guarded
-// SQL through the `sql` tag, renders the bound values as escaped literals, and runs it with
-// `wrangler d1 execute` from a private temporary file. Every insert is guarded by "no admin
-// exists", so running it twice never creates a second admin. Maintenance tooling, not request code.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+// SQL through the `sql` tag and runs it on the local database, or on a deployed one with `--remote`
+// (D-106). Every insert is guarded by "no admin exists", so running it twice never creates a second
+// admin, and nothing is reported as created until the stored state is confirmed. Maintenance
+// tooling, not request code.
 import type { createPasswordHasher } from '../../src/platform/crypto/password-hasher.ts';
 import { randomDigits, randomId } from '../../src/platform/crypto/tokens.ts';
 import { type SqlStatement, sql } from '../../src/platform/db/sql.ts';
-import {
-  firstValue,
-  generateTemporaryPassword,
-  renderStatement,
-  runLocalD1,
-  type WranglerTarget,
-} from './local-d1.ts';
+import { generateTemporaryPassword, renderStatement } from './local-d1.ts';
+import { applyAndConfirm, type MaintenanceDb } from './maintenance-db.ts';
 
 export {
   firstValue,
@@ -122,27 +115,59 @@ export function renderBootstrapSql(input: BootstrapInput): string {
 }
 
 export type BootstrapResult =
-  | { readonly created: false }
-  | { readonly created: true; readonly loginCode: string; readonly password: string };
+  | { readonly outcome: 'admin_exists' }
+  | {
+      readonly outcome: 'created';
+      readonly requestId: string;
+      readonly loginCode: string;
+      readonly password: string;
+    }
+  /**
+   * The stored state could not be confirmed, so an admin may or may not exist. The login code lets
+   * break-glass repair one; the person ID (which names no one) finds a leftover row.
+   */
+  | {
+      readonly outcome: 'uncertain';
+      readonly requestId: string;
+      readonly loginCode: string;
+      readonly personId: string;
+      /** Why the request failed, when it did; safe to show. */
+      readonly problem?: string;
+    };
 
-export interface BootstrapRequest extends WranglerTarget {
+export interface BootstrapRequest {
+  readonly db: MaintenanceDb;
   readonly name: string;
   readonly gender: Gender;
   /** Builds the password hasher (Node's wasm build in the CLI; replaceable in tests). */
   readonly makeHasher: () => Promise<ReturnType<typeof createPasswordHasher>>;
+  /**
+   * Called before anything is written: if the command dies after the commit, these two values are
+   * the only way back to the admin it created.
+   */
+  readonly announce: (values: { readonly loginCode: string; readonly personId: string }) => void;
+  /** Waits between confirming reads; replaceable in tests. */
+  readonly sleep?: (ms: number) => Promise<void>;
 }
+
+/** Everything the new admin's first sign-in needs, read back in one row. */
+const confirmation = (input: BootstrapInput): SqlStatement =>
+  sql`SELECT a.password_hash AS hash, a.login_code AS loginCode,
+        a.must_change_password AS mustChange, a.status AS status,
+        (SELECT count(*) FROM account_roles WHERE person_id = a.person_id AND role = 'admin') AS adminRole,
+        (SELECT count(*) FROM audit_log
+          WHERE subject_id = a.person_id AND action = 'account.created'
+            AND request_id = ${input.requestId}) AS audited,
+        (SELECT phase FROM mfa_state WHERE person_id = a.person_id) AS phase
+      FROM accounts a WHERE a.person_id = ${input.personId}`;
 
 /** Creates the first admin unless one exists. The password is returned, never stored or logged. */
 export async function bootstrapAdmin(request: BootstrapRequest): Promise<BootstrapResult> {
   const name = validateName(request.name);
-  const adminCount = (): unknown =>
-    firstValue(
-      runLocalD1(request, [
-        '--command',
-        "SELECT count(*) AS n FROM account_roles WHERE role = 'admin'",
-      ]),
-    );
-  if (adminCount() !== 0) return { created: false };
+  const [admins] = await request.db.query(
+    sql`SELECT count(*) AS n FROM account_roles WHERE role = 'admin'`,
+  );
+  if (admins?.['n'] !== 0) return { outcome: 'admin_exists' };
 
   const hasher = await request.makeHasher();
   const password = generateTemporaryPassword();
@@ -156,23 +181,30 @@ export async function bootstrapAdmin(request: BootstrapRequest): Promise<Bootstr
     now: Date.now(),
     requestId: randomId(),
   };
-
-  const folder = mkdtempSync(join(tmpdir(), 'dar-alwaqar-bootstrap-'));
-  try {
-    const file = join(folder, 'bootstrap.sql');
-    writeFileSync(file, renderBootstrapSql(input), { mode: 0o600 });
-    runLocalD1(request, ['--file', file]);
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-  const confirmed = firstValue(
-    runLocalD1(request, [
-      '--command',
-      renderStatement(
-        sql`SELECT count(*) AS n FROM accounts WHERE login_code = ${loginCode}`,
-      ).slice(0, -1),
-    ]),
+  request.announce({ loginCode, personId: input.personId });
+  const { confirmed, problem } = await applyAndConfirm(
+    request.db,
+    buildBootstrapStatements(input),
+    confirmation(input),
+    async (row) =>
+      row['loginCode'] === loginCode &&
+      row['mustChange'] === 1 &&
+      row['status'] === 'active' &&
+      row['adminRole'] === 1 &&
+      row['audited'] === 1 &&
+      row['phase'] === 'awaiting_first_enrolment' &&
+      typeof row['hash'] === 'string' &&
+      (await hasher.verify(row['hash'], password)),
+    request.sleep,
   );
-  if (confirmed !== 1) throw new Error('The admin account was not created; nothing was printed.');
-  return { created: true, loginCode, password };
+  const { requestId, personId } = input;
+  return confirmed
+    ? { outcome: 'created', requestId, loginCode, password }
+    : {
+        outcome: 'uncertain',
+        requestId,
+        loginCode,
+        personId,
+        ...(problem === undefined ? {} : { problem }),
+      };
 }

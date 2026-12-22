@@ -7,6 +7,7 @@ import {
   parseWordlist,
   renderMigration,
   sha256OfBytes,
+  splitKeys,
 } from './blocklist.ts';
 
 // A synthetic list: these strings are made up for the test and are not from any real source.
@@ -50,6 +51,17 @@ describe('renderMigration', () => {
   it('refuses a key that is not 16 hex characters, so nothing else can reach the SQL', () => {
     expect(() => renderMigration(["abc'); DROP TABLE people; --"], 's')).toThrow('16 hex');
     expect(() => renderMigration(['ABCDEF0123456789'], 's')).toThrow('16 hex');
+  });
+});
+
+describe('splitKeys', () => {
+  it('keeps every key once, in order, whatever the number of parts', () => {
+    const keys = ['a', 'b', 'c', 'd', 'e'];
+    for (const parts of [1, 2, 3, 5]) {
+      const split = splitKeys(keys, parts);
+      expect(split).toHaveLength(parts);
+      expect(split.flat()).toEqual(keys);
+    }
   });
 });
 

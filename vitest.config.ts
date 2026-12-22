@@ -15,10 +15,11 @@ const backendThresholds = { lines: 90, functions: 90, statements: 90, branches: 
 const webThresholds = backendThresholds;
 
 const apiWrangler = fileURLToPath(new URL('./apps/api/wrangler.jsonc', import.meta.url));
-// Applied to each test file's isolated D1 by the setup file (D-072).
-const apiMigrations = await readD1Migrations(
-  fileURLToPath(new URL('./apps/api/migrations', import.meta.url)),
-);
+// Applied to each test file's isolated D1 by the setup file (D-072), without the breached-password
+// data (`isBlocklistData` in apps/api/scripts/lib/migrations.ts): no test needs it, and it would add tens of thousands of rows to every file's database.
+const apiMigrations = (
+  await readD1Migrations(fileURLToPath(new URL('./apps/api/migrations', import.meta.url)))
+).filter(({ name }) => !name.endsWith('_password_blocklist_data.sql'));
 
 export default defineConfig({
   test: {

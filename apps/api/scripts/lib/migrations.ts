@@ -6,6 +6,13 @@ import { z } from 'zod';
 export const LOCK_FILE = 'migrations.lock.json';
 const NAME = /^(\d{4})_[a-z0-9_]+\.sql$/;
 
+/**
+ * The generated breached-password data (D-076): tens of thousands of rows and no schema. Tests that
+ * build a fresh database for every file leave these out; `blocklist-migrations.test.ts` applies them.
+ */
+export const isBlocklistData = (name: string): boolean =>
+  /^\d{4}_password_blocklist_data\.sql$/.test(name);
+
 const LockSchema = z
   .object({
     version: z.literal(1),

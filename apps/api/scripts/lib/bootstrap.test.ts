@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
 import { AUDIT_ACTIONS } from '../../src/modules/audit/model.ts';
@@ -19,6 +19,8 @@ import {
   renderStatement,
   validateName,
 } from './bootstrap.ts';
+import { localDb } from './maintenance-db.ts';
+import { isBlocklistData } from './migrations.ts';
 
 // Quotes, a statement terminator and a comment marker: it must round-trip as plain text.
 const HOSTILE_NAME = "Test O'Admin'); DROP TABLE accounts; -- end";
@@ -123,6 +125,7 @@ describe('the audit statement against the real schema', () => {
     db.exec('PRAGMA foreign_keys = ON');
     for (const file of readdirSync(migrations)
       .filter((name) => name.endsWith('.sql'))
+      .filter((name) => !isBlocklistData(name))
       .sort()) {
       db.exec(readFileSync(join(migrations, file), 'utf8'));
     }
@@ -172,6 +175,7 @@ describe('bootstrapAdmin against a local database', () => {
   it('creates one admin, prints credentials once, and is a no-op the second time', async () => {
     cpSync(join(import.meta.dirname, '..', '..', 'migrations'), join(dir, 'migrations'), {
       recursive: true,
+      filter: (source) => !isBlocklistData(basename(source)),
     });
     writeFileSync(
       join(dir, 'wrangler.json'),
@@ -209,20 +213,20 @@ describe('bootstrapAdmin against a local database', () => {
     const { default: init } = await import('@phi-ag/argon2/node');
     const argon2 = await init();
     const request = {
-      cwd: dir,
-      persistTo: state,
+      announce: () => {},
+      db: localDb({ cwd: dir, persistTo: state }),
       name: HOSTILE_NAME,
       gender: 'male' as const,
       makeHasher: async () => createPasswordHasher(() => argon2),
     };
     const first = await bootstrapAdmin(request);
-    expect(first.created).toBe(true);
-    if (!first.created) return;
+    expect(first.outcome).toBe('created');
+    if (first.outcome !== 'created') return;
     expect(first.loginCode).toMatch(/^[0-9]{8}$/);
     expect(first.password).toHaveLength(16);
 
     const second = await bootstrapAdmin(request);
-    expect(second).toEqual({ created: false });
+    expect(second).toEqual({ outcome: 'admin_exists' });
 
     const query = (command: string): unknown =>
       firstValue(

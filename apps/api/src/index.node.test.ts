@@ -222,6 +222,7 @@ describe('Worker startup (D-058)', () => {
       () => expect(output.join(NL)).toMatch(/"event":"job\.(completed|failed)"/),
       LOG_WAIT,
     );
+    expect(output.join(NL)).not.toContain('"event":"config_invalid"');
   });
 
   it('runs no cron job without a binding, and fails the run (D-111)', async () => {

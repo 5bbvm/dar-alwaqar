@@ -1392,7 +1392,7 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 - **The job `erasure.ledger`** compares the two every five minutes. A tombstone missing from the ledger is written there.
 - **While open, nobody is erased on the ledger's word.** Someone who is in the ledger but active is reported as an error, `erasure.ledger_difference`. A wrong bucket or a forged entry could otherwise delete people.
 - **While closed, the job writes nothing.** An empty or wrong bucket would otherwise fill up from the restored copy and hide that the ledger was lost.
-- **The bucket** is in the EU, one per environment, and `pnpm contract` refuses a shared one. The Worker cannot load without it, and its code can neither overwrite nor delete an entry. No request handler receives it.
+- **The bucket** is in the EU, one per environment, and `pnpm contract` refuses a shared one. Without it the Worker serves only 503s and runs no job (D-111), and its code can neither overwrite nor delete an entry. No request handler receives it.
 - **Residuals:** an erasure waits up to five minutes for the ledger, or longer while R2 fails, which is logged with its age. Whoever can write to the database can forge a tombstone, which then becomes durable. The ledger is lost with the Cloudflare account.
 
 **The account holder's requests (T3, approved: D-106 answer 3).** `erase:person`, `erasures:reconcile` and `erasures:status` run on the holder's computer. They only store a row in `erasure_requests` (migration 0008), and the job `erasure.requests` carries it out every five minutes with the normal erasure service, so there is no second implementation and no endpoint.
@@ -1457,7 +1457,7 @@ T0.8c is split. This part covers the export and the weekly download. The importe
 
 The maintainer approved the plan's questions on 2026-12-18 (answers 11 to 15 of the batch 2 report). Each line below is T1 unless marked.
 
-**Counting errors.** An Analytics Engine dataset per environment, bound as `ERRORS` (`dar_alwaqar_<env>_errors`, checked by `pnpm contract`). The API Worker writes one data point per 500, failed job and unknown schedule, and per error the web app reports. Each point holds only the source (`api`, `job`, `browser`) and a closed kind, never a message, path, ID or address. A failed write never throws. A missing binding stops the Worker loading (D-058). Analytics Engine writes are not billed today, and the volume is tiny.
+**Counting errors.** An Analytics Engine dataset per environment, bound as `ERRORS` (`dar_alwaqar_<env>_errors`, checked by `pnpm contract`). The API Worker writes one data point per 500, failed job and unknown schedule, and per error the web app reports. Each point holds only the source (`api`, `job`, `browser`) and a closed kind, never a message, path, ID or address. A failed write never throws. A missing binding turns the API to 503s and fails the cron runs (D-111). Analytics Engine writes are not billed today, and the volume is tiny.
 
 **Reading the counts (T3, approved: answer 15).** Cloudflare documents a Worker binding for Analytics Engine SQL, but not its price or limits, so the documented and priced SQL API is used. The token is an optional secret, `ANALYTICS_READ` = `<account ID>:<token>`, where the token is the account holder's read-only "Account Analytics: Read" token for that environment. It reaches only the alert job. A malformed value stops the Worker loading, and the value is never logged. While it is unset, the alert job raises the alerting notice (below), except in development.
 

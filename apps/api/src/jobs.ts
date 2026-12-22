@@ -14,7 +14,8 @@ import { requireD1 } from './platform/db/binding.ts';
 import { createDatabase } from './platform/db/database.ts';
 import { type CronEvent, createJobRunner } from './platform/jobs/runner.ts';
 import { createLogger } from './platform/observability/logger.ts';
-import { requireObjectReader, requireObjectStore } from './platform/storage/binding.ts';
+import { requireBucket } from './platform/storage/binding.ts';
+import { createObjectReader, createObjectStore } from './platform/storage/object-store.ts';
 
 const logger = createLogger({ minLevel: 'info' });
 const config = withConfigLog(() => parseJobsConfig(globalEnv), logger);
@@ -37,15 +38,16 @@ function jobsFor(env: unknown): (event: CronEvent) => Promise<void> {
   if (runJobs === undefined) {
     const issues: ConfigIssue[] = [];
     const db = attempt(issues, () => createDatabase(requireD1(env, 'DB')));
-    const store = attempt(issues, () => requireObjectStore(env, 'BACKUPS'));
-    const reader = attempt(issues, () => requireObjectReader(env, 'BACKUPS'));
-    if (db === undefined || store === undefined || reader === undefined) {
+    // One bucket, checked once, seen as a store by the export and as a reader by the digest.
+    const bucket = attempt(issues, () => requireBucket(env, 'BACKUPS'));
+    if (db === undefined || bucket === undefined) {
       logger.error({ event: 'config_invalid', issues });
       runJobs = new ConfigError(issues);
     } else {
+      const store = createObjectStore(bucket);
       const exportJob = createExportJob({ db, store, environment: config.environment, encrypt });
       // Second, and on its own: it runs whether or not the backup succeeded.
-      const digestJob = createDigestJob({ db, store, reader });
+      const digestJob = createDigestJob({ db, store, reader: createObjectReader(bucket) });
       runJobs = createJobRunner([exportJob, digestJob], { serviceMode: config.serviceMode });
     }
   }

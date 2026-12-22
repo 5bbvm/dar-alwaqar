@@ -22,6 +22,7 @@ import {
 } from './modules/mfa/index.ts';
 import { createAlertJob, observabilityModule } from './modules/observability/index.ts';
 import { createErasureService } from './modules/people/index.ts';
+import type { AppConfig } from './platform/config/schema.ts';
 import type { ErasureParticipant } from './platform/erasure/participant.ts';
 import { sessionContext } from './platform/http/auth.ts';
 import { csrf } from './platform/http/csrf.ts';
@@ -34,6 +35,7 @@ import {
 import { apiBodyLimit } from './platform/http/limits.ts';
 import { type PendingResolver, pendingContext } from './platform/http/pending.ts';
 import type { SessionResolver } from './platform/http/principal.ts';
+import { problem } from './platform/http/problem.ts';
 import { requestContext } from './platform/http/request-context.ts';
 import { securityHeaders } from './platform/http/security-headers.ts';
 import { serviceMode } from './platform/http/service-mode.ts';
@@ -134,5 +136,23 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): ApiApp {
   for (const module of [...registered, ...(options.extraModules ?? [])]) module.register(app, deps);
   app.notFound(notFound);
   app.onError(createOnError(deps.errors));
+  return app;
+}
+
+/**
+ * The app served when a binding is missing (D-111): every request gets a 503 `internal_error`, with
+ * the same headers, request ID and access log as the real app, and nothing reaches a module.
+ */
+export function createUnavailableApp(config: AppConfig, options: AppOptions = {}): ApiApp {
+  const app = new OpenAPIHono<AppEnv>({ strict: true });
+  app.use(
+    '*',
+    requestContext({
+      minLevel: config.environment === 'development' ? 'debug' : 'info',
+      ...(options.logSink === undefined ? {} : { sink: options.logSink }),
+    }),
+  );
+  app.use('*', securityHeaders);
+  app.all('/*', (c) => problem(c, 503, 'internal_error'));
   return app;
 }

@@ -31,7 +31,7 @@ describe('the repository workflows', () => {
   it('runs no token job on pull requests: every token job in ci.yml requires a push to main', () => {
     const jobs = load('ci.yml')['jobs'] as Record<string, Record<string, unknown>>;
     const tokenJobs = Object.entries(jobs).filter(([, job]) => job['environment'] !== undefined);
-    expect(tokenJobs.map(([name]) => name)).toEqual(['deploy-staging']);
+    expect(tokenJobs.map(([name]) => name)).toEqual(['deploy-staging', 'staging-smoke']);
     for (const [, job] of tokenJobs) {
       expect(job['if']).toBe("github.event_name == 'push' && github.ref == 'refs/heads/main'");
     }
@@ -75,6 +75,15 @@ describe('the token jobs keep every gate, in order (a golden list)', () => {
               ? [name, 'Confirm Cloudflare Access still answers after the deploy']
               : [name],
           ),
+        ],
+      },
+      'staging-smoke': {
+        needs: 'deploy-staging',
+        steps: [
+          'Check out',
+          'Set up Node.js (version from .node-version)',
+          ...ARTIFACT,
+          'Run the staging smoke suite',
         ],
       },
     },
@@ -144,6 +153,43 @@ describe('the token jobs keep every gate, in order (a golden list)', () => {
   });
 });
 
+describe('the staging smoke job is fixed as a whole', () => {
+  const RULE = 'the staging smoke job differs';
+  const problems = (mutate: (workflow: Workflow) => void, file = 'ci.yml'): string => {
+    const workflow = structuredClone(load('ci.yml'));
+    mutate(workflow);
+    return workflowProblems(`${DIR}/${file}`, workflow).join('\n');
+  };
+  const smoke = (workflow: Workflow): Job => jobOf(workflow, 'staging-smoke');
+  const SUITE = 'Run the staging smoke suite';
+
+  it.each<[string, (workflow: Workflow) => void]>([
+    ['another runner', (w) => void Object.assign(smoke(w), { 'runs-on': 'self-hosted' })],
+    ['no main guard', (w) => void Reflect.deleteProperty(smoke(w), 'if')],
+    ['an extra step', (w) => void smoke(w).steps.push({ name: 'x', run: 'pnpm install' })],
+    ['a missing artifact check', (w) => void smoke(w).steps.splice(3, 1)],
+    ['another command', (w) => void Object.assign(stepOf(smoke(w), SUITE), { run: 'env' })],
+    [
+      'a Cloudflare secret',
+      (w) =>
+        void Object.assign(stepOf(smoke(w), SUITE)['env'] as object, {
+          CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}',
+        }),
+    ],
+    ['an allowed failure', (w) => void Object.assign(stepOf(smoke(w), SUITE), { if: 'always()' })],
+    [
+      'the credentials in another job',
+      (w) => void Object.assign(jobOf(w, 'check'), { environment: 'staging-smoke' }),
+    ],
+  ])('refuses %s', (_case, mutate) => {
+    expect(problems(mutate)).toContain(RULE);
+  });
+
+  it('is allowed in ci.yml only', () => {
+    expect(problems(() => {}, 'other.yml')).toContain(RULE);
+  });
+});
+
 describe('the Access checks keep their exact command', () => {
   const BEFORE = 'Require Cloudflare Access when the target is reachable';
   const AFTER = 'Confirm Cloudflare Access still answers after the deploy';
@@ -162,6 +208,19 @@ describe('the Access checks keep their exact command', () => {
       expect(workflowProblems(`${DIR}/${file}`, workflow), run).not.toEqual([]);
     }
   });
+});
+
+describe('secrets outside the token jobs', () => {
+  it.each(['${{ secrets.X }}', '${{ SECRETS.X }}', "${{ Secrets['X'] }}"])(
+    'refuses %s',
+    (value) => {
+      const workflow = structuredClone(load('ci.yml'));
+      Object.assign(jobOf(workflow, 'check'), { env: { X: value } });
+      expect(workflowProblems(`${DIR}/ci.yml`, workflow).join('\n')).toContain(
+        'a job without an environment may not use secrets',
+      );
+    },
+  );
 });
 
 describe('workflowProblems refuses each broken rule', () => {

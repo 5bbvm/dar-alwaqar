@@ -1,7 +1,7 @@
 // The post-deploy smoke check (T0.8a plan §3.3 step 5): the health route answers, the security headers
 // arrive with their exact values, and `index.html` is byte-identical to the build (nothing was injected
-// at the edge, so the CSP and Trusted Types still describe the page). Production uses it in T0.8a;
-// staging's `staging-smoke` job uses it from T0.8b.
+// at the edge, so the CSP and Trusted Types still describe the page). Production's deploy
+// uses it directly, and staging's smoke suite (staging-suite.ts) builds on it.
 
 /** The API's own headers that must arrive on `/api/health` (platform/http/security-headers.ts). */
 export const API_HEADERS: Readonly<Record<string, string>> = {

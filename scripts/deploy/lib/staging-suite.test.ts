@@ -1,0 +1,288 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { sha256 } from './artifact.ts';
+import { API_HEADERS } from './smoke.ts';
+import {
+  readCredentials,
+  runStagingSuite,
+  type SmokeCredentials,
+  SYNTHETIC_MEMBER_ID,
+} from './staging-suite.ts';
+import { totpAt } from './totp.ts';
+
+const ORIGIN = 'https://dar-alwaqar-api-staging.example.workers.dev';
+const NOW = 1_797_465_600_000;
+/** RFC 6238's published test key, in base32 as an authenticator app takes it. */
+const RFC_KEY = [...Buffer.from('12345678901234567890')]
+  .map((byte) => byte.toString(2).padStart(8, '0'))
+  .join('')
+  .replace(/.{5}/g, (bits) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.charAt(Number.parseInt(bits, 2)));
+// Synthetic values in the right shapes.
+const CREDENTIALS: SmokeCredentials = {
+  accessId: `${'a1'.repeat(16)}.access`,
+  accessSecret: 'b2'.repeat(32),
+  loginCode: '73519462',
+  password: 'synthetic smoke phrase',
+  totpSecret: RFC_KEY,
+};
+const STEP_TOKEN = 'synthetic-step-token';
+const SESSION_TOKEN = 'synthetic-session-token';
+const INDEX = new TextEncoder().encode('<!doctype html><title>synthetic</title>');
+const PAGE_HEADERS = { 'x-page': 'yes' };
+const ATTRIBUTES = 'Path=/; Secure; HttpOnly';
+
+const problem = (status: number, code: string): Response =>
+  Response.json({ status, code, title: CREDENTIALS.password }, { status });
+
+interface Call {
+  readonly path: string;
+  readonly headers: Record<string, string>;
+  readonly init: RequestInit;
+  readonly body: unknown;
+}
+type Override = (call: Call, signedIn: boolean) => Response | undefined;
+
+/** A stand-in for staging behind Access: the same routes, cookies and refusals as the API. */
+function staging(override: Override = () => undefined) {
+  const calls: Call[] = [];
+  let live = false;
+  const answer = (call: Call): Response => {
+    const signedIn = live && call.headers['cookie'] === `__Host-session=${SESSION_TOKEN}`;
+    const replaced = override(call, signedIn);
+    if (replaced !== undefined) return replaced;
+    switch (call.path) {
+      case '/api/health':
+        return new Response('{}', {
+          headers: { ...API_HEADERS, 'content-security-policy': "default-src 'none'" },
+        });
+      case '/api/auth/login':
+        return new Response('{}', {
+          status: 202,
+          headers: [
+            ['set-cookie', 'CF_Authorization=from-access; Path=/'],
+            ['set-cookie', `__Host-mfa=${STEP_TOKEN}; ${ATTRIBUTES}; SameSite=Strict`],
+          ],
+        });
+      case '/api/auth/mfa/totp':
+        if (call.headers['cookie'] !== `__Host-mfa=${STEP_TOKEN}`) break;
+        live = true;
+        return new Response('{}', {
+          headers: { 'set-cookie': `__Host-session=${SESSION_TOKEN}; ${ATTRIBUTES}; SameSite=Lax` },
+        });
+      case '/api/auth/me':
+        if (signedIn) return new Response('{}');
+        break;
+      case '/api/admin/mfa/reset':
+        if (signedIn) return problem(404, 'not_found');
+        break;
+      case '/api/auth/logout':
+        live = false;
+        return new Response(null, { status: 204 });
+      default:
+        return new Response(INDEX, { headers: { ...PAGE_HEADERS, 'content-type': 'text/html' } });
+    }
+    return problem(401, 'unauthenticated');
+  };
+  const send = (async (url: string, init: RequestInit) => {
+    const call: Call = {
+      path: url.slice(ORIGIN.length),
+      headers: init.headers as Record<string, string>,
+      init,
+      body: init.body === undefined ? undefined : JSON.parse(String(init.body)),
+    };
+    expect(url.startsWith(`${ORIGIN}/`)).toBe(true);
+    calls.push(call);
+    return answer(call);
+  }) as typeof fetch;
+  const output: string[] = [];
+  const run = async (): Promise<string> => {
+    try {
+      await runStagingSuite({
+        origin: ORIGIN,
+        credentials: CREDENTIALS,
+        pageHeaders: PAGE_HEADERS,
+        indexSha256: sha256(INDEX),
+        report: (line) => void output.push(line),
+        fetch: send,
+        now: () => NOW,
+      });
+      return 'passed';
+    } catch (error) {
+      const message = (error as Error).message;
+      output.push(message, String((error as Error).stack), String((error as Error).cause));
+      return message;
+    } finally {
+      const secrets = [...Object.values(CREDENTIALS), STEP_TOKEN, SESSION_TOKEN];
+      for (const secret of [...secrets, totpAt(CREDENTIALS.totpSecret, NOW)]) {
+        expect(output.join('\n')).not.toContain(secret);
+      }
+    }
+  };
+  return { calls, output, run };
+}
+
+describe('totpAt', () => {
+  // RFC 6238 appendix B, SHA-1, the last six of its eight digits.
+  it.each([
+    [59, '287082'],
+    [1_111_111_109, '081804'],
+    [1_234_567_890, '005924'],
+    [20_000_000_000, '353130'],
+  ])('matches the RFC at %i s', (seconds, code) => {
+    expect(totpAt(CREDENTIALS.totpSecret, seconds * 1000)).toBe(code);
+  });
+});
+
+describe('readCredentials', () => {
+  const env = {
+    SMOKE_ACCESS_ID: CREDENTIALS.accessId,
+    SMOKE_ACCESS_SECRET: CREDENTIALS.accessSecret,
+    SMOKE_LOGIN_CODE: CREDENTIALS.loginCode,
+    SMOKE_PASSWORD: CREDENTIALS.password,
+    SMOKE_TOTP_SECRET: CREDENTIALS.totpSecret,
+  };
+  it('reads the five values', () => {
+    expect(readCredentials(env)).toEqual(CREDENTIALS);
+  });
+  it.each(Object.keys(env))('names only the variable when %s is missing or malformed', (name) => {
+    expect(() => readCredentials({ ...env, [name]: undefined })).toThrow(
+      `${name} is missing or has the wrong shape`,
+    );
+    expect(() => readCredentials({ ...env, [name]: 'bad\nvalue' })).toThrow(
+      new RegExp(`^${name} is missing or has the wrong shape$`),
+    );
+  });
+});
+
+describe('runStagingSuite', () => {
+  it('passes, sends the token only to the origin, and signs out', async () => {
+    const { calls, output, run } = staging();
+    expect(await run()).toBe('passed');
+    expect(output).toHaveLength(7);
+    for (const { init, headers } of calls) {
+      expect(init.redirect).toBe('manual');
+      expect(headers['cf-access-client-id']).toBe(CREDENTIALS.accessId);
+      expect(headers['cookie'] ?? '').not.toContain('CF_Authorization');
+    }
+    const resets = calls.filter((call) => call.path === '/api/admin/mfa/reset');
+    expect(resets.map((call) => call.headers['cookie'])).toEqual([
+      undefined,
+      `__Host-session=${SESSION_TOKEN}`,
+    ]);
+    for (const { body } of resets) expect(body).toEqual({ personId: SYNTHETIC_MEMBER_ID });
+    expect(calls.at(-2)?.path).toBe('/api/auth/logout');
+  });
+
+  it('sends only requests the API contract describes', async () => {
+    interface Contract {
+      paths: Record<string, Record<string, Operation> | undefined>;
+      components: { schemas: Record<string, { required?: string[] } | undefined> };
+    }
+    interface Operation {
+      requestBody?: { content: Record<string, { schema: { $ref: string } }> };
+    }
+    const contract = JSON.parse(readFileSync('apps/api/openapi.json', 'utf8')) as Contract;
+    const { calls, run } = staging();
+    expect(await run()).toBe('passed');
+    const api = calls.filter((call) => call.path.startsWith('/api/'));
+    expect(api.length).toBeGreaterThan(0);
+    for (const { path, init, body } of api) {
+      const operation = contract.paths[path]?.[(init.method ?? 'GET').toLowerCase()];
+      expect(operation, path).toBeDefined();
+      const reference = operation?.requestBody?.content['application/json']?.schema.$ref;
+      const schema = contract.components.schemas[reference?.split('/').at(-1) ?? ''];
+      expect(Object.keys((body ?? {}) as object).sort(), path).toEqual(
+        [...(schema?.required ?? [])].sort(),
+      );
+    }
+  });
+
+  const on =
+    (path: string, response: () => Response): Override =>
+    (call) =>
+      call.path === path ? response() : undefined;
+
+  it.each<[string, Override, string]>([
+    [
+      'Access refuses the token',
+      on('/api/health', () => new Response(null, { status: 302 })),
+      'health: redirected; Cloudflare Access refused the service token',
+    ],
+    [
+      'an API header is missing',
+      on('/api/health', () => new Response('{}')),
+      '/api/health: header strict-transport-security is missing or differs',
+    ],
+    [
+      'the page was changed at the edge',
+      on('/', () => new Response('other', { headers: PAGE_HEADERS })),
+      'index.html differs from the build',
+    ],
+    [
+      'the fallback has no security headers',
+      on('/smoke/unknown/route', () => new Response(INDEX)),
+      'header x-page is missing or differs',
+    ],
+    [
+      'a missing asset answers 404',
+      on('/assets/missing-0000.js', () => new Response(null, { status: 404 })),
+      'missing asset: answered 404 no code, not 200',
+    ],
+    [
+      'the reset does not need a session',
+      on('/api/admin/mfa/reset', () => problem(404, 'not_found')),
+      'reset without a session: answered 404 not_found, not 401 unauthenticated',
+    ],
+    [
+      'the password is refused',
+      on('/api/auth/login', () => problem(401, 'invalid_credentials')),
+      'sign-in: answered 401 invalid_credentials, not 202',
+    ],
+    [
+      'the session cookie is weaker',
+      on(
+        '/api/auth/mfa/totp',
+        () =>
+          new Response('{}', {
+            headers: { 'set-cookie': `__Host-session=${SESSION_TOKEN}; Path=/; Secure` },
+          }),
+      ),
+      'second factor: __Host-session has the wrong attributes',
+    ],
+    [
+      'the session survives sign-out',
+      on('/api/auth/me', () => new Response('{}')),
+      'session after sign-out: answered 200, not 401 unauthenticated',
+    ],
+  ])('fails when %s', async (_case, override, message) => {
+    expect(await staging(override).run()).toContain(message);
+  });
+
+  it('reports a 500 from the guarded batch, and still signs out', async () => {
+    const { calls, run } = staging((call, signedIn) =>
+      signedIn && call.path === '/api/admin/mfa/reset' ? problem(500, 'internal_error') : undefined,
+    );
+    expect(await run()).toBe(
+      'reset of a member with no role: answered 500 internal_error, not 404 not_found',
+    );
+    expect(calls.at(-1)?.path).toBe('/api/auth/logout');
+  });
+
+  it('signs out a session whose cookie has the wrong attributes', async () => {
+    const { calls, run } = staging((call) =>
+      call.path === '/api/auth/mfa/totp'
+        ? new Response('{}', {
+            headers: { 'set-cookie': `__Host-session=${SESSION_TOKEN}; Path=/; Secure` },
+          })
+        : undefined,
+    );
+    expect(await run()).toBe('second factor: __Host-session has the wrong attributes');
+    expect(calls.at(-1)?.path).toBe('/api/auth/logout');
+    expect(calls.at(-1)?.headers['cookie']).toContain(SESSION_TOKEN);
+  });
+
+  it('never shows an unexpected problem code', async () => {
+    const { run } = staging(on('/api/auth/login', () => problem(400, `x ${CREDENTIALS.password}`)));
+    expect(await run()).toBe('sign-in: answered 400 no code, not 202');
+  });
+});

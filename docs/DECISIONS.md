@@ -1349,7 +1349,16 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 - It runs again straight after the deploy, even if the deploy step failed, because a failed step may still have put a version live. `deploy.md` gives the immediate action.
 - **Residual:** the check runs only with a deploy or a staging data run, so Access switched off in between goes unseen until the next one. It proves that Access answers on two paths, not who the policy lets in.
 
-**Revert:** for part 2, set `workers_dev` to false and restore the placeholder origin. For part 1, remove `--remote` and `remote-d1.ts`; the local path stands alone. The data migrations are forward-only; a later migration can empty the table.
+**The staging smoke job (T2, part 3; completes D-104 answer 4 and D-095's remote proof).** `staging-smoke` runs after each staging deploy, in an environment that allows `main` only and holds no Cloudflare or Worker secret.
+
+- **Plain requests, not a browser** (the plan had a Playwright suite in `apps/web/e2e-staging/`). A browser suite would run the whole npm dependency tree next to the smoke credentials. This one is in `scripts/deploy`, uses Node alone and installs nothing. The cost: the browser's own behaviour is proven only by `pnpm e2e` against the same build, and by the maintainer's phone tests.
+- **Redirects are never followed,** so the service token goes only to staging's own origin. Output is fixed names, statuses and problem codes.
+- **The whole job is fixed** in `workflow-policy.ts`: any difference fails `pnpm check`.
+- **The cost of a failure:** `ci` on `main` is red, so that commit cannot go to production.
+- **The admin it signs in as** is synthetic, and exists on staging only.
+- **Residual:** the suite proves which page is live, not which API version. The public health route shows no version, by design.
+
+**Revert:** for part 3, remove the job and `staging-suite.ts`. For part 2, set `workers_dev` to false, restore the placeholder origin and revert part 3 with it. For part 1, remove `--remote` and `remote-d1.ts`; the local path stands alone. The data migrations are forward-only; a later migration can empty the table.
 
 ## D-111: Bindings are checked on first use (T3, applies D-058's fallback; approved by the maintainer on 2026-12-22)
 

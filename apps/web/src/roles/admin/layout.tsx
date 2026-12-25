@@ -3,6 +3,7 @@ import { type Destination, RoleShell } from '../../features/shell/role-shell.tsx
 import type { RoleLayoutProps } from '../../features/shell/types.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { useAdmins, useNotices } from './admin-data.ts';
+import { Backups } from './backups.tsx';
 import { NoticesPanel } from './notices.tsx';
 import { SecuritySettings } from './security-settings.tsx';
 
@@ -61,13 +62,16 @@ export default function AdminLayout(props: RoleLayoutProps) {
       }}
       pages={{
         '/settings': (
-          <SecuritySettings
-            api={api}
-            admins={admins}
-            reloadAdmins={reloadAdmins}
-            ensureAdmins={ensureAdmins}
-            onChunkFailure={onChunkFailure}
-          />
+          <>
+            <SecuritySettings
+              api={api}
+              admins={admins}
+              reloadAdmins={reloadAdmins}
+              ensureAdmins={ensureAdmins}
+              onChunkFailure={onChunkFailure}
+            />
+            <Backups api={api} onChunkFailure={onChunkFailure} />
+          </>
         ),
       }}
     />

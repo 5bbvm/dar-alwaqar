@@ -118,6 +118,7 @@ describe('the query plans (T0.7b)', () => {
       return fx.db.first(statement, row);
     },
     run: (statement) => fx.db.run(statement),
+    snapshot: (statements) => fx.db.snapshot(statements),
     commit: (statements) => fx.db.commit(statements),
   });
 

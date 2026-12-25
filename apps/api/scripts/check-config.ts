@@ -6,6 +6,8 @@ import {
   crossEnvironmentProblems,
   type DeployedEnvironment,
   d1Check,
+  jobsWorkerProblems,
+  jobsWorkerSurfaceProblems,
   productionExposureProblems,
   r2Check,
   stagingExposureProblems,
@@ -24,11 +26,13 @@ const report = (label: string, problems: readonly string[]): void => {
 };
 
 const resolved = new Map<string, DeployedEnvironment>();
+const read = (path: string, env: (typeof ENVIRONMENTS)[number]) =>
+  unstable_readConfig(env === undefined ? { config: path } : { config: path, env }, {
+    hideWarnings: true,
+  });
+const jobsNames = new Set<string>();
 for (const env of ENVIRONMENTS) {
-  const config = unstable_readConfig(
-    env === undefined ? { config: 'wrangler.jsonc' } : { config: 'wrangler.jsonc', env },
-    { hideWarnings: true },
-  );
+  const config = read('wrangler.jsonc', env);
   const label = env ?? 'top level';
   resolved.set(label, config);
   report(label, [
@@ -39,6 +43,16 @@ for (const env of ENVIRONMENTS) {
     ...(env === 'production' ? productionExposureProblems(config) : []),
     ...(env === 'staging' ? stagingExposureProblems(config) : []),
   ]);
+  const jobs = read('wrangler.jobs.jsonc', env);
+  const name = jobs.name ?? '';
+  report(`jobs, ${label}`, [
+    ...jobsWorkerProblems(jobs, config, env),
+    ...jobsWorkerSurfaceProblems(jobs as unknown as Record<string, unknown>),
+    ...(name === '' || name === config.name || jobsNames.has(name)
+      ? ['name must be its own in every environment (D-093)']
+      : []),
+  ]);
+  jobsNames.add(name);
 }
 const pick = (label: string): DeployedEnvironment => {
   const config = resolved.get(label);

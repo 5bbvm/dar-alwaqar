@@ -3,9 +3,13 @@ import { fromBase64, toHex } from './encoding.ts';
 
 const encoder = new TextEncoder();
 
-export async function sha256Hex(text: string): Promise<string> {
-  return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text))));
+export async function sha256HexOf(bytes: Uint8Array): Promise<string> {
+  // The cast only narrows the buffer's type: no caller passes a shared buffer.
+  const digest = await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>);
+  return toHex(new Uint8Array(digest));
 }
+
+export const sha256Hex = (text: string): Promise<string> => sha256HexOf(encoder.encode(text));
 
 /**
  * The breached-password list key: the first 16 hex characters of the SHA-256 of the lower-cased,

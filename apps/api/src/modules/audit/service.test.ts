@@ -56,6 +56,7 @@ describe('the action registry', () => {
       'account.created',
       'account.failure_pattern',
       'account.password_changed',
+      'backup.downloaded',
       'mfa.break_glass',
       'mfa.enrolled',
       'mfa.failure_pattern',

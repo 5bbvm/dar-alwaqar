@@ -56,6 +56,7 @@ describe('the token jobs keep every gate, in order (a golden list)', () => {
     'Judge the breached-password list',
     'Write the Worker secrets file',
     'Deploy the artifact',
+    'Deploy the jobs Worker',
     'Remove the secrets file',
     ...DETECTIVE,
   ];

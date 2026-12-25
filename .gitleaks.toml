@@ -30,6 +30,8 @@ description = "Generated or third-party content that is never committed or is no
 paths = [
   '''(?:^|[\\/])node_modules[\\/]''',
   '''(?:^|[\\/])dist[\\/]''',
+  # Wrangler's temporary bundles, git-ignored like dist (D-108). The rest of .wrangler is scanned.
+  '''(?:^|[\\/])\.wrangler[\\/]tmp[\\/]''',
   '''(?:^|[\\/])coverage[\\/]''',
   '''(?:^|[\\/])\.tsbuild[\\/]''',
   '''(?:^|[\\/])\.git[\\/]''',

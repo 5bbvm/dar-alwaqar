@@ -9,12 +9,16 @@ process.env['AUTH_THROTTLE_KEY'] ??= randomBytes(32).toString('base64');
 process.env['MFA_TOTP_KEYS'] ??= `t1:${randomBytes(32).toString('base64')}`;
 process.env['MFA_RECOVERY_KEYS'] ??= `r1:${randomBytes(32).toString('base64')}`;
 
+// A public age key whose private half was never kept: the jobs Worker needs one to write a backup.
+const TEST_RECIPIENT = 'age1qzq4hla2x5z9n2j93glhc5e0wzuwtzwzpesd0lu3zu3qycvtws9qy6rgwu';
+
 // Coverage thresholds (D-048), measured with Istanbul (D-057). The web app uses the same values
 // (D-100); its entry and service-worker shims are covered by the end-to-end tests instead.
 const backendThresholds = { lines: 90, functions: 90, statements: 90, branches: 85 };
 const webThresholds = backendThresholds;
 
 const apiWrangler = fileURLToPath(new URL('./apps/api/wrangler.jsonc', import.meta.url));
+const jobsWrangler = fileURLToPath(new URL('./apps/api/wrangler.jobs.jsonc', import.meta.url));
 // Applied to each test file's isolated D1 by the setup file (D-072), without the breached-password
 // data (`isBlocklistData` in apps/api/scripts/lib/migrations.ts): no test needs it, and it would add tens of thousands of rows to every file's database.
 const apiMigrations = (
@@ -41,11 +45,27 @@ export default defineConfig({
         test: {
           name: 'api',
           include: ['apps/api/src/**/*.test.ts'],
-          exclude: ['apps/api/src/**/*.node.test.ts'],
+          exclude: ['apps/api/src/**/*.node.test.ts', 'apps/api/src/jobs.test.ts'],
           setupFiles: ['apps/api/src/testing/apply-migrations.setup.ts'],
           // Random order on every run proves the tests do not depend on each other; a failure
           // prints its seed for replay with --sequence.seed.
           sequence: { shuffle: true },
+        },
+      },
+      {
+        // The jobs Worker's entry with its own configuration (D-108).
+        plugins: [
+          cloudflareTest({
+            wrangler: { configPath: jobsWrangler },
+            miniflare: {
+              bindings: { TEST_MIGRATIONS: apiMigrations, BACKUP_RECIPIENT: TEST_RECIPIENT },
+            },
+          }),
+        ],
+        test: {
+          name: 'jobs',
+          include: ['apps/api/src/jobs.test.ts'],
+          setupFiles: ['apps/api/src/testing/apply-migrations.setup.ts'],
         },
       },
       {
@@ -109,8 +129,9 @@ export default defineConfig({
         'apps/web/src/main.tsx',
         // The service worker's listener shim; its decisions are in sw/routing.ts, which is covered.
         'apps/web/src/sw/sw.ts',
-        // The Worker entry is a shim covered by the startup test, which runs it in workerd.
+        // The Workers' entries are shims covered by their own tests, which run them in workerd.
         'apps/api/src/index.ts',
+        'apps/api/src/jobs.ts',
         // Generated (D-059).
         'packages/api-client/src/schema.gen.ts',
         // Vitest setup files run before every test file; they hold no logic of their own.

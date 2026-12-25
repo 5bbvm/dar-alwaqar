@@ -12,7 +12,7 @@ import {
 const api: Project = {
   dir: 'apps/api',
   name: '@dar-alwaqar/api',
-  dependencies: new Set(['hono', '@dar-alwaqar/shared', 'wrangler']),
+  dependencies: new Set(['hono', '@dar-alwaqar/shared', 'wrangler', 'age-encryption']),
   exports: new Set(),
   structure: 'api',
 };
@@ -632,4 +632,61 @@ describe('helpers', () => {
     ]);
     expect(moduleCycles(edges)).toEqual(['a → b → c → a', 'a → b → a']);
   });
+});
+
+describe('the jobs Worker (D-108)', () => {
+  const JOBS = {
+    'apps/api/src/jobs.ts':
+      "import { env } from 'cloudflare:workers';\nimport { j } from './modules/alpha/jobs.ts';\nimport { age } from './platform/crypto/age.ts';",
+    'apps/api/src/modules/alpha/jobs.ts': "import { s } from './service.ts';",
+    'apps/api/src/platform/crypto/age.ts': '',
+  };
+
+  it('accepts its entry and a module entry of its own', () => {
+    expect(check(JOBS)).toEqual([]);
+  });
+
+  it.each([
+    [
+      'the app',
+      'apps/api/src/jobs.ts',
+      "import { createApp } from './app.ts';",
+      'entry-jobs → entry-app',
+    ],
+    [
+      "a module's API entry",
+      'apps/api/src/jobs.ts',
+      "import { a } from './modules/alpha/index.ts';",
+      'entry-jobs → alpha/index',
+    ],
+    [
+      'the routes from the module entry',
+      'apps/api/src/modules/alpha/jobs.ts',
+      "import { r } from './routes.ts';",
+      'alpha/jobs → alpha/routes',
+    ],
+    [
+      'the encryption from the API',
+      'apps/api/src/index.ts',
+      "import { age } from './platform/crypto/age.ts';",
+      'only jobs.ts may import platform/crypto/age.ts',
+    ],
+    [
+      'the library anywhere else',
+      'apps/api/src/modules/alpha/service.ts',
+      "import { Encrypter } from 'age-encryption';",
+      'only platform/crypto/age.ts may import age-encryption',
+    ],
+  ])('refuses %s', (_, file, source, rule) => {
+    expect(check({ ...JOBS, [file]: source }).join('\n')).toContain(rule);
+  });
+});
+
+it("lets only the jobs entry's own test import it (D-108)", () => {
+  const entry = { 'apps/api/src/jobs.ts': '' };
+  const source = "import worker from './jobs.ts';";
+  expect(check({ ...entry, 'apps/api/src/jobs.test.ts': source })).toEqual([]);
+  expect(check({ ...entry, 'apps/api/src/other.test.ts': source }).join('\n')).toContain(
+    'test → entry-jobs',
+  );
 });

@@ -10,11 +10,15 @@ const RULES: readonly { readonly pattern: RegExp; readonly rule: string }[] = [
   { pattern: /(?:^|\/)\.wrangler\//, rule: 'a .wrangler/ folder' },
   { pattern: /(?:^|\/)\.pnpmfile\.c?js$/, rule: 'a pnpmfile' },
   { pattern: /(?:^|\/)\.npmrc$/, rule: 'an .npmrc' },
-  { pattern: /(?:^|\/)wrangler\.(?:jsonc?|toml)$/, rule: 'a wrangler configuration' },
+  { pattern: /(?:^|\/)wrangler(?:\.[^/]+)?\.(?:jsonc?|toml)$/, rule: 'a wrangler configuration' },
 ];
 
-/** The one example file that documents the local overrides (README, D-058). */
-const ALLOWED = new Set(['apps/api/.dev.vars.example', 'apps/api/wrangler.jsonc']);
+/** The example of the local overrides (README, D-058) and the two Workers' configurations (D-108). */
+const ALLOWED = new Set([
+  'apps/api/.dev.vars.example',
+  'apps/api/wrangler.jsonc',
+  'apps/api/wrangler.jobs.jsonc',
+]);
 
 export interface TrackedConfigFinding {
   readonly file: string;

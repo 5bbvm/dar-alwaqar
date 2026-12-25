@@ -88,3 +88,11 @@ export function credentialSecrets(credentials: string): string[] {
   const parsed = JSON.parse(credentials) as Record<string, { password: string }>;
   return Object.values(parsed).map(({ password }) => password);
 }
+
+/** The jobs Worker's own port, used only while it writes the run's one backup (D-108). */
+export const E2E_JOBS_PORT = E2E_PORT + 1;
+/** Its nightly schedule, started by hand through wrangler dev's local-only address. */
+export const E2E_EXPORT_TRIGGER = `http://127.0.0.1:${E2E_JOBS_PORT}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent('0 0 * * *')}`;
+/** A public key whose private half was never kept: the tests only check that the file arrives whole. */
+export const E2E_BACKUP_RECIPIENT =
+  'age1qzq4hla2x5z9n2j93glhc5e0wzuwtzwzpesd0lu3zu3qycvtws9qy6rgwu';

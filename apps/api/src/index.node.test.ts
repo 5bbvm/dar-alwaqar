@@ -29,6 +29,7 @@ const LIMITER = {
 };
 
 const LEDGER = { binding: 'ERASURE_LEDGER', bucket_name: 'startup-ledger' };
+const BACKUPS = { binding: 'BACKUPS', bucket_name: 'startup-backups' };
 
 /** Valid vars and keys generated for this run (as a var: the test config has no secrets store). */
 const validVars = (): Record<string, string> => ({
@@ -54,7 +55,7 @@ function writeConfig(
     vars,
     ...(bindings.db === false ? {} : { d1_databases: [LOCAL_DB] }),
     ...(bindings.limiter === false ? {} : { ratelimits: [LIMITER] }),
-    ...(bindings.ledger === false ? {} : { r2_buckets: [LEDGER] }),
+    ...(bindings.ledger === false ? {} : { r2_buckets: [LEDGER, BACKUPS] }),
   };
   writeFileSync(path, JSON.stringify(config));
   return path;
@@ -210,6 +211,8 @@ describe('Worker startup (D-058)', () => {
     await expectUnavailable(worker);
 
     await vi.waitFor(() => expect(output.join(NL)).toContain('"path":"ERASURE_LEDGER"'), LOG_WAIT);
+    // Both buckets are left out, and each must be named: neither check may be dropped.
+    expect(output.join(NL)).toContain('"path":"BACKUPS"');
     expect(output.join(NL)).toContain('"code":"binding_missing"');
   });
 

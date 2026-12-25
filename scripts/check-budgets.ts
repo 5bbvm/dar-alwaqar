@@ -34,6 +34,7 @@ interface BudgetsConfig {
     modules: string;
   };
   api: { distDir: string; bundleGzipMaxBytes: number };
+  jobs: { distDir: string; bundleGzipMaxBytes: number };
 }
 
 const config = JSON.parse(readFileSync('budgets.json', 'utf8')) as BudgetsConfig;
@@ -42,6 +43,7 @@ const missing = [
   config.web.modules,
   config.web.serviceWorker,
   config.api.distDir,
+  config.jobs.distDir,
 ].filter((path) => !existsSync(path));
 if (missing.length > 0) {
   process.stderr.write(
@@ -97,14 +99,16 @@ for (const { package: name } of config.web.placements) {
     process.stdout.write(`OK   placement ${name}\n`);
   }
 }
-results.push(
-  evaluateWorkerBundle(
-    'api worker bundle',
-    readdirSync(config.api.distDir),
-    config.api.bundleGzipMaxBytes,
-    (file) => readFileSync(join(config.api.distDir, file)),
-  ),
-);
+for (const [label, worker] of [
+  ['api worker bundle', config.api],
+  ['jobs worker bundle', config.jobs],
+] as const) {
+  results.push(
+    evaluateWorkerBundle(label, readdirSync(worker.distDir), worker.bundleGzipMaxBytes, (file) =>
+      readFileSync(join(worker.distDir, file)),
+    ),
+  );
+}
 
 for (const result of results) process.stdout.write(`${formatResult(result)}\n`);
 process.exitCode =

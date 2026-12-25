@@ -10,5 +10,6 @@ export const UNAVAILABLE_DATABASE: Database = {
   all: async () => unavailable(),
   first: async () => unavailable(),
   run: async () => unavailable(),
+  snapshot: async () => unavailable(),
   commit: async () => unavailable(),
 };

@@ -8,7 +8,14 @@ import { strings } from '../../platform/i18n/strings.ts';
 import { Button } from '../../ui/button.tsx';
 import { EmptyState } from '../../ui/empty-state.tsx';
 import { Icon, type IconGlyph } from '../../ui/icon.tsx';
-import { LifeBuoy, RotateCcw, ShieldAlert, ShieldCheck, Smartphone } from '../../ui/icons.ts';
+import {
+  Download,
+  LifeBuoy,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+  Smartphone,
+} from '../../ui/icons.ts';
 import { InlineAlert } from '../../ui/inline-alert.tsx';
 import { RequestReference } from '../../ui/request-reference.tsx';
 import { Skeleton } from '../../ui/skeleton.tsx';
@@ -32,6 +39,7 @@ const ICONS: Record<SecurityNotice['action'], IconGlyph> = {
   'mfa.recovery_used': LifeBuoy,
   'mfa.reset_by_peer': RotateCcw,
   'mfa.break_glass': RotateCcw,
+  'backup.downloaded': Download,
 };
 
 /** The title and the detail line of a notice, from its action and details (design 4.6). */

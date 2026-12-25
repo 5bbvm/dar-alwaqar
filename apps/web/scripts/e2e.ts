@@ -23,6 +23,9 @@ import {
   CREDENTIALS_FILE,
   credentialSecrets,
   devEnv,
+  E2E_BACKUP_RECIPIENT,
+  E2E_EXPORT_TRIGGER,
+  E2E_JOBS_PORT,
   E2E_PORT,
   E2E_PROBE,
   leakedSecrets,
@@ -38,9 +41,9 @@ const web = fileURLToPath(new URL('..', import.meta.url));
 const api = join(web, '..', 'api');
 const READY_TIMEOUT_MS = 60_000;
 
-const portInUse = (): Promise<boolean> =>
+const portInUse = (port: number): Promise<boolean> =>
   new Promise((resolve) => {
-    const socket = createConnection({ host: '127.0.0.1', port: E2E_PORT });
+    const socket = createConnection({ host: '127.0.0.1', port });
     socket.once('connect', () => {
       socket.destroy();
       resolve(true);
@@ -48,12 +51,12 @@ const portInUse = (): Promise<boolean> =>
     socket.once('error', () => resolve(false));
   });
 
-async function waitUntilReady(server: ChildProcess): Promise<void> {
+async function waitUntilReady(server: ChildProcess, probe: string): Promise<void> {
   const deadline = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
     if (server.exitCode !== null) throw new Error('the server stopped while starting');
     try {
-      if ((await fetch(E2E_PROBE, { signal: AbortSignal.timeout(2_000) })).ok) return;
+      if ((await fetch(probe, { signal: AbortSignal.timeout(10_000) })).ok) return;
     } catch {
       // not listening yet
     }
@@ -73,13 +76,22 @@ function stop(server: ChildProcess): void {
   }
 }
 
+/** Stops the server and waits for its end, so the next one opens the same local state alone. */
+async function stopped(server: ChildProcess): Promise<void> {
+  const exited = new Promise<void>((resolve) => server.once('exit', () => resolve()));
+  stop(server);
+  if (server.exitCode === null) await exited;
+}
+
 if (!existsSync(join(web, 'dist', 'index.html'))) {
   process.stderr.write('e2e: apps/web/dist not found. Run `pnpm build` first.\n');
   process.exit(1);
 }
-if (await portInUse()) {
-  process.stderr.write(`e2e: port ${E2E_PORT} is in use; stop the other server first.\n`);
-  process.exit(1);
+for (const port of [E2E_PORT, E2E_JOBS_PORT]) {
+  if (await portInUse(port)) {
+    process.stderr.write(`e2e: port ${port} is in use; stop the other server first.\n`);
+    process.exit(1);
+  }
 }
 
 // The folder holds the synthetic credentials and the run's throttle key. On Windows the file modes
@@ -151,32 +163,46 @@ try {
   // The server's output, both streams, goes to the run's folder: the tests read it to know when
   // wrangler dev has finished restarting after a built file changed (e2e/support/server.ts), and
   // it is checked for secrets before anything of it is printed.
-  const log = openSync(join(folder, SERVER_LOG_FILE), 'a', 0o600);
-  server = spawn(
-    process.execPath,
-    [
-      wrangler,
-      'dev',
-      '--persist-to',
-      state,
-      '--env-file',
-      env,
-      '--port',
-      String(E2E_PORT),
-      '--ip',
-      '127.0.0.1',
-      '--show-interactive-dev-session=false',
-    ],
-    {
-      cwd: api,
-      // Its own process group on Linux, so stopping it stops workerd too.
-      detached: process.platform !== 'win32',
-      stdio: ['ignore', log, log],
-      env: { ...localEnv(process.env), WRANGLER_SEND_METRICS: 'false' },
-    },
-  );
-  closeSync(log);
-  await waitUntilReady(server);
+  const dev = (port: number, args: readonly string[]): ChildProcess => {
+    const log = openSync(join(folder, SERVER_LOG_FILE), 'a', 0o600);
+    const child = spawn(
+      process.execPath,
+      [
+        wrangler,
+        'dev',
+        '--persist-to',
+        state,
+        '--port',
+        String(port),
+        '--ip',
+        '127.0.0.1',
+        '--show-interactive-dev-session=false',
+        ...args,
+      ],
+      {
+        cwd: api,
+        // Its own process group on Linux, so stopping it stops workerd too.
+        detached: process.platform !== 'win32',
+        stdio: ['ignore', log, log],
+        env: { ...localEnv(process.env), WRANGLER_SEND_METRICS: 'false' },
+      },
+    );
+    closeSync(log);
+    return child;
+  };
+
+  // The real jobs Worker writes the one backup the tests download, then stops (D-108).
+  server = dev(E2E_JOBS_PORT, [
+    '-c',
+    'wrangler.jobs.jsonc',
+    '--var',
+    `BACKUP_RECIPIENT:${E2E_BACKUP_RECIPIENT}`,
+  ]);
+  await waitUntilReady(server, E2E_EXPORT_TRIGGER);
+  await stopped(server);
+
+  server = dev(E2E_PORT, ['--env-file', env]);
+  await waitUntilReady(server, E2E_PROBE);
 
   const playwright = join(
     dirname(createRequire(join(web, 'package.json')).resolve('@playwright/test/package.json')),

@@ -4,6 +4,7 @@
 // matrix tests.
 import { accountsAccessCases } from '../modules/accounts/access.cases.ts';
 import { auditAccessCases } from '../modules/audit/access.cases.ts';
+import { backupAccessCases } from '../modules/backup/access.cases.ts';
 import { healthAccessCases } from '../modules/health/access.cases.ts';
 import { mfaAccessCases } from '../modules/mfa/access.cases.ts';
 import type { RouteAccessCases } from './access-matrix.ts';
@@ -38,6 +39,7 @@ export const PRODUCTION_ACCESS_CASES: readonly RouteAccessCases[] = [
   ...accountsAccessCases,
   ...mfaAccessCases,
   ...auditAccessCases,
+  ...backupAccessCases,
 ];
 
 export const ALL_ACCESS_CASES: readonly RouteAccessCases[] = [

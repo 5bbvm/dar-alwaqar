@@ -72,10 +72,12 @@ Every step follows this structure (D-062). Placement and dependency rules are en
 ```
 apps/api/src/
   index.ts              Worker entry: validates config at global scope (D-058), bindings on first use (D-111), and exports the request and cron handlers
+  jobs.ts               the jobs Worker's entry: the nightly backup, configured by wrangler.jobs.jsonc; config at global scope, bindings on first use (D-108, D-111)
   app.ts                composition root: platform middleware and the module registry
   platform/             cross-cutting infrastructure, no business rules (config, crypto, db, erasure, http, jobs, observability, ratelimit, storage)
   modules/<domain>/
     index.ts            the module's only public entry point
+    jobs.ts             its entry point for the jobs Worker, imported only by src/jobs.ts (D-108)
     routes.ts           HTTP layer: thin handlers, declared with defineRoute (contract and access)
     service.ts          business rules (a folder service/ when it grows)
     access.cases.ts     the module's access-matrix cases, as data (D-086)
@@ -160,7 +162,7 @@ The target is OWASP ASVS Level 2. For every ticket, the plan must state how each
     - **Time Travel unavailable:** 24 hours, from the nightly export.
     - **Cloudflare account lost or compromised:** up to 7 days, from the weekly off-platform copy.
     - D1 Time Travel gives 30 days of point-in-time recovery inside the account. It restores in place, so drills run on staging only.
-    - Each night, a Worker cron exports a consistent snapshot, taken as one read-only batch and tagged with the schema version. It is encrypted to a key held off Cloudflare and stored in a locked, bucket-scoped R2 bucket.
+    - Each night, a second Worker, bound to the database and the backups bucket only (D-108), exports a consistent snapshot, taken as one read-only batch and tagged with the schema version. It is encrypted to a key held off Cloudflare and stored in a locked, bucket-scoped R2 bucket.
     - Each week, an admin downloads the latest encrypted export outside Cloudflare, through an admin-only streaming endpoint with re-authentication. That copy survives loss of the account.
     - The private key has two holders: the maintainer (in their password manager) and the center director (a sealed offline copy). See D-041 and `docs/operations/backup-keys.md`.
     - Every copy is covered by the retention procedure (D-020). The restore procedure, including the importer, has been tested.

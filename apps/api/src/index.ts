@@ -17,7 +17,7 @@ import type { ApiApp, AppDeps } from './platform/http/types.ts';
 import { type CronEvent, createJobRunner } from './platform/jobs/runner.ts';
 import { createLogger } from './platform/observability/logger.ts';
 import { requireRateLimiter } from './platform/ratelimit/binding.ts';
-import { requireObjectStore } from './platform/storage/binding.ts';
+import { requireObjectReader, requireObjectStore } from './platform/storage/binding.ts';
 import type { ObjectStore } from './platform/storage/object-store.ts';
 
 const logger = createLogger({ minLevel: 'info' });
@@ -54,11 +54,17 @@ function bindingsFor(env: unknown): Bound | ConfigError {
   const db = attempt(issues, () => createDatabase(requireD1(env, 'DB')));
   const loginIpLimiter = attempt(issues, () => requireRateLimiter(env, 'LOGIN_IP_LIMITER'));
   const ledger = attempt(issues, () => requireObjectStore(env, 'ERASURE_LEDGER'));
-  if (db === undefined || loginIpLimiter === undefined || ledger === undefined) {
+  const backups = attempt(issues, () => requireObjectReader(env, 'BACKUPS'));
+  if (
+    db === undefined ||
+    loginIpLimiter === undefined ||
+    ledger === undefined ||
+    backups === undefined
+  ) {
     logger.error({ event: 'config_invalid', issues });
     bound = new ConfigError(issues);
   } else {
-    bound = { deps: { config, db, passwordHasher, loginIpLimiter }, ledger };
+    bound = { deps: { config, db, passwordHasher, loginIpLimiter, backups }, ledger };
   }
   return bound;
 }
@@ -87,7 +93,7 @@ export default {
   fetch(request, env, ctx) {
     return appFor(env).fetch(request, env, ctx);
   },
-  scheduled(event, env) {
-    return jobsFor(env)(event);
+  async scheduled(event, env) {
+    await jobsFor(env)(event);
   },
 } satisfies ExportedHandler<Env>;

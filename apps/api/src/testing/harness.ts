@@ -203,6 +203,10 @@ export function recordingDatabase(db: Database): {
         note(statement.text);
         return db.run(statement);
       },
+      snapshot: (statements) => {
+        for (const statement of statements) note(statement.text);
+        return db.snapshot(statements);
+      },
       // Recorded once committed: a batch is atomic, so one that aborts (a guard) wrote nothing.
       commit: async (statements) => {
         const changes = await db.commit(statements);

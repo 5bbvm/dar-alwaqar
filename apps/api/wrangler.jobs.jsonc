@@ -1,0 +1,101 @@
+// The jobs Worker (T0.8c, D-108): the nightly backup, apart from the API because the encryption library
+// does not fit the API's bundle (D-104 answer 11). It has no request handler, no address, no secret and
+// no assets, and is bound to the database and the backups bucket only. `pnpm contract` checks this file
+// against wrangler.jsonc. Merged under D-112.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "dar-alwaqar-jobs",
+  "main": "src/jobs.ts",
+  // The same date as the API's, updated together with it.
+  "compatibility_date": "2026-11-27",
+  "send_metrics": false,
+  "minify": true,
+  // Local only, never deployed (D-093).
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [],
+  // The ceiling of D-077, to be measured on staging (D-108).
+  "limits": { "cpu_ms": 300 },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "invocation_logs": false }
+  },
+  // SERVICE_MODE must be the API's: an export while the service is closed would copy erased people.
+  // BACKUP_RECIPIENT is the age public key the backups are encrypted to (D-041), or "unset" until the
+  // account holder makes the pair; the job then fails every night, and production cannot be deployed.
+  "vars": { "ENVIRONMENT": "development", "SERVICE_MODE": "open", "BACKUP_RECIPIENT": "unset" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dar-alwaqar-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // A 35-day lock and deletion at 40 days are set on the bucket itself (D-104 answer 9).
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "dar-alwaqar-local-backups" }],
+  "triggers": { "crons": ["0 0 * * *"] },
+  "env": {
+    "staging": {
+      "name": "dar-alwaqar-jobs-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [],
+      "limits": { "cpu_ms": 300 },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+        "logs": { "invocation_logs": false }
+      },
+      "vars": { "ENVIRONMENT": "staging", "SERVICE_MODE": "open", "BACKUP_RECIPIENT": "unset" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "dar-alwaqar-staging",
+          "database_id": "fac6584a-2bba-4922-8baf-b858f95ca07e",
+          "migrations_dir": "migrations",
+          "jurisdiction": "eu"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "BACKUPS",
+          "bucket_name": "dar-alwaqar-staging-backups",
+          "jurisdiction": "eu"
+        }
+      ],
+      "triggers": { "crons": ["0 0 * * *"] }
+    },
+    "production": {
+      "name": "dar-alwaqar-jobs-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [],
+      "limits": { "cpu_ms": 300 },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+        "logs": { "invocation_logs": false }
+      },
+      "vars": { "ENVIRONMENT": "production", "SERVICE_MODE": "open", "BACKUP_RECIPIENT": "unset" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "dar-alwaqar-production",
+          "database_id": "308b1b1c-6a93-42c0-ad28-95a096af8dc4",
+          "migrations_dir": "migrations",
+          "jurisdiction": "eu"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "BACKUPS",
+          "bucket_name": "dar-alwaqar-production-backups",
+          "jurisdiction": "eu"
+        }
+      ],
+      "triggers": { "crons": ["0 0 * * *"] }
+    }
+  }
+}

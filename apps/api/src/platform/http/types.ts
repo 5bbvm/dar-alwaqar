@@ -5,6 +5,7 @@ import type { PasswordHasher } from '../crypto/password-hasher.ts';
 import type { Database } from '../db/database.ts';
 import type { Logger } from '../observability/logger.ts';
 import type { RateLimiter } from '../ratelimit/binding.ts';
+import type { ObjectReader } from '../storage/object-store.ts';
 import type { PendingPrincipal, PendingState } from './pending.ts';
 import type { AuthState, Principal } from './principal.ts';
 
@@ -31,13 +32,16 @@ export type ApiApp = OpenAPIHono<AppEnv>;
 
 /**
  * Platform services built once by the composition root and handed to every module (D-072, D-080):
- * the validated configuration, the database, the password hasher and the per-IP login limiter.
+ * the validated configuration, the database, the password hasher, the per-IP login limiter and the
+ * backups to read.
  */
 export interface AppDeps {
   readonly config: AppConfig;
   readonly db: Database;
   readonly passwordHasher: PasswordHasher;
   readonly loginIpLimiter: RateLimiter;
+  /** The backups bucket, to list and read only (D-108). */
+  readonly backups: ObjectReader;
 }
 
 /** A domain module's public registration hook (D-062). */

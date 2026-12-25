@@ -143,7 +143,7 @@ export class ConfigError extends Error {
   }
 }
 
-function issuesOf(error: z.ZodError): ConfigIssue[] {
+export function issuesOf(error: z.ZodError): ConfigIssue[] {
   const issues = error.issues.map((issue) => ({
     path: issue.path.map(String).join('.') || '(root)',
     code: issue.code,

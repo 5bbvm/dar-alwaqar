@@ -7,6 +7,7 @@ import {
   createSessionResolver,
 } from './modules/accounts/index.ts';
 import { auditModule, createAuditErasure } from './modules/audit/index.ts';
+import { backupModule, createFreshnessJob } from './modules/backup/index.ts';
 import {
   createErasureRequestsErasure,
   createErasureRequestsJob,
@@ -46,6 +47,8 @@ export const MODULES: readonly ApiModule[] = [
   mfaModule,
   // The admins' security notices (T0.5b).
   auditModule,
+  // The newest backup and its download (D-108).
+  backupModule,
 ];
 
 /**
@@ -76,6 +79,7 @@ export function createJobs(deps: AppDeps, ledger: ObjectStore): readonly Schedul
   return [
     createLedgerJob(deps, ledger),
     createErasureRequestsJob(deps, ledger, { erasure: createErasure(deps) }),
+    createFreshnessJob(deps.backups),
     createAccountsCleanup(deps),
   ];
 }

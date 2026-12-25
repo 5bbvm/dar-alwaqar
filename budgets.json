@@ -26,5 +26,10 @@
   "api": {
     "distDir": "apps/api/dist",
     "bundleGzipMaxBytes": 200000
+  },
+  "$jobsComment": "The jobs Worker (D-108): 161 KB measured, held at the API's 200 KB ceiling.",
+  "jobs": {
+    "distDir": "apps/api/dist/jobs",
+    "bundleGzipMaxBytes": 200000
   }
 }

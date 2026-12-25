@@ -19,7 +19,8 @@ const isBucket = (value: unknown): value is Bucket =>
     (method) => typeof (value as Record<string, unknown>)[method] === 'function',
   );
 
-function requireBucket(env: unknown, name: string): Bucket {
+/** The bucket binding `name`, to be seen as a store or a reader, or a `ConfigError`. */
+export function requireBucket(env: unknown, name: string): Bucket {
   const value: unknown =
     typeof env === 'object' && env !== null ? Reflect.get(env, name) : undefined;
   if (!isBucket(value)) throw new ConfigError([{ path: name, code: 'binding_missing' }]);

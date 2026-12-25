@@ -52,9 +52,46 @@ export function isStructuredDetails(schema: z.ZodType): boolean {
   return Object.values(schema.shape).every((field) => BUILT.has(field));
 }
 
-/** What an entry is about. Validated by zod, not by a CHECK, so a new type needs no table rebuild. */
-export const SUBJECT_TYPES = ['person'] as const;
+/**
+ * What an entry is about. Validated by zod, not by a CHECK, so a new type needs no table rebuild.
+ * `component` is a part of the system itself (T0.8e, D-109, maintainer's answer 13).
+ */
+export const SUBJECT_TYPES = ['person', 'component'] as const;
 export type SubjectType = (typeof SUBJECT_TYPES)[number];
+
+/**
+ * The system's own components, as audit subjects (D-109). Each ID is the first 128 bits of the SHA-256
+ * of `component:<name>` (a test recomputes them), so it can never be a person's random ID by design.
+ */
+export const COMPONENT_IDS = {
+  /** The server's errors: the API's requests and the jobs. */
+  server: '380591e79523ba669ab4858704f55e4b',
+  backup: '05d9a5a7a32a3f4ffc0160b7922be0fb',
+  'audit-digest': '2c16793d3c54ce3178cf333eac94bde3',
+  'erasure-ledger': '8cb5735858d8c3caa73575ced7c9757b',
+  /** The alerting itself. */
+  alerting: 'bb64560761478dc8399ac2e6bb85aed3',
+} as const;
+export type Component = keyof typeof COMPONENT_IDS;
+
+/**
+ * The failures that raise a notice on their first occurrence, at most once a day each (D-109,
+ * maintainer's answer 11). Each kind is about its own component, so one never hides another.
+ */
+export const ALERT_KINDS = {
+  /** No backup for 36 hours: the nightly export failed or was killed. */
+  backup_missing: 'backup',
+  /** The audit log's digest chain does not verify, or no digest was written. */
+  audit_digest: 'audit-digest',
+  /** Someone the erasure ledger says was erased is active again (a forgotten reconciliation). */
+  erasure_ledger: 'erasure-ledger',
+  /** The error counts could not be read, so a burst of errors would go unseen. */
+  alerting: 'alerting',
+} as const satisfies Record<string, Component>;
+export type AlertKind = keyof typeof ALERT_KINDS;
+
+/** A system notice is repeated at most once in this long, per component (D-109). */
+export const SYSTEM_NOTICE_DEDUP_MS = 24 * 60 * 60 * 1000;
 
 /**
  * `person.anonymised` and `person.deleted` record the participants that ran, by machine name. Names
@@ -135,6 +172,29 @@ export const AUDIT_ACTIONS = {
     details: details({ takenAt: detail.time(), bytes: detail.int(), sha256: detail.sha256() }),
   },
   'person.deleted': { subjectType: 'person', notice: false, details: erasureDetails },
+  /**
+   * Ten or more server errors in an hour (D-106 answer 5, D-109): about the `api` component, by the
+   * system (actor null). The web app's errors are only a count in the details (answer 12).
+   */
+  'service.errors': {
+    subjectType: 'component',
+    notice: true,
+    details: details({
+      errors: detail.int(),
+      appErrors: detail.int(),
+      windowMinutes: detail.int(),
+    }),
+  },
+  /** A failure that matters at its first occurrence (D-109, answer 11): about its own component. */
+  'service.alert': {
+    subjectType: 'component',
+    notice: true,
+    details: details({
+      kind: detail.enum(
+        Object.keys(ALERT_KINDS) as [keyof typeof ALERT_KINDS, ...(keyof typeof ALERT_KINDS)[]],
+      ),
+    }),
+  },
 } as const satisfies Record<
   string,
   {

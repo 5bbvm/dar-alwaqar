@@ -125,6 +125,31 @@ export type LogEvent =
       readonly unrestorableValues: number;
     }
   | { readonly event: 'backup.stale'; readonly ageMs: number | null }
+  // Observability (T0.8e, D-109): the web app's reports hold closed lists and integers only.
+  | {
+      readonly event: 'browser.error';
+      readonly kind: string;
+      readonly name: string;
+      readonly area: string;
+      readonly release: string | null;
+    }
+  | {
+      readonly event: 'browser.vitals';
+      readonly area: string;
+      readonly device: string;
+      readonly lcpMs?: number | undefined;
+      readonly inpMs?: number | undefined;
+      readonly clsMilli?: number | undefined;
+    }
+  | { readonly event: 'errors.unreadable'; readonly reason: 'unset' | 'failed' }
+  | { readonly event: 'errors.burst'; readonly server: number; readonly app: number }
+  | {
+      readonly event: 'audit.digest_written' | 'audit.digest_mismatch';
+      readonly check: string;
+      readonly rows: number;
+      readonly lastId: number;
+    }
+  | { readonly event: 'audit.digest_alert'; readonly missing: boolean; readonly mismatch: boolean }
   // The erasure ledger (D-107): counts only, never whom.
   | {
       readonly event: 'erasure.ledger_difference' | 'erasure.ledger_compared';
@@ -205,6 +230,13 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'backup.written': ['rows', 'plaintextBytes', 'maxPlaintextBytes', 'bytes', 'sha256'],
   'backup.incomplete': ['unclassifiedTables', 'changedTables', 'unrestorableValues'],
   'backup.stale': ['ageMs'],
+  'browser.error': ['kind', 'name', 'area', 'release'],
+  'browser.vitals': ['area', 'device', 'lcpMs', 'inpMs', 'clsMilli'],
+  'errors.unreadable': ['reason'],
+  'errors.burst': ['server', 'app'],
+  'audit.digest_written': ['check', 'rows', 'lastId'],
+  'audit.digest_mismatch': ['check', 'rows', 'lastId'],
+  'audit.digest_alert': ['missing', 'mismatch'],
   'erasure.ledger_difference': ['revived', 'missing', 'unknown', 'weaker'],
   'erasure.ledger_compared': ['revived', 'missing', 'unknown', 'weaker'],
   'erasure.ledger_written': ['entries'],

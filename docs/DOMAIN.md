@@ -14,7 +14,7 @@ This document defines the core entities, their relationships and the rules that 
 - **Assignment:** the student's current next assignment, as short free text. Replacing it keeps the previous one in the history.
 - **Exam:** a nomination for an exam level, then scheduling with an examining teacher, then a result, then a certificate if the student passed.
 - **Notification:** a message in a user's inbox, optionally also delivered as a push notification.
-- **Audit entry:** a record of a sensitive action. Append-only.
+- **Audit entry:** a record of a sensitive action. Append-only. Its subject is a person, or for the system's own notices a component, a part of the system with a fixed ID (D-109). A nightly digest chain over the log shows a rewritten old entry.
 - **Admin second factor (D-098):** an admin's MFA state (`active`, `recovering` or `awaiting_first_enrolment`), their passkeys and TOTP authenticator, their recovery or enrolment codes, their short-lived sign-in steps, and their notice mark (the last security notice they have seen).
 
 ## Invariants

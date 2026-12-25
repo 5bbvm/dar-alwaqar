@@ -8,7 +8,14 @@ import { PRODUCTION_ACCESS_CASES } from './testing/access-registry.ts';
 import { NO_DB_DEPS } from './testing/deps.ts';
 
 /** Routes anyone may call without signing in. Adding one is a reviewed change. */
-const PUBLIC_ROUTES = ['GET /api/health', 'POST /api/auth/login', 'POST /api/auth/logout'];
+const PUBLIC_ROUTES = [
+  'GET /api/health',
+  'POST /api/auth/login',
+  'POST /api/auth/logout',
+  // The web app's reports (D-109): capped, limited per address, no database.
+  'POST /api/reports/error',
+  'POST /api/reports/vitals',
+];
 
 /**
  * Routes that need a session, with their roles and ownership kind. Widening a role list or adding a

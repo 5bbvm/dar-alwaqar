@@ -5,7 +5,7 @@
 import { startTrace } from '@dar-alwaqar/shared';
 import { sql } from '../../platform/db/sql.ts';
 import type { ErasureFixture } from '../../testing/erasure-fixture.ts';
-import { auditEntry } from './service.ts';
+import { auditEntry } from './service/notices.ts';
 
 export const auditErasureFixture: ErasureFixture = {
   participant: 'audit',

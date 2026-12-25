@@ -16,7 +16,7 @@ import {
   openStep,
   totpCode,
 } from '../../testing/mfa-fixture.workerd.ts';
-import { NOTICE_ACTIONS, NOTICE_PAGE_SIZE } from './model.ts';
+import { NOTICE_ACTIONS, NOTICE_PAGE_SIZE } from './model/actions.ts';
 import { createNoticeRepository } from './repository.ts';
 
 const fx = createFixture();
@@ -94,6 +94,8 @@ describe('the security notices', () => {
       'mfa.login_totp',
       'mfa.recovery_used',
       'mfa.reset_by_peer',
+      'service.alert',
+      'service.errors',
     ]);
   });
 

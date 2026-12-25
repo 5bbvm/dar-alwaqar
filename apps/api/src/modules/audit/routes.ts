@@ -4,8 +4,8 @@
 import { requirePrincipal } from '../../platform/http/auth.ts';
 import { defineRoute } from '../../platform/http/define-route.ts';
 import type { ApiApp, ApiModule, AppDeps } from '../../platform/http/types.ts';
-import { NoticePageSchema, NoticesSeenRequestSchema, NoticesSeenSchema } from './model.ts';
-import { createNotices, listNotices, markNoticesSeen } from './service.ts';
+import { NoticePageSchema, NoticesSeenRequestSchema, NoticesSeenSchema } from './model/actions.ts';
+import { createNotices, listNotices, markNoticesSeen } from './service/notices.ts';
 
 export const noticesRoute = defineRoute({
   method: 'get',

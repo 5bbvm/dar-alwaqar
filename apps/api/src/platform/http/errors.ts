@@ -3,6 +3,7 @@ import type { ProblemCode } from '@dar-alwaqar/shared';
 import type { Hook } from '@hono/zod-openapi';
 import type { Context, ErrorHandler, MiddlewareHandler, NotFoundHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import type { ErrorCounter } from '../observability/error-counter.ts';
 import { stackFrames } from '../observability/logger.ts';
 import { AppError, problem } from './problem.ts';
 import type { AppEnv } from './types.ts';
@@ -14,22 +15,26 @@ const HTTP_EXCEPTION_CODES: Readonly<Partial<Record<number, ProblemCode>>> = {
   415: 'unsupported_media_type',
 };
 
-export const onError: ErrorHandler<AppEnv> = (error, c) => {
-  if (error instanceof AppError) {
-    const { issues, retryAfterSeconds } = error.options;
-    return problem(c, error.status, error.code, issues, retryAfterSeconds);
-  }
-  if (error instanceof HTTPException) {
-    const code = HTTP_EXCEPTION_CODES[error.status];
-    if (code !== undefined) return problem(c, error.status, code);
-  }
-  c.var.scope.logger.error({
-    event: 'request_failed',
-    errorName: error instanceof Error ? error.name : typeof error,
-    frames: stackFrames(error),
-  });
-  return problem(c, 500, 'internal_error');
-};
+/** Every unexpected failure is logged and counted (D-109); an expected one is a problem response. */
+export const createOnError =
+  (errors: ErrorCounter): ErrorHandler<AppEnv> =>
+  (error, c) => {
+    if (error instanceof AppError) {
+      const { issues, retryAfterSeconds } = error.options;
+      return problem(c, error.status, error.code, issues, retryAfterSeconds);
+    }
+    if (error instanceof HTTPException) {
+      const code = HTTP_EXCEPTION_CODES[error.status];
+      if (code !== undefined) return problem(c, error.status, code);
+    }
+    c.var.scope.logger.error({
+      event: 'request_failed',
+      errorName: error instanceof Error ? error.name : typeof error,
+      frames: stackFrames(error),
+    });
+    errors.count('api', 'request_failed');
+    return problem(c, 500, 'internal_error');
+  };
 
 export const notFound: NotFoundHandler<AppEnv> = (c) => problem(c, 404, 'not_found');
 

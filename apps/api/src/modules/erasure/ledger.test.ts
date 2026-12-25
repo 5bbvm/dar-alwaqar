@@ -3,6 +3,7 @@
 import { env } from 'cloudflare:workers';
 import { startTrace } from '@dar-alwaqar/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { createErasure } from '../../app.ts';
 import { randomId } from '../../platform/crypto/tokens.ts';
 import { sql } from '../../platform/db/sql.ts';
@@ -13,6 +14,7 @@ import type { ObjectStore } from '../../platform/storage/object-store.ts';
 import { sharedDb as db } from '../../testing/accounts-fixture.workerd.ts';
 import { NO_DB_DEPS, testConfig } from '../../testing/deps.ts';
 import { seedAccount } from '../../testing/harness.ts';
+import { COMPONENT_IDS } from '../audit/index.ts';
 import { createLedgerJob } from './index.ts';
 import { ledgerKey, parseLedgerKey } from './model.ts';
 
@@ -89,6 +91,7 @@ describe('the comparison while open', () => {
   });
 
   it('reports a restored person, or a forged entry, and erases nobody', async () => {
+    const since = Date.now();
     const restored = await person();
     await erase(restored, 'hard_delete');
     await run();
@@ -101,6 +104,14 @@ describe('the comparison while open', () => {
     ]);
     expect(await statusOf(restored)).toBe('active');
     expect(await statusOf(victim)).toBe('active');
+    // Every admin is told, once a day (D-109, maintainer's answer 11).
+    await run();
+    const notices = await db.all(
+      sql`SELECT details FROM audit_log WHERE action = 'service.alert'
+          AND subject_id = ${COMPONENT_IDS['erasure-ledger']} AND occurred_at >= ${since}`,
+      z.object({ details: z.string() }),
+    );
+    expect(notices).toEqual([{ details: '{"kind":"erasure_ledger"}' }]);
   });
 
   it('says how long an erasure has waited when the bucket fails, and writes it later', async () => {

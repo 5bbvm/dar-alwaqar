@@ -8,13 +8,18 @@ import { env as globalEnv } from 'cloudflare:workers';
 import Argon2 from '@phi-ag/argon2';
 import wasm from '@phi-ag/argon2/argon2.wasm';
 import { createApp, createJobs, createUnavailableApp } from './app.ts';
-import { loadConfig } from './platform/config/load.ts';
+import { loadConfig, withConfigLog } from './platform/config/load.ts';
 import { ConfigError, type ConfigIssue } from './platform/config/schema.ts';
 import { createPasswordHasher } from './platform/crypto/password-hasher.ts';
 import { requireD1 } from './platform/db/binding.ts';
 import { createDatabase } from './platform/db/database.ts';
 import type { ApiApp, AppDeps } from './platform/http/types.ts';
 import { type CronEvent, createJobRunner } from './platform/jobs/runner.ts';
+import {
+  createAnalyticsReader,
+  parseAnalyticsAccess,
+} from './platform/observability/analytics-reader.ts';
+import { requireErrorCounter } from './platform/observability/error-counter.ts';
 import { createLogger } from './platform/observability/logger.ts';
 import { requireRateLimiter } from './platform/ratelimit/binding.ts';
 import { requireObjectReader, requireObjectStore } from './platform/storage/binding.ts';
@@ -22,6 +27,9 @@ import type { ObjectStore } from './platform/storage/object-store.ts';
 
 const logger = createLogger({ minLevel: 'info' });
 const config = loadConfig(globalEnv, logger);
+// Optional until the account holder creates the read-only token; the alert job says so (D-109).
+const analyticsAccess = withConfigLog(() => parseAnalyticsAccess(globalEnv), logger);
+const analytics = analyticsAccess === null ? null : createAnalyticsReader(analyticsAccess);
 // The module is precompiled by the platform: Workers refuses to compile wasm from bytes at runtime.
 const passwordHasher = createPasswordHasher(() => new Argon2(new WebAssembly.Instance(wasm)));
 
@@ -55,16 +63,21 @@ function bindingsFor(env: unknown): Bound | ConfigError {
   const loginIpLimiter = attempt(issues, () => requireRateLimiter(env, 'LOGIN_IP_LIMITER'));
   const ledger = attempt(issues, () => requireObjectStore(env, 'ERASURE_LEDGER'));
   const backups = attempt(issues, () => requireObjectReader(env, 'BACKUPS'));
+  const reportIpLimiter = attempt(issues, () => requireRateLimiter(env, 'REPORT_IP_LIMITER'));
+  const errors = attempt(issues, () => requireErrorCounter(env, 'ERRORS'));
   if (
     db === undefined ||
     loginIpLimiter === undefined ||
     ledger === undefined ||
-    backups === undefined
+    backups === undefined ||
+    reportIpLimiter === undefined ||
+    errors === undefined
   ) {
     logger.error({ event: 'config_invalid', issues });
     bound = new ConfigError(issues);
   } else {
-    bound = { deps: { config, db, passwordHasher, loginIpLimiter, backups }, ledger };
+    const deps = { config, db, passwordHasher, loginIpLimiter, backups, reportIpLimiter, errors };
+    bound = { deps, ledger };
   }
   return bound;
 }
@@ -83,8 +96,9 @@ function jobsFor(env: unknown): (event: CronEvent) => Promise<void> {
   if (runJobs !== undefined) return runJobs;
   const result = bindingsFor(env);
   if (result instanceof ConfigError) throw result;
-  runJobs = createJobRunner(createJobs(result.deps, result.ledger), {
+  runJobs = createJobRunner(createJobs(result.deps, result.ledger, analytics), {
     serviceMode: config.serviceMode,
+    errors: result.deps.errors,
   });
   return runJobs;
 }

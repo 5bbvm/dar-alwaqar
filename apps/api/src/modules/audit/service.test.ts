@@ -13,7 +13,7 @@ import {
   erasureParticipantNames,
   noRecentFailurePattern,
 } from './index.ts';
-import { detail, details, isStructuredDetails } from './model.ts';
+import { detail, details, isStructuredDetails } from './model/actions.ts';
 
 const db = createDatabase(requireD1(env, 'DB'));
 const binding = env.DB;
@@ -51,7 +51,7 @@ const passwordChanged = (subjectId: string): AuditEntryInput => ({
 });
 
 describe('the action registry', () => {
-  it('registers only actions with an emitter, each about a person', () => {
+  it('registers only actions with an emitter, each about a person or, for the system, a component', () => {
     expect(Object.keys(AUDIT_ACTIONS).sort()).toEqual([
       'account.created',
       'account.failure_pattern',
@@ -65,9 +65,14 @@ describe('the action registry', () => {
       'mfa.reset_by_peer',
       'person.anonymised',
       'person.deleted',
+      'service.alert',
+      'service.errors',
       'session.role_switched',
     ]);
-    for (const { subjectType } of Object.values(AUDIT_ACTIONS)) expect(subjectType).toBe('person');
+    // A component is the subject of the system's own notices only (D-109, answer 13).
+    for (const [action, { subjectType }] of Object.entries(AUDIT_ACTIONS)) {
+      expect(subjectType, action).toBe(action.startsWith('service.') ? 'component' : 'person');
+    }
   });
 
   it('builds every registered details schema only from the six builders, strictly', () => {

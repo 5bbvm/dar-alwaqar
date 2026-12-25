@@ -149,6 +149,42 @@ describe('describing a notice (design 4.6)', () => {
       strings.admin.unreadableTitle,
       strings.admin.unreadableDetail,
     ],
+    [
+      notice(1, {
+        action: 'service.errors',
+        details: { errors: 14, appErrors: 3, windowMinutes: 60 },
+      }),
+      strings.admin.noticeTitles['service.errors'],
+      strings.admin.serverErrors(14, 3),
+    ],
+    [
+      notice(1, {
+        action: 'service.errors',
+        details: { errors: 10, appErrors: 0, windowMinutes: 60 },
+      }),
+      strings.admin.noticeTitles['service.errors'],
+      strings.admin.serverErrors(10, 0),
+    ],
+    [
+      notice(1, { action: 'service.alert', details: { kind: 'backup_missing' } }),
+      strings.admin.alertTitles.backup_missing,
+      strings.admin.alertDetails.backup_missing,
+    ],
+    [
+      notice(1, { action: 'service.alert', details: { kind: 'audit_digest' } }),
+      strings.admin.alertTitles.audit_digest,
+      strings.admin.alertDetails.audit_digest,
+    ],
+    [
+      notice(1, { action: 'service.alert', details: { kind: 'erasure_ledger' } }),
+      strings.admin.alertTitles.erasure_ledger,
+      strings.admin.alertDetails.erasure_ledger,
+    ],
+    [
+      notice(1, { action: 'service.alert', details: { kind: 'alerting' } }),
+      strings.admin.alertTitles.alerting,
+      strings.admin.alertDetails.alerting,
+    ],
   ])('%#: titles and details each action', (item, title, detail) => {
     expect(describeNotice(item, name)).toEqual({ title, detail });
   });
@@ -172,6 +208,19 @@ describe('the notices page (design 4.6)', () => {
       within(second).getByText(strings.admin.noticeAccount(isolate(strings.admin.you))),
     ).toBeTruthy();
     expect(screen.queryByText(strings.admin.noticesMore)).toBeNull();
+  });
+
+  it('shows a system notice without an account line (D-109)', async () => {
+    const SYSTEM = notice(3, { action: 'service.alert', details: { kind: 'backup_missing' } });
+    setup('/inbox', (api) =>
+      api.notices.mockResolvedValue(ok({ notices: [SYSTEM, RESET], more: false })),
+    );
+    const [system, reset] = await screen.findAllByRole('listitem');
+    expect(
+      within(system as HTMLElement).getByText(strings.admin.alertTitles.backup_missing),
+    ).toBeTruthy();
+    expect(system?.textContent).not.toContain(strings.admin.noticeAccount('').trim().slice(0, 4));
+    expect(reset?.textContent).toContain(strings.admin.noticeAccount('').trim().slice(0, 4));
   });
 
   it('reads the notices again on each opening, and marks nothing by opening', async () => {

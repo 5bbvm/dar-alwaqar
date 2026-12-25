@@ -3,6 +3,7 @@ import type { OpenAPIHono } from '@hono/zod-openapi';
 import type { AppConfig } from '../config/schema.ts';
 import type { PasswordHasher } from '../crypto/password-hasher.ts';
 import type { Database } from '../db/database.ts';
+import type { ErrorCounter } from '../observability/error-counter.ts';
 import type { Logger } from '../observability/logger.ts';
 import type { RateLimiter } from '../ratelimit/binding.ts';
 import type { ObjectReader } from '../storage/object-store.ts';
@@ -32,8 +33,8 @@ export type ApiApp = OpenAPIHono<AppEnv>;
 
 /**
  * Platform services built once by the composition root and handed to every module (D-072, D-080):
- * the validated configuration, the database, the password hasher, the per-IP login limiter and the
- * backups to read.
+ * the validated configuration, the database, the password hasher, the per-IP login and report limiters,
+ * the backups to read, and the error counter.
  */
 export interface AppDeps {
   readonly config: AppConfig;
@@ -42,6 +43,10 @@ export interface AppDeps {
   readonly loginIpLimiter: RateLimiter;
   /** The backups bucket, to list and read only (D-108). */
   readonly backups: ObjectReader;
+  /** The web app's reports, per address and kind (D-109). */
+  readonly reportIpLimiter: RateLimiter;
+  /** Counts errors without personal data, for the alert (D-109). */
+  readonly errors: ErrorCounter;
 }
 
 /** A domain module's public registration hook (D-062). */

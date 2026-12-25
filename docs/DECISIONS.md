@@ -1453,6 +1453,73 @@ T0.8c is split. This part covers the export and the weekly download. The importe
 
 **Revert:** remove the second Worker and the endpoints. Objects already written stay until their retention ends.
 
+## D-109: Observability: error counts, alerts, the audit digest chain and the web app's reports (T0.8e; applies D-104 answer 19 and D-106 answer 5; amends D-062, D-084 and D-087)
+
+The maintainer approved the plan's questions on 2026-12-18 (answers 11 to 15 of the batch 2 report). Each line below is T1 unless marked.
+
+**Counting errors.** An Analytics Engine dataset per environment, bound as `ERRORS` (`dar_alwaqar_<env>_errors`, checked by `pnpm contract`). The API Worker writes one data point per 500, failed job and unknown schedule, and per error the web app reports. Each point holds only the source (`api`, `job`, `browser`) and a closed kind, never a message, path, ID or address. A failed write never throws. A missing binding turns the API to 503s and fails the cron runs (D-111). Analytics Engine writes are not billed today, and the volume is tiny.
+
+**Reading the counts (T3, approved: answer 15).** Cloudflare documents a Worker binding for Analytics Engine SQL, but not its price or limits, so the documented and priced SQL API is used. The token is an optional secret, `ANALYTICS_READ` = `<account ID>:<token>`, where the token is the account holder's read-only "Account Analytics: Read" token for that environment. It reaches only the alert job. A malformed value stops the Worker loading, and the value is never logged. While it is unset, the alert job raises the alerting notice (below), except in development.
+
+**Alerts (T3, approved: answers 11 and 12).** They reach every admin as security notices, through the audit log, so no new channel is needed.
+
+- **Server errors:** every five minutes, the last hour's counts. Ten or more API and job errors raise one `service.errors` notice a day, with the web app's count as detail only, because anyone can send those.
+- **The critical class** raises `service.alert` on its first occurrence, at most once a day per kind:
+  - `backup_missing`: the daily freshness check;
+  - `audit_digest`: a mismatch, or no digest for 36 hours;
+  - `erasure_ledger`: a revived erased person while the service is open, which also covers a reconciliation forgotten before reopening;
+  - `alerting`: the counts could not be read, or the token is unset.
+- **`alerting` on the first failed read (T2, provisional; the plan said after 24 hours):** after one retry in the same run. Counting the hours would need a state table (T3, a schema change). The 24-hour deduplication keeps it to one notice a day during an outage of Cloudflare's API.
+- **No job runs while the service is closed.**
+- **Jobs run at the trigger's scheduled time.** The runner gives every job of a run the cron's `scheduledTime` as `now`, so a daily job's runs are exactly a day apart. Before this, a run that started a moment earlier than the day before fell inside the 24-hour deduplication, and its notice was silently dropped. The independent review found this.
+
+**The `component` audit subject (T3, approved: answer 13; amends D-087).** `subject_type` gains `component`, a part of the system, used only by the `service.*` actions, which are written by nobody (actor null). Each component ID is the first 128 bits of the SHA-256 of `component:<name>`, for `server`, `backup`, `audit-digest`, `erasure-ledger` and `alerting`. A test recomputes them. No person's random ID can take one by design, and the subject type is validated by zod, not a CHECK, so no table changes. Deduplication is per action and component, written as a condition of the insert, so two runs at once write one notice.
+
+**The audit digest chain (D-104 answer 19).** The jobs Worker writes one digest a night after the export, into the backups bucket (`digests/v1/`, under the same 35-day lock), and runs even when the export failed.
+
+- **The digest** is `sha256 = SHA-256((prev ?? '') + '\n' + one line per row)`, for rows `fromId < id <= lastId`. Each line is a JSON array of a fixed list of eight columns, so a column added later changes no old digest. Each digest also holds `allSha256`, the same hash over every row up to `lastId` with no `prev`, which is what `audit:digest --up-to <lastId>` prints.
+- **Each night verifies the current chain** against the whole log: links, row counts and hashes, and the newest digest's `allSha256`. The verdict, `first`, `match` or `mismatch`, is written into the new object. A mismatch, or a malformed object, starts a new chain over the whole log, so a rewrite shows once.
+- **`allSha256` keeps the oldest rows covered.** The bucket lifecycle deletes digests after 40 days; without it, the rows of expired digests would never be checked again. The independent review found this.
+- **The API Worker's daily check** looks at the last 48 hours' verdicts and raises a notice for a mismatch not yet told about, that is, written after the last `audit_digest` notice. One mismatch is one notice, and a day whose check failed does not lose it. It also raises the notice if no digest is less than 36 hours old.
+- **Measured (provisional until staging):** the nightly work, in Node, takes about 90 ms of CPU and 18 MB for 20,000 audit rows, and 400 ms and 106 MB for 100,000, against the jobs Worker's 300 ms and 128 MB, which the export shares. Each row's line is made once. Past 30,000 rows the digest is written with a warning. The next step, before that, is to page the read, as D-028 plans for the export.
+- **Verification starts at the last restart (T2, flagged; the plan said every digest in the bucket).** After a legitimate restore, the older chain can never verify again: re-checking it would raise a false alarm every night for 35 days.
+- **What it guards against:** a rewrite of old rows through the database, such as a leaked D1 token or a wrong data fix, by someone who cannot write to the bucket. Writing a digest needs the Cloudflare account itself. Against that, the off-platform backups and `audit:digest` are the check, since earlier nights' digests and backups can be neither changed nor deleted while locked.
+- **An expected mismatch:** a restore, or a purge under the retention policy, gives one mismatch. The runbooks say so. It would also mask a rewrite made in the same window (residual).
+
+**`audit:digest` (amends D-084, T2, flagged).** An operator command reads a decrypted backup from standard input and prints the first and last row ID, the row count and the hash, with `--after`, `--up-to` and `--prev` to recompute one nightly digest exactly.
+
+- It handles no key, and writes nothing to disk.
+- It refuses a cut, encrypted or foreign file, and never repeats its input in an error.
+- It keeps its own copy of the column list, because maintenance tooling may not import a module.
+- Its test (`scripts/lib/audit-digest.test.ts`) imports the audit model's digest file and the backup format, to prove that the command's hash equals the job's over the same rows.
+
+**The web app's reports.** These are two public routes, `POST /api/reports/error` and `/api/reports/vitals`, in a new module, `observability`.
+
+- **Same origin.** The reports go to our own API, so there is no third party and no CSP change, and the CSRF check applies as to any write.
+- **Closed values only.** Bodies are strict and hold closed lists and capped integers only: no message, stack, URL or ID can be sent. The web types are generated from the contract, so the lists cannot drift.
+- **A limit per address,** with its own namespace (`REPORT_IP_LIMITER`, 30 a minute) and separate budgets for errors and vitals, so a classroom behind one address still reports its errors. Over the limit the report is dropped with the same 204.
+- **No database access.**
+- **Error reports** are logged as `browser.error` and counted, except kind `network`: a failed request on mobile data is logged, never counted towards an alert.
+- **Vitals** are logged as `browser.vitals`: LCP, INP and CLS, the area and a coarse device class.
+- **Sent with `fetch` and `keepalive` (T1),** not `sendBeacon`, so the body is JSON with its content type. At most five error reports a page, each kind and name once, and never retried. Errors from other origins (extensions) are dropped. All three error boundaries report, and a source-scan test keeps it so.
+- **`web-vitals` 6.2.3 (T2: a new dependency).** It is approved in D-104 answer 19, has no dependencies and no install scripts, and is older than the release-age rule. It loads after the page, through `platform/telemetry/vitals-lib.ts`, its own 3.1 KB chunk, which `budgets.json` places.
+
+**A route may lower its own body limit (T2, a new pattern).** `defineRoute` takes `bodyLimitBytes`, checked first, before any guard. Only a value below the API-wide limit is accepted.
+
+**`pnpm contract` checks the report limiter's settings,** 30 a minute. A page sends at most five error reports and one vitals report.
+
+**One layout per layer.** The audit module had `model.ts` beside `model/` and `service.ts` beside `service/`. They are now `model/actions.ts` and `service/notices.ts`, and ARCHITECTURE.md says a layer is a file or a folder, never both.
+
+**Measured.** API Worker bundle 173.0 KB gzip (was 170.2 KB; cap 200 KB). First loads: student 94.7 KB and admin 98.7 KB (was 97.3 KB). Jobs Worker 167.8 KB.
+
+**Residuals.**
+
+- Field vitals and the alert read are proven locally only, until staging runs (Workers Paid). The p75 query on staging is pending, never passed.
+- Anyone can send well-formed error reports, from many addresses: the limit is per address. They can raise the web count shown in a notice, never the alert, and the Workers Logs volume, which is billed past the included amount.
+- A mismatch caused by a restore or purge masks a rewrite in the same window.
+
+**Revert:** remove the module, the two jobs, the dataset binding and the web telemetry. The digest objects stay until their retention ends. The `component` entries stay in the append-only log, which is why answer 13 was T3.
+
 ## D-111: Bindings are checked on first use (T3, applies D-058's fallback; approved by the maintainer on 2026-12-22)
 
 **Evidence.** The first staging deploy on Workers Paid (run 49906343856, attempt 2) was refused by Cloudflare's upload check (code 10021) with `ConfigError: Invalid configuration: DB (binding_missing)`, thrown by `requireD1` at global scope. Wrangler had sent the `DB` binding, and `loadConfig` had passed on the line before, so the vars and secrets were visible at global scope and the D1 binding was not. Local workerd (`wrangler dev`, Vitest) gives every binding at global scope, so `pnpm check` could not see it. The exact cause on Cloudflare's side is unconfirmed.

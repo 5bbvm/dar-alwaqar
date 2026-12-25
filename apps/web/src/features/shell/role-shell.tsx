@@ -15,6 +15,7 @@ import {
 import { strings } from '../../platform/i18n/strings.ts';
 import { ChunkLoadError, loadChunk } from '../../platform/pwa/chunk.ts';
 import { Link, usePath, useRouter } from '../../platform/router/react.tsx';
+import { sendErrorReport } from '../../platform/telemetry/report.ts';
 import { Button } from '../../ui/button.tsx';
 import { EmptyState } from '../../ui/empty-state.tsx';
 import { Icon, type IconGlyph } from '../../ui/icon.tsx';
@@ -126,6 +127,7 @@ class SheetBoundary extends Component<
   }
 
   override componentDidCatch(error: unknown): void {
+    sendErrorReport(error instanceof ChunkLoadError ? 'chunk' : 'render', error);
     const reloading = error instanceof ChunkLoadError && this.props.onChunkFailure();
     if (!reloading) this.setState({ state: 'failed' });
   }

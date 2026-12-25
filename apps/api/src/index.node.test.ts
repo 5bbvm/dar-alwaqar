@@ -28,6 +28,13 @@ const LIMITER = {
   simple: { limit: 60, period: 60 },
 };
 
+const REPORT_LIMITER = {
+  name: 'REPORT_IP_LIMITER',
+  namespace_id: '1004',
+  simple: { limit: 30, period: 60 },
+};
+const ERRORS = { binding: 'ERRORS', dataset: 'startup_errors' };
+
 const LEDGER = { binding: 'ERASURE_LEDGER', bucket_name: 'startup-ledger' };
 const BACKUPS = { binding: 'BACKUPS', bucket_name: 'startup-backups' };
 
@@ -44,7 +51,12 @@ const validVars = (): Record<string, string> => ({
 function writeConfig(
   name: string,
   vars: Record<string, string>,
-  bindings: { readonly db?: boolean; readonly limiter?: boolean; readonly ledger?: boolean } = {},
+  bindings: {
+    readonly db?: boolean;
+    readonly limiter?: boolean;
+    readonly ledger?: boolean;
+    readonly errors?: boolean;
+  } = {},
 ): string {
   const path = join(configDir, `${name}.json`);
   const config = {
@@ -54,7 +66,8 @@ function writeConfig(
     send_metrics: false,
     vars,
     ...(bindings.db === false ? {} : { d1_databases: [LOCAL_DB] }),
-    ...(bindings.limiter === false ? {} : { ratelimits: [LIMITER] }),
+    ...(bindings.limiter === false ? {} : { ratelimits: [LIMITER, REPORT_LIMITER] }),
+    ...(bindings.errors === false ? {} : { analytics_engine_datasets: [ERRORS] }),
     ...(bindings.ledger === false ? {} : { r2_buckets: [LEDGER, BACKUPS] }),
   };
   writeFileSync(path, JSON.stringify(config));
@@ -188,6 +201,8 @@ describe('Worker startup (D-058)', () => {
       () => expect(output.join(NL)).toContain('"path":"LOGIN_IP_LIMITER"'),
       LOG_WAIT,
     );
+    // Both limiters are left out, and each must be named: neither check may be dropped.
+    expect(output.join(NL)).toContain('"path":"REPORT_IP_LIMITER"');
     expect(output.join(NL)).toContain('"code":"binding_missing"');
   });
 
@@ -214,6 +229,25 @@ describe('Worker startup (D-058)', () => {
     // Both buckets are left out, and each must be named: neither check may be dropped.
     expect(output.join(NL)).toContain('"path":"BACKUPS"');
     expect(output.join(NL)).toContain('"code":"binding_missing"');
+  });
+
+  it('serves only 503s without the error dataset binding (D-109, D-111)', async () => {
+    const output = captureOutput();
+    worker = await start(writeConfig('no-errors', validVars(), { errors: false }));
+    await expectUnavailable(worker);
+
+    await vi.waitFor(() => expect(output.join(NL)).toContain('"path":"ERRORS"'), LOG_WAIT);
+    expect(output.join(NL)).toContain('"code":"binding_missing"');
+  });
+
+  it('refuses to load with a malformed analytics token, and never prints it (D-109)', async () => {
+    const bad = 'not-an-account:S3CRETTOKENVALUE';
+    const output = captureOutput();
+    worker = await start(writeConfig('bad-analytics', { ...validVars(), ANALYTICS_READ: bad }));
+    expect(await outcome(worker)).toBe('refused');
+
+    await vi.waitFor(() => expect(output.join(NL)).toContain('"path":"ANALYTICS_READ"'), LOG_WAIT);
+    expect(output.join(NL)).not.toContain('S3CRETTOKENVALUE');
   });
 
   it('runs the cron jobs with every binding (D-107)', async () => {

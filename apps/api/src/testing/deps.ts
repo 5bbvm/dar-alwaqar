@@ -1,9 +1,11 @@
 // Dependencies for tests. `NO_DB_DEPS` is for tests whose routes never reach the database or a
 // hash: every such call throws. Tests that do use them build their own deps (see harness.ts).
+
 import type { AppConfig } from '../platform/config/schema.ts';
 import { UNAVAILABLE_PASSWORD_HASHER } from '../platform/crypto/password-hasher.ts';
 import { UNAVAILABLE_DATABASE } from '../platform/db/unavailable.ts';
 import type { AppDeps } from '../platform/http/types.ts';
+import { NO_ERROR_COUNTER } from '../platform/observability/error-counter.ts';
 import { UNAVAILABLE_RATE_LIMITER } from '../platform/ratelimit/binding.ts';
 import { UNAVAILABLE_OBJECT_READER } from '../platform/storage/object-store.ts';
 
@@ -32,4 +34,6 @@ export const NO_DB_DEPS: AppDeps = {
   passwordHasher: UNAVAILABLE_PASSWORD_HASHER,
   loginIpLimiter: UNAVAILABLE_RATE_LIMITER,
   backups: UNAVAILABLE_OBJECT_READER,
+  reportIpLimiter: UNAVAILABLE_RATE_LIMITER,
+  errors: NO_ERROR_COUNTER,
 };

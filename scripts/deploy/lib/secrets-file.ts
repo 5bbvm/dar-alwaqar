@@ -7,10 +7,17 @@ export class SecretsFileError extends Error {
   override readonly name = 'SecretsFileError';
 }
 
-/** The file's content: exactly `names`, each a non-empty value from `source`. */
+/**
+ * Secrets the Worker runs without, set by the account holder when ready: the read-only analytics
+ * token (D-109). Written only when GitHub holds a value.
+ */
+export const OPTIONAL_SECRET_NAMES = ['ANALYTICS_READ'] as const;
+
+/** The file's content: exactly `names`, each a non-empty value from `source`, and `optional` when set. */
 export function secretsJson(
   names: readonly string[],
   source: Readonly<Record<string, string | undefined>>,
+  optional: readonly string[] = [],
 ): string {
   if (names.length === 0) throw new SecretsFileError('no secret names were given');
   const missing = names.filter((name) => (source[name] ?? '').trim() === '');
@@ -19,6 +26,10 @@ export function secretsJson(
   }
   const values: Record<string, string> = {};
   for (const name of names) values[name] = source[name] as string;
+  for (const name of optional) {
+    const value = source[name] ?? '';
+    if (value.trim() !== '') values[name] = value;
+  }
   return JSON.stringify(values);
 }
 

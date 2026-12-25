@@ -1397,7 +1397,7 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 
 **The account holder's requests (T3, approved: D-106 answer 3).** `erase:person`, `erasures:reconcile` and `erasures:status` run on the holder's computer. They only store a row in `erasure_requests` (migration 0008), and the job `erasure.requests` carries it out every five minutes with the normal erasure service, so there is no second implementation and no endpoint.
 
-- **These three commands join the list in D-104 answer 10** (to be confirmed by the maintainer: the answer named only "an operator erasure").
+- **These three commands join the list in D-104 answer 10** (confirmed by the maintainer on 2026-12-18: the answer named only "an operator erasure").
 - **A request holds** opaque IDs, what was confirmed, counts and times. It never holds a name. A request that has not begun within an hour, or that began and then erased nobody for an hour, is given up. It is deleted 24 hours after it finishes. Its ID is the audit entry's request ID.
 - **Open: one person at a time, at most five a day (T2).** A place is taken before the erasure, so a failing ledger cannot bypass it. The cap limits what a stolen D1 token can do through the app. It does not limit the token itself, which can write any table.
 - **Closed: preview, then reconcile.** The preview changes nothing and cancels every other request, also between two people of a running one. The reconciliation starts only if the number of people is exactly the one typed; an empty ledger, entries missing from it and no remaining admin each need a typed phrase of their own. Every later run checks the same again. It erases 20 people per run, and ends only when a fresh comparison finds no difference.
@@ -1419,12 +1419,12 @@ T0.8c is split. This part covers the export and the weekly download. The importe
 
 **A second Worker (T3, approved: D-104 answer 11).** The encryption library brings the API bundle to 226 KB against its 200 KB ceiling, so the export runs in `dar-alwaqar-jobs-<env>`.
 
-- **Reading of answer 11 (to be confirmed by the maintainer):** only the export moves. The answer binds this Worker to the database and the backups bucket only, and the erasure jobs need the ledger bucket.
+- **Reading of answer 11 (confirmed by the maintainer on 2026-12-18):** only the export moves. The answer binds this Worker to the database and the backups bucket only, and the erasure jobs need the ledger bucket.
 - **It is bound to `DB` and `BACKUPS` only.** It has no request handler, no address, no secret and no assets. `pnpm contract` checks this in every environment.
 - **New places (D-062):** the entry `apps/api/src/jobs.ts`, its configuration `apps/api/wrangler.jobs.jsonc`, and `modules/<name>/jobs.ts`, a module's second entry file. `jobs.ts` may import only platform and those entries, never `app.ts` or a module's `index.ts`, because they bring in the routes. A module's `jobs.ts` may import its own service and model.
 - **`SERVICE_MODE` is the same in both Workers:** `pnpm contract` refuses a difference. Otherwise the export could copy erased people, whom a restore brought back, into an object locked for 35 days.
 - **One deploy run deploys both,** the API first, so a failing jobs deploy never keeps the API from closing. Nothing is restored until the whole run is green. A rollback moves only the API; the jobs Worker is fixed forward.
-- **Maintainer-merge-only:** its configuration joins the paths in D-104 answer 18.
+- **Guarded path:** its configuration joins the paths in D-104 answer 18, now merged under D-112.
 
 **The export (T1, inside D-028 and D-041).** Every night at 03:00 in Amman, one D1 batch reads every included table in one transaction. The rows are encrypted with `age` to the environment's public key, and written once as `exports/v1/<UTC time>-<random>.age`.
 
@@ -1585,3 +1585,24 @@ This part makes a backup restorable. Every step runs while the service is closed
 **Trade-off.** A misconfigured Worker now deploys and answers 503 instead of failing the upload. `pnpm contract` still checks every environment's Wrangler config, and the staging smoke check after each deploy (T0.8b) sees the 503 on the live app. A failed isolate stays at 503 until Cloudflare recycles it, even if the binding was missing only briefly; the cause on Cloudflare's side is unconfirmed, so this is the fail-closed side of that doubt.
 
 **Revert:** move the binding loads back to global scope in `apps/api/src/index.ts` and restore the startup tests, once Cloudflare's upload check gives D1 at global scope.
+
+## D-112: The implementer merges the guarded paths too (T3, approved by the maintainer on 2026-12-25; amends D-104 answers 3, 11 and 18, and D-105)
+
+**Context.** The maintainer asked for a more independent implementer. Until now only the maintainer merged changes to the guarded paths: `.github/workflows/**`, `scripts/deploy/**`, `tools/deploy/**`, `apps/api/wrangler.jsonc`, `apps/api/wrangler.jobs.jsonc` and `apps/api/data-fixes/**`.
+
+**Choice.** The implementer merges any pull request into `main`, the guarded paths included, when D-066's conditions and all of these hold:
+
+1. CI is green, and the independent Opus review approved it.
+2. The maintainer has approved every new screen and its wording.
+3. Any setup it needs from the maintainer is done.
+4. The staging deploy and smoke test of the previous merge passed. After a failed one the implementer asks first, even to merge the repair.
+
+**Still the maintainer's decision, asked first:** anything that weakens a security control or changes who can approve production; cost; stored data and retention; authentication; and every other T3 item (D-066). Loosening `workflow-policy.ts` counts as weakening a security control. Where a runbook says to merge nothing, that wins.
+
+**Unchanged:** only the maintainer approves a production deployment, creates or holds Cloudflare tokens, and changes Cloudflare settings. The implementer gets no Cloudflare token: R2's permission for bucket rules also creates and deletes buckets, reads their objects and removes locks, across the account.
+
+**Trade-off.** Code that runs next to the staging token can now reach `main` without the maintainer seeing it first; the control is the review. The workflow policy (D-105) catches drift, but the same review guards it. The same code runs next to the production token, so before each production approval the implementer lists every change to the guarded paths since the last production deploy.
+
+**Residual.** The implementer works with the maintainer's own GitHub login, so its limits are procedural. A separate GitHub identity for the implementer, limited to this repository, would enforce them. It is proposed before go-live (T0.8f), and not decided.
+
+**Revert:** restore D-104 answer 18, and every place that names this entry.

@@ -33,6 +33,6 @@
   },
   "devDependencies": {
     "@types/node": "26.6.6",
-    "wrangler": "4.169.0"
+    "wrangler": "4.176.0"
   }
 }

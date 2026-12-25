@@ -70,7 +70,10 @@ describe('a closed service', () => {
   });
 
   it('keeps health open, and logs the refusals', async () => {
+    // Its own refusal: the tests run in random order, so no other one can be relied on.
+    lines.length = 0;
     expect((await call('/api/health')).status).toBe(200);
+    await expectClosed(await call('/api/auth/me'));
     expect(lines.some((line) => line.includes('"status":503'))).toBe(true);
     expect(lines.some((line) => line.includes('request_failed'))).toBe(false);
   });

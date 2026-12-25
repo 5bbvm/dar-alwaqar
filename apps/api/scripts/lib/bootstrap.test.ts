@@ -228,49 +228,68 @@ describe('bootstrapAdmin against a local database', () => {
     const second = await bootstrapAdmin(request);
     expect(second).toEqual({ outcome: 'admin_exists' });
 
-    const query = (command: string): unknown =>
-      firstValue(
-        execFileSync(
-          process.execPath,
-          [
-            wranglerBin,
-            'd1',
-            'execute',
-            'DB',
-            '--local',
-            '--persist-to',
-            state,
-            '--json',
-            '--command',
-            command,
-          ],
-          {
-            cwd: dir,
-            encoding: 'utf8',
-            env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' },
-          },
+    // One read for every fact: each wrangler start costs seconds, and more under a parallel run.
+    const facts = JSON.parse(
+      String(
+        firstValue(
+          execFileSync(
+            process.execPath,
+            [
+              wranglerBin,
+              'd1',
+              'execute',
+              'DB',
+              '--local',
+              '--persist-to',
+              state,
+              '--json',
+              '--command',
+              `SELECT json_object(
+                'admins', (SELECT count(*) FROM account_roles WHERE role = 'admin'),
+                'people', (SELECT count(*) FROM people),
+                'name', (SELECT full_name FROM people),
+                'mustChange', (SELECT must_change_password FROM accounts),
+                'phase', (SELECT phase FROM mfa_state),
+                'entries', (SELECT count(*) FROM audit_log),
+                'action', (SELECT action FROM audit_log),
+                'noActor', (SELECT actor_id IS NULL FROM audit_log),
+                'aboutThePerson', (SELECT subject_id = (SELECT id FROM people) FROM audit_log),
+                'subjectType', (SELECT subject_type FROM audit_log),
+                'requestId', (SELECT request_id FROM audit_log),
+                'details', (SELECT details FROM audit_log),
+                'passwordHash', (SELECT password_hash FROM accounts)
+              ) AS facts`,
+            ],
+            {
+              cwd: dir,
+              encoding: 'utf8',
+              env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' },
+            },
+          ),
         ),
-      );
-    expect(query("SELECT count(*) AS n FROM account_roles WHERE role = 'admin'")).toBe(1);
-    expect(query('SELECT count(*) AS n FROM people')).toBe(1);
-    expect(query('SELECT full_name FROM people')).toBe(HOSTILE_NAME);
-    expect(query('SELECT must_change_password FROM accounts')).toBe(1);
-    expect(query('SELECT phase FROM mfa_state')).toBe('awaiting_first_enrolment');
+      ),
+    ) as Record<string, unknown>;
     // One audit entry, written once (the second run changed nothing): no actor, a maintenance
     // request ID, and details that parse against the audit module's own schema.
-    expect(query('SELECT count(*) AS n FROM audit_log')).toBe(1);
-    expect(query('SELECT action FROM audit_log')).toBe('account.created');
-    expect(query('SELECT actor_id IS NULL AS n FROM audit_log')).toBe(1);
-    expect(query('SELECT subject_id = (SELECT id FROM people) AS n FROM audit_log')).toBe(1);
-    expect(String(query('SELECT request_id FROM audit_log'))).toMatch(/^[0-9a-f]{32}$/);
+    expect(facts).toMatchObject({
+      admins: 1,
+      people: 1,
+      name: HOSTILE_NAME,
+      mustChange: 1,
+      phase: 'awaiting_first_enrolment',
+      entries: 1,
+      action: 'account.created',
+      noActor: 1,
+      aboutThePerson: 1,
+      subjectType: 'person',
+    });
+    expect(String(facts['requestId'])).toMatch(/^[0-9a-f]{32}$/);
     expect(
-      AUDIT_ACTIONS['account.created'].details.safeParse(
-        JSON.parse(String(query('SELECT details FROM audit_log'))),
-      ).success,
+      AUDIT_ACTIONS['account.created'].details.safeParse(JSON.parse(String(facts['details'])))
+        .success,
     ).toBe(true);
-    expect(query('SELECT subject_type FROM audit_log')).toBe('person');
     // The stored hash verifies against the printed password, and the password is not stored in the clear.
-    const stored = String(query('SELECT password_hash FROM accounts'));
+    const stored = String(facts['passwordHash']);
     expect(stored).not.toContain(first.password);
     expect(await createPasswordHasher(() => argon2).verify(stored, first.password)).toBe(true);
   }, 120_000);

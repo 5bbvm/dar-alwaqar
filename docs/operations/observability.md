@@ -26,6 +26,10 @@ Every admin sees these as security notices, at most once a day each:
 | `browser.error`         | The web app reported an error: kind, name, screen family and release. `kind: network` is a dropped connection only                                              |
 | `browser.vitals`        | One page view's LCP, INP and CLS, with the screen family and `phone` or `other`                                                                                 |
 
+## Before the first deploy
+
+Analytics Engine must be enabled once for the Cloudflare account, in the dashboard, by the account holder. Otherwise the deploy is refused with code 10089, and the version before it stays live.
+
 ## Setting up the read token
 
 Once per environment, on the account holder's computer, after the environment's first deploy:

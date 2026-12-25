@@ -112,7 +112,10 @@ describe('digestOfBackup', () => {
     ['an empty input', ''],
     ['an encrypted file', `age-encryption.org/v1\n-> X25519 ${SECRET}\n`],
     ['a cut file', backupText().split('\n').slice(0, -3).join('\n')],
-    ['a file with a line added', backupText().replace('\n', `\n["${SECRET}"]\n`)],
+    [
+      'a file with a line added',
+      backupText().split('\n').toSpliced(1, 0, `["${SECRET}"]`).join('\n'),
+    ],
     ['a header without the audit log', backupText().replace('"audit_log"', '"audit_logs"')],
   ])('refuses %s, without repeating it', async (_name, text) => {
     const failure = digestOfBackup(text);

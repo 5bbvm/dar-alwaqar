@@ -225,8 +225,8 @@ importers:
         specifier: 1.6.4
         version: 1.6.4(hono@4.13.26)(zod@4.6.7)
       '@phi-ag/argon2':
-        specifier: 0.6.4
-        version: 0.6.4
+        specifier: 0.6.5
+        version: 0.6.5
       age-encryption:
         specifier: 0.3.1
         version: 0.3.1
@@ -944,8 +944,8 @@ packages:
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
 
-  '@phi-ag/argon2@0.6.4':
-    resolution: {integrity: sha512-Ph0cdoL9R63jJRqnilxSc/FD7KOlWGAIzkmV0jpMJ1a+HGKjEOrfLxHj6u1hrkqw0S7yBJERx9S3wEzXfE3EDA==}
+  '@phi-ag/argon2@0.6.5':
+    resolution: {integrity: sha512-WBesflUVB3mULZ05HpAbBXJQ8lAUPHqXQgQWSHj9BFZDlhwRGPHA0CeWlQajTal80XbHnBSIItfsbcG6beNw0Q==}
 
   '@playwright/test@1.65.2':
     resolution: {integrity: sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg==}
@@ -2627,7 +2627,7 @@ snapshots:
 
   '@oxc-project/types@0.156.0': {}
 
-  '@phi-ag/argon2@0.6.4': {}
+  '@phi-ag/argon2@0.6.5': {}
 
   '@playwright/test@1.65.2':
     dependencies:

@@ -10,6 +10,8 @@ The order for bringing production up for the first time. **[holder]** marks the 
 - The staging proofs passed after the last wrangler upgrade (`deploy.md`).
 - One staging backup has been opened with the staging private key (`backup-keys.md`).
 - The maintainer and the center director have read the incident runbook.
+- **[holder]** On real Android and iOS phones, staging installs as an app and works with TalkBack and VoiceOver (D-101).
+- **[holder] Decide whether the implementer gets its own GitHub identity.** Today it uses the maintainer's token, so GitHub cannot tell the two apart, and the rule that it never approves production is only procedural (D-112). A separate identity with write access to this repository only, and no place among production's reviewers, would let GitHub enforce it.
 
 ## 1. The domain [holder]
 

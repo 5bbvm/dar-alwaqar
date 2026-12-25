@@ -145,6 +145,7 @@ The target is OWASP ASVS Level 2. For every ticket, the plan must state how each
    - Spend controls guard against denial-of-wallet (D-033).
 7. **Supply chain:** few dependencies, pinned versions, and automated update and vulnerability checks. pnpm `minimumReleaseAge` is 7 days, with a documented exception for urgent security patches (D-024).
    - pnpm's release-age, exotic-source, trust-downgrade and install-script refusals are proven on every check by an offline mock-registry test. The lockfile may only hold registry integrity resolutions (D-054).
+   - wrangler's refusal of a deploy without `--env` is proven on every check against an offline stub of the Cloudflare API (D-115).
    - CI actions are pinned by commit SHA, and CI tools by SHA-256. CI holds no secrets and runs with a read-only token (D-053).
    - **Public repository (D-036):**
      - GitHub secret scanning and push protection are on before the first push.

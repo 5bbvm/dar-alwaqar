@@ -130,8 +130,6 @@ describe('the token jobs keep every gate, in order (a golden list)', () => {
         steps: [
           ...SETUP,
           ...ARTIFACT,
-          'Attempt a bare deploy (proof)',
-          'Judge the bare deploy (must be refused for missing secrets)',
           'Attempt a version upload with an invalid origin (proof)',
           'Judge the invalid version (must be refused at startup)',
           ...DETECTIVE,
@@ -605,8 +603,18 @@ describe('workflowProblems refuses each broken rule', () => {
       'not an allowed wrangler command',
     ],
     [
-      'the bare deploy outside its proof step',
+      'a deploy without --env (D-115)',
       (w) => setRun(w, DEPLOY, BARE),
+      'not an allowed wrangler command',
+    ],
+    [
+      'the detective check outside its step',
+      (w) =>
+        setRun(
+          w,
+          DEPLOY,
+          '"$WRANGLER" deployments list --name dar-alwaqar-api --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env"',
+        ),
       'runs without --env, so only in',
     ],
     [
@@ -773,8 +781,11 @@ describe('workflowProblems refuses each broken rule', () => {
 
   it('keeps --env out of the steps that run without it by design', () => {
     const workflow = structuredClone(load('deploy.yml'));
-    const proof = stepOf(jobOf(workflow, 'staging-proofs'), 'Attempt a bare deploy (proof)');
-    proof['run'] = (proof['run'] as string).replace(
+    const list = stepOf(
+      jobOf(workflow, 'staging-proofs'),
+      'List the top-level Worker (detective check)',
+    );
+    list['run'] = (list['run'] as string).replace(
       '--env-file "$RUNNER_TEMP/empty.env"',
       '--env-file "$RUNNER_TEMP/empty.env" --env staging',
     );

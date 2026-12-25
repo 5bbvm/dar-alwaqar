@@ -1430,3 +1430,24 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 **Trade-off.** A misconfigured Worker now deploys and answers 503 instead of failing the upload. `pnpm contract` still checks every environment's Wrangler config, and the staging smoke check after each deploy (T0.8b) sees the 503 on the live app. A failed isolate stays at 503 until Cloudflare recycles it, even if the binding was missing only briefly; the cause on Cloudflare's side is unconfirmed, so this is the fail-closed side of that doubt.
 
 **Revert:** move the binding loads back to global scope in `apps/api/src/index.ts` and restore the startup tests, once Cloudflare's upload check gives D1 at global scope.
+
+## D-112: The implementer merges the guarded paths too (T3, approved by the maintainer on 2026-12-25; amends D-104 answers 11 and 18)
+
+**Context.** The maintainer asked for a more independent implementer. Until now only the maintainer merged changes to the guarded paths: `.github/workflows/**`, `scripts/deploy/**`, `tools/deploy/**`, `apps/api/wrangler.jsonc`, `apps/api/wrangler.jobs.jsonc` and `apps/api/data-fixes/**`.
+
+**Choice.** The implementer merges any pull request into `main`, the guarded paths included, when all of these hold:
+
+1. CI is green, and the independent Opus review approved it.
+2. The maintainer has approved every new screen and its wording.
+3. Any setup it needs from the maintainer is done.
+4. The staging deploy and smoke test of the previous merge passed. A fix for a failed one is the exception.
+
+**Still the maintainer's decision, asked first:** anything that weakens a security control or changes who can approve production; cost; stored data and retention; authentication; and every other T3 item (D-066).
+
+**Unchanged:** only the maintainer approves a production deployment, creates or holds Cloudflare tokens, and changes Cloudflare settings. The implementer gets no Cloudflare token: R2's permission for bucket rules also creates and deletes buckets, reads their objects and removes locks, across the account.
+
+**Trade-off.** Code that runs next to the staging token can now reach `main` without the maintainer seeing it first; the controls are the review and the fixed workflow policy (D-105). The same code runs next to the production token, so before each production approval the implementer lists every change to the guarded paths since the last production deploy.
+
+**Residual.** The implementer works with the maintainer's own GitHub login, so its limits are procedural. A separate GitHub identity for the implementer, limited to this repository, would enforce them. It is proposed before go-live (T0.8f), and not decided.
+
+**Revert:** restore D-104 answer 18 and the three places that name this entry.

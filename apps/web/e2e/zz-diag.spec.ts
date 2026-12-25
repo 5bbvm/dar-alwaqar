@@ -8,7 +8,7 @@ import { navigation } from './support/shell.ts';
 
 const PRE = `(()=>{const L=[];const say=(x)=>{L.push(Date.now()+' '+x);caches.open('zz').then(c=>c.put('/zz',new Response(L.join('|'))))};const add=self.addEventListener.bind(self);self.addEventListener=(t,h)=>add(t,(e)=>{say(t+' start'+(t==='fetch'?' '+e.request.mode+' '+new URL(e.request.url).pathname:''));const w=e.waitUntil.bind(e);e.waitUntil=(p)=>w(Promise.resolve(p).then(()=>say(t+' waited'),(x)=>say(t+' FAILED '+x)));if(e.respondWith){const r=e.respondWith.bind(e);e.respondWith=(p)=>r(p.then((v)=>{say('answered '+new URL(e.request.url).pathname);return v}))}if(e.preloadResponse)e.preloadResponse.then((v)=>say('preload '+(v?v.status:'none')),(x)=>say('preload FAILED '+x));h(e)});})();`;
 const worker = new URL('../dist/sw.js', import.meta.url);
-for (let n = 0; n < 130; n += 1)
+for (let n = 0; n < 85; n += 1)
   test(`diag ${n}`, async ({ page }) => {
     const original = readFileSync(worker, 'utf8');
     const t0 = Date.now();

@@ -1,13 +1,30 @@
 // What the browser did during a handover to a new version, printed only when the test fails. The
 // handover has failed rarely, and only in CI, so a failure must explain itself.
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 
-/** Records navigations and worker changes from now on; the result prints them. */
+/** Asking for the workers' state never takes longer, so the test's own error and clean-up stand. */
+const OBSERVE_TIMEOUT_MS = 3000;
+
+function path(url: string): string {
+  return URL.canParse(url) ? new URL(url).pathname : url;
+}
+
+/** The workers' state, asked from another page: the stuck one may not answer. */
+async function observe(context: BrowserContext): Promise<string> {
+  const observer = await context.newPage();
+  await observer.goto('/icons/icon-192.png');
+  return observer.evaluate(async () => {
+    const found = await navigator.serviceWorker.getRegistration();
+    const state = (worker?: ServiceWorker | null) => worker?.state ?? 'none';
+    return `active ${state(found?.active)}, waiting ${state(found?.waiting)}`;
+  });
+}
+
+/** Records navigations and worker changes from now on; the result prints them and never rejects. */
 export function handoverTrail(page: Page): () => Promise<void> {
   const start = Date.now();
   const lines: string[] = [];
-  const note = (text: string) => lines.push(`${Date.now() - start} ms: ${text}`);
-  const path = (url: string) => new URL(url).pathname;
+  const note = (text: string) => lines.push(`  ${Date.now() - start} ms: ${text}`);
   const context = page.context();
   context.on('request', (request) => {
     if (!request.isNavigationRequest() && path(request.url()) !== '/sw.js') return;
@@ -24,18 +41,13 @@ export function handoverTrail(page: Page): () => Promise<void> {
   page.on('load', () => note('load'));
 
   return async () => {
-    // Another page asks: the stuck one may not answer.
-    const observer = await context.newPage();
-    const states = async () => {
-      await observer.goto('/icons/icon-192.png', { timeout: 5000 });
-      return observer.evaluate(async () => {
-        const found = await navigator.serviceWorker.getRegistration();
-        const state = (worker?: ServiceWorker | null) => worker?.state ?? 'none';
-        return `active ${state(found?.active)}, waiting ${state(found?.waiting)}`;
-      });
-    };
-    note(await states().catch((error: unknown) => `the workers did not answer: ${String(error)}`));
-    await observer.close();
-    process.stdout.write(`Handover trail:\n${lines.map((line) => `  ${line}`).join('\n')}\n`);
+    // Printed first, so nothing that hangs below can lose it.
+    process.stdout.write(`Handover trail:\n${lines.join('\n')}\n`);
+    const limit = new Promise<string>((resolve) => {
+      setTimeout(() => resolve('no answer in time'), OBSERVE_TIMEOUT_MS);
+    });
+    // The context closes the observer's page with the test, so nothing waits for that here.
+    const states = observe(context).catch((error: unknown) => `no answer: ${String(error)}`);
+    process.stdout.write(`Workers after the failure: ${await Promise.race([states, limit])}\n`);
   };
 }

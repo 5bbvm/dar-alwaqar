@@ -7,12 +7,14 @@ Staging and production share one Cloudflare account. This document lists what li
 | Resource           | Staging                       | Production                       |
 | ------------------ | ----------------------------- | -------------------------------- |
 | Worker             | `dar-alwaqar-api-staging`     | `dar-alwaqar-api-production`     |
+| Jobs Worker        | `dar-alwaqar-jobs-staging`    | `dar-alwaqar-jobs-production`    |
 | D1 (`eu`)          | `dar-alwaqar-staging`         | `dar-alwaqar-production`         |
 | R2, files (`eu`)   | `dar-alwaqar-staging-files`   | `dar-alwaqar-production-files`   |
 | R2, backups (`eu`) | `dar-alwaqar-staging-backups` | `dar-alwaqar-production-backups` |
+| R2, ledger (`eu`)  | `dar-alwaqar-staging-ledger`  | `dar-alwaqar-production-ledger`  |
 | Served from        | `workers.dev`, behind Access  | the custom domain only           |
 
-- All six resources exist, created and verified as `eu` by the account holder.
+- The account holder creates every database and bucket as `eu` and verifies it. Production's ledger bucket is created at go-live (`go-live.md`).
 - The account holder creates resources, with every command pinned to the account through `CLOUDFLARE_ACCOUNT_ID` (D-071). The implementer never holds a token.
 - The account ID lives in GitHub environment variables and in the holder's shell, never in the repository.
 - The account also holds another project of the holder's, which runs only locally. The holder accepted this (D-106). If that project is ever deployed here, revisit D-092: every Workers and D1 token reaches the whole account.

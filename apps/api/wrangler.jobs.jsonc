@@ -1,7 +1,7 @@
 // The jobs Worker (T0.8c, D-108): the nightly backup, apart from the API because the encryption library
 // does not fit the API's bundle (D-104 answer 11). It has no request handler, no address, no secret and
 // no assets, and is bound to the database and the backups bucket only. `pnpm contract` checks this file
-// against wrangler.jsonc. Merged by the maintainer only (D-104 answer 18).
+// against wrangler.jsonc. Merged under D-112.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "dar-alwaqar-jobs",

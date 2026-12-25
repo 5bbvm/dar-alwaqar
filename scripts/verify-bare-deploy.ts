@@ -50,6 +50,8 @@ try {
     CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
     CLOUDFLARE_API_BASE_URL: `http://127.0.0.1:${port}`,
     WRANGLER_SEND_METRICS: 'false',
+    // The banner's update check would ask the npm registry.
+    WRANGLER_HIDE_BANNER: 'true',
     XDG_CONFIG_HOME: join(root, 'config'),
     HOME: root,
     USERPROFILE: root,

@@ -121,9 +121,9 @@ export function accessVerdict(
 }
 
 /**
- * The staging proof (D-058): a version whose configuration fails the Worker's startup check must be refused by
- * Cloudflare's upload validation (the Worker throws at global scope). The exact code is pinned once
- * the first run shows it; until then only a startup-validation refusal passes.
+ * The staging proof (D-058): a version whose configuration fails the Worker's startup check must be
+ * refused by Cloudflare's upload validation (the Worker throws at global scope). The exact code is
+ * pinned once the first run shows it; until then only a startup-validation refusal passes.
  */
 export function invalidVersionRefused(output: string, exitCode: number): boolean {
   return (

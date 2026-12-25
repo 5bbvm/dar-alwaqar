@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   accessVerdict,
+  answerSummary,
   bareDeployRefused,
   blocklistCount,
   bookmarkOf,
@@ -79,6 +80,14 @@ describe('blocklistCount', () => {
     ['nothing', null],
   ])('refuses %s', (_label, n) => {
     expect(() => blocklistCount(COUNT(n))).toThrow('not a whole number');
+  });
+});
+
+describe('answerSummary', () => {
+  it('names the exit code and each error code once, and nothing else of the output', () => {
+    const output = 'private text [code: 10090]\nagain [code: 10090] [code: 10007]';
+    expect(answerSummary(output, 1)).toBe('exit code 1, error code 10090, 10007');
+    expect(answerSummary('private text', 0)).toBe('exit code 0, no error code');
   });
 });
 

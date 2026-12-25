@@ -12,6 +12,7 @@ import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { migrationNames } from './lib/artifact.ts';
 import { main, UsageError } from './lib/cli.ts';
 import {
+  answerSummary,
   bareDeployRefused,
   blocklistCount,
   bookmarkOf,
@@ -54,7 +55,7 @@ await main(() => {
     const exitCode = Number.parseInt(read(second).trim(), 10);
     if (!topLevelAbsent(read(first), exitCode)) {
       throw new Error(
-        'a top-level Worker may exist, or its absence could not be confirmed (D-093)',
+        `a top-level Worker may exist, or its absence could not be confirmed (D-093): ${answerSummary(read(first), exitCode)}`,
       );
     }
     process.stdout.write('Top-level Worker: absent\n');

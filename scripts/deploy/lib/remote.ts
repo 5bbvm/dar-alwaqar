@@ -70,6 +70,15 @@ export function topLevelAbsent(output: string, exitCode: number): boolean {
   return /\[code: 10007\]/.test(output);
 }
 
+/**
+ * What a wrangler command answered, for a public log: its exit code and Cloudflare's error codes,
+ * never the output itself.
+ */
+export function answerSummary(output: string, exitCode: number): string {
+  const codes = [...new Set([...output.matchAll(/\[code: (\d+)\]/g)].map((match) => match[1]))];
+  return `exit code ${exitCode}, ${codes.length === 0 ? 'no error code' : `error code ${codes.join(', ')}`}`;
+}
+
 export type AccessVerdict = 'access' | 'not-access';
 
 /**

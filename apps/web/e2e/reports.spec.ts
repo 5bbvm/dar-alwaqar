@@ -35,21 +35,28 @@ test('the vitals are loaded after the page and reported once when it is hidden',
   const library = page.waitForResponse((response) =>
     /\/assets\/vitals-lib-[\w-]+\.js$/.test(response.url()),
   );
+  await page.addInitScript(() => {
+    const add = window.addEventListener.bind(window);
+    window.addEventListener = (...args: Parameters<typeof add>) => {
+      add(...args);
+      if (args[0] === 'pagehide') Reflect.set(window, 'vitalsListening', true);
+    };
+  });
   await page.goto('/login');
-  const loaded = await library;
-  expect(loaded.status()).toBe(200);
-  // The response is not enough: hidden before the app listens, or before the first paint, the page has
-  // nothing to report. The same module resolves here once it has run, and this observer, registered
-  // after the library's own, hears of the paint after it.
-  await page.evaluate(async (url) => {
-    await import(url);
-    await new Promise<void>((resolve) => {
-      new PerformanceObserver(() => setTimeout(resolve, 0)).observe({
-        type: 'largest-contentful-paint',
-        buffered: true,
-      });
-    });
-  }, loaded.url());
+  expect((await library).status()).toBe(200);
+  // Hidden before the app listens, or before the first paint, the page has nothing to report. The app
+  // adds its `pagehide` listener last, after the library's own observers, so this one hears of the
+  // paint after them.
+  await page.waitForFunction(() => Reflect.get(window, 'vitalsListening') === true);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        new PerformanceObserver(() => setTimeout(resolve, 0)).observe({
+          type: 'largest-contentful-paint',
+          buffered: true,
+        });
+      }),
+  );
   await expect(page.getByRole('heading', { name: strings.login.title })).toBeVisible();
   // Something to measure: a click gives an interaction, the paint gives LCP.
   await page.locator('body').click({ position: { x: 5, y: 5 } });
@@ -61,6 +68,7 @@ test('the vitals are loaded after the page and reported once when it is hidden',
   const request = await report;
   const body = request.postDataJSON() as Record<string, unknown>;
   expect(body).toMatchObject({ area: 'login' });
+  expect(body['lcpMs']).toEqual(expect.any(Number));
   expect(['phone', 'other']).toContain(body['device']);
   expect(
     Object.keys(body).every((key) =>

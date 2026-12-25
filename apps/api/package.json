@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@dar-alwaqar/shared": "workspace:*",
-    "@hono/zod-openapi": "1.6.3",
+    "@hono/zod-openapi": "1.6.4",
     "@phi-ag/argon2": "0.6.4",
     "age-encryption": "0.3.1",
     "hono": "4.13.23",

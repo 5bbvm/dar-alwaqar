@@ -1,8 +1,8 @@
 // Commit identity check (D-051, D-052). Used by `pnpm check` and the pre-commit hook.
 //   --identity                 checks the configured git identity (pre-commit hook)
 //   CHECK_AUTHORS_RANGE=a..b   checks only the commits of a pull request (CI; full SHAs)
-//   otherwise                  checks every ref, except Dependabot's remote branches, whose commits
-//                              never reach `main` (pull requests are squash-merged, D-053)
+//   otherwise                  checks every ref, except Dependabot's remote branches: only the
+//                              squash merges of its pull requests reach `main` (D-053, D-113)
 import { execFileSync } from 'node:child_process';
 import {
   ALLOWED_COMMIT_EMAILS,
@@ -27,7 +27,7 @@ function refExists(ref: string): boolean {
 function fail(found: readonly string[]): void {
   process.stderr.write(
     `Commit identity rejected (D-051, D-052). Only ${ALLOWED_COMMIT_EMAILS.join(', ')} may author ` +
-      `or commit; GitHub's web-flow may only commit squash merges on main.\n` +
+      `or commit; GitHub's web-flow may only commit squash merges on main, its own or Dependabot's.\n` +
       `Found: ${found.join('; ')}\nFix with: git config user.email <the noreply address>\n`,
   );
   process.exitCode = 1;

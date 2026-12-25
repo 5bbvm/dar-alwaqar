@@ -25,6 +25,18 @@ regexes = [
   '''^noreply@github\.com$''',
 ]
 
+[[rules]]
+id = "cloudflare-access-client-secret"
+description = "Cloudflare Access service token secret, in the format used since August 2026 (D-105)."
+regex = '''\bcfast_[A-Za-z0-9_-]{48}'''
+keywords = ["cfast_"]
+
+[[rules]]
+id = "age-post-quantum-secret-key"
+description = "age post-quantum private key; the default rules know only the older kind (D-108)."
+regex = '''(?i)AGE-SECRET-KEY-PQ-1[0-9A-Z]{58}'''
+keywords = ["age-secret-key-pq-1"]
+
 [[allowlists]]
 description = "Generated or third-party content that is never committed or is not authored here."
 paths = [

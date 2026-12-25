@@ -8,6 +8,7 @@ import { strings } from '../src/platform/i18n/strings.ts';
 import { signIn } from './support/accounts.ts';
 import { afterRestart } from './support/server.ts';
 import { loginHeading, navigation, signOutThroughSheet } from './support/shell.ts';
+import { handoverTrail } from './support/trail.ts';
 
 /** Loads the login page, waits for the worker, and reloads so the worker controls the page. */
 async function underWorker(page: Page): Promise<void> {
@@ -127,9 +128,15 @@ test.describe('a new version (V8)', () => {
       const target = await link.getAttribute('href');
       const before = new URL(page.url()).pathname;
       await page.evaluate(() => sessionStorage.removeItem('e2e.tookOverAt'));
+      const printTrail = handoverTrail(page);
       const loaded = page.waitForEvent('load', { timeout: 15_000 });
       await link.click();
-      await loaded;
+      try {
+        await loaded;
+      } catch (error) {
+        await printTrail();
+        throw error;
+      }
       expect(new URL(page.url()).pathname).toBe(target);
       expect(await page.evaluate(() => sessionStorage.getItem('e2e.tookOverAt'))).toBe(before);
       await expect(navigation(page)).toBeVisible();

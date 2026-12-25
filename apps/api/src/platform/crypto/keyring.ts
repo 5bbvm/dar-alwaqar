@@ -26,12 +26,7 @@ const IV_BYTES = 12;
 
 /** Why a ring was refused: a closed code, safe to log. */
 export type KeyringIssue =
-  | 'empty'
-  | 'malformed_entry'
-  | 'bad_key_id'
-  | 'duplicate_key_id'
-  | 'bad_base64'
-  | 'bad_key_length';
+  'empty' | 'malformed_entry' | 'bad_key_id' | 'duplicate_key_id' | 'bad_base64' | 'bad_key_length';
 
 export class KeyringError extends Error {
   readonly issue: KeyringIssue;

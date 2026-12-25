@@ -204,10 +204,6 @@ export const WRANGLER_COMMANDS: readonly {
   },
   { args: 'rollback -m "rollback by run $GITHUB_RUN_ID" -y' },
   {
-    args: 'deploy "$RUNNER_TEMP/artifact/index.js" --no-bundle --assets "$RUNNER_TEMP/artifact/dist"',
-    step: 'Attempt a bare deploy (proof)',
-  },
-  {
     args: 'deployments list --name dar-alwaqar-api --json',
     step: 'List the top-level Worker (detective check)',
   },

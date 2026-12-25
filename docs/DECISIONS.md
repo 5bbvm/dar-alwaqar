@@ -1256,7 +1256,7 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
   - file arguments are absolute;
   - only the ten wrangler commands the policy lists may run.
 
-  The detective check and the bare-deploy proof omit `--env` by design, and only they may. This closes the `.env` and config-redirect paths that could send the token elsewhere (spikes S10, S11).
+  The detective check and the bare-deploy proof (removed by D-115) omit `--env` by design, and only they may. This closes the `.env` and config-redirect paths that could send the token elsewhere (spikes S10, S11).
 - **Tracked config:** `pnpm hygiene` (`scripts/lib/tracked-config.ts`) refuses any tracked `.env*`, `.dev.vars*` (the example excepted), `.wrangler/`, pnpmfile, `.npmrc`, or any wrangler config other than `apps/api/wrangler.jsonc`.
 
 **What a deploy trusts.**
@@ -1623,3 +1623,17 @@ The check of messages pushed to `main` ignores exactly one line, `Signed-off-by:
 **Alternatives.** Accept only the one existing commit, and re-create each later update as the maintainer's own pull request: stricter, but manual work for every update, with no gain in privacy.
 
 **Revert:** remove `withoutDependabotSignOff` and the `main` case from `identityProblems`, and list the existing commits as exceptions.
+
+## D-115: The bare-deploy proof runs offline (T3, proposed; amends D-093 and D-105)
+
+**Context.** The staging proofs ran a real `wrangler deploy` without `--env`, to show that it is refused. wrangler does refuse it, because the top-level Worker lacks its required secrets, but only after it has opened an asset upload session under the top-level name. After the first complete run, a top-level `dar-alwaqar-api` existed that the check after the last staging deploy had not found. The proof is its most likely cause; this is not proven.
+
+**Choice.** `pnpm check` runs the same command (`pnpm bare-deploy`), with the deploy jobs' own wrangler and the real `wrangler.jsonc`, against a stub of the Cloudflare API on this computer, with a made-up token and account. It passes only on wrangler's own refusal, a failing exit and exactly the three recorded requests, so a wrangler that uploads something, or changes the order, fails before it is merged. The step leaves `staging-proofs`, and the workflow policy no longer allows a deploy without `--env` in any token job.
+
+**What it shows.** A deploy without `--env` by mistake uploads no code, but it can leave an empty Worker behind. The check after every staging deploy finds it.
+
+**Not covered.** `wrangler.jobs.jsonc` has no required secret, so a deploy of `dar-alwaqar-jobs` without `--env` would not be refused. The workflow policy allows no such command, and the check after every staging deploy looks for that name too. This is accepted for now.
+
+**Alternative.** Keep the proof on the real account without the assets: it would test a configuration we do not deploy, and would upload for real if a top-level Worker existed.
+
+**Revert:** restore the two steps, their policy entry and `proof-bare`, and remove `pnpm bare-deploy`.

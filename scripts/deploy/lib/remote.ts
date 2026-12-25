@@ -121,21 +121,7 @@ export function accessVerdict(
 }
 
 /**
- * Proof 1 (T0.8a plan §3.4): a bare deploy must be refused by wrangler on the client, before any
- * upload, because the never-deployed top-level Worker lacks its required secrets (S2).
- */
-export function bareDeployRefused(output: string, exitCode: number): boolean {
-  // wrangler 4.169.0: "The following required secrets have not been set: …\nThis Worker does not
-  // exist yet, so secrets cannot be set in advance …" (wrangler-dist, the deploy path).
-  return (
-    exitCode !== 0 &&
-    output.includes('The following required secrets have not been set') &&
-    output.includes('This Worker does not exist yet')
-  );
-}
-
-/**
- * Proof 2: a version whose configuration fails the Worker's startup check must be refused by
+ * The staging proof (D-058): a version whose configuration fails the Worker's startup check must be refused by
  * Cloudflare's upload validation (the Worker throws at global scope). The exact code is pinned once
  * the first run shows it; until then only a startup-validation refusal passes.
  */

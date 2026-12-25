@@ -385,23 +385,7 @@ jobs:
       - name: Check the artifact
         run: node scripts/deploy/verify-artifact.ts staging "$RUNNER_TEMP/artifact"
 
-      # Proof 1 (D-093): a deploy without --env and without secrets is refused before any upload.
-      - name: Attempt a bare deploy (proof)
-        working-directory: ${{ runner.temp }}/wr
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_BASE_URL: https://api.cloudflare.com/client/v4
-        run: |
-          set +e
-          "$WRANGLER" deploy "$RUNNER_TEMP/artifact/index.js" --no-bundle --assets "$RUNNER_TEMP/artifact/dist" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" > "$RUNNER_TEMP/proof-bare.out" 2>&1
-          echo "$?" > "$RUNNER_TEMP/proof-bare.code"
-          exit 0
-
-      - name: Judge the bare deploy (must be refused for missing secrets)
-        run: node scripts/deploy/remote-check.ts proof-bare "$RUNNER_TEMP/proof-bare.out" "$RUNNER_TEMP/proof-bare.code"
-
-      # Proof 2 (D-058): a version whose configuration fails the Worker's startup check is refused.
+      # D-058: a version whose configuration fails the Worker's startup check is refused.
       - name: Attempt a version upload with an invalid origin (proof)
         working-directory: ${{ runner.temp }}/wr
         env:

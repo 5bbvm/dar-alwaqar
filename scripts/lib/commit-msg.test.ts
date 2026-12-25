@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanMessage, validateCommitMessage } from './commit-msg.ts';
+import { cleanMessage, validateCommitMessage, withoutDependabotSignOff } from './commit-msg.ts';
 
 const valid = 'feat(api): add health endpoint\n\nShort body.\n\nRefs: T0.3\n';
 // Built at runtime so the repository scan does not see literal personal data.
@@ -65,6 +65,27 @@ describe('validateCommitMessage', () => {
   it('ignores comment lines and everything below the scissors line', () => {
     const raw = `${valid}# Please enter the message\n# ------------------------ >8 ------------------------\ndiff ${phone}`;
     expect(validateCommitMessage(raw)).toEqual([]);
+  });
+});
+
+describe('withoutDependabotSignOff (D-113)', () => {
+  // Built at runtime, like the addresses above.
+  const support = `support${'@'}github.com`;
+  const signOff = `Signed-off-by: dependabot[bot] <${support}>`;
+  const merged = (line: string) => `build(deps): bump a package\n\nRefs: DEPS\n\n${line}`;
+
+  it('lets the message GitHub writes for a Dependabot squash merge pass', () => {
+    expect(validateCommitMessage(merged(signOff))).toHaveLength(1);
+    expect(validateCommitMessage(withoutDependabotSignOff(merged(signOff)))).toEqual([]);
+  });
+
+  it.each([
+    `Signed-off-by: someone <${support}>`,
+    `Signed-off-by: dependabot[bot] <${personalEmail}>`,
+    `${signOff} and more`,
+    `See ${support}`,
+  ])('still refuses %s', (line) => {
+    expect(validateCommitMessage(withoutDependabotSignOff(merged(line)))).toHaveLength(1);
   });
 });
 

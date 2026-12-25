@@ -271,7 +271,7 @@ jobs:
         if: needs.validate.outputs.needs_closed == 'true'
         run: node scripts/deploy/read-target.ts production --closed
 
-      # The live app answers through Cloudflare Access, so the database is asked instead: the Worker
+      # As on staging, where Cloudflare Access hides the live app, the database is asked: the Worker
       # carries out an erasure preview only while closed (D-107, D-110).
       - name: Read the latest erasure preview
         if: needs.validate.outputs.action == 'time-travel'

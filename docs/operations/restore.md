@@ -8,7 +8,7 @@ How to bring an environment's database back to an earlier state. It holds no nam
 
 | Step                                                     | Who                                                                                       |
 | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Closing and opening (deploys)                            | The maintainer merges; the deploy runs as in `deploy.md`                                  |
+| Closing and opening (deploys)                            | Merged under D-112; the deploy runs as in `deploy.md`                                  |
 | `data.yml` (Time Travel, migrate, fix)                   | Anyone who can dispatch it; on production, the maintainer approves                        |
 | `erasures:reconcile`, `backup:import`, `break-glass:mfa` | The account holder, in their own terminal, with a D1-only token made for that run (D-106) |
 | A new database, the dashboard                            | The account holder                                                                        |

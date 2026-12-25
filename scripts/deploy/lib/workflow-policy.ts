@@ -553,7 +553,7 @@ function tokenStepProblems(
   }
   if (writesSecrets) {
     if (!sameMap(stepEnv, WORKER_ENV)) {
-      add(where, "the secrets step's env is exactly the three Worker secrets");
+      add(where, "the secrets step's env is exactly the Worker secrets");
     }
   } else if (name === UP_TO_STEP) {
     if (!sameMap(stepEnv, UP_TO_ENV)) add(where, "this step's env is exactly UP_TO");

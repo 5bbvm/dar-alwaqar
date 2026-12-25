@@ -61,6 +61,15 @@ describe('the staging data fixes', () => {
     expect(all('accounts')).toHaveLength(1);
   });
 
+  it('0006 fails at its first statement, and its second one would be seen', () => {
+    const db = migrated();
+    const retired = () => db.prepare('SELECT code FROM retired_login_codes').all();
+    expect(() => db.exec(fix('0006_stops_at_first_failure.sql'))).toThrow(/malformed JSON/);
+    expect(retired()).toEqual([]);
+    db.exec(fix('0006_stops_at_first_failure.sql').split(/;\s*\n/)[1] ?? '');
+    expect(retired()).toHaveLength(1);
+  });
+
   it.each([
     '0002_audit_update_refused.sql',
     '0003_audit_delete_refused.sql',

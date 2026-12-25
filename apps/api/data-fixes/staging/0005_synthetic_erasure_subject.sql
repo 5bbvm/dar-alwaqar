@@ -3,7 +3,7 @@
 -- hash is not a hash, so no password matches it. Idempotent like 0001. Do not run it again after the
 -- drill: the erased person stays in the ledger.
 INSERT INTO people (id, full_name, gender, status, created_at, updated_at)
-SELECT '5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a02', 'حساب تجريبي', 'male', 'active', 1797465600000, 1797465600000
+SELECT '5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a02', 'حساب تجريبي للمسح', 'male', 'active', 1797465600000, 1797465600000
 WHERE NOT EXISTS (SELECT 1 FROM people WHERE id = '5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a02');
 
 INSERT INTO accounts (person_id, login_code, password_hash, must_change_password, status, created_at, updated_at)

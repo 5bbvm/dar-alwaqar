@@ -5,3 +5,4 @@ Fixes in this folder run on staging only: `data.yml` refuses them for production
 - `0001` creates one synthetic account with no role, and its audit entry (D-106).
 - `0002`, `0003` and `0004` **must fail** with `audit_log is append-only`: they prove the triggers on the remote database (`docs/operations/deploy.md`).
 - `0005` creates one synthetic person for the erasure drill (`docs/operations/restore.md`). Run it once.
+- `0006` **must fail** with `malformed JSON`, and leave no row behind: it proves that a failed fix is not half applied.

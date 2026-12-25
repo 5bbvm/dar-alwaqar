@@ -1,7 +1,7 @@
 // Commit identity (D-051, D-052): only the maintainer's GitHub noreply address may author a commit.
 // The maintainer also commits, except that GitHub's web-flow identity may commit the squash merges
-// it creates on `main` (D-052). The web-flow identity is never accepted as an author. In a pull
-// request check only, Dependabot's own commits are also accepted (D-052 amendment, D-056).
+// it creates on `main` (D-052). The web-flow identity is never accepted as an author. Dependabot's
+// exact pair is also accepted in a pull request check (D-056) and on `main` (D-113).
 export const ALLOWED_COMMIT_EMAILS: readonly string[] = [
   '140017066+5bbvm@users.noreply.github.com',
 ];
@@ -34,7 +34,7 @@ export function parseCommitIdentities(log: string): CommitIdentity[] {
 export const DEPENDABOT_AUTHOR_EMAIL = '49699333+dependabot[bot]@users.noreply.github.com';
 
 export interface IdentityOptions {
-  /** True only for a pull request's own commits in CI; never for history that reaches `main`. */
+  /** True only for a pull request's own commits in CI. On `main` the pair needs no option (D-113). */
   readonly allowDependabot?: boolean;
 }
 
@@ -43,9 +43,9 @@ const isDependabotCommit = (commit: CommitIdentity): boolean =>
 
 /**
  * Returns the distinct identity problems. `onMain` holds the SHAs reachable from `main`, the only
- * commits that GitHub's web-flow identity may have committed. With `allowDependabot`, Dependabot's
- * exact author-and-committer pair is accepted; squash merges replace it before anything reaches
- * `main`.
+ * commits that GitHub's web-flow identity may have committed. Dependabot's exact
+ * author-and-committer pair is accepted there too, because GitHub keeps Dependabot as the author of
+ * a squash merge of its pull request (D-113), and elsewhere only with `allowDependabot`.
  */
 export function identityProblems(
   commits: readonly CommitIdentity[],
@@ -54,7 +54,8 @@ export function identityProblems(
 ): string[] {
   const problems = new Set<string>();
   for (const commit of commits) {
-    if (options.allowDependabot === true && isDependabotCommit(commit)) continue;
+    const dependabotAllowed = options.allowDependabot === true || onMain.has(commit.sha);
+    if (dependabotAllowed && isDependabotCommit(commit)) continue;
     if (!ALLOWED_COMMIT_EMAILS.includes(commit.author)) {
       problems.add(`author ${commit.author || '(none)'}`);
     }

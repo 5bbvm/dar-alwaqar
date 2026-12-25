@@ -277,7 +277,7 @@ Biome formats with a 2-space indent, single quotes, a line width of 100 and LF l
 
 Commits are authored as the maintainer's GitHub username, with the ID-based GitHub noreply address, set in the repository's local git config. No real name or personal email appears in the history (D-043).
 
-## D-052: Commit identities in CI and on `main`
+## D-052: Commit identities in CI and on `main` (amended by D-056 and D-113)
 
 Authors stay the maintainer's noreply address (D-051) everywhere. GitHub's web-flow identity (`noreply@github.com`) is accepted only as the committer of commits reachable from `main`, which are the squash merges GitHub creates. It is never accepted as an author. In CI, a pull request's identity check covers only its own commits (`base..head`, read from the event file), never the synthetic `refs/pull/N/merge` commit, whose identity is not documented. The local check covers every ref except Dependabot's remote branches, whose commits never reach `main` because pull requests are squash-merged under the maintainer's authorship. Dependabot's identity is not pre-approved. It is decided in a later entry, once a real Dependabot pull request shows it. The maintainer's GitHub account keeps "Keep my email addresses private" and "Block command line pushes that expose my email" switched on, so web merges are authored with the noreply address.
 
@@ -335,7 +335,7 @@ The mock proves pnpm's decisions on registry metadata, not npm's signature verif
 
 Besides a ticket ID, `DOCS` and `GATE-DP`, a commit's `Refs:` footer may name `DEPS` for dependency updates, such as Dependabot pull requests.
 
-## D-056: Dependabot's commit identity in pull request checks (amends D-052)
+## D-056: Dependabot's commit identity in pull request checks (amends D-052; amended by D-113)
 
 Dependabot's first pull request showed its commits are authored by `49699333+dependabot[bot]@users.noreply.github.com` and committed by `noreply@github.com` (signed by GitHub). The CI identity check accepts exactly that author-and-committer pair, and only for a pull request's own commits (`base..head`). It is never accepted on `main` or in the local check. Squash merges replace the author with the merging maintainer's noreply address, so `main` keeps to D-051. Commit metadata can be forged on any branch, so this pair is trusted only as non-personal data, never as proof of origin.
 
@@ -1607,3 +1607,19 @@ This part makes a backup restorable. Every step runs while the service is closed
 **Residual.** The implementer works with the maintainer's own GitHub login, so its limits are procedural. A separate GitHub identity for the implementer, limited to this repository, would enforce them. It is proposed before go-live (T0.8f), and not decided.
 
 **Revert:** restore D-104 answer 18, and every place that names this entry.
+
+## D-113: Dependabot may author a squash merge on `main` (T3, proposed; amends D-052 and D-056)
+
+**Context.** D-056 assumed that a squash merge replaces Dependabot with the merging maintainer as the author. The first Dependabot pull request that was actually merged (#40) showed that GitHub keeps Dependabot as the author. Its pull request passed, because that check covers only the pull request's own commits, but the check of `main` failed on the merged commit. It covers the whole history, so it would fail on every later run, and nothing could be deployed.
+
+A second check would have failed next. GitHub copies Dependabot's sign-off line, with GitHub's own support address, into the merged message, and the check of messages pushed to `main` refuses every address it does not know (D-043). The pull request's check cannot see that line, because it is not in the body. The commit cannot be removed: `main` allows no force push.
+
+**Choice.** On commits reachable from `main`, the identity check also accepts the exact pair that D-056 accepts in a pull request: Dependabot's noreply address as the author, and GitHub's web-flow address as the committer. Any other author, and the same author with any other committer, is still refused, and so is the pair on any other branch in the local check.
+
+The check of messages pushed to `main` ignores exactly one line, `Signed-off-by: dependabot[bot]` with that support address. The same address on any other line, and any other address, is still refused.
+
+**Why it is safe.** Both checks keep personal data out of a public history (D-043, D-051), and these addresses belong to a bot and to GitHub. The author was never proof of origin (D-056): only the ruleset on `main` decides what gets merged.
+
+**Alternatives.** Accept only the one existing commit, and re-create each later update as the maintainer's own pull request: stricter, but manual work for every update, with no gain in privacy.
+
+**Revert:** remove `withoutDependabotSignOff` and the `main` case from `identityProblems`, and list the existing commits as exceptions.

@@ -39,6 +39,28 @@ describe('the staging data fixes', () => {
     expect(AUDIT_ACTIONS['account.created'].details.safeParse(details).success).toBe(true);
   });
 
+  it('create a second person for the erasure drill, and no account for them once erased', () => {
+    const db = migrated();
+    db.exec(fix('0001_synthetic_member.sql'));
+    db.exec(fix('0005_synthetic_erasure_subject.sql'));
+    db.exec(fix('0005_synthetic_erasure_subject.sql'));
+    const all = (table: string) => db.prepare(`SELECT * FROM ${table}`).all();
+    expect(all('people')).toHaveLength(2);
+    expect(all('accounts')).toHaveLength(2);
+    expect(all('account_roles')).toHaveLength(0);
+    const entries = all('audit_log');
+    expect(entries).toHaveLength(2);
+    const details: unknown = JSON.parse(String(entries[1]?.['details']));
+    expect(AUDIT_ACTIONS['account.created'].details.safeParse(details).success).toBe(true);
+    const subject = '5a'.repeat(15) + '02';
+    db.prepare('DELETE FROM accounts WHERE person_id = ?').run(subject);
+    db.prepare(
+      "UPDATE people SET full_name = NULL, gender = NULL, status = 'anonymised', erased_at = 1 WHERE id = ?",
+    ).run(subject);
+    db.exec(fix('0005_synthetic_erasure_subject.sql'));
+    expect(all('accounts')).toHaveLength(1);
+  });
+
   it.each([
     '0002_audit_update_refused.sql',
     '0003_audit_delete_refused.sql',

@@ -6,6 +6,8 @@
 //   node scripts/deploy/remote-check.ts top-level <output file> <exit code file>
 //   node scripts/deploy/remote-check.ts proof-bare|proof-invalid <output file> <exit code file>
 //   node scripts/deploy/remote-check.ts bookmark <output file>
+//   node scripts/deploy/remote-check.ts closed <output file>
+//   node scripts/deploy/remote-check.ts restored <output file>
 import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { migrationNames } from './lib/artifact.ts';
 import { main, UsageError } from './lib/cli.ts';
@@ -13,8 +15,10 @@ import {
   bareDeployRefused,
   blocklistCount,
   bookmarkOf,
+  closedProven,
   invalidVersionRefused,
   migrationState,
+  restoredBookmarks,
   topLevelAbsent,
 } from './lib/remote.ts';
 import { isDeployEnvironment, readTarget } from './lib/target.ts';
@@ -70,6 +74,25 @@ await main(() => {
       appendFileSync(summary, `Time Travel bookmark before this change: \`${bookmark}\`\n`);
     }
     process.stdout.write(`Time Travel bookmark: ${bookmark}\n`);
+  } else if (kind === 'closed' && first !== '') {
+    if (!closedProven(read(first), Date.now())) {
+      throw new Error(
+        'no erasure preview or reconciliation finished in the last 6 hours, so nothing proves the service is closed: run erasures:reconcile --preview first (D-107, D-110)',
+      );
+    }
+    process.stdout.write(
+      'Closed: an erasure preview or reconciliation finished in the last 6 hours\n',
+    );
+  } else if (kind === 'restored' && first !== '') {
+    const { bookmark, previous } = restoredBookmarks(read(first));
+    const summary = process.env['GITHUB_STEP_SUMMARY'];
+    if (summary !== undefined && summary !== '') {
+      appendFileSync(
+        summary,
+        `Restored to bookmark \`${bookmark}\`. To undo, restore to \`${previous}\`.\n`,
+      );
+    }
+    process.stdout.write(`Restored to ${bookmark}; to undo, restore to ${previous}\n`);
   } else {
     throw new UsageError('usage: remote-check.ts migrations|blocklist|top-level ...');
   }

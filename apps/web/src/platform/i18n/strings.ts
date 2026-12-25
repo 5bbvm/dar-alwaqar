@@ -268,6 +268,7 @@ export const strings = {
       'mfa.recovery_used': 'استخدام رمز استرداد',
       'mfa.reset_by_peer': 'إعادة ضبط التحقق بخطوتين',
       'mfa.break_glass': 'إعادة ضبط من مسؤول النظام',
+      'mfa.cleared_after_restore': 'إلغاء التحقق بخطوتين بعد استعادة البيانات',
       'backup.downloaded': 'بدء تنزيل نسخة احتياطية',
       'service.errors': 'أخطاء متكررة في النظام',
     },

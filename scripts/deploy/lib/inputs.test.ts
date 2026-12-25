@@ -61,7 +61,82 @@ describe('validateDataInputs', () => {
       environment: 'staging',
       action: 'migrate',
       fixPath: '',
+      upTo: '',
+      restoreKind: '',
+      restorePoint: '',
+      needsClosed: false,
     });
+  });
+
+  const files = () => ['README.md', '0001_a.sql', '0002_b.sql', 'migrations.lock.json'];
+  const NOW = Date.parse('2027-02-01T00:00:00Z');
+  const BOOKMARK = '00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683';
+
+  it('accepts a migration up to a known number, which needs the service closed', () => {
+    expect(validateDataInputs({ ...base, upTo: '0001' }, exists, files)).toMatchObject({
+      action: 'migrate',
+      upTo: '0001',
+      needsClosed: true,
+    });
+  });
+
+  it.each([
+    ['a bookmark', BOOKMARK, 'bookmark'],
+    ['a time within 30 days', '2027-01-31T14:05:00Z', 'timestamp'],
+  ])('accepts a Time Travel restore to %s, which needs the service closed', (_l, point, kind) => {
+    const input = { ...base, action: 'time-travel', restorePoint: point };
+    expect(validateDataInputs(input, exists, files, NOW)).toEqual({
+      environment: 'staging',
+      action: 'time-travel',
+      fixPath: '',
+      upTo: '',
+      restoreKind: kind,
+      restorePoint: point,
+      needsClosed: true,
+    });
+  });
+
+  it.each([
+    ['an unknown migration', { upTo: '0003' }, 'no migration 0003'],
+    ['a migration name', { upTo: '0001_a' }, 'four-digit number'],
+    ['a migration with a fix', { action: 'fix', upTo: '0001' }, 'fix takes no migration'],
+    ['a restore point with migrate', { restorePoint: BOOKMARK }, 'migrate takes no restore point'],
+    [
+      'a fix path with time-travel',
+      { action: 'time-travel', restorePoint: BOOKMARK, fixPath: 'apps/api/data-fixes/0001_x.sql' },
+      'time-travel takes no fix path',
+    ],
+    ['no restore point', { action: 'time-travel' }, 'a bookmark or a UTC time'],
+    ['a shell word', { action: 'time-travel', restorePoint: '$(id)' }, 'a bookmark or a UTC time'],
+    [
+      'a bookmark with a newline',
+      { action: 'time-travel', restorePoint: `${BOOKMARK}\n` },
+      'a bookmark or a UTC time',
+    ],
+    [
+      'an offset time',
+      { action: 'time-travel', restorePoint: '2027-01-31T14:05:00+03:00' },
+      'UTC time',
+    ],
+    [
+      'an impossible date',
+      { action: 'time-travel', restorePoint: '2027-01-32T00:00:00Z' },
+      'not a real time',
+    ],
+    [
+      'a future time',
+      { action: 'time-travel', restorePoint: '2027-02-01T00:00:01Z' },
+      'in the future',
+    ],
+    [
+      'a time past the 30 days',
+      { action: 'time-travel', restorePoint: '2027-01-02T00:00:00Z' },
+      'older than the 30 days',
+    ],
+  ])('refuses %s', (_label, overrides, message) => {
+    expect(() => validateDataInputs({ ...base, ...overrides }, exists, files, NOW)).toThrow(
+      message,
+    );
   });
 
   it.each([
@@ -69,6 +144,17 @@ describe('validateDataInputs', () => {
     'apps/api/data-fixes/staging/0002_seed_target.sql',
   ])('accepts the fix %s on staging', (fixPath) => {
     expect(validateDataInputs({ ...base, action: 'fix', fixPath }, exists).fixPath).toBe(fixPath);
+  });
+
+  it('needs the service closed for a fix under closed/, and only there', () => {
+    const fix = (fixPath: string) =>
+      validateDataInputs({ ...base, action: 'fix', fixPath }, exists);
+    expect(fix('apps/api/data-fixes/closed/0001_reset.sql').needsClosed).toBe(true);
+    expect(fix('apps/api/data-fixes/0001_reset.sql').needsClosed).toBe(false);
+    expect(fix('apps/api/data-fixes/staging/0001_reset.sql').needsClosed).toBe(false);
+    expect(() => fix('apps/api/data-fixes/closed/x/0001_reset.sql')).toThrow(
+      'must be apps/api/data-fixes',
+    );
   });
 
   it('accepts a production fix outside staging/', () => {

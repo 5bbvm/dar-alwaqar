@@ -27,9 +27,11 @@ for (let n = 0; n < 40; n += 1)
     page.on('console', (m) => {
       if (m.text().startsWith('D ')) note(m.text());
     });
+    await page.exposeFunction('diagNote', note);
     await page.addInitScript(() => {
-      const say = (_x: string) => {};
-      navigator.serviceWorker?.addEventListener('controllerchange', () => say('controllerchange'));
+      navigator.serviceWorker?.addEventListener('controllerchange', () => {
+        (Reflect.get(window, 'diagNote') as (text: string) => void)('controllerchange');
+      });
     });
     try {
       await page.goto('/login');
@@ -92,6 +94,9 @@ for (let n = 0; n < 40; n += 1)
           .catch(() => undefined);
         note(`escape by unregister: ${await again}`);
       }
+      process.stdout.write(
+        `RUN ${n} ok=${ok}\n${ok ? log.filter((l) => / load$|controllerchange/.test(l)).join(' ; ') : log.join('\n')}\n`,
+      );
     } finally {
       await afterRestart(() => writeFileSync(worker, original));
     }

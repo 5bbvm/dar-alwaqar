@@ -41,8 +41,9 @@ export interface PendingIssued {
 
 /**
  * What a sign-in with a correct password produced. `refused` (no MFA grant) and `retry` (the
- * password, the account or the MFA state changed under the login) carry nothing, but the presented session and step were ended all
- * the same, so the caller clears both cookies before answering with the error.
+ * password, the account or the MFA state changed under the login) carry nothing, but the presented
+ * session and step were ended all the same, so the caller clears both cookies before answering with
+ * the error.
  */
 export type LoginOutcome =
   | { readonly kind: 'session'; readonly session: IssuedSession }

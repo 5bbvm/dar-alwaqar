@@ -757,13 +757,20 @@ describe('the per-IP limit on every password check (D-025)', () => {
 
 describe('an account that changes while a sign-in is in flight (D-114)', () => {
   /** Starts a sign-in, runs `meanwhile` once its password check has begun, then lets it finish. */
-  async function signInDuring(code: string, meanwhile: () => Promise<unknown>): Promise<Response> {
+  async function signInDuring(
+    code: string,
+    token: string | null,
+    meanwhile: () => Promise<unknown>,
+  ): Promise<Response> {
     let open: () => void = () => {};
     fx.spy.gate = new Promise<void>((resolve) => {
       open = resolve;
     });
     try {
-      const pending = fx.login(code, PASSWORD);
+      const pending = send(fx.app, '/api/auth/login', {
+        body: { code, password: PASSWORD },
+        ...(token === null ? {} : { token }),
+      });
       for (let waited = 0; fx.spy.calls.verify < 1 && waited < 200; waited += 1) {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
@@ -782,7 +789,7 @@ describe('an account that changes while a sign-in is in flight (D-114)', () => {
     const token = await fx.signIn(account);
     fx.spy.calls.verify = 0;
     let changed: Response | undefined;
-    const response = await signInDuring(account.loginCode, async () => {
+    const response = await signInDuring(account.loginCode, null, async () => {
       changed = await send(fx.app, '/api/auth/password', {
         body: { newPassword: NEW_PASSWORD },
         token,
@@ -802,12 +809,18 @@ describe('an account that changes while a sign-in is in flight (D-114)', () => {
     expect((await fx.login(account.loginCode, NEW_PASSWORD)).status).toBe(200);
   });
 
-  it('opens no session when the account is disabled', async () => {
+  it('opens no session when the account is disabled, and clears the cookie it ended', async () => {
     const account = await fx.account();
-    const response = await signInDuring(account.loginCode, () =>
+    const token = await fx.signIn(account);
+    fx.spy.calls.verify = 0;
+    const response = await signInDuring(account.loginCode, token, () =>
       fx.db.run(sql`UPDATE accounts SET status = 'disabled' WHERE person_id = ${account.personId}`),
     );
     expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.getSetCookie()).toEqual([
+      '__Host-session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0',
+    ]);
     expect(await sessionsOf(fx.db, account.personId)).toEqual([]);
   });
 });

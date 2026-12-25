@@ -20,7 +20,7 @@ const RFC_KEY = [...Buffer.from('12345678901234567890')]
 // Synthetic values in the right shapes.
 const CREDENTIALS: SmokeCredentials = {
   accessId: `${'a1'.repeat(16)}.access`,
-  accessSecret: 'b2'.repeat(32),
+  accessSecret: `cfast_${'bC2'.repeat(16)}`,
   loginCode: '73519462',
   password: 'synthetic smoke phrase',
   totpSecret: RFC_KEY,
@@ -144,6 +144,24 @@ describe('readCredentials', () => {
   };
   it('reads the five values', () => {
     expect(readCredentials(env)).toEqual(CREDENTIALS);
+  });
+  it('reads an Access secret in the format before 2026-08-26', () => {
+    const accessSecret = 'b2'.repeat(32);
+    expect(readCredentials({ ...env, SMOKE_ACCESS_SECRET: accessSecret })).toEqual({
+      ...CREDENTIALS,
+      accessSecret,
+    });
+  });
+  it.each([
+    `cfast_${'b'.repeat(47)}`,
+    `cfast_${'b'.repeat(49)}`,
+    `CF-Access-Client-Secret: ${CREDENTIALS.accessSecret}`,
+    `${CREDENTIALS.accessSecret}\n`,
+    'b'.repeat(48),
+  ])('refuses a mispasted Access secret (case %#)', (value) => {
+    expect(() => readCredentials({ ...env, SMOKE_ACCESS_SECRET: value })).toThrow(
+      /^SMOKE_ACCESS_SECRET is missing or has the wrong shape$/,
+    );
   });
   it.each(Object.keys(env))('names only the variable when %s is missing or malformed', (name) => {
     expect(() => readCredentials({ ...env, [name]: undefined })).toThrow(

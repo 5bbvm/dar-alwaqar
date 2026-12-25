@@ -4,12 +4,7 @@
 // same key. Node built-ins only (the scripts/deploy rule, D-105).
 
 export type JsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | readonly JsonValue[]
-  | { readonly [key: string]: JsonValue };
+  null | boolean | number | string | readonly JsonValue[] | { readonly [key: string]: JsonValue };
 
 export class JsoncError extends Error {
   override readonly name = 'JsoncError';

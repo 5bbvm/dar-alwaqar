@@ -88,6 +88,7 @@ describe('the gate', () => {
       personId,
       mustChangePassword: true,
       presentedPendingToken: null,
+      onlyIf: sql`1 = 1`,
       now: Date.now(),
     });
     if (start.kind !== 'pending') throw new Error('expected a pending step');
@@ -112,6 +113,7 @@ describe('the gate', () => {
       personId,
       mustChangePassword: false,
       presentedPendingToken: null,
+      onlyIf: sql`1 = 1`,
       now,
     });
     if (start.kind !== 'pending') throw new Error('expected a pending step');

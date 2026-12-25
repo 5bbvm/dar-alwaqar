@@ -755,6 +755,63 @@ describe('the per-IP limit on every password check (D-025)', () => {
   });
 });
 
+describe('an account that changes while a sign-in is in flight (D-114)', () => {
+  /** Starts a sign-in, runs `meanwhile` once its password check has begun, then lets it finish. */
+  async function signInDuring(code: string, meanwhile: () => Promise<unknown>): Promise<Response> {
+    let open: () => void = () => {};
+    fx.spy.gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    try {
+      const pending = fx.login(code, PASSWORD);
+      for (let waited = 0; fx.spy.calls.verify < 1 && waited < 200; waited += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(fx.spy.calls.verify).toBe(1);
+      await meanwhile();
+      open();
+      return await pending;
+    } finally {
+      open();
+      fx.spy.gate = null;
+    }
+  }
+
+  it('opens no session when the password is changed, and keeps the one the change issued', async () => {
+    const account = await fx.account();
+    const token = await fx.signIn(account);
+    fx.spy.calls.verify = 0;
+    let changed: Response | undefined;
+    const response = await signInDuring(account.loginCode, async () => {
+      changed = await send(fx.app, '/api/auth/password', {
+        body: { newPassword: NEW_PASSWORD },
+        token,
+      });
+    });
+    expect(changed?.status).toBe(200);
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('1');
+    expect(await json(response)).toMatchObject({ code: 'service_busy' });
+    expect(tokenFrom(response)).toBeNull();
+    const kept = changed === undefined ? null : tokenFrom(changed);
+    expect((await sessionsOf(fx.db, account.personId)).map((row) => row.id_hash)).toEqual([
+      await sha256Hex(kept ?? ''),
+    ]);
+    // Trying again reads the new state: the old password is simply wrong, the new one signs in.
+    expect((await fx.login(account.loginCode, PASSWORD)).status).toBe(401);
+    expect((await fx.login(account.loginCode, NEW_PASSWORD)).status).toBe(200);
+  });
+
+  it('opens no session when the account is disabled', async () => {
+    const account = await fx.account();
+    const response = await signInDuring(account.loginCode, () =>
+      fx.db.run(sql`UPDATE accounts SET status = 'disabled' WHERE person_id = ${account.personId}`),
+    );
+    expect(response.status).toBe(503);
+    expect(await sessionsOf(fx.db, account.personId)).toEqual([]);
+  });
+});
+
 describe('a session that ends while a request is in flight', () => {
   it('answers 401 and clears the cookie when a logout lands during /reauth, creating no session', async () => {
     const account = await fx.account();

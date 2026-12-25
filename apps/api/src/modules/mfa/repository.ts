@@ -200,14 +200,15 @@ export function createMfaRepository(db: Database) {
 
     /**
      * Opens a pending step: expired rows are cleaned up first, the new row is inserted only while
-     * the person is still in the phase that was read (`guarded`), and then, only if it was, the
+     * the person is still in the phase that was read and `onlyIf` holds (`guarded`), and then, only if it was, the
      * person's oldest live rows beyond the cap are deleted (never the new one). Deleting a pending row also deletes the
      * factors it staged (ON DELETE CASCADE).
      */
-    openPending(row: PendingRow, phase: MfaPhase) {
+    openPending(row: PendingRow, phase: MfaPhase, onlyIf: SqlStatement) {
       const guarded = sql`INSERT INTO mfa_pending (id_hash, person_id, purpose, created_at, expires_at)
           SELECT ${row.idHash}, ${row.personId}, ${row.purpose}, ${row.createdAt}, ${row.expiresAt}
-          WHERE EXISTS (SELECT 1 FROM mfa_state WHERE person_id = ${row.personId} AND phase = ${phase})`;
+          WHERE EXISTS (SELECT 1 FROM mfa_state WHERE person_id = ${row.personId} AND phase = ${phase})
+            AND ${onlyIf}`;
       return {
         statements: [
           sql`DELETE FROM mfa_pending WHERE rowid IN (

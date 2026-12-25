@@ -16,7 +16,8 @@ export interface SmokeCredentials {
 /** Each credential's environment variable and shape. A refusal names only the variable. */
 const VARIABLES: Readonly<Record<keyof SmokeCredentials, readonly [string, RegExp]>> = {
   accessId: ['SMOKE_ACCESS_ID', /^[0-9a-f]{32}\.access$/],
-  accessSecret: ['SMOKE_ACCESS_SECRET', /^[0-9a-f]{64}$/],
+  // Cloudflare's format since 2026-08-26, or the 64 hex digits of an older secret.
+  accessSecret: ['SMOKE_ACCESS_SECRET', /^(?:cfast_[A-Za-z0-9_-]{48}|[0-9a-f]{64})$/],
   loginCode: ['SMOKE_LOGIN_CODE', /^[0-9]{8}$/],
   password: ['SMOKE_PASSWORD', /^.{8,128}$/u],
   totpSecret: ['SMOKE_TOTP_SECRET', /^[A-Z2-7]{32}$/],

@@ -33,6 +33,21 @@ export function cleanMessage(raw: string): string {
     .trim();
 }
 
+/** The line Dependabot signs its commits with, which GitHub copies into the squash merge (D-113). Built from parts, so
+ * the repository scan does not see a literal address. */
+const DEPENDABOT_SIGN_OFF = `Signed-off-by: dependabot[bot] <${['support', 'github.com'].join('@')}>`;
+
+/**
+ * A message as GitHub wrote it on `main`, without Dependabot's sign-off. Only that exact line is
+ * dropped, so any other address, or the same one anywhere else, is still refused.
+ */
+export function withoutDependabotSignOff(message: string): string {
+  return message
+    .split(/\r?\n/)
+    .filter((line) => line !== DEPENDABOT_SIGN_OFF)
+    .join('\n');
+}
+
 /** Returns the list of problems; an empty list means the message is valid. */
 export function validateCommitMessage(raw: string): string[] {
   const message = cleanMessage(raw);

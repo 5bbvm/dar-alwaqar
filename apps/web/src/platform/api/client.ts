@@ -47,8 +47,7 @@ export type ApiFailure =
   | { readonly kind: 'network' };
 
 export type ApiResult<T> =
-  | { readonly ok: true; readonly data: T }
-  | { readonly ok: false; readonly failure: ApiFailure };
+  { readonly ok: true; readonly data: T } | { readonly ok: false; readonly failure: ApiFailure };
 
 export const REQUEST_TIMEOUT_MS = 15_000;
 /** A backup is up to 5 MB, over mobile data (T0.8c). */

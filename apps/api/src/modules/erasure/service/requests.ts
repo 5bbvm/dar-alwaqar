@@ -48,11 +48,7 @@ const MODE: Readonly<Record<ErasedAs, ErasureMode>> = {
 };
 
 type ErasedOne =
-  | 'erased'
-  | 'already_erased'
-  | 'unknown_person'
-  | 'erased_otherwise'
-  | 'no_admin_left';
+  'erased' | 'already_erased' | 'unknown_person' | 'erased_otherwise' | 'no_admin_left';
 
 /**
  * Erases one person. Unless the operator allowed it, the erasure's own batch requires that an active

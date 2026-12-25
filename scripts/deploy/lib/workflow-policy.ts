@@ -2,7 +2,7 @@
 // D-105), checked over the parsed YAML. Token jobs (jobs with an `environment`) are checked against
 // closed allowlists: every key, action, input, environment variable, condition and command line must
 // match one of the forms below exactly, so an edit that weakens a guard fails CI. The policy guards
-// against drift; the workflows and this file are both maintainer-merge-only (D-104 answer 18).
+// against drift; the workflows and this file are both merged under D-112.
 
 type Yaml = unknown;
 type Map = Readonly<Record<string, Yaml>>;

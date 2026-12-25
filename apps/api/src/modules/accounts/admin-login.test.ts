@@ -242,6 +242,35 @@ describe('an admin password opens a second-factor step, never a session', () => 
     expect(await sessionOfToken(racing.db, session)).toBeNull();
   });
 
+  it('opens no step when the password changes during the login (D-114)', async () => {
+    const account = await admin('active');
+    await seedFactors(account.personId, { totp: true });
+    fx.spy.calls.verify = 0;
+    let open: () => void = () => {};
+    fx.spy.gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    try {
+      const pending = fx.login(account.loginCode, PASSWORD);
+      for (let waited = 0; fx.spy.calls.verify < 1 && waited < 200; waited += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(fx.spy.calls.verify).toBe(1);
+      await fx.db.run(
+        sql`UPDATE accounts SET password_hash = 'another hash' WHERE person_id = ${account.personId}`,
+      );
+      open();
+      const response = await pending;
+      expect(response.status).toBe(503);
+      expect(await json(response)).toMatchObject({ code: 'service_busy' });
+      expect(pendingTokenFrom(response)).toBeNull();
+      expect(await pendingOf(account.personId)).toEqual([]);
+    } finally {
+      open();
+      fx.spy.gate = null;
+    }
+  });
+
   it('never answers admin_login_unavailable any more', async () => {
     const account = await admin(null);
     const response = await fx.login(account.loginCode, PASSWORD);

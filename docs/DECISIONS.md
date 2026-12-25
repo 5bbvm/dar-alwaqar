@@ -1623,3 +1623,14 @@ The check of messages pushed to `main` ignores exactly one line, `Signed-off-by:
 **Alternatives.** Accept only the one existing commit, and re-create each later update as the maintainer's own pull request: stricter, but manual work for every update, with no gain in privacy.
 
 **Revert:** remove `withoutDependabotSignOff` and the `main` case from `identityProblems`, and list the existing commits as exceptions.
+
+## D-114: A sign-in opens only against the current password (T3, approved by the maintainer on 2026-12-25; extends D-096)
+
+Checking a password takes tens of milliseconds, and the account can change meanwhile. D-096 covers a password change that races a revocation; this covers a sign-in.
+
+- **Rule.** What a correct password opens, a session or an admin's second-factor step, is written only while the account is active and its stored hash is still the one that was checked. The condition is part of the insert itself, so nothing can change in between.
+- **Otherwise** nothing opens, and the answer is the existing `service_busy` (503, "try again"), as when the MFA state changes under a login. Trying again reads the new state.
+- **Already covered:** proving the password again inside a session, and changing it, both need the old session to exist still, and a password change ends every other session.
+- **No schema change,** and no extra query: the condition reads one row by primary key inside the same batch.
+
+**Revert:** drop the condition from `insertSession` and `openPending`.

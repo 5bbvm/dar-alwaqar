@@ -60,6 +60,11 @@ describe('project gitleaks rules', { timeout: 30_000 }, () => {
     ['an international mobile number', `call +962 7${'8'} 123 4567`],
     ['a personal email address', `mail someone${'@'}mail.test-domain.com`],
     ['a GitHub token', `token = "ghp_${'A1b2C3d4E5f6G7h8I9j0'}K1l2M3n4O5p6Q7r8"`],
+    ['a Cloudflare Access client secret', `cfast_${'A1b2C3d4E5f6'.repeat(4)}`],
+    [
+      'an age post-quantum private key',
+      `AGE-SECRET-KEY-PQ-1${'Q9P8Z7R6Y5'.repeat(6).slice(0, 58)}`,
+    ],
   ])('flags %s', (_label, content) => {
     expect(scan(content)).toBe(1);
   });
@@ -69,6 +74,7 @@ describe('project gitleaks rules', { timeout: 30_000 }, () => {
     ['a GitHub noreply address', `1+someone${'@'}users.noreply.github.com`],
     ['the co-author trailer', `Co-Authored-By: Claude <noreply${'@'}anthropic.com>`],
     ["GitHub's web-flow address", `committer noreply${'@'}github.com`],
+    ['an age public key', `age1pq1${'q9p8z7r6y5'.repeat(195)}`],
     ['ordinary numbers', 'order 1234567890 and version 7.0.2'],
   ])('allows %s', (_label, content) => {
     expect(scan(content)).toBe(0);

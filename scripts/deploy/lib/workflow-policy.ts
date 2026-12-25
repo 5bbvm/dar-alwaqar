@@ -70,7 +70,16 @@ const WORKER_ENV: Readonly<Record<string, string>> = {
   MFA_RECOVERY_KEYS: '${{ secrets.MFA_RECOVERY_KEYS }}',
   ANALYTICS_READ: '${{ secrets.ANALYTICS_READ }}',
 };
-const FIX_PATH_ENV = '${{ needs.validate.outputs.fix_path }}';
+/** The validated inputs a step may receive, each only through its own variable (D-105, D-110). */
+const STEP_INPUTS: Readonly<Record<string, string>> = {
+  FIX_PATH: '${{ needs.validate.outputs.fix_path }}',
+  RESTORE_POINT: '${{ needs.validate.outputs.restore_point }}',
+};
+/** The one node step that takes an input, and its env, exactly. */
+const UP_TO_STEP = 'Keep only the migrations up to the chosen one';
+const UP_TO_ENV: Readonly<Record<string, string>> = {
+  UP_TO: '${{ needs.validate.outputs.up_to }}',
+};
 const WRANGLER_FOLDER = '${{ runner.temp }}/wr';
 
 /** Job conditions a token job may have: main only, and in ci.yml a push. */
@@ -85,6 +94,15 @@ const STEP_CONDITIONS: Readonly<Record<string, string>> = {
   'Confirm no top-level Worker exists (D-093)': 'always()',
   'Apply the migrations': "needs.validate.outputs.action == 'migrate'",
   'Run the data fix': "needs.validate.outputs.action == 'fix'",
+  'Require the checkout to say closed': "needs.validate.outputs.needs_closed == 'true'",
+  'Read the latest erasure preview': "needs.validate.outputs.action == 'time-travel'",
+  'Require proof that the service is closed': "needs.validate.outputs.action == 'time-travel'",
+  [UP_TO_STEP]: "needs.validate.outputs.up_to != ''",
+  'Read the migrations now applied': "needs.validate.outputs.action == 'migrate'",
+  'Confirm the database is at the chosen migration': "needs.validate.outputs.action == 'migrate'",
+  'Restore to a bookmark': "needs.validate.outputs.restore_kind == 'bookmark'",
+  'Restore to a time': "needs.validate.outputs.restore_kind == 'timestamp'",
+  'Record the restore in the job summary': "needs.validate.outputs.action == 'time-travel'",
 };
 /** In ci.yml only: steps whose condition is optional (the staging deploy always migrates). */
 const OPTIONAL_CONDITION_IN_CI = new Set(['Apply the migrations']);
@@ -93,6 +111,9 @@ const OPTIONAL_CONDITION_IN_CI = new Set(['Apply the migrations']);
  * another step, and of the Access check before a change, so it cannot keep its name and check nothing.
  * `{env}` is the job's environment.
  */
+/** The newest finished erasure preview or reconciliation: the proof that the service is closed (D-110). */
+const LATEST_PREVIEW =
+  "SELECT finished_at FROM erasure_requests WHERE kind IN ('preview', 'reconcile') AND state = 'done' ORDER BY finished_at DESC LIMIT 1";
 const PINNED_STEP_LINES: Readonly<Record<string, readonly string[]>> = {
   'Require Cloudflare Access when the target is reachable': [
     'node scripts/deploy/access-check.ts {env}',
@@ -123,6 +144,29 @@ const PINNED_STEP_LINES: Readonly<Record<string, readonly string[]>> = {
   'Run the data fix': [
     '"$WRANGLER" d1 execute DB --remote --file "$GITHUB_WORKSPACE/$FIX_PATH" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env {env}',
   ],
+  'Require the checkout to say closed': ['node scripts/deploy/read-target.ts {env} --closed'],
+  'Read the latest erasure preview': [
+    `"$WRANGLER" d1 execute DB --remote --json --command "${LATEST_PREVIEW}" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env {env} > "$RUNNER_TEMP/closed.json"`,
+  ],
+  'Require proof that the service is closed': [
+    'node scripts/deploy/remote-check.ts closed "$RUNNER_TEMP/closed.json"',
+  ],
+  [UP_TO_STEP]: ['node scripts/deploy/migrations-up-to.ts'],
+  'Read the migrations now applied': [
+    '"$WRANGLER" d1 execute DB --remote --json --command "SELECT name FROM d1_migrations ORDER BY id" -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env {env} > "$RUNNER_TEMP/applied.json"',
+  ],
+  'Confirm the database is at the chosen migration': [
+    'node scripts/deploy/remote-check.ts migrations "$RUNNER_TEMP/applied.json"',
+  ],
+  'Restore to a bookmark': [
+    '"$WRANGLER" d1 time-travel restore DB --bookmark "$RESTORE_POINT" --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env {env} > "$RUNNER_TEMP/restore.json"',
+  ],
+  'Restore to a time': [
+    '"$WRANGLER" d1 time-travel restore DB --timestamp "$RESTORE_POINT" --json -c "$CONFIG" --env-file "$RUNNER_TEMP/empty.env" --env {env} > "$RUNNER_TEMP/restore.json"',
+  ],
+  'Record the restore in the job summary': [
+    'node scripts/deploy/remote-check.ts restored "$RUNNER_TEMP/restore.json"',
+  ],
 };
 /** Lines a wrangler step may hold besides its wrangler calls (capturing an expected failure). */
 const WRANGLER_STEP_EXTRAS = new Set(['set +e', 'exit 0']);
@@ -144,7 +188,10 @@ export const WRANGLER_COMMANDS: readonly {
   },
   { args: 'd1 execute DB --remote --json --command "SELECT name FROM d1_migrations ORDER BY id"' },
   { args: 'd1 execute DB --remote --file "$GITHUB_WORKSPACE/$FIX_PATH"' },
+  { args: `d1 execute DB --remote --json --command "${LATEST_PREVIEW}"` },
   { args: 'd1 time-travel info DB --json' },
+  { args: 'd1 time-travel restore DB --bookmark "$RESTORE_POINT" --json' },
+  { args: 'd1 time-travel restore DB --timestamp "$RESTORE_POINT" --json' },
   {
     args: 'deploy "$RUNNER_TEMP/artifact/index.js" --no-bundle --assets "$RUNNER_TEMP/artifact/dist" --secrets-file "$RUNNER_TEMP/secrets.json" --message "$GITHUB_SHA"',
   },
@@ -487,8 +534,12 @@ function tokenStepProblems(
   if (writesSecrets && lines.length !== 1)
     add(where, 'the secrets step runs only write-secrets.ts');
   if (callsWrangler) {
-    const usesFixPath = lines.some((line) => line.includes('$FIX_PATH'));
-    const expected = usesFixPath ? { FIX_PATH: FIX_PATH_ENV, ...CLOUDFLARE_ENV } : CLOUDFLARE_ENV;
+    const inputs = Object.fromEntries(
+      Object.entries(STEP_INPUTS).filter(([name]) =>
+        lines.some((line) => line.includes(`$${name}`)),
+      ),
+    );
+    const expected = { ...inputs, ...CLOUDFLARE_ENV };
     if (!sameMap(stepEnv, expected)) {
       add(
         where,
@@ -502,8 +553,10 @@ function tokenStepProblems(
   }
   if (writesSecrets) {
     if (!sameMap(stepEnv, WORKER_ENV)) {
-      add(where, "the secrets step's env is exactly the three Worker secrets");
+      add(where, "the secrets step's env is exactly the Worker secrets");
     }
+  } else if (name === UP_TO_STEP) {
+    if (!sameMap(stepEnv, UP_TO_ENV)) add(where, "this step's env is exactly UP_TO");
   } else if (stepEnv !== undefined) {
     add(where, 'this step takes no env');
   }

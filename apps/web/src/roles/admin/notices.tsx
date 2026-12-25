@@ -40,6 +40,7 @@ const ICONS: Record<SecurityNotice['action'], IconGlyph> = {
   'mfa.recovery_used': LifeBuoy,
   'mfa.reset_by_peer': RotateCcw,
   'mfa.break_glass': RotateCcw,
+  'mfa.cleared_after_restore': RotateCcw,
   'backup.downloaded': Download,
   'service.errors': TriangleAlert,
   'service.alert': TriangleAlert,

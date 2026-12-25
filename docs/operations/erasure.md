@@ -64,7 +64,7 @@ If you closed from the dashboard, the Worker's jobs are off and this cannot run.
 SELECT id, status, erased_at FROM people WHERE status <> 'active';
 ```
 
-**3. Restore the database.** Use the runbook for the kind of copy (T0.8c).
+**3. Restore the database:** by Time Travel or from an export, as `restore.md` describes.
 
 **4. Bring the copy up to date:** `data.yml` → `migrate`. If you closed from the dashboard, then deploy with `SERVICE_MODE` closed in both files, **before any other change**. Check that the app answers closed and that the cron triggers of both Workers are back.
 
@@ -85,7 +85,7 @@ Then type the number of people to erase again. An empty ledger, missing entries 
 
 **6. Continue only when it ends with "Every erasure in the ledger holds in the database again" or "No difference".** If no admin remains, run `bootstrap:admin` now. If it stops without a result, use `erasures:status`, then run it again. Repeating it is safe.
 
-**7. Reset sign-in:** end every session and clear the admins' second factors (T0.8c).
+**7. Reset sign-in:** within 6 hours of step 5, run the data fix `0001_signin_reset_after_restore.sql` through `data.yml`, once (`restore.md`). It ends every session and clears the admins' second factors.
 
 **8. Compare once more:** run `erasures:reconcile` again. It must end with "No difference". If nobody was ever erased, the ledger is empty and the command asks its questions again: check that all numbers are zero, and stop by pressing Enter.
 

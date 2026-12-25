@@ -2,8 +2,9 @@
 // one that breaks the deploy rules; later steps re-read it themselves (T0.8a plan §3.2 step 4, D-108).
 // `--check` validates both environments (part of `pnpm contract`);
 // `--open` also refuses a closed target (a rollback, D-107);
+// `--closed` refuses an open one (a Time Travel restore or a migration up to an older one, D-110);
 // `--json` prints both environments' structure, for the parity test against wrangler's own reader.
-// Usage: node scripts/deploy/read-target.ts <staging|production> [--open] | --check | --json
+// Usage: node scripts/deploy/read-target.ts <staging|production> [--open|--closed] | --check | --json
 import { readFileSync } from 'node:fs';
 import { main, UsageError } from './lib/cli.ts';
 import { readJobsTarget } from './lib/jobs-target.ts';
@@ -38,14 +39,22 @@ await main(() => {
     process.stdout.write(`${JSON.stringify(targets)}\n`);
     return;
   }
-  if (!isDeployEnvironment(argument) || (option !== undefined && option !== '--open')) {
-    throw new UsageError('usage: read-target.ts <staging|production> [--open] | --check | --json');
+  if (
+    !isDeployEnvironment(argument) ||
+    (option !== undefined && option !== '--open' && option !== '--closed')
+  ) {
+    throw new UsageError(
+      'usage: read-target.ts <staging|production> [--open|--closed] | --check | --json',
+    );
   }
   const target = read(argument);
   if (option === '--open' && target.serviceMode !== 'open') {
     throw new Error(
       'the service is closed: a rollback could open it with an older version (D-107)',
     );
+  }
+  if (option === '--closed' && target.serviceMode !== 'closed') {
+    throw new Error('the service is not closed in this checkout: close it first (D-107, D-110)');
   }
   process.stdout.write(
     `Target ${target.name}: reachable ${target.reachable}, blocklist enforced ${target.blocklistEnforced}, service ${target.serviceMode}\n` +

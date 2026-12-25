@@ -89,6 +89,7 @@ describe('the security notices', () => {
       'account.failure_pattern',
       'backup.downloaded',
       'mfa.break_glass',
+      'mfa.cleared_after_restore',
       'mfa.enrolled',
       'mfa.failure_pattern',
       'mfa.login_totp',

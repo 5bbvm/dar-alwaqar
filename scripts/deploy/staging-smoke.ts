@@ -15,6 +15,7 @@ await main(async () => {
   const target = readTarget(readFileSync('apps/api/wrangler.jsonc', 'utf8'), 'staging');
   await runStagingSuite({
     origin: target.appOrigin,
+    serviceMode: target.serviceMode,
     credentials: readCredentials(process.env),
     pageHeaders: pageHeaders(readFileSync('apps/web/public/_headers', 'utf8')),
     indexSha256: parseManifest(readFileSync(join(artifact, MANIFEST_FILE), 'utf8')).indexSha256,

@@ -28,10 +28,13 @@ const LIMITER = {
   simple: { limit: 60, period: 60 },
 };
 
+const LEDGER = { binding: 'ERASURE_LEDGER', bucket_name: 'startup-ledger' };
+
 /** Valid vars and keys generated for this run (as a var: the test config has no secrets store). */
 const validVars = (): Record<string, string> => ({
   ENVIRONMENT: 'production',
   APP_ORIGIN: 'https://app.example.com',
+  SERVICE_MODE: 'open',
   AUTH_THROTTLE_KEY: randomBytes(32).toString('base64'),
   MFA_TOTP_KEYS: `t1:${randomBytes(32).toString('base64')}`,
   MFA_RECOVERY_KEYS: `r1:${randomBytes(32).toString('base64')}`,
@@ -40,7 +43,7 @@ const validVars = (): Record<string, string> => ({
 function writeConfig(
   name: string,
   vars: Record<string, string>,
-  bindings: { readonly db?: boolean; readonly limiter?: boolean } = {},
+  bindings: { readonly db?: boolean; readonly limiter?: boolean; readonly ledger?: boolean } = {},
 ): string {
   const path = join(configDir, `${name}.json`);
   const config = {
@@ -51,15 +54,21 @@ function writeConfig(
     vars,
     ...(bindings.db === false ? {} : { d1_databases: [LOCAL_DB] }),
     ...(bindings.limiter === false ? {} : { ratelimits: [LIMITER] }),
+    ...(bindings.ledger === false ? {} : { r2_buckets: [LEDGER] }),
   };
   writeFileSync(path, JSON.stringify(config));
   return path;
 }
 
-async function start(config: string): Promise<Worker> {
+async function start(config: string, options: { testScheduled?: boolean } = {}): Promise<Worker> {
   const worker = await unstable_startWorker({
     config,
-    dev: { server: { port: 0 }, inspector: false, logLevel: 'error' },
+    dev: {
+      server: { port: 0 },
+      inspector: false,
+      logLevel: 'error',
+      ...(options.testScheduled === true ? { testScheduled: true } : {}),
+    },
   });
   await worker.ready;
   return worker;
@@ -193,6 +202,39 @@ describe('Worker startup (D-058)', () => {
       .find((l) => l.includes('"event":"config_invalid"'));
     expect(line).toContain('"path":"DB"');
     expect(line).toContain('"path":"LOGIN_IP_LIMITER"');
+  });
+
+  it('serves only 503s without the erasure ledger binding (D-107, D-111)', async () => {
+    const output = captureOutput();
+    worker = await start(writeConfig('no-ledger', validVars(), { ledger: false }));
+    await expectUnavailable(worker);
+
+    await vi.waitFor(() => expect(output.join(NL)).toContain('"path":"ERASURE_LEDGER"'), LOG_WAIT);
+    expect(output.join(NL)).toContain('"code":"binding_missing"');
+  });
+
+  it('runs the cron jobs with every binding (D-107)', async () => {
+    const output = captureOutput();
+    worker = await start(writeConfig('cron-valid', validVars()), { testScheduled: true });
+    await worker.fetch('http://startup.test/__scheduled?cron=*/5+*+*+*+*');
+
+    await vi.waitFor(
+      () => expect(output.join(NL)).toMatch(/"event":"job\.(completed|failed)"/),
+      LOG_WAIT,
+    );
+    expect(output.join(NL)).not.toContain('"event":"config_invalid"');
+  });
+
+  it('runs no cron job without a binding, and fails the run (D-111)', async () => {
+    const output = captureOutput();
+    worker = await start(writeConfig('cron-no-db', validVars(), { db: false }), {
+      testScheduled: true,
+    });
+    const res = await worker.fetch('http://startup.test/__scheduled?cron=*/5+*+*+*+*');
+    expect(res.status).not.toBe(200);
+
+    await vi.waitFor(() => expect(output.join(NL)).toContain('"path":"DB"'), LOG_WAIT);
+    expect(output.join(NL)).not.toMatch(/"event":"job\./);
   });
 
   it('refuses to load with a throttle key that is too short, and never prints it', async () => {

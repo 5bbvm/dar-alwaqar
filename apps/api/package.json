@@ -14,6 +14,9 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "bootstrap:admin": "node scripts/maintenance/bootstrap-admin.ts",
     "break-glass:mfa": "node scripts/maintenance/break-glass-mfa.ts",
+    "erase:person": "node scripts/maintenance/erasures.ts person",
+    "erasures:reconcile": "node scripts/maintenance/erasures.ts reconcile",
+    "erasures:status": "node scripts/maintenance/erasures.ts status",
     "deploy:secrets": "node scripts/deploy-secrets.ts",
     "blocklist": "node scripts/blocklist.ts",
     "capture:webauthn": "node scripts/capture-webauthn-vectors.ts"

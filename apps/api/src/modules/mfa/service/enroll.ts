@@ -42,6 +42,7 @@ import {
   enforceIpLimit,
   logFailure,
   type MfaRequest,
+  requireTotpKey,
   wrongFactor,
 } from './common.ts';
 import type { MfaContext } from './context.ts';
@@ -135,6 +136,7 @@ export async function confirmTotpEnrolment(
   }
   // Confirmed already (a retried request): only the activation is attempted again.
   if (staged.confirmedAt !== null) return complete(context, request, null);
+  requireTotpKey(context, request, staged.keyId);
   const code = normaliseTotpCode(rawCode);
   const step =
     code === null

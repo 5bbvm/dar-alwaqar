@@ -15,13 +15,81 @@ This document describes **how** an erasure reaches every copy of a person's data
 | Nightly export (R2)      | The bucket lock period      | Nothing: it expires with the lock. The export is age-encrypted (D-028).                                                        |
 | Weekly off-platform copy | Until the holder deletes it | The holder deletes copies older than the retention period set by the data-protection gate. Record the deletion date, no names. |
 
+## The erasure ledger
+
+Each erasure is also recorded in an R2 bucket outside the database, so a restore cannot undo it silently (D-107). An entry is an opaque person ID, the kind of erasure and the time. The app writes it within five minutes.
+
+**Create the bucket once per environment, before the first deploy that needs it:** in the dashboard, R2 → Create bucket, with the jurisdiction **European Union**. The names are `dar-alwaqar-staging-ledger` and `dar-alwaqar-production-ledger`. Never empty, share or delete one. An entry cannot be withdrawn: that needs a decision first.
+
+Two log lines need attention:
+
+| Log event                      | What it means                                                                                               |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `erasure.ledger_difference`    | Someone in the ledger is active in the database: a restore was not finished, or the bucket is the wrong one |
+| `job.failed`, `erasure.ledger` | The ledger could not be read or written. Erasures since then are not recorded outside the database yet      |
+
+## Erasing one person
+
+Only the Cloudflare account holder does this, in their own terminal, never in CI or an agent's terminal. First check who asks and that they may, face to face.
+
+1. Create a token for this run (`bootstrap-admin.md`, §The token for one run).
+2. Run `pnpm --filter @dar-alwaqar/api erase:person --remote <staging|production>`.
+3. Type the login code or the person ID. The command shows the name and the roles: check them.
+4. Choose `anonymise` (the history stays, without a name) or `delete` (the history about the person goes too). **Neither can be undone.**
+5. Type the person ID to confirm. If no active admin would remain, a second phrase is asked.
+6. Wait. The app carries the request out within five minutes, and the command shows the result.
+7. Revoke the token, and copy the last line into the operations log. It holds the request's ID, which is also in the audit entry, and no name.
+
+- **If it ends without a result,** run `erasures:status --remote <env>` with the request's ID. A finished request is kept for 24 hours.
+- **At most five people a day** can be erased this way.
+- **The request cannot be taken back** once it is stored.
+
 ## After a restore
 
-1. List the erasures since the restore point from the audit log (`person.anonymised`, `person.deleted`, by subject ID).
-2. Re-run each erasure through the erasure service, with no actor (maintenance). **Not yet possible in production:** there is no erasure endpoint, and maintenance scripts may not import modules (D-084). Providing a way is a T0.8 blocker, so no restore may reopen the service before it exists.
-3. Check that the audit log shows one entry per re-applied erasure.
+A restore brings erased people back. The service stays closed until they are erased again.
 
-Providing and automating this is a T0.8 blocker (ROADMAP).
+**1. Close the service.** Set `SERVICE_MODE` to `closed` for that environment in `wrangler.jsonc`, run `pnpm generate`, merge, and deploy (`deploy.md`). Check that the app shows the closed screen.
+
+From now until step 9, **merge nothing else:** a merge to `main` would deploy staging again.
+
+> If a deploy is impossible, close it in the dashboard: remove the Worker's route **and** its cron triggers. Removing only the route would let the jobs run on the restored copy. On staging, remove only the cron triggers and keep the address: it is behind Access and holds synthetic data, and `data.yml` needs it to answer.
+
+**2. If the database still answers, run `erasures:reconcile --remote <env>` once before restoring.** It records erasures of the last minutes that the ledger does not have yet. Here, a small number of missing entries is normal.
+
+If you closed from the dashboard, the Worker's jobs are off and this cannot run. Then list the erased people in the dashboard's D1 console, and keep the result for step 5. The restore removes everything else that names them:
+
+```sql
+SELECT id, status, erased_at FROM people WHERE status <> 'active';
+```
+
+**3. Restore the database.** Use the runbook for the kind of copy (T0.8c).
+
+**4. Bring the copy up to date:** `data.yml` → `migrate`. If you closed from the dashboard, then deploy with `SERVICE_MODE` closed, **before any other change**. Check that the app answers closed and that the cron triggers are back.
+
+**5. Run `erasures:reconcile --remote <env>`.** It first compares and shows four numbers, and erases nothing:
+
+| Number                                 | What to check                                                                                                |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| People in the ledger                   | Zero means that nobody was ever erased, or that the ledger was lost                                          |
+| People to erase again                  | Should match the erasures since the restore point, from the operations log                                   |
+| Erasures missing from the ledger       | Should be zero. Otherwise the ledger lost entries, and others may be missing that nothing shows: investigate |
+| In the ledger but not in this database | People added after the restore point and then erased. If it is everyone, it is the wrong bucket or copy      |
+
+A fifth number, "deleted in the ledger, only anonymised here", should be zero. The tool cannot repair it, and asks for a phrase. It asks for one too when the database knows nobody in the ledger.
+
+If you kept a list in step 2, everyone on it must now be erased or in the ledger. Otherwise erase them by person ID right after step 9, before telling anyone that the service is back. If they are more than five, stop and ask first.
+
+Then type the number of people to erase again. An empty ledger, missing entries and no remaining admin each need a phrase of their own. The app erases 20 people per run, every five minutes.
+
+**6. Continue only when it ends with "Every erasure in the ledger holds in the database again" or "No difference".** If no admin remains, run `bootstrap:admin` now. If it stops without a result, use `erasures:status`, then run it again. Repeating it is safe.
+
+**7. Reset sign-in:** end every session and clear the admins' second factors (T0.8c).
+
+**8. Compare once more:** run `erasures:reconcile` again. It must end with "No difference". If nobody was ever erased, the ledger is empty and the command asks its questions again: check that all numbers are zero, and stop by pressing Enter.
+
+**9. Open the service:** `SERVICE_MODE` back to `open`, `pnpm generate`, merge and deploy. In the next ten minutes, check the logs for `erasure.ledger_difference`. If it appears, close the service again and repeat from step 5.
+
+Never roll back, and never re-run an older deploy, while the service is closed (`deploy.md`).
 
 ## Audit retention purge
 

@@ -2,6 +2,7 @@
 # Every key is validated at startup (D-058); the Worker refuses to start if one is invalid.
 ENVIRONMENT=development
 APP_ORIGIN=http://localhost:8787
+SERVICE_MODE=open
 # Required secret: 32 random bytes, base64. Generate your own and keep it out of git:
 #   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 # AUTH_THROTTLE_KEY=<the generated value>

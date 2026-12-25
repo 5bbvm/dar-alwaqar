@@ -25,6 +25,7 @@ export const PROBLEM_TITLES: { readonly [K in ProblemCode]: string } = {
   service_busy: 'Service busy',
   admin_login_unavailable: 'Administrator sign-in is not available yet',
   mfa_grant_required: 'Multi-factor authentication must be granted first',
+  service_unavailable: 'Service unavailable',
 };
 
 export interface ProblemIssue {

@@ -16,6 +16,7 @@ interface Target {
   readonly previewUrls: boolean;
   readonly routeCount: number;
   readonly appOrigin: string;
+  readonly serviceMode: string;
   readonly requiredSecrets: readonly string[];
 }
 
@@ -39,6 +40,7 @@ describe("the deploy reader agrees with wrangler's", () => {
     expect(target.routeCount).toBe(theirs.routes?.length ?? 0);
     expect(theirs.route).toBeUndefined();
     expect(target.appOrigin).toBe(theirs.vars['APP_ORIGIN']);
+    expect(target.serviceMode).toBe(theirs.vars['SERVICE_MODE']);
     expect(target.requiredSecrets).toEqual(theirs.secrets?.required);
   });
 });

@@ -1,6 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { API_HEADERS, apiProblems, headerProblems, pageHeaders, pageProblems } from './smoke.ts';
+import {
+  API_HEADERS,
+  apiProblems,
+  headerProblems,
+  liveMode,
+  modeProblems,
+  pageHeaders,
+  pageProblems,
+  problemCode,
+} from './smoke.ts';
 
 const HEADERS_FILE = readFileSync('apps/web/public/_headers', 'utf8');
 
@@ -52,5 +61,52 @@ describe('the checks', () => {
     expect(headerProblems('/', { status: 200, headers: { a: 'evil' } }, { a: 'good' })).toEqual([
       '/: header a is missing or differs',
     ]);
+  });
+});
+
+describe('modeProblems', () => {
+  const body = (code: unknown) => new TextEncoder().encode(JSON.stringify({ code }));
+
+  it("accepts each mode's own answer only", () => {
+    expect(modeProblems('open', 401, body('unauthenticated'))).toEqual([]);
+    expect(modeProblems('closed', 503, body('service_unavailable'))).toEqual([]);
+    expect(modeProblems('closed', 401, body('unauthenticated'))).toEqual([
+      '/api/auth/me answered 401 unauthenticated, not 503 service_unavailable (the service should be closed)',
+    ]);
+    expect(modeProblems('open', 503, body('service_unavailable'))).toHaveLength(1);
+    expect(modeProblems('closed', 503, body('service_busy'))).toHaveLength(1);
+  });
+
+  it('never repeats an unexpected body', () => {
+    expect(problemCode(body('x <secret>'))).toBe('no code');
+    expect(problemCode(body(7))).toBe('no code');
+    expect(problemCode(new TextEncoder().encode('<html>'))).toBe('no code');
+  });
+});
+
+describe('liveMode', () => {
+  const answer = (status: number, code: string) => ({
+    status,
+    body: new TextEncoder().encode(JSON.stringify({ code })),
+  });
+  const closed = answer(503, 'service_unavailable');
+  const broken = answer(500, 'internal_error');
+  /** Answers in turn; null stands for a request with no answer. */
+  const asked = (...answers: (typeof closed | null)[]) =>
+    liveMode(
+      async () => {
+        const next = answers.shift();
+        if (next === undefined || next === null) throw new Error('no answer');
+        return next;
+      },
+      async () => {},
+    );
+
+  it('recognises both modes, and asks again after a failure before it gives up', async () => {
+    expect(await asked(closed)).toBe('closed');
+    expect(await asked(answer(401, 'unauthenticated'))).toBe('open');
+    expect(await asked(null, broken, closed)).toBe('closed');
+    expect(await asked(null, null, null, closed)).toBe('unknown');
+    expect(await asked(broken, broken, broken)).toBe('unknown');
   });
 });

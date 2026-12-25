@@ -10,7 +10,7 @@ import type { ErasureParticipant } from '../../../platform/erasure/participant.t
 import type { AppDeps, RequestScope } from '../../../platform/http/types.ts';
 import { auditEntry, erasureParticipantNames } from '../../audit/index.ts';
 import type { ErasureMode } from '../model.ts';
-import { createPeopleRepository } from '../repository.ts';
+import { createPeopleRepository, type ErasureCondition, isSubjectAbort } from '../repository.ts';
 
 export type ErasureRefusal = 'unknown_person' | 'transition_not_allowed';
 
@@ -29,7 +29,15 @@ export interface ErasureRequest {
   readonly mode: ErasureMode;
   /** The person who asked for it (from the principal, never from a request body); null for maintenance. */
   readonly actorId: string | null;
+  /**
+   * A condition the erasure's batch must still meet after its deletions (D-107: an active admin
+   * remains). When it does not hold, everything is rolled back; see `isErasureAbort`.
+   */
+  readonly onlyIf?: ErasureCondition;
 }
+
+/** Whether an erasure was rolled back: the person was no longer active, or `onlyIf` did not hold. */
+export const isErasureAbort = (error: unknown): boolean => isSubjectAbort(error);
 
 const TARGET = { anonymise: 'anonymised', hard_delete: 'deleted' } as const;
 
@@ -79,7 +87,7 @@ export function createErasureService(
             occurredAt: now,
             details: { participants: recordedNames },
           },
-          { subject: repo.erasedPersonId(request.personId, target, now) },
+          { subject: repo.erasedPersonId(request.personId, target, now, request.onlyIf) },
         ),
       ];
       await repo.commit(statements);
@@ -92,3 +100,5 @@ export function createErasureService(
     },
   };
 }
+
+export type ErasureService = ReturnType<typeof createErasureService>;

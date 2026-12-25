@@ -23,6 +23,7 @@ import {
   enforceIpLimit,
   logFailure,
   type MfaRequest,
+  requireTotpKey,
   wrongFactor,
 } from './common.ts';
 import type { MfaContext } from './context.ts';
@@ -50,10 +51,14 @@ export async function verifyTotpLogin(
   rawCode: string,
 ): Promise<IssuedSession> {
   await enforceIpLimit(context, request);
-  const charge = await chargeAttempt(context, request);
   const { personId, pendingKey } = request.pending;
-  const code = normaliseTotpCode(rawCode);
+  // Read before the charge, only to refuse an unknown key without charging it (amends D-098).
   const state = await context.repo.readTotpForVerify(personId);
+  if (state?.phase === 'active' && state.keyId !== null) {
+    requireTotpKey(context, request, state.keyId);
+  }
+  const charge = await chargeAttempt(context, request);
+  const code = normaliseTotpCode(rawCode);
   if (state === null) {
     logFailure(request, 'step_gone');
     throw deadStep();

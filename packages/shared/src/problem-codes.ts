@@ -21,6 +21,8 @@ export const PROBLEM_CODES = [
   'admin_login_unavailable',
   // Admin MFA (T0.5b): an admin account with no MFA grant cannot start a second-factor step.
   'mfa_grant_required',
+  // The service is closed, after a restore (T0.8d, D-107).
+  'service_unavailable',
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];

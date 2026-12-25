@@ -153,6 +153,12 @@ export function createAccountsRepository(db: Database) {
         )
       ).map((row) => row.personId),
 
+    /** A condition: some active account holds the admin role (D-107). */
+    activeAdminExists: (): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM accounts a
+                  JOIN account_roles r ON r.person_id = a.person_id AND r.role = 'admin'
+                  WHERE a.status = 'active')`,
+
     /** The active account with this login code and its roles; an account with no role is unknown. */
     findByLoginCode: (code: string) => accountWhere(sql`a.login_code = ${code}`),
 
@@ -441,19 +447,19 @@ export function createAccountsRepository(db: Database) {
     // ---- End of the role writers ----
 
     /**
-     * Opportunistic cleanup inside a write batch (S9): at most `HOUSEKEEPING_LIMIT` expired sessions
-     * and idle throttle rows. A throttle row with a future delay or an open alert window is never
+     * Opportunistic cleanup inside a write batch (S9), and the daily cleanup job (D-107): at most
+     * `limit` expired sessions and idle throttle rows. A throttle row with a future delay or an open alert window is never
      * removed: its last update is within a day, so it is not idle.
      */
-    housekeeping: (now: number): SqlStatement[] => [
+    housekeeping: (now: number, limit: number = HOUSEKEEPING_LIMIT): SqlStatement[] => [
       sql`DELETE FROM sessions WHERE rowid IN (
             SELECT rowid FROM sessions
-            WHERE absolute_expires_at < ${now} OR idle_expires_at < ${now} LIMIT ${HOUSEKEEPING_LIMIT})`,
+            WHERE absolute_expires_at < ${now} OR idle_expires_at < ${now} LIMIT ${limit})`,
       sql`DELETE FROM login_throttle WHERE rowid IN (
             SELECT rowid FROM login_throttle
             WHERE updated_at < ${now - THROTTLE.decayMs} AND delay_until <= ${now}
               AND (alerted_at IS NULL OR window_started_at < ${now - THROTTLE.windowMs})
-            LIMIT ${HOUSEKEEPING_LIMIT})`,
+            LIMIT ${limit})`,
     ],
   };
 }

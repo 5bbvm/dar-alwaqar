@@ -46,6 +46,8 @@ export function genericFailure(failure: ApiFailure): FormError {
       return { kind: 'throttled' };
     case 'service_busy':
       return { kind: 'message', text: strings.errors.busy };
+    case 'service_unavailable':
+      return { kind: 'message', text: strings.errors.closed };
     default:
       return { kind: 'message', text: strings.errors.unexpected, requestId: failure.requestId };
   }

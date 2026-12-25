@@ -2,19 +2,23 @@
 // loads, so no request is served (D-058). The bindings are checked on the first use of an isolate
 // instead, because Cloudflare's upload check runs the global scope without a usable D1 binding
 // (D-111). The Argon2 wasm instance is built at global scope, once per isolate (D-034).
+// `scheduled` runs the cron jobs (D-107).
 
 import { env as globalEnv } from 'cloudflare:workers';
 import Argon2 from '@phi-ag/argon2';
 import wasm from '@phi-ag/argon2/argon2.wasm';
-import { createApp, createUnavailableApp } from './app.ts';
+import { createApp, createJobs, createUnavailableApp } from './app.ts';
 import { loadConfig } from './platform/config/load.ts';
 import { ConfigError, type ConfigIssue } from './platform/config/schema.ts';
 import { createPasswordHasher } from './platform/crypto/password-hasher.ts';
 import { requireD1 } from './platform/db/binding.ts';
 import { createDatabase } from './platform/db/database.ts';
 import type { ApiApp, AppDeps } from './platform/http/types.ts';
+import { type CronEvent, createJobRunner } from './platform/jobs/runner.ts';
 import { createLogger } from './platform/observability/logger.ts';
 import { requireRateLimiter } from './platform/ratelimit/binding.ts';
+import { requireObjectStore } from './platform/storage/binding.ts';
+import type { ObjectStore } from './platform/storage/object-store.ts';
 
 const logger = createLogger({ minLevel: 'info' });
 const config = loadConfig(globalEnv, logger);
@@ -32,38 +36,58 @@ function attempt<T>(issues: ConfigIssue[], load: () => T): T | undefined {
   }
 }
 
-/**
- * The deps from the bindings, built once per isolate (D-111). A missing binding is logged once,
- * with every missing key, and the result stays a `ConfigError` for the isolate's life: a handler
- * that gets one serves nothing. Any other error is rethrown and retried on the next use.
- */
-let deps: AppDeps | ConfigError | undefined;
+interface Bound {
+  readonly deps: AppDeps;
+  readonly ledger: ObjectStore;
+}
 
-function depsFor(env: unknown): AppDeps | ConfigError {
-  if (deps !== undefined) return deps;
+/**
+ * The bindings, checked once per isolate (D-111). A missing binding is logged once, with every
+ * missing key, and the result stays a `ConfigError` for the isolate's life: `fetch` then serves
+ * only 503s and `scheduled` throws, so no job runs. Any other error is rethrown and retried.
+ */
+let bound: Bound | ConfigError | undefined;
+
+function bindingsFor(env: unknown): Bound | ConfigError {
+  if (bound !== undefined) return bound;
   const issues: ConfigIssue[] = [];
   const db = attempt(issues, () => createDatabase(requireD1(env, 'DB')));
   const loginIpLimiter = attempt(issues, () => requireRateLimiter(env, 'LOGIN_IP_LIMITER'));
-  if (db === undefined || loginIpLimiter === undefined) {
+  const ledger = attempt(issues, () => requireObjectStore(env, 'ERASURE_LEDGER'));
+  if (db === undefined || loginIpLimiter === undefined || ledger === undefined) {
     logger.error({ event: 'config_invalid', issues });
-    deps = new ConfigError(issues);
+    bound = new ConfigError(issues);
   } else {
-    deps = { config, db, passwordHasher, loginIpLimiter };
+    bound = { deps: { config, db, passwordHasher, loginIpLimiter }, ledger };
   }
-  return deps;
+  return bound;
 }
 
 let app: ApiApp | undefined;
+let runJobs: ((event: CronEvent) => Promise<void>) | undefined;
 
 function appFor(env: unknown): ApiApp {
   if (app !== undefined) return app;
-  const built = depsFor(env);
-  app = built instanceof ConfigError ? createUnavailableApp(config) : createApp(built);
+  const result = bindingsFor(env);
+  app = result instanceof ConfigError ? createUnavailableApp(config) : createApp(result.deps);
   return app;
+}
+
+function jobsFor(env: unknown): (event: CronEvent) => Promise<void> {
+  if (runJobs !== undefined) return runJobs;
+  const result = bindingsFor(env);
+  if (result instanceof ConfigError) throw result;
+  runJobs = createJobRunner(createJobs(result.deps, result.ledger), {
+    serviceMode: config.serviceMode,
+  });
+  return runJobs;
 }
 
 export default {
   fetch(request, env, ctx) {
     return appFor(env).fetch(request, env, ctx);
+  },
+  scheduled(event, env) {
+    return jobsFor(env)(event);
   },
 } satisfies ExportedHandler<Env>;

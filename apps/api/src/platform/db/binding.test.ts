@@ -1,8 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { ConfigError } from '../config/schema.ts';
-import { createLogger } from '../observability/logger.ts';
-import { loadDatabase, requireD1 } from './binding.ts';
+import { requireD1 } from './binding.ts';
 
 describe('requireD1', () => {
   it('returns the D1 binding', () => {
@@ -19,34 +18,19 @@ describe('requireD1', () => {
       new ConfigError([{ path: 'DB', code: 'binding_missing' }]),
     );
   });
-});
 
-describe('loadDatabase', () => {
-  it('builds the database from DB', () => {
-    expect(loadDatabase(env, createLogger({ minLevel: 'error', sink: () => {} }))).toHaveProperty(
-      'commit',
+  it('never puts the value in the error', () => {
+    expect(() => requireD1({ DB: 'S3CRET-not-a-binding' }, 'DB')).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining('S3CRET') }),
     );
   });
 
-  it('logs config_invalid without the value, then rethrows', () => {
-    const lines: string[] = [];
-    const logger = createLogger({ minLevel: 'error', sink: (_level, line) => lines.push(line) });
-    expect(() => loadDatabase({ DB: 'S3CRET-not-a-binding' }, logger)).toThrow(ConfigError);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('"event":"config_invalid"');
-    expect(lines[0]).toContain('"code":"binding_missing"');
-    expect(lines[0]).not.toContain('S3CRET');
-  });
-
-  it('rethrows other errors without logging', () => {
-    const lines: string[] = [];
-    const logger = createLogger({ minLevel: 'error', sink: (_level, line) => lines.push(line) });
+  it('rethrows an error other than a missing binding', () => {
     const hostile = {
       get DB(): never {
         throw new TypeError('boom');
       },
     };
-    expect(() => loadDatabase(hostile, logger)).toThrow(TypeError);
-    expect(lines).toEqual([]);
+    expect(() => requireD1(hostile, 'DB')).toThrow(TypeError);
   });
 });

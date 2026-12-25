@@ -43,7 +43,7 @@ interface Call {
 type Override = (call: Call, signedIn: boolean) => Response | undefined;
 
 /** A stand-in for staging behind Access: the same routes, cookies and refusals as the API. */
-function staging(override: Override = () => undefined) {
+function staging(override: Override = () => undefined, serviceMode: 'open' | 'closed' = 'open') {
   const calls: Call[] = [];
   let live = false;
   const answer = (call: Call): Response => {
@@ -99,6 +99,7 @@ function staging(override: Override = () => undefined) {
     try {
       await runStagingSuite({
         origin: ORIGIN,
+        serviceMode,
         credentials: CREDENTIALS,
         pageHeaders: PAGE_HEADERS,
         indexSha256: sha256(INDEX),
@@ -176,7 +177,7 @@ describe('runStagingSuite', () => {
   it('passes, sends the token only to the origin, and signs out', async () => {
     const { calls, output, run } = staging();
     expect(await run()).toBe('passed');
-    expect(output).toHaveLength(7);
+    expect(output).toHaveLength(8);
     for (const { init, headers } of calls) {
       expect(init.redirect).toBe('manual');
       expect(headers['cf-access-client-id']).toBe(CREDENTIALS.accessId);
@@ -269,11 +270,26 @@ describe('runStagingSuite', () => {
     ],
     [
       'the session survives sign-out',
-      on('/api/auth/me', () => new Response('{}')),
+      (call) =>
+        call.path === '/api/auth/me' && call.headers['cookie'] !== undefined
+          ? new Response('{}')
+          : undefined,
       'session after sign-out: answered 200, not 401 unauthenticated',
     ],
   ])('fails when %s', async (_case, override, message) => {
     expect(await staging(override).run()).toContain(message);
+  });
+
+  it('only proves the 503 while the service is closed, and never signs in', async () => {
+    const closed: Override = (call) =>
+      call.path.startsWith('/api/') && call.path !== '/api/health'
+        ? problem(503, 'service_unavailable')
+        : undefined;
+    const { calls, run } = staging(closed, 'closed');
+    expect(await run()).toBe('passed');
+    expect(calls.some((call) => call.path === '/api/auth/login')).toBe(false);
+    expect(await staging(undefined, 'closed').run()).toContain('the service should be closed');
+    expect(await staging(closed).run()).toContain('the service should be open');
   });
 
   it('reports a 500 from the guarded batch, and still signs out', async () => {

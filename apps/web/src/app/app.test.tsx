@@ -227,6 +227,17 @@ describe('the session gate', () => {
     expect(await screen.findByRole('heading', { name: 'layout:parent' })).toBeTruthy();
   });
 
+  it('says that the service is closed, without a reference, and retries', async () => {
+    const { start, api } = setup({ me: problem(503, 'service_unavailable') });
+    await start();
+    expect(screen.getByRole('heading', { name: strings.errorScreen.closedTitle })).toBeTruthy();
+    expect(screen.getByText(strings.errorScreen.closedBody)).toBeTruthy();
+    expect(screen.queryByText(REF)).toBeNull();
+    api.me.mockResolvedValueOnce(ok(USER));
+    await press(strings.errors.retry);
+    expect(await screen.findByRole('heading', { name: 'layout:parent' })).toBeTruthy();
+  });
+
   it('shows the error screen without a reference when offline', async () => {
     const { start } = setup({ me: offline() });
     await start();
@@ -434,6 +445,8 @@ describe('signOut', () => {
     const { services, api } = setup();
     api.logout.mockResolvedValueOnce(problem(503, 'service_busy'));
     expect(await signOut(services)).toEqual({ text: strings.errors.busy });
+    api.logout.mockResolvedValueOnce(problem(503, 'service_unavailable'));
+    expect(await signOut(services)).toEqual({ text: strings.errors.closed });
   });
 
   it('does not pretend to sign out when the request fails (S8)', async () => {
@@ -472,6 +485,7 @@ describe('switchRole', () => {
       [problem(403, 'forbidden'), { text: strings.shell.roleSwitchDenied }],
       [offline(), { text: strings.errors.offline }],
       [problem(503, 'service_busy'), { text: strings.errors.busy }],
+      [problem(503, 'service_unavailable'), { text: strings.errors.closed }],
       [problem(429, 'too_many_attempts'), { text: strings.errors.tooManyAttempts }],
       [problem(500, 'internal_error'), { text: strings.errors.unexpected, requestId: REF }],
     ];

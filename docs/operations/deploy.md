@@ -41,6 +41,7 @@ Staging is reachable (`workers_dev: true`), so the blocklist count and both Acce
 | "sign-in: answered 401" or "second factor: … 401"                                | The CI admin's password or app secret changed. Update the environment's secrets.                                          |
 | "answered 429 too_many_attempts"                                                 | Runs with an old password or app secret used up the attempts. Fix the secret first, wait up to an hour, then re-run once. |
 | "reset of a member with no role: answered 500"                                   | The remote error text differs from the one the API expects. **Stop and report it** (D-095).                               |
+| "the service should be open" or "should be closed"                               | The live version is not the one this run deployed, or `SERVICE_MODE` was changed in the dashboard. Deploy again.          |
 | "differs from the build"                                                         | Something changed the page between the Worker and the browser. Check the Worker's settings in the dashboard.              |
 
 Wait a minute before re-running the job: one app code is accepted only once.
@@ -70,6 +71,7 @@ Staging holds synthetic data only (D-067), so this exposes the app, not people.
 5. Approve the `deploy-production` job when GitHub asks.
 6. The job then checks the artifact, reads the target, checks the migrations and the blocklist (enforced), deploys, and runs the detective check and the smoke check:
    - `/api/health` answers 200;
+   - a protected route answers 401, or 503 while the service is closed (D-107);
    - the exact security headers are present;
    - `index.html` is byte-identical to the build.
 
@@ -78,6 +80,12 @@ Staging holds synthetic data only (D-067), so this exposes the app, not people.
 ## A production rollback
 
 Actions → `deploy` → Run workflow on `main`. Choose action `rollback`, type `production`, and approve the job. It runs `wrangler rollback` to the previous version, then the smoke check without the hash (the older `index.html` differs).
+
+**A rollback is refused while the service is closed** (D-107), in the checkout or live. Going back could open it before the erasures are repeated.
+
+- **Never roll back across a change of mode:** after reopening, the previous version is the closed one.
+- **While closed, never re-run an older deploy or rollback run.** It uses its own old commit, which says open. Always start a new run.
+- **After a rollback across a change of the schedules,** compare the Worker's cron triggers in the dashboard with `triggers` in that version's `wrangler.jsonc`. The rollback may leave the newer ones. The log line `job.unknown_schedule` shows such a leftover.
 
 **Going back one version is safe:** migrations are expand/contract, so the previous release works with the current schema. To go further back, first check every migration in between. If any of them contracted the schema, do not roll back: fix forward instead.
 
@@ -125,7 +133,7 @@ These steps run on the account holder's computer, never in CI or an agent's term
 1. Create the environment's deploy token (`cloudflare-account.md`, §Tokens). Set it, and the account ID, with `gh secret set CLOUDFLARE_API_TOKEN --env <env>` and `gh secret set CLOUDFLARE_ACCOUNT_ID --env <env>`, which prompt with the input hidden. Then clear the clipboard history.
 2. Generate the Worker's secrets once: `pnpm --filter @dar-alwaqar/api deploy:secrets --env <env> --vault <bw|op> --repo <owner/name>`.
    - It needs `gh` signed in, and Bitwarden unlocked or 1Password signed in.
-   - It refuses if any of the three secrets already exists in that environment. A second run would replace the MFA keys and make every stored TOTP secret and recovery code unusable. Rotating them is a runbook of its own (D-098, T0.8d).
+   - It refuses if any of the three secrets already exists in that environment. A second run would replace the MFA keys and make every stored TOTP secret and recovery code unusable. To change them, follow `mfa-keys.md`.
    - It stores the entry in the password manager first, then sets each GitHub secret from stdin. It prints names only.
    - If it fails partway, it names the secrets already set. Delete those environment secrets, and that run's password-manager entry (its title carries the run's time), then run it again. Nothing has used them yet, and a leftover entry would hold keys that match nothing.
 

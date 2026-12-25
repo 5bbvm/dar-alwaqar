@@ -72,7 +72,7 @@ Every token is a custom API token with the narrowest permissions the job needs. 
 | Operator run      | one operator command (`bootstrap-admin.md`) | nowhere: pasted once, hidden             | revoked after the run     |
 
 - **Permissions** (D-105): start with Workers Scripts Edit and D1 Edit, on this account only. Add one permission at a time, only when a run fails for its lack, and record it here with the failing message (names only). Never added: User Details, Memberships, R2 Storage Edit, or any zone permission. The permissions in use are recorded here after the first staging runs.
-- **Scope:** Cloudflare secrets (the token and the account ID) exist only as environment secrets, never at repository or organisation level, where a workflow dispatched from any branch could read them. Only steps that run wrangler receive them (D-105).
+- **Scope:** Cloudflare secrets (the token and the account ID) exist only as environment secrets, never at repository or organisation level, where a workflow dispatched from any branch could read them. Only steps that run wrangler receive them (D-105). The one exception is the read-only `ANALYTICS_READ`, which goes to the step that writes the Worker secrets (D-109).
 - Rotation: create the new token, update the environment secret, run a deploy, then revoke the old token.
 - Creating, rotating or revoking a token is the account holder's action (CLAUDE.md, credentials).
 - No production token exists on a developer machine. The one exception (D-104, answer 10): the holder's operator commands (bootstrap, break-glass, the importer, and the erasure commands of D-107) run on the holder's computer with a D1-only token created for that run and revoked straight after, each run logged in the operations log.

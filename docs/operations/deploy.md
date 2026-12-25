@@ -37,7 +37,7 @@ Staging is reachable (`workers_dev: true`), so the blocklist count and both Acce
 
 | The log says                                                                     | Likely cause                                                                                                              |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| "redirected", or "/api/health answered 403, not 200" followed by missing headers | The Access service token expired, or its policy is missing or is not "Service Auth".                                      |
+| "redirected", or "/api/health answered 403, not 200" followed by missing headers | The Access service token expired, or its policy is missing, not attached to the application, or not "Service Auth".       |
 | "sign-in: answered 401" or "second factor: … 401"                                | The CI admin's password or app secret changed. Update the environment's secrets.                                          |
 | "answered 429 too_many_attempts"                                                 | Runs with an old password or app secret used up the attempts. Fix the secret first, wait up to an hour, then re-run once. |
 | "reset of a member with no role: answered 500"                                   | The remote error text differs from the one the API expects. **Stop and report it** (D-095).                               |

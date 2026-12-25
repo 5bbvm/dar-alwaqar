@@ -89,6 +89,13 @@ describe('answerSummary', () => {
     expect(answerSummary(output, 1)).toBe('exit code 1, error code 10090, 10007');
     expect(answerSummary('private text', 0)).toBe('exit code 0, no error code');
   });
+
+  it('tells an empty list from a real deployment, by length only', () => {
+    expect(answerSummary('[]', 0)).toBe('exit code 0, no error code, a list of 0');
+    expect(answerSummary('[{"author":"private"}]', 0)).toBe(
+      'exit code 0, no error code, a list of 1',
+    );
+  });
 });
 
 describe('topLevelAbsent', () => {
@@ -105,6 +112,7 @@ describe('topLevelAbsent', () => {
     ['an authentication error', 'Authentication error [code: 10000]', 1],
     ['a network error', 'fetch failed', 1],
     ['"not found" with success', NOT_FOUND, 0],
+    ['"not found" with an unreadable exit code', NOT_FOUND, Number.NaN],
   ])('fails on %s', (_label, output, code) => {
     expect(topLevelAbsent(output, code)).toBe(false);
   });

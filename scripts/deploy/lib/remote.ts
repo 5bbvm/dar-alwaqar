@@ -66,17 +66,28 @@ export function blocklistCount(output: string): number {
  * deployment, an authentication error or anything unrecognised fails (D-093's detective check).
  */
 export function topLevelAbsent(output: string, exitCode: number): boolean {
-  if (exitCode === 0) return false;
+  // An unreadable exit code (NaN) is not a failing exit.
+  if (!(exitCode > 0)) return false;
   return /\[code: 10007\]/.test(output);
 }
 
 /**
- * What a wrangler command answered, for a public log: its exit code and Cloudflare's error codes,
- * never the output itself.
+ * What a wrangler command answered, for a public log: its exit code, Cloudflare's error codes and,
+ * for a JSON list, only its length. Never the output itself: a deployment names its author.
  */
 export function answerSummary(output: string, exitCode: number): string {
   const codes = [...new Set([...output.matchAll(/\[code: (\d+)\]/g)].map((match) => match[1]))];
-  return `exit code ${exitCode}, ${codes.length === 0 ? 'no error code' : `error code ${codes.join(', ')}`}`;
+  const parts = [
+    `exit code ${exitCode}`,
+    codes.length === 0 ? 'no error code' : `error code ${codes.join(', ')}`,
+  ];
+  try {
+    const value: unknown = JSON.parse(output);
+    if (Array.isArray(value)) parts.push(`a list of ${value.length}`);
+  } catch {
+    // Not JSON: the exit and error codes are all there is to say.
+  }
+  return parts.join(', ');
 }
 
 export type AccessVerdict = 'access' | 'not-access';

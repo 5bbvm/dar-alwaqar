@@ -87,19 +87,32 @@ describe('identityProblems', () => {
   });
 });
 
-describe('identityProblems with Dependabot (D-056)', () => {
+describe('identityProblems with Dependabot (D-056, D-113)', () => {
   const dependabot = {
     sha: sha('f'),
     author: DEPENDABOT_AUTHOR_EMAIL,
     committer: WEB_FLOW_COMMITTER_EMAIL,
   };
 
-  it('accepts the exact Dependabot pair only when allowed', () => {
+  it('accepts the exact Dependabot pair in a pull request check', () => {
     expect(identityProblems([dependabot], new Set(), { allowDependabot: true })).toEqual([]);
   });
 
-  it('rejects it by default, as on main and in the local check', () => {
-    expect(identityProblems([dependabot], new Set([sha('f')]))).toEqual([
+  it('accepts it on main, where GitHub keeps Dependabot as the author of a squash merge', () => {
+    expect(identityProblems([dependabot], new Set([sha('f')]))).toEqual([]);
+  });
+
+  it('rejects it anywhere else, as in the local check of another branch', () => {
+    expect(identityProblems([dependabot], new Set([sha('e')]))).toEqual([
+      `author ${DEPENDABOT_AUTHOR_EMAIL}`,
+      `committer ${WEB_FLOW_COMMITTER_EMAIL}`,
+    ]);
+  });
+
+  it('rejects a Dependabot author with any other committer on main', () => {
+    const [owner = ''] = ALLOWED_COMMIT_EMAILS;
+    const forged = { ...dependabot, committer: owner };
+    expect(identityProblems([forged], new Set([sha('f')]))).toEqual([
       `author ${DEPENDABOT_AUTHOR_EMAIL}`,
     ]);
   });

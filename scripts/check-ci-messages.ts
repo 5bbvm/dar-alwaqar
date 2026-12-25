@@ -10,7 +10,7 @@ import {
   pullRequestRange,
   pushedRevisions,
 } from './lib/ci-event.ts';
-import { validateCommitMessage } from './lib/commit-msg.ts';
+import { validateCommitMessage, withoutDependabotSignOff } from './lib/commit-msg.ts';
 
 const mode = process.argv[2];
 const eventPath = process.env['GITHUB_EVENT_PATH'];
@@ -60,7 +60,10 @@ if (mode === 'range') {
   let ok = true;
   for (const commit of commits) {
     ok =
-      report(`Commit ${commit.sha} message rejected`, validateCommitMessage(commit.message)) && ok;
+      report(
+        `Commit ${commit.sha} message rejected`,
+        validateCommitMessage(withoutDependabotSignOff(commit.message)),
+      ) && ok;
   }
   if (ok) process.stdout.write(`Pushed commit messages: OK (${commits.length} commits)\n`);
   else process.exitCode = 1;

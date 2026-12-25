@@ -86,8 +86,7 @@ export class CaptureError extends Error {
 }
 
 export type CaptureMode =
-  | { readonly kind: 'probe' }
-  | { readonly kind: 'capture'; label: VectorLabel };
+  { readonly kind: 'probe' } | { readonly kind: 'capture'; label: VectorLabel };
 
 export interface ProbeReport {
   readonly label: VectorLabel;

@@ -36,9 +36,9 @@ If a requirement in a ticket conflicts with these, stop and raise it.
 
 Work runs in **batches with decision tiers** (D-066). An independent reviewer gates each ticket; the maintainer gates batches and one-way decisions.
 
-1. **Batch plan.** One document per batch: for each ticket, the scope, the acceptance criteria, and the threat, performance and test notes, plus the order and the dependencies, and every T3 decision the batch needs. An Opus reviewer reviews it, then the maintainer approves it once.
-2. **One ticket at a time** within the batch, and only that ticket's scope. Record follow-ups instead of widening the scope.
-3. **Ticket plan.** Before coding, write a short plan covering:
+1. **Batch plan.** One document per batch: for each ticket, the scope, the acceptance criteria, and the threat, performance and test notes, plus the order and the dependencies, and every T3 decision the batch needs. For Phases 1 to 3 it is one approval package (D-116). An Opus reviewer reviews it, then the maintainer approves it once.
+2. **One ticket at a time** within the batch, and only that ticket's scope. Record follow-ups instead of widening the scope. The next ticket may be built while the previous one is in review (D-116).
+3. **Ticket plan.** In Phases 1 to 3 the approved package replaces it (D-116); a ticket that must deviate stops as T3, and its plan is reviewed before coding. Otherwise, before coding, write a short plan covering:
    - the approach and the files and modules it touches;
    - any schema changes;
    - how the ticket meets the security requirements (ARCHITECTURE.md §Security), threat by threat where relevant;
@@ -121,6 +121,6 @@ Run the app and the API locally with `pnpm build`, then `pnpm --filter @dar-alwa
 
 **CI** (`.github/workflows`, D-053): `ci.yml` runs `pnpm check`, dependency review, actionlint and zizmor; `pr-message.yml` validates the pull request title and body as the squash commit message. Changes reach `main` only through pull requests.
 
-**Deploys** (D-105, runbook `docs/operations/deploy.md`): after `check` passes on `main`, `ci.yml` deploys staging, then checks the live app (`staging-smoke`). `deploy.yml` (production deploy, rollback, the staging proofs) and `data.yml` (migrations and `apps/api/data-fixes/`) are started by hand with a typed confirmation. Worker secrets for an environment: `pnpm --filter @dar-alwaqar/api deploy:secrets --env <env> --vault <bw|op> --repo <owner/name>`, on the account holder's computer only. Changes to the workflows, `scripts/deploy/**`, `tools/deploy/**`, `apps/api/wrangler.jsonc`, `apps/api/wrangler.jobs.jsonc` and `apps/api/data-fixes/**` are merged by the implementer only under the conditions of D-112. Only the maintainer approves a production deployment.
+**Deploys** (D-105, runbook `docs/operations/deploy.md`): after `check` passes on `main`, `ci.yml` deploys staging, then checks the live app (`staging-smoke`). `deploy.yml` (production deploy, rollback, the staging proofs) and `data.yml` (migrations and `apps/api/data-fixes/`) are started by hand with a typed confirmation: for staging the implementer may start them, for production only the maintainer (D-116). Worker secrets for an environment: `pnpm --filter @dar-alwaqar/api deploy:secrets --env <env> --vault <bw|op> --repo <owner/name>`, on the account holder's computer only. Changes to the workflows, `scripts/deploy/**`, `tools/deploy/**`, `apps/api/wrangler.jsonc`, `apps/api/wrangler.jobs.jsonc` and `apps/api/data-fixes/**` are merged by the implementer only under the conditions of D-112. Only the maintainer approves a production deployment.
 
 **Backups** (D-108): the jobs Worker (`apps/api/src/jobs.ts`, `apps/api/wrangler.jobs.jsonc`) writes an encrypted backup every night at 03:00 in Amman; each environment's `BACKUP_RECIPIENT` is its `age` public key (`docs/operations/backup-keys.md`). `SERVICE_MODE` must be the same in both Wrangler files.

@@ -2,13 +2,13 @@
 
 Every change to a deployed environment goes through one of three workflows. Nothing deploys from a developer computer. The only local commands that touch a deployed database are the account holder's operator commands (D-104).
 
-| What                     | Workflow                                                      | Started by                                | Approval                                |
-| ------------------------ | ------------------------------------------------------------- | ----------------------------------------- | --------------------------------------- |
-| Staging deploy           | `ci.yml` (`build-staging`, `deploy-staging`, `staging-smoke`) | Every push to `main` whose `check` passes | None                                    |
-| Production deploy        | `deploy.yml`, action `deploy`, typed `production`             | The maintainer                            | The `production` environment's reviewer |
-| Production rollback      | `deploy.yml`, action `rollback`, typed `production`           | The maintainer                            | The `production` environment's reviewer |
-| Staging proofs           | `deploy.yml`, action `staging-proofs`, typed `staging`        | The maintainer                            | None                                    |
-| Migrations or a data fix | `data.yml`, the environment's name typed again                | The maintainer                            | Production only                         |
+| What                     | Workflow                                                      | Started by                                                             | Approval                                |
+| ------------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------- |
+| Staging deploy           | `ci.yml` (`build-staging`, `deploy-staging`, `staging-smoke`) | Every push to `main` whose `check` passes                              | None                                    |
+| Production deploy        | `deploy.yml`, action `deploy`, typed `production`             | The maintainer                                                         | The `production` environment's reviewer |
+| Production rollback      | `deploy.yml`, action `rollback`, typed `production`           | The maintainer                                                         | The `production` environment's reviewer |
+| Staging proofs           | `deploy.yml`, action `staging-proofs`, typed `staging`        | The implementer or the maintainer                                      | None                                    |
+| Migrations or a data fix | `data.yml`, the environment's name typed again                | Staging: the implementer or the maintainer. Production: the maintainer | Production only                         |
 
 Every job that holds a Cloudflare token follows D-105's rules, and `scripts/deploy/lib/workflow-policy.test.ts` asserts them. Never add a Cloudflare secret at repository or organisation level: a workflow dispatched from any branch could read it. They live only in the `staging` and `production` environments, which allow `main` only and have no admin bypass. `staging-smoke` has the same limits, and holds only the smoke credentials.
 

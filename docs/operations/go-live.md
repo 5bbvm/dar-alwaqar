@@ -10,7 +10,7 @@ The order for bringing production up for the first time. **[holder]** marks the 
 - The staging proofs passed after the last wrangler upgrade (`deploy.md`).
 - One staging backup has been opened with the staging private key (`backup-keys.md`).
 - The incident runbook (`incident.md`, D-104 answer 17) is written, read by the maintainer and the center director, and merged.
-- **[holder]** On real Android and iOS phones, staging installs as an app and works with TalkBack and VoiceOver (D-101).
+- **[holder]** On real Android and iOS phones, staging installs as an app (D-101), and TalkBack and VoiceOver work on three flows: sign-in with the password change, the teacher's attendance, and the parent's history and inbox (D-116).
 - **[holder] Give the implementer its own GitHub identity** (required before real data, D-116). Today it uses the maintainer's token, so GitHub cannot tell the two apart, and the rule that it never approves production is only procedural (D-112). A separate identity with write access to this repository only, and no place among production's reviewers, would let GitHub enforce it.
 
 ## 1. The domain [holder]
@@ -89,7 +89,7 @@ Cloudflare creates the DNS record and the certificate at the deploy. Its API ref
 
 ## After the data-protection gate
 
-Production has first run on synthetic data for at least three nights, with its backups, audit digest, alerts and uptime check seen to work (D-116). Then one section uses it for about a week, and then everyone.
+Production has first run on synthetic data for at least three nights, with its backups, audit digest, alerts and uptime check seen to work (D-116). Once the whole gate of ROADMAP Phase 3 is met, one section uses it for about a week, and then everyone.
 
 The synthetic admin is erased with `erase:person`, typing the phrase that accepts having no admin, and `bootstrap:admin` creates the first real one (D-104 answer 2).
 

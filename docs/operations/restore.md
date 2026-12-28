@@ -2,7 +2,7 @@
 
 How to bring an environment's database back to an earlier state. It holds no names, keys, IDs or locations, and none may be added (D-043).
 
-> **Not yet drilled.** Both kinds of restore wait for staging (Workers Paid). Until each drill below has passed once, treat every step as unproven on Cloudflare.
+> **Not yet drilled.** Both kinds of restore are drilled once the final tables exist (D-116). Until each drill below has passed once, treat every step as unproven on Cloudflare.
 
 ## Who does what
 

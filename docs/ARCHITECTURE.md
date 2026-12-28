@@ -7,12 +7,12 @@ The whole system runs on Cloudflare's developer platform (D-017). There is no se
 - **One Worker, one origin:**
   - serves the static SPA (an installable PWA) as static assets;
   - serves the HTTP API under `/api`;
-  - consumes the job queue;
+  - sends side effects from the outbox;
   - runs scheduled tasks.
 - **D1** is the only relational datastore.
 - **Cron Triggers** run scheduled work and repeat side effects that failed to send. **Queues** is not used for the first release; it is reconsidered before broadcasts and certificates (D-116).
 - **R2** holds certificates and data exports. **Browser Rendering** produces certificate PDFs.
-- **Separate environments in one account:** staging and production share **one Cloudflare account** (D-092). Each has its own Worker, D1, R2 and Queues resources, rate-limit namespaces and API tokens. Production owns the only custom domain and has `workers.dev` off; staging runs on its `workers.dev` subdomain. Workers and D1 token permissions are account-wide, so deploy control is the main safeguard (D-092).
+- **Separate environments in one account:** staging and production share **one Cloudflare account** (D-092). Each has its own Worker, D1 and R2 resources (and Queues, if used), rate-limit namespaces and API tokens. Production owns the only custom domain and has `workers.dev` off; staging runs on its `workers.dev` subdomain. Workers and D1 token permissions are account-wide, so deploy control is the main safeguard (D-092).
 - **Staging access:** staging is reachable only through Cloudflare Access (D-042).
 - **Placement:** the Worker runs next to the D1 primary, not at the user's edge PoP (D-026). Static assets are still served from the edge.
 

@@ -179,8 +179,9 @@ export function registerAccountsRoutes(app: ApiApp, context: AccountsContext): v
       if (c.var.pending.hadCookie) c.header('Set-Cookie', clearedPendingCookie(), { append: true });
       return c.json(user, 200);
     }
-    // An admin's correct password: the login ended any presented session and step, so their cookies
-    // are cleared whatever follows. Nothing here may be cached.
+    // An admin's correct password, or anyone's whose account changed meanwhile (D-114): the login
+    // ended any presented session and step, so their cookies are cleared whatever follows. Nothing
+    // here may be cached.
     c.header('Cache-Control', 'no-store');
     if (outcome.kind !== 'pending') {
       if (c.var.auth.hadCookie) c.header('Set-Cookie', clearedSessionCookie(), { append: true });

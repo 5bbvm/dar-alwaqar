@@ -39,7 +39,7 @@ Add any role or account-status change the admins remember since then: those acti
 1. Steps 1 and 2 must be done, and step 2 at most **6 hours** ago: `data.yml` refuses a restore unless an erasure preview finished in that time, because that is its proof that the service is closed.
 2. Actions → `data` → Run workflow on `main`: the environment, its name typed again, `time-travel`, and the restore point. It is a bookmark from the operations log (each production `data.yml` run records one before its change), or a UTC time such as `2027-01-31T14:05:00Z`.
 3. On production, the maintainer approves the run.
-4. Copy both bookmarks from the job summary into the operations log. **To undo the restore,** run `time-travel` again with the second one, the undo point.
+4. Copy the bookmarks from the job summary into the operations log. **To undo the restore,** run `time-travel` again with the one after "To undo, restore to". If it is refused for lack of a recent preview, run `erasures:reconcile` first and stop at its first question: the restore also took back the record of the earlier preview.
 
 ### Step 3, from an export
 
@@ -47,7 +47,9 @@ An import needs a database that holds nothing but rows of that backup. In practi
 
 1. **Choose the backup:** the newest one from before the problem. Download it from the environment's backups bucket in the dashboard, or take the weekly off-platform copy. Its file stays encrypted.
    - **Note its recorded SHA-256.** For a file from the bucket, it is the object's `sha256` metadata in the dashboard. For a weekly copy, it is the one written in the operations log at download time (`backup-keys.md`). Anyone who can write to the bucket can make a valid backup with the public key, so the importer refuses a file whose SHA-256 is not the recorded one.
-2. **If the database is lost,** the account holder creates a new D1 database for that environment, in the EU. Its ID goes into **both** `wrangler.jsonc` and `wrangler.jobs.jsonc`, still `closed`; merge and deploy (`deploy.md`).
+2. **If the database is lost,** the account holder creates a new D1 database for that environment, in the EU. Its ID goes into **both** `wrangler.jsonc` and `wrangler.jobs.jsonc`, still `closed`; merge.
+   - **On production, do not deploy yet:** the deploy refuses a database without its migrations. Deploy, still closed, after step 4 below and the `migrate` in step 4 of `erasure.md`, and only then run `erasures:reconcile`. Until that deploy, the closed Worker is still on the old database.
+   - **On staging, the merge deploys by itself and applies every migration.** So only a backup whose last migration is the newest one can be imported there. For an older one, stop and ask.
 3. **Migrate up to the backup's migrations:** `data.yml` → `migrate`, with `up_to` set to the number of the backup's last migration. The importer prints it after decrypting, and refuses before any Cloudflare secret if this checkout does not know it. The job confirms the database is at exactly that migration.
 4. **Import:** `pnpm --filter @dar-alwaqar/api backup:import --file <backup>.age --sha256 <recorded SHA-256> --remote <env>`, on the account holder's own computer.
    - It asks for the environment's **age private key** first (hidden), from the password manager, and decrypts in memory. Nothing decrypted is written to disk.
@@ -72,9 +74,36 @@ From the list made before step 1, admins repeat each change after opening, befor
 
 ## Drills (staging only, once each, D-104 answer 14)
 
-Record each drill's date, kind and outcome, without data, in the operations log, and attach the evidence to the T0.8c pull request.
+Two sessions. Record each drill's date, kind and outcome, without data, in the operations log, and attach the evidence to the T0.8c pull request. **[holder]** marks the account holder's steps in their own terminal or the dashboard; the rest are merges and `data.yml` runs.
 
-1. **Time Travel:** close staging, run step 2, restore to a time a few minutes earlier, confirm the job summary's two bookmarks, then restore to the undo point and confirm the newer rows are back.
-2. **Export:** into a new staging database, migrate up to the backup's last migration, import, and confirm. Then run the import again and confirm it changes nothing.
-3. **The sign-in reset:** run it once without a recent preview and confirm it changes nothing and fails; then after step 5 and confirm every session and factor is gone and each admin has the notice. This also confirms that D1 stops a data fix at its first failing statement.
-4. Then steps 8 and 9, and break-glass, as for a real restore.
+Close staging only after that night's backup: a closed service writes none. While it is closed, merge nothing else, never re-run an older `ci` run (it would deploy its own commit, which says `open`), and let each run finish before starting the next.
+
+The next audit digest should match after both sessions, because each restore goes back to a point after the last digest. The mismatch that `erasure.md` announces is for older restore points.
+
+### Session 1: Time Travel, the erasure and the sign-in reset
+
+1. **Before closing,** run two data fixes. `apps/api/data-fixes/staging/0006_stops_at_first_failure.sql` **must fail** with "malformed JSON"; **[holder]** in the D1 console, `SELECT count(*) FROM retired_login_codes WHERE code = '00000006'` must give 0, which proves that a failed fix leaves nothing behind. Then `apps/api/data-fixes/staging/0005_synthetic_erasure_subject.sql` must succeed. It adds a synthetic person for this drill only; the smoke suite's member (`0001`) must never be erased. Wait two minutes, note the UTC time as the **restore point**, and wait two more.
+2. **[holder]** Erase that person with `erase:person --remote staging` (person ID `5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a02`, `anonymise`). The name shown must end with «للمسح». Wait for the result.
+3. Close staging (`erasure.md` step 1). The smoke test must say "the service is closed".
+4. **The reset must refuse itself:** run `apps/api/data-fixes/closed/0001_signin_reset_after_restore.sql` now, before any preview. It must fail with "malformed JSON". **[holder]** In the D1 console, `SELECT count(*) FROM mfa_state WHERE phase = 'active'` gives the same number as before the run.
+5. **[holder]** Run `erasures:reconcile --remote staging`. It must find no difference.
+6. Run `time-travel` with the restore point. Copy the bookmarks from the job summary. **[holder]** In the console, the person's `status` is `active` again.
+7. **Undo it.** **[holder]** Run `erasures:reconcile` and press Enter at its first question: it must show one person to erase again, then say "Not confirmed". Then run `time-travel` with the bookmark after "To undo, restore to". **[holder]** The person's `status` is `anonymised` again: the newer rows are back.
+8. **Restore again,** with the restore point, and run `migrate`. If the restore is refused because step 5 is more than 6 hours ago, run `erasures:reconcile` first: it says "No difference".
+9. **[holder]** Run `erasures:reconcile` and let it erase the one person. It must end with "Every erasure in the ledger holds in the database again".
+10. Run the sign-in reset again. It must succeed. **[holder]** In the console, `sessions`, `mfa_codes` and `mfa_passkeys` are empty, and `audit_log` has one `mfa.cleared_after_restore` entry per admin.
+11. **[holder]** Run `erasures:reconcile`: "No difference".
+12. Open staging. **The smoke test's sign-in must fail,** because the CI admin has no second factor: that is the expected result. **[holder]** Run `break-glass:mfa --remote staging` for that admin, enrol again, set the new password and app secret in `staging-smoke` (`cloudflare-account.md`), wait a minute (an app code works only once), then use "Re-run failed jobs" on that run. It must pass. Merge nothing until it does.
+
+### Session 2: the export
+
+**Before it:** at least one nightly backup was made after session 1 reopened, so that it knows the erased person, and its last migration is still the newest one.
+
+1. **[holder]** Download the newest backup and note its recorded SHA-256. Create a new D1 database for staging, in the EU, under a new name. Keep the old one until the end.
+2. Close staging with the new database's ID and name in both Wrangler files, and the name in `cloudflare-account.md`. The deploy applies every migration to it.
+3. Run `migrate` with `up_to` set to the backup's last migration. It changes nothing here, so record that `up_to` was not proven on an older backup.
+4. **[holder]** Run `backup:import`. It must end with "Every row of the backup is in the database, and nothing else". **Run it again:** it must say the same and change nothing.
+5. Continue with `erasure.md` from step 4, as for a real restore, and open staging. The CI admin needs break-glass again.
+6. **[holder]** Once the smoke test and the next night's backup have passed, delete the old database.
+
+**If session 2 fails,** merge the old database's ID and name back, with `open`. The old database is untouched, and the smoke test's sign-in still works there, unless the `staging-smoke` secrets were already changed in step 5.

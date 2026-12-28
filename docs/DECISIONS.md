@@ -1608,7 +1608,7 @@ This part makes a backup restorable. Every step runs while the service is closed
 
 **Revert:** restore D-104 answer 18, and every place that names this entry.
 
-## D-113: Dependabot may author a squash merge on `main` (T3, proposed; amends D-052 and D-056)
+## D-113: Dependabot may author a squash merge on `main` (T3, approved by the maintainer on 2026-12-25; amends D-052 and D-056)
 
 **Context.** D-056 assumed that a squash merge replaces Dependabot with the merging maintainer as the author. The first Dependabot pull request that was actually merged (#40) showed that GitHub keeps Dependabot as the author. Its pull request passed, because that check covers only the pull request's own commits, but the check of `main` failed on the merged commit. It covers the whole history, so it would fail on every later run, and nothing could be deployed.
 

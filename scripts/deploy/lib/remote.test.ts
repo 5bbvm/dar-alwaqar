@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   accessVerdict,
   answerSummary,
-  bareDeployRefused,
   blocklistCount,
   bookmarkOf,
   CLOSED_PROOF_MS,
@@ -146,17 +145,7 @@ describe('accessVerdict', () => {
   });
 });
 
-describe('the proofs', () => {
-  it('accepts only the client-side missing-secrets refusal for a bare deploy', () => {
-    const refusal =
-      'X [ERROR] The following required secrets have not been set: AUTH_THROTTLE_KEY, MFA_TOTP_KEYS, MFA_RECOVERY_KEYS\nThis Worker does not exist yet, so secrets cannot be set in advance with `wrangler secret put`.';
-    expect(bareDeployRefused(refusal, 1)).toBe(true);
-    expect(bareDeployRefused(refusal, 0)).toBe(false);
-    expect(bareDeployRefused('Authentication error [code: 10000]', 1)).toBe(false);
-    expect(bareDeployRefused('Uploaded dar-alwaqar-api', 0)).toBe(false);
-    expect(bareDeployRefused('The following required secrets have not been set: X', 1)).toBe(false);
-  });
-
+describe('the staging proof', () => {
   it("accepts only the Worker's own refusal of the invalid origin", () => {
     const refusal =
       'X [ERROR] Uncaught ConfigError: Invalid configuration: APP_ORIGIN (custom) at worker.js [code: 10021]';

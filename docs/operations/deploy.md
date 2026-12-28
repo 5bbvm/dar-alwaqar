@@ -112,12 +112,12 @@ A green run means that a trigger is missing on the remote database, or that step
 
 ## The staging proofs
 
-Run these once after the first staging deploy, and again after every wrangler upgrade: Actions → `deploy` → `staging-proofs`, typing `staging`. Each step expects one specific refusal; any other outcome fails the job.
+Run this once after the first staging deploy, and again after every wrangler upgrade: Actions → `deploy` → `staging-proofs`, typing `staging` in small letters. It expects one specific refusal; any other outcome fails the job.
 
-1. **A bare deploy (no `--env`, no secrets) must be refused** with wrangler's "required secrets have not been set" message (D-093).
-   - **If it ever succeeds, stop.** A stray top-level Worker now exists. It is unreachable, with no data: the top level has `workers_dev: false` and an all-zero D1 ID.
-   - Deleting it is destructive, so the maintainer decides and does it.
-2. **A version upload with an invalid `APP_ORIGIN` must be refused** at startup (D-058). A version upload never changes what is served.
+- **A version upload with an invalid `APP_ORIGIN` must be refused** at startup (D-058). A version upload never changes what is served.
+- **Then no top-level Worker may exist** (D-093), as after every staging deploy.
+
+That a deploy without `--env` is refused is proven by `pnpm check`, against a stub and never against Cloudflare (D-115).
 
 Read the run's log yourself before attaching it as evidence.
 
@@ -163,11 +163,11 @@ The error alerts, the audit digest and the web app's reports have their own runb
 
 ## Recovery
 
-| Symptom                                          | What to do                                                                                         |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| "Pending migrations" on a production deploy      | Run `data.yml` → `production` → `migrate`, then dispatch the deploy again.                         |
-| "Applied migrations the code does not know"      | The database is ahead of the code. Deploy the commit that holds them. Never delete migration rows. |
-| The blocklist count is zero where it is enforced | Load the list (the `blocklist` command, D-076), then deploy again.                                 |
-| The detective check finds a top-level Worker     | Stop deploying. The maintainer investigates and decides on deleting it.                            |
-| The Access check fails on staging                | Stop, and follow "If the Access check after a deploy fails" above.                                 |
-| A token expired (90 days)                        | Create a new token with the same permissions, set it with `gh secret set`, and revoke the old one. |
+| Symptom                                          | What to do                                                                                                                                                                                                            |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Pending migrations" on a production deploy      | Run `data.yml` → `production` → `migrate`, then dispatch the deploy again.                                                                                                                                            |
+| "Applied migrations the code does not know"      | The database is ahead of the code. Deploy the commit that holds them. Never delete migration rows.                                                                                                                    |
+| The blocklist count is zero where it is enforced | Load the list (the `blocklist` command, D-076), then deploy again.                                                                                                                                                    |
+| The detective check finds a top-level Worker     | Stop deploying. Our top-level configuration gives it no address and no real database, but check in the dashboard that it has no code, address, bindings or cron triggers. Only the maintainer decides on deleting it. |
+| The Access check fails on staging                | Stop, and follow "If the Access check after a deploy fails" above.                                                                                                                                                    |
+| A token expired (90 days)                        | Create a new token with the same permissions, set it with `gh secret set`, and revoke the old one.                                                                                                                    |

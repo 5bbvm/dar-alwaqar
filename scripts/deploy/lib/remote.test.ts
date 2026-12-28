@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   accessVerdict,
+  answerSummary,
   bareDeployRefused,
   blocklistCount,
   bookmarkOf,
@@ -82,6 +83,21 @@ describe('blocklistCount', () => {
   });
 });
 
+describe('answerSummary', () => {
+  it('names the exit code and each error code once, and nothing else of the output', () => {
+    const output = 'private text [code: 10090]\nagain [code: 10090] [code: 10007]';
+    expect(answerSummary(output, 1)).toBe('exit code 1, error code 10090, 10007');
+    expect(answerSummary('private text', 0)).toBe('exit code 0, no error code');
+  });
+
+  it('tells an empty list from a real deployment, by length only', () => {
+    expect(answerSummary('[]', 0)).toBe('exit code 0, no error code, a list of 0');
+    expect(answerSummary('[{"author":"private"}]', 0)).toBe(
+      'exit code 0, no error code, a list of 1',
+    );
+  });
+});
+
 describe('topLevelAbsent', () => {
   // The shape of wrangler's "not found" error; the real output is recorded on the first run (T0.8a).
   const NOT_FOUND =
@@ -96,6 +112,7 @@ describe('topLevelAbsent', () => {
     ['an authentication error', 'Authentication error [code: 10000]', 1],
     ['a network error', 'fetch failed', 1],
     ['"not found" with success', NOT_FOUND, 0],
+    ['"not found" with an unreadable exit code', NOT_FOUND, Number.NaN],
   ])('fails on %s', (_label, output, code) => {
     expect(topLevelAbsent(output, code)).toBe(false);
   });

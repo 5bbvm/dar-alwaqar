@@ -163,7 +163,7 @@ describe('LoginScreen', () => {
   it.each([
     ['validation_failed', strings.login.codeLength],
     ['admin_login_unavailable', strings.errors.adminUnavailable],
-    ['mfa_grant_required', strings.mfa.grantRequired],
+    ['mfa_grant_required', strings.errors.mfaGrantRequired],
   ])('maps %s to its designed message', async (code, text) => {
     const { fill, submit } = setup(problem(code === 'validation_failed' ? 422 : 403, code));
     fill('12345678');

@@ -14,9 +14,6 @@ import {
   strings,
 } from './strings.ts';
 
-const leaves = (value: unknown): string[] =>
-  typeof value === 'string' ? [value] : Object.values(value as object).flatMap(leaves);
-
 describe('the string catalogue', () => {
   it('maps every problem code and password issue to an Arabic string', () => {
     for (const code of PROBLEM_CODES) expect(problemMessage(code)).toMatch(/[\u0600-\u06ff]/);
@@ -36,16 +33,6 @@ describe('the string catalogue', () => {
     expect(asProblemCode(7)).toBeUndefined();
     expect(asPasswordIssueCode('common')).toBe('common');
     expect(asPasswordIssueCode('toString')).toBeUndefined();
-  });
-
-  it('holds Western digits only, and no Latin text but product names (design V10, T0.7b 4.3)', () => {
-    // Browsers, authenticator apps and «QR», named as their users see them.
-    const PRODUCT_NAMES =
-      /\b(Safari|Chrome|Edge|Google Authenticator|Microsoft Authenticator|QR)\b/g;
-    for (const text of leaves(strings)) {
-      expect(text).not.toMatch(/[\u0660-\u0669\u06f0-\u06f9]/);
-      expect(text.replace(PRODUCT_NAMES, '')).not.toMatch(/[A-Za-z]/);
-    }
   });
 });
 

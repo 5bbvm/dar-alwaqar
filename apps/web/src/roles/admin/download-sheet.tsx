@@ -7,6 +7,7 @@ import { strings } from '../../platform/i18n/strings.ts';
 import { Button } from '../../ui/button.tsx';
 import { Sheet } from '../../ui/sheet.tsx';
 import { FlowMessage, PasswordStep, useReauthFlow } from './reauth-flow.tsx';
+import { adminStrings } from './strings.ts';
 
 export type DownloadEnd = 'closed' | 'gone' | 'forbidden';
 
@@ -59,34 +60,34 @@ export default function DownloadSheet({ api, backupKey, onEnd, wait }: DownloadS
   });
 
   return (
-    <Sheet title={strings.admin.backupDownload} onClose={() => onEnd('closed')} busy={flow.busy}>
-      <div role="status">{file === null ? null : <p>{strings.admin.backupReady}</p>}</div>
+    <Sheet title={adminStrings.backupDownload} onClose={() => onEnd('closed')} busy={flow.busy}>
+      <div role="status">{file === null ? null : <p>{adminStrings.backupReady}</p>}</div>
       {file !== null ? (
         // A phone may refuse a save that no tap started, so the button stays.
         <div ref={ready} className="flex flex-col gap-2">
           <Button block onClick={() => save(file, name)}>
-            {strings.admin.backupSave}
+            {adminStrings.backupSave}
           </Button>
           <Button block variant="secondary" onClick={() => onEnd('closed')}>
-            {strings.admin.done}
+            {adminStrings.done}
           </Button>
         </div>
       ) : flow.step === 'confirm' ? (
         <>
           <div className="flex flex-col gap-1">
-            <p>{strings.admin.backupLead}</p>
-            <p>{strings.admin.backupNotified}</p>
+            <p>{adminStrings.backupLead}</p>
+            <p>{adminStrings.backupNotified}</p>
           </div>
           <FlowMessage flow={flow} />
           <div className="flex flex-col gap-2">
             <Button
               block
               busy={flow.busy}
-              busyLabel={strings.admin.backupDownload}
+              busyLabel={adminStrings.backupDownload}
               disabled={flow.waiting}
               onClick={() => void flow.confirm()}
             >
-              {strings.admin.backupDownload}
+              {adminStrings.backupDownload}
             </Button>
             {/* Stays usable during the transfer, which can take minutes on mobile data. */}
             <Button block variant="secondary" onClick={cancel}>

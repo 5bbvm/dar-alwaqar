@@ -6,6 +6,8 @@
 import { readFileSync } from 'node:fs';
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
+import { mfaStrings } from '../src/roles/admin/sign-in/strings.ts';
+import { adminStrings } from '../src/roles/admin/strings.ts';
 import { account } from './support/accounts.ts';
 import { axeViolations, scrollsSideways, smallTargets } from './support/audit.ts';
 import {
@@ -66,7 +68,7 @@ test('an admin without the MFA grant is refused with its own message (M-GRANT)',
   page,
 }) => {
   await submitLogin(page, 'admin');
-  await expect(page.getByText(strings.mfa.grantRequired)).toBeVisible();
+  await expect(page.getByText(strings.errors.mfaGrantRequired)).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);
 });
 
@@ -88,19 +90,19 @@ test.describe
     test('1. first sign-in: enrolment, the codes once, the password, then the notices', async () => {
       const { page } = a;
       await submitLogin(page, a.key);
-      await expect(page.getByRole('heading', { name: strings.mfa.enrolTitle })).toBeVisible();
+      await expect(page.getByRole('heading', { name: mfaStrings.enrolTitle })).toBeVisible();
       await expect(page).toHaveURL(/\/login$/);
       await audit(page, 'enrolment, passkey step');
 
-      await page.getByRole('button', { name: strings.mfa.passkeyCreate }).click();
-      await expect(page.getByRole('img', { name: strings.mfa.qrLabel })).toBeVisible();
-      await expect(page.getByText(strings.mfa.passkeyCreated)).toBeVisible();
+      await page.getByRole('button', { name: mfaStrings.passkeyCreate }).click();
+      await expect(page.getByRole('img', { name: mfaStrings.qrLabel })).toBeVisible();
+      await expect(page.getByText(mfaStrings.passkeyCreated)).toBeVisible();
       a.secret = await readSecret(page);
       await audit(page, 'enrolment, app step');
-      await page.getByLabel(strings.mfa.appConfirmField).fill(await nextTotp(a.secret));
-      await page.getByRole('button', { name: strings.mfa.confirm, exact: true }).click();
+      await page.getByLabel(mfaStrings.appConfirmField).fill(await nextTotp(a.secret));
+      await page.getByRole('button', { name: mfaStrings.confirm, exact: true }).click();
 
-      await expect(page.getByRole('heading', { name: strings.mfa.codesTitle })).toBeVisible();
+      await expect(page.getByRole('heading', { name: mfaStrings.codesTitle })).toBeVisible();
       a.codes = await readCodes(page);
       await audit(page, 'recovery codes');
       // Still the step: no session reaches the app before «متابعة».
@@ -109,15 +111,15 @@ test.describe
       a.password = await changePassword(page, a.password);
 
       await openNotices(page);
-      const enrolled = notice(page, strings.admin.noticeTitles['mfa.enrolled']);
+      const enrolled = notice(page, adminStrings.noticeTitles['mfa.enrolled']);
       await expect(enrolled).toBeVisible();
       await expect(
-        enrolled.getByText(strings.admin.noticeAccount(isolate(strings.admin.you))),
+        enrolled.getByText(adminStrings.noticeAccount(isolate(adminStrings.you))),
       ).toBeVisible();
       await expect(page.getByText(strings.shell.newNotifications)).toBeAttached();
       await audit(page, 'notices');
-      await page.getByRole('button', { name: strings.admin.markAllSeen }).click();
-      await expect(page.getByText(strings.admin.noticesEmpty)).toBeVisible();
+      await page.getByRole('button', { name: adminStrings.markAllSeen }).click();
+      await expect(page.getByText(adminStrings.noticesEmpty)).toBeVisible();
       await expect(page.getByText(strings.shell.newNotifications)).toHaveCount(0);
       await signOutThroughSheet(page);
     });
@@ -125,9 +127,9 @@ test.describe
     test('2. signs in with the passkey', async () => {
       const { page } = a;
       await submitLogin(page, a.key, a.password);
-      await expect(page.getByRole('heading', { name: strings.mfa.verifyTitle })).toBeVisible();
+      await expect(page.getByRole('heading', { name: mfaStrings.verifyTitle })).toBeVisible();
       await audit(page, 'verify');
-      await page.getByRole('button', { name: strings.mfa.passkeySignIn }).click();
+      await page.getByRole('button', { name: mfaStrings.passkeySignIn }).click();
       await expect(navigation(page)).toBeVisible();
       await signOutThroughSheet(page);
     });
@@ -141,27 +143,27 @@ test.describe
       b.password = await changePassword(b.page, b.password);
 
       await submitLogin(a.page, a.key, a.password);
-      await a.page.getByLabel(strings.mfa.appCode).fill(await nextTotp(a.secret));
-      await a.page.getByRole('button', { name: strings.mfa.confirm, exact: true }).click();
+      await a.page.getByLabel(mfaStrings.appCode).fill(await nextTotp(a.secret));
+      await a.page.getByRole('button', { name: mfaStrings.confirm, exact: true }).click();
       await expect(navigation(a.page)).toBeVisible();
 
       await openNotices(b.page);
-      const login = notice(b.page, strings.admin.noticeTitles['mfa.login_totp']);
+      const login = notice(b.page, adminStrings.noticeTitles['mfa.login_totp']);
       await expect(login).toBeVisible();
-      await expect(login.getByText(strings.admin.noticeAccount(isolate(NAME_A)))).toBeVisible();
+      await expect(login.getByText(adminStrings.noticeAccount(isolate(NAME_A)))).toBeVisible();
       await signOutThroughSheet(a.page);
     });
 
     test('4. a wrong app code is cleared, then the right one signs in', async () => {
       const { page } = a;
       await submitLogin(page, a.key, a.password);
-      const field = page.getByLabel(strings.mfa.appCode);
+      const field = page.getByLabel(mfaStrings.appCode);
       await field.fill(wrongTotp(a.secret));
-      await page.getByRole('button', { name: strings.mfa.confirm, exact: true }).click();
-      await expect(page.getByText(strings.mfa.appCodeWrong)).toBeVisible();
+      await page.getByRole('button', { name: mfaStrings.confirm, exact: true }).click();
+      await expect(page.getByText(mfaStrings.appCodeWrong)).toBeVisible();
       await expect(field).toHaveValue('');
       await field.fill(await nextTotp(a.secret));
-      await page.getByRole('button', { name: strings.mfa.confirm, exact: true }).click();
+      await page.getByRole('button', { name: mfaStrings.confirm, exact: true }).click();
       await expect(navigation(page)).toBeVisible();
       await signOutThroughSheet(page);
     });
@@ -169,11 +171,11 @@ test.describe
     test('5. a recovery code opens enrolment again, with new codes', async () => {
       const { page } = a;
       await submitLogin(page, a.key, a.password);
-      await page.getByRole('button', { name: strings.mfa.useRecoveryCode }).click();
-      await expect(page.getByRole('heading', { name: strings.mfa.recoveryTitle })).toBeVisible();
+      await page.getByRole('button', { name: mfaStrings.useRecoveryCode }).click();
+      await expect(page.getByRole('heading', { name: mfaStrings.recoveryTitle })).toBeVisible();
       await audit(page, 'recovery code');
-      await page.getByLabel(strings.mfa.recoveryField).fill(a.codes[0] ?? '');
-      await page.getByRole('button', { name: strings.mfa.continue, exact: true }).click();
+      await page.getByLabel(mfaStrings.recoveryField).fill(a.codes[0] ?? '');
+      await page.getByRole('button', { name: mfaStrings.continue, exact: true }).click();
       a.secret = await enrolBoth(page);
       const codes = await readCodes(page);
       expect(codes.filter((code) => a.codes.includes(code))).toEqual([]);
@@ -185,19 +187,19 @@ test.describe
     test('6. a peer reset: the code once, then the other admin enrols with it', async () => {
       const { page } = a;
       await page.goto('/settings');
-      await expect(page.getByRole('heading', { name: strings.admin.securityTitle })).toBeVisible();
+      await expect(page.getByRole('heading', { name: adminStrings.securityTitle })).toBeVisible();
       await audit(page, 'admin account security');
       await page
         .getByRole('listitem')
         .filter({ hasText: NAME_B })
-        .getByRole('button', { name: strings.admin.reset })
+        .getByRole('button', { name: adminStrings.reset })
         .click();
-      const confirm = page.getByRole('dialog', { name: strings.admin.reset });
+      const confirm = page.getByRole('dialog', { name: adminStrings.reset });
       await expect(confirm).toBeVisible();
       await audit(page, 'reset confirmation');
       // Right after a sign-in the session is fresh: no password is asked (plan item 5).
-      await confirm.getByRole('button', { name: strings.admin.resetConfirm }).click();
-      const result = page.getByRole('dialog', { name: strings.admin.resultTitle });
+      await confirm.getByRole('button', { name: adminStrings.resetConfirm }).click();
+      const result = page.getByRole('dialog', { name: adminStrings.resultTitle });
       await expect(result).toBeVisible();
       const code =
         (await result.locator('p[dir="ltr"] > span[aria-hidden="true"]').textContent()) ?? '';
@@ -216,7 +218,7 @@ test.describe
       await page.setViewportSize({ width: 320, height: 640 });
       expect(await scrollsSideways(page)).toBe(false);
       await page.setViewportSize({ width: 1280, height: 800 });
-      await result.getByRole('button', { name: strings.admin.done }).click();
+      await result.getByRole('button', { name: adminStrings.done }).click();
       await expect(result).toHaveCount(0);
       await expect(page.getByText(code)).toHaveCount(0);
 
@@ -224,35 +226,35 @@ test.describe
       await b.page.reload();
       await expect(loginHeading(b.page)).toBeVisible();
       await submitLogin(b.page, b.key, b.password);
-      await expect(b.page.getByRole('heading', { name: strings.mfa.enrolmentTitle })).toBeVisible();
-      await b.page.getByLabel(strings.mfa.enrolmentField).fill(code);
-      await b.page.getByRole('button', { name: strings.mfa.continue, exact: true }).click();
+      await expect(b.page.getByRole('heading', { name: mfaStrings.enrolmentTitle })).toBeVisible();
+      await b.page.getByLabel(mfaStrings.enrolmentField).fill(code);
+      await b.page.getByRole('button', { name: mfaStrings.continue, exact: true }).click();
       b.secret = await enrolBoth(b.page);
       b.codes = await readCodes(b.page);
       await leaveCodes(b.page);
       await expect(navigation(b.page)).toBeVisible();
       await openNotices(b.page);
-      const reset = notice(b.page, strings.admin.noticeTitles['mfa.reset_by_peer']);
-      await expect(reset.getByText(strings.admin.noticeBy(isolate(NAME_A)))).toBeVisible();
+      const reset = notice(b.page, adminStrings.noticeTitles['mfa.reset_by_peer']);
+      await expect(reset.getByText(adminStrings.noticeBy(isolate(NAME_A)))).toBeVisible();
       await expect(
-        reset.getByText(strings.admin.noticeAccount(isolate(strings.admin.you))),
+        reset.getByText(adminStrings.noticeAccount(isolate(adminStrings.you))),
       ).toBeVisible();
-      await expect(notice(b.page, strings.admin.enrolmentCodeUsed)).toBeVisible();
+      await expect(notice(b.page, adminStrings.enrolmentCodeUsed)).toBeVisible();
     });
 
     test('7. the backup: downloaded after the password, as a file, and every admin is told', async () => {
       const { page } = a;
       await page.goto('/settings');
-      const section = page.getByRole('region', { name: strings.admin.backupsTitle });
-      await expect(section.getByText(strings.admin.backupLatest)).toBeVisible();
-      await expect(section.getByText(strings.admin.backupStale)).toHaveCount(0);
+      const section = page.getByRole('region', { name: adminStrings.backupsTitle });
+      await expect(section.getByText(adminStrings.backupLatest)).toBeVisible();
+      await expect(section.getByText(adminStrings.backupStale)).toHaveCount(0);
       await audit(page, 'backups');
-      await section.getByRole('button', { name: strings.admin.backupDownload }).click();
-      const sheet = page.getByRole('dialog', { name: strings.admin.backupDownload });
+      await section.getByRole('button', { name: adminStrings.backupDownload }).click();
+      const sheet = page.getByRole('dialog', { name: adminStrings.backupDownload });
       await expect(sheet).toBeVisible();
       await audit(page, 'backup confirmation');
       const saving = page.waitForEvent('download');
-      await sheet.getByRole('button', { name: strings.admin.backupDownload }).click();
+      await sheet.getByRole('button', { name: adminStrings.backupDownload }).click();
       const file = await saving;
       expect(file.suggestedFilename()).toMatch(/^\d{4}-\d{2}-\d{2}T[\d-]{8}Z-[0-9a-f]{8}\.age$/);
       // Made by the real jobs Worker for this run: only ciphertext, behind the format's own header.
@@ -260,9 +262,9 @@ test.describe
       expect(bytes.subarray(0, 22).toString()).toBe('age-encryption.org/v1\n');
       expect(bytes.length).toBeGreaterThan(1_000);
       expect(bytes.includes(NAME_A)).toBe(false);
-      await expect(sheet.getByText(strings.admin.backupReady)).toBeVisible();
+      await expect(sheet.getByText(adminStrings.backupReady)).toBeVisible();
       await audit(page, 'backup ready');
-      await sheet.getByRole('button', { name: strings.admin.done }).click();
+      await sheet.getByRole('button', { name: adminStrings.done }).click();
       // No cache of the service worker or the page kept it.
       const cached = await page.evaluate(async () => {
         const keys = await Promise.all(
@@ -274,20 +276,20 @@ test.describe
 
       await b.page.reload();
       await openNotices(b.page);
-      const told = notice(b.page, strings.admin.noticeTitles['backup.downloaded']);
-      await expect(told.getByText(strings.admin.noticeAccount(isolate(NAME_A)))).toBeVisible();
+      const told = notice(b.page, adminStrings.noticeTitles['backup.downloaded']);
+      await expect(told.getByText(adminStrings.noticeAccount(isolate(NAME_A)))).toBeVisible();
     });
 
     test('8. a step that died returns to the login form with its own notice', async () => {
       const { page, context } = a;
       await signOutThroughSheet(page);
       await submitLogin(page, a.key, a.password);
-      await expect(page.getByRole('heading', { name: strings.mfa.verifyTitle })).toBeVisible();
+      await expect(page.getByRole('heading', { name: mfaStrings.verifyTitle })).toBeVisible();
       // A lost step cookie: the server gives a missing, expired or used-up step the same answer.
       await context.clearCookies({ name: '__Host-mfa' });
-      await page.getByLabel(strings.mfa.appCode).fill(wrongTotp(a.secret));
-      await page.getByRole('button', { name: strings.mfa.confirm, exact: true }).click();
+      await page.getByLabel(mfaStrings.appCode).fill(wrongTotp(a.secret));
+      await page.getByRole('button', { name: mfaStrings.confirm, exact: true }).click();
       await expect(loginHeading(page)).toBeVisible();
-      await expect(page.getByText(strings.mfa.dead)).toBeVisible();
+      await expect(page.getByText(mfaStrings.dead)).toBeVisible();
     });
   });

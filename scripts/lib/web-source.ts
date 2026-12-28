@@ -1,7 +1,9 @@
 // Source rules for the web app (D-091, D-100), checked by `pnpm hygiene`:
 // - no emoji anywhere in the UI: every icon is an SVG from the one icon set (D-091);
 // - no physical left/right styling: RTL is the native direction, so only logical properties and
-//   utilities are used (T0.7 design §3).
+//   utilities are used (T0.7 design §3);
+// - no Arabic text in code outside a catalogue (strings.ts), so all wording is checked and reviewed
+//   in one kind of place (D-117).
 
 export interface SourceFinding {
   readonly file: string;
@@ -45,6 +47,12 @@ const PHYSICAL_CSS =
 const PHYSICAL_STYLE =
   /\b(?:margin|padding|border|scrollMargin|scrollPadding)(?:Left|Right)\b|\bborder(?:Top|Bottom)(?:Left|Right)\w*|(?:^|[{,])\s*(?:left|right)\s*:|\b(?:textAlign|float|cssFloat|transformOrigin|backgroundPosition|objectPosition)\s*:\s*['"`][^'"`]*\b(?:left|right)\b/;
 
+/** Arabic letters in code. A comment may quote the wording; a catalogue holds it. */
+const ARABIC = /\p{Script=Arabic}/u;
+const COMMENT_LINE = /^\s*(?:\/\/|\/?\*|\{\/\*)/;
+const TRAILING_COMMENT = /(?:\s|^)\/\/.*$|\/\*.*?\*\//g;
+const CATALOGUE = /\/strings\.ts$/;
+
 const CSS_COMMENT = /\/\*.*?\*\//g;
 
 export function checkWebSource(file: string, source: string): SourceFinding[] {
@@ -67,6 +75,14 @@ export function checkWebSource(file: string, source: string): SourceFinding[] {
       if (/@apply\b/.test(code) && PHYSICAL_UTILITY.test(code)) {
         add(line, 'use a logical utility (ms/me/ps/pe/start/end) (D-100)', text);
       }
+    }
+    if (
+      isCode &&
+      !CATALOGUE.test(file) &&
+      !COMMENT_LINE.test(text) &&
+      ARABIC.test(text.replace(TRAILING_COMMENT, ''))
+    ) {
+      add(line, 'put the text in a strings.ts catalogue (D-117)', text);
     }
     if (isCode && PHYSICAL_UTILITY.test(text)) {
       add(line, 'use a logical utility (ms/me/ps/pe/start/end) (D-100)', text);

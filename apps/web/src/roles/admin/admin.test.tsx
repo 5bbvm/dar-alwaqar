@@ -15,6 +15,7 @@ import { createMemoryHistory } from '../../testing/memory-history.ts';
 import AdminLayout from './layout.tsx';
 import { personName } from './names.ts';
 import { describeNotice } from './notices.tsx';
+import { adminStrings } from './strings.ts';
 
 // Synthetic people: the signed-in admin, another admin, and an account that is not an admin.
 const SELF = 'a'.repeat(32);
@@ -83,10 +84,10 @@ const button = (name: string) => screen.getByRole('button', { name });
 
 describe('names (design 4.6)', () => {
   it('names the caller, the admins, anyone else and the system', () => {
-    expect(personName(SELF, SELF, ADMINS.admins)).toBe(strings.admin.you);
+    expect(personName(SELF, SELF, ADMINS.admins)).toBe(adminStrings.you);
     expect(personName(PEER, SELF, ADMINS.admins)).toBe(PEER_NAME);
-    expect(personName(OTHER, SELF, ADMINS.admins)).toBe(strings.admin.userAccount);
-    expect(personName(null, SELF, ADMINS.admins)).toBe(strings.admin.system);
+    expect(personName(OTHER, SELF, ADMINS.admins)).toBe(adminStrings.userAccount);
+    expect(personName(null, SELF, ADMINS.admins)).toBe(adminStrings.system);
   });
 });
 
@@ -99,41 +100,41 @@ describe('describing a notice (design 4.6)', () => {
         action: 'account.failure_pattern',
         details: { windowFailures: 5, windowStartedAt: AT },
       }),
-      strings.admin.noticeTitles['account.failure_pattern'],
-      strings.admin.failures(5),
+      adminStrings.noticeTitles['account.failure_pattern'],
+      adminStrings.failures(5),
     ],
     [
       notice(1, {
         action: 'mfa.failure_pattern',
         details: { factor: 'code', windowFailures: 9, windowStartedAt: AT },
       }),
-      strings.admin.noticeTitles['mfa.failure_pattern'],
-      `${strings.admin.failures(9)} · ${strings.admin.failuresFactor.code}`,
+      adminStrings.noticeTitles['mfa.failure_pattern'],
+      `${adminStrings.failures(9)} · ${adminStrings.failuresFactor.code}`,
     ],
-    [notice(1, { action: 'mfa.login_totp' }), strings.admin.noticeTitles['mfa.login_totp'], null],
+    [notice(1, { action: 'mfa.login_totp' }), adminStrings.noticeTitles['mfa.login_totp'], null],
     [
       notice(1, { action: 'mfa.enrolled', details: { passkeys: 1, totp: true } }),
-      strings.admin.noticeTitles['mfa.enrolled'],
+      adminStrings.noticeTitles['mfa.enrolled'],
       null,
     ],
     [
       notice(1, { action: 'mfa.recovery_used', details: { kind: 'recovery', remaining: 8 } }),
-      strings.admin.noticeTitles['mfa.recovery_used'],
-      strings.admin.codesRemaining(8),
+      adminStrings.noticeTitles['mfa.recovery_used'],
+      adminStrings.codesRemaining(8),
     ],
     [
       notice(1, { action: 'mfa.recovery_used', details: { kind: 'enrolment', remaining: 0 } }),
-      strings.admin.enrolmentCodeUsed,
+      adminStrings.enrolmentCodeUsed,
       null,
     ],
     [
       RESET,
-      strings.admin.noticeTitles['mfa.reset_by_peer'],
-      strings.admin.noticeBy(isolate(PEER_NAME)),
+      adminStrings.noticeTitles['mfa.reset_by_peer'],
+      adminStrings.noticeBy(isolate(PEER_NAME)),
     ],
     [
       notice(1, { action: 'mfa.break_glass', details: { origin: 'maintenance' } }),
-      strings.admin.noticeTitles['mfa.break_glass'],
+      adminStrings.noticeTitles['mfa.break_glass'],
       null,
     ],
     [
@@ -141,49 +142,49 @@ describe('describing a notice (design 4.6)', () => {
         action: 'backup.downloaded',
         details: { takenAt: AT, bytes: 5, sha256: 'ab'.repeat(32) },
       }),
-      strings.admin.noticeTitles['backup.downloaded'],
+      adminStrings.noticeTitles['backup.downloaded'],
       null,
     ],
     [
       notice(1, { action: 'mfa.enrolled', details: null }),
-      strings.admin.unreadableTitle,
-      strings.admin.unreadableDetail,
+      adminStrings.unreadableTitle,
+      adminStrings.unreadableDetail,
     ],
     [
       notice(1, {
         action: 'service.errors',
         details: { errors: 14, appErrors: 3, windowMinutes: 60 },
       }),
-      strings.admin.noticeTitles['service.errors'],
-      strings.admin.serverErrors(14, 3),
+      adminStrings.noticeTitles['service.errors'],
+      adminStrings.serverErrors(14, 3),
     ],
     [
       notice(1, {
         action: 'service.errors',
         details: { errors: 10, appErrors: 0, windowMinutes: 60 },
       }),
-      strings.admin.noticeTitles['service.errors'],
-      strings.admin.serverErrors(10, 0),
+      adminStrings.noticeTitles['service.errors'],
+      adminStrings.serverErrors(10, 0),
     ],
     [
       notice(1, { action: 'service.alert', details: { kind: 'backup_missing' } }),
-      strings.admin.alertTitles.backup_missing,
-      strings.admin.alertDetails.backup_missing,
+      adminStrings.alertTitles.backup_missing,
+      adminStrings.alertDetails.backup_missing,
     ],
     [
       notice(1, { action: 'service.alert', details: { kind: 'audit_digest' } }),
-      strings.admin.alertTitles.audit_digest,
-      strings.admin.alertDetails.audit_digest,
+      adminStrings.alertTitles.audit_digest,
+      adminStrings.alertDetails.audit_digest,
     ],
     [
       notice(1, { action: 'service.alert', details: { kind: 'erasure_ledger' } }),
-      strings.admin.alertTitles.erasure_ledger,
-      strings.admin.alertDetails.erasure_ledger,
+      adminStrings.alertTitles.erasure_ledger,
+      adminStrings.alertDetails.erasure_ledger,
     ],
     [
       notice(1, { action: 'service.alert', details: { kind: 'alerting' } }),
-      strings.admin.alertTitles.alerting,
-      strings.admin.alertDetails.alerting,
+      adminStrings.alertTitles.alerting,
+      adminStrings.alertDetails.alerting,
     ],
   ])('%#: titles and details each action', (item, title, detail) => {
     expect(describeNotice(item, name)).toEqual({ title, detail });
@@ -198,16 +199,16 @@ describe('the notices page (design 4.6)', () => {
     const items = await screen.findAllByRole('listitem');
     expect(items).toHaveLength(2);
     const [first, second] = items as [HTMLElement, HTMLElement];
-    expect(within(first).getByText(strings.admin.noticeTitles['mfa.reset_by_peer'])).toBeTruthy();
+    expect(within(first).getByText(adminStrings.noticeTitles['mfa.reset_by_peer'])).toBeTruthy();
     expect(
-      within(first).getByText(strings.admin.noticeAccount(isolate(strings.admin.userAccount))),
+      within(first).getByText(adminStrings.noticeAccount(isolate(adminStrings.userAccount))),
     ).toBeTruthy();
-    expect(within(first).getByText(strings.admin.noticeBy(isolate(PEER_NAME)))).toBeTruthy();
+    expect(within(first).getByText(adminStrings.noticeBy(isolate(PEER_NAME)))).toBeTruthy();
     expect(within(first).getByText(formatDateTime(new Date(AT)))).toBeTruthy();
     expect(
-      within(second).getByText(strings.admin.noticeAccount(isolate(strings.admin.you))),
+      within(second).getByText(adminStrings.noticeAccount(isolate(adminStrings.you))),
     ).toBeTruthy();
-    expect(screen.queryByText(strings.admin.noticesMore)).toBeNull();
+    expect(screen.queryByText(adminStrings.noticesMore)).toBeNull();
   });
 
   it('shows a system notice without an account line (D-109)', async () => {
@@ -217,10 +218,10 @@ describe('the notices page (design 4.6)', () => {
     );
     const [system, reset] = await screen.findAllByRole('listitem');
     expect(
-      within(system as HTMLElement).getByText(strings.admin.alertTitles.backup_missing),
+      within(system as HTMLElement).getByText(adminStrings.alertTitles.backup_missing),
     ).toBeTruthy();
-    expect(system?.textContent).not.toContain(strings.admin.noticeAccount('').trim().slice(0, 4));
-    expect(reset?.textContent).toContain(strings.admin.noticeAccount('').trim().slice(0, 4));
+    expect(system?.textContent).not.toContain(adminStrings.noticeAccount('').trim().slice(0, 4));
+    expect(reset?.textContent).toContain(adminStrings.noticeAccount('').trim().slice(0, 4));
   });
 
   it('reads the notices again on each opening, and marks nothing by opening', async () => {
@@ -229,7 +230,7 @@ describe('the notices page (design 4.6)', () => {
     );
     await waitFor(() => expect(api.notices).toHaveBeenCalledOnce());
     await click(screen.getByRole('link', { name: strings.shell.notifications }));
-    await screen.findByText(strings.admin.noticeTitles['account.failure_pattern']);
+    await screen.findByText(adminStrings.noticeTitles['account.failure_pattern']);
     expect(api.notices).toHaveBeenCalledTimes(2);
     expect(api.noticesSeen).not.toHaveBeenCalled();
   });
@@ -238,28 +239,28 @@ describe('the notices page (design 4.6)', () => {
     const { api } = setup('/inbox', (fake) =>
       fake.notices.mockResolvedValue(ok({ notices: [RESET], more: true })),
     );
-    expect(await screen.findByText(strings.admin.noticesMore)).toBeTruthy();
+    expect(await screen.findByText(adminStrings.noticesMore)).toBeTruthy();
     api.noticesSeen.mockResolvedValueOnce(ok({ seenUpTo: 1 }));
     api.notices.mockResolvedValue(ok({ notices: [], more: false }));
-    await click(button(strings.admin.markAllSeen));
+    await click(button(adminStrings.markAllSeen));
     expect(api.noticesSeen).toHaveBeenCalledWith(1);
-    expect(await screen.findByText(strings.admin.noticesEmpty)).toBeTruthy();
+    expect(await screen.findByText(adminStrings.noticesEmpty)).toBeTruthy();
   });
 
   it('keeps the list when marking fails, and says why', async () => {
     const { api } = setup('/inbox', (fake) =>
       fake.notices.mockResolvedValue(ok({ notices: [FAILURES], more: false })),
     );
-    await screen.findByText(strings.admin.noticeTitles['account.failure_pattern']);
+    await screen.findByText(adminStrings.noticeTitles['account.failure_pattern']);
     api.noticesSeen.mockResolvedValueOnce(problem(403, 'forbidden'));
-    await click(button(strings.admin.markAllSeen));
+    await click(button(adminStrings.markAllSeen));
     expect(screen.getByRole('alert').textContent).toContain(strings.errors.forbidden);
-    expect(screen.getByText(strings.admin.noticeTitles['account.failure_pattern'])).toBeTruthy();
+    expect(screen.getByText(adminStrings.noticeTitles['account.failure_pattern'])).toBeTruthy();
   });
 
   it('says when there is nothing new', async () => {
     setup('/inbox');
-    expect(await screen.findByText(strings.admin.noticesEmpty)).toBeTruthy();
+    expect(await screen.findByText(adminStrings.noticesEmpty)).toBeTruthy();
   });
 
   it('offers a retry when a read fails, and never shows a wrong name', async () => {
@@ -268,11 +269,9 @@ describe('the notices page (design 4.6)', () => {
       fake.admins.mockResolvedValueOnce(offline());
     });
     expect(await screen.findByText(strings.errors.offline)).toBeTruthy();
-    expect(
-      screen.queryByText(strings.admin.noticeBy(isolate(strings.admin.userAccount))),
-    ).toBeNull();
+    expect(screen.queryByText(adminStrings.noticeBy(isolate(adminStrings.userAccount)))).toBeNull();
     await click(button(strings.errors.retry));
-    expect(await screen.findByText(strings.admin.noticeBy(isolate(PEER_NAME)))).toBeTruthy();
+    expect(await screen.findByText(adminStrings.noticeBy(isolate(PEER_NAME)))).toBeTruthy();
     expect(api.admins).toHaveBeenCalledTimes(2);
   });
 });
@@ -293,8 +292,8 @@ describe('the bell (design 4.6)', () => {
     expect(status.textContent).toBe('');
     api.noticesSeen.mockResolvedValueOnce(ok({ seenUpTo: 2 }));
     api.notices.mockResolvedValue(ok({ notices: [], more: false }));
-    await click(button(strings.admin.markAllSeen));
-    await waitFor(() => expect(status.textContent).toBe(strings.admin.noticesEmpty));
+    await click(button(adminStrings.markAllSeen));
+    await waitFor(() => expect(status.textContent).toBe(adminStrings.noticesEmpty));
     expect(status.isConnected).toBe(true);
     expect(bell.getAttribute('aria-describedby')).toBeNull();
     expect(dot()).toBeNull();
@@ -333,7 +332,7 @@ describe('admin account security (design 4.7)', () => {
 
   async function openReset(prepare?: (api: ReturnType<typeof fakeApi>) => void) {
     const context = setup('/settings', prepare);
-    await click(await screen.findByRole('button', { name: strings.admin.reset }));
+    await click(await screen.findByRole('button', { name: adminStrings.reset }));
     await screen.findByRole('dialog');
     return context;
   }
@@ -342,25 +341,25 @@ describe('admin account security (design 4.7)', () => {
     setup('/settings');
     expect(await screen.findByText(PEER_NAME)).toBeTruthy();
     const rows = screen.getAllByRole('listitem');
-    const self = rows.find((row) => row.textContent?.includes(strings.admin.you));
+    const self = rows.find((row) => row.textContent?.includes(adminStrings.you));
     expect(self && within(self).queryByRole('button')).toBeNull();
-    expect(screen.getAllByRole('button', { name: strings.admin.reset })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: adminStrings.reset })).toHaveLength(1);
   });
 
   it('says a reset needs another admin when there is none', async () => {
     setup('/settings', (api) =>
       api.admins.mockResolvedValue(ok({ admins: [{ personId: SELF, fullName: 'x', self: true }] })),
     );
-    expect(await screen.findByText(strings.admin.noOtherAdmins)).toBeTruthy();
+    expect(await screen.findByText(adminStrings.noOtherAdmins)).toBeTruthy();
   });
 
   it('confirms with what will happen, and «إلغاء» resets nothing', async () => {
     const { api } = await openReset();
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(strings.admin.resetSessions(isolate(PEER_NAME)))).toBeTruthy();
-    expect(within(dialog).getByText(strings.admin.resetFactors)).toBeTruthy();
-    expect(within(dialog).getByText(strings.admin.resetCode)).toBeTruthy();
-    expect(within(dialog).getByText(strings.admin.handover)).toBeTruthy();
+    expect(within(dialog).getByText(adminStrings.resetSessions(isolate(PEER_NAME)))).toBeTruthy();
+    expect(within(dialog).getByText(adminStrings.resetFactors)).toBeTruthy();
+    expect(within(dialog).getByText(adminStrings.resetCode)).toBeTruthy();
+    expect(within(dialog).getByText(adminStrings.handover)).toBeTruthy();
     await click(within(dialog).getByRole('button', { name: strings.shell.cancel }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(api.peerReset).not.toHaveBeenCalled();
@@ -369,28 +368,28 @@ describe('admin account security (design 4.7)', () => {
   it('shows the code once, in a sheet only «تم» closes, and forgets it after', async () => {
     const { api } = await openReset();
     api.peerReset.mockResolvedValueOnce(ok(RESULT));
-    await click(button(strings.admin.resetConfirm));
+    await click(button(adminStrings.resetConfirm));
     expect(api.peerReset).toHaveBeenCalledWith(PEER);
-    const dialog = screen.getByRole('dialog', { name: strings.admin.resultTitle });
+    const dialog = screen.getByRole('dialog', { name: adminStrings.resultTitle });
     expect(within(dialog).getByText(RESULT.enrolmentCode)).toBeTruthy();
     expect(
-      within(dialog).getByText(strings.admin.validUntil(formatDateTime(new Date(AT)))),
+      within(dialog).getByText(adminStrings.validUntil(formatDateTime(new Date(AT)))),
     ).toBeTruthy();
     // No copy, and no way out but «تم»: no close button, Escape does nothing, back is held.
     expect(
       within(dialog)
         .getAllByRole('button')
         .map((node) => node.textContent),
-    ).toEqual([strings.admin.done]);
+    ).toEqual([adminStrings.done]);
     fireEvent.keyDown(dialog, { key: 'Escape' });
-    expect(screen.getByRole('dialog', { name: strings.admin.resultTitle })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: adminStrings.resultTitle })).toBeTruthy();
     // Back is held: a guard entry for the same page is on top.
     expect(window.history.state).toEqual({ 'dar.held': true });
     const unload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(true);
 
-    await click(button(strings.admin.done));
+    await click(button(adminStrings.done));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByText(RESULT.enrolmentCode)).toBeNull();
     expect(window.history.state).not.toEqual({ 'dar.held': true });
@@ -404,37 +403,37 @@ describe('admin account security (design 4.7)', () => {
     api.peerReset
       .mockResolvedValueOnce(problem(403, 'reauth_required'))
       .mockResolvedValueOnce(ok(RESULT));
-    await click(button(strings.admin.resetConfirm));
-    const field = screen.getByLabelText(strings.admin.currentPassword);
+    await click(button(adminStrings.resetConfirm));
+    const field = screen.getByLabelText(adminStrings.currentPassword);
     api.reauth.mockResolvedValueOnce(problem(401, 'invalid_credentials'));
     fireEvent.change(field, { target: { value: 'a synthetic password' } });
-    await click(button(strings.admin.continue));
-    expect(screen.getByText(strings.admin.wrongPassword)).toBeTruthy();
-    expect((screen.getByLabelText(strings.admin.currentPassword) as HTMLInputElement).value).toBe(
+    await click(button(adminStrings.continue));
+    expect(screen.getByText(adminStrings.wrongPassword)).toBeTruthy();
+    expect((screen.getByLabelText(adminStrings.currentPassword) as HTMLInputElement).value).toBe(
       '',
     );
 
     api.reauth.mockResolvedValueOnce(ok(USER));
     fireEvent.change(field, { target: { value: 'a synthetic password' } });
-    await click(button(strings.admin.continue));
+    await click(button(adminStrings.continue));
     expect(api.reauth).toHaveBeenLastCalledWith('a synthetic password');
     expect(api.peerReset).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('dialog', { name: strings.admin.resultTitle })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: adminStrings.resultTitle })).toBeTruthy();
   });
 
   it('when the account is no longer an active admin, says so and reloads the list', async () => {
     const { api } = await openReset();
     api.peerReset.mockResolvedValueOnce(problem(404, 'not_found'));
-    await click(button(strings.admin.resetConfirm));
+    await click(button(adminStrings.resetConfirm));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText(strings.admin.resetGone)).toBeTruthy();
+    expect(screen.getByText(adminStrings.resetGone)).toBeTruthy();
     expect(api.admins).toHaveBeenCalledTimes(2);
   });
 
   it('closes on a forbidden answer and says why', async () => {
     const { api } = await openReset();
     api.peerReset.mockResolvedValueOnce(problem(403, 'forbidden'));
-    await click(button(strings.admin.resetConfirm));
+    await click(button(adminStrings.resetConfirm));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByText(strings.errors.forbidden)).toBeTruthy();
   });
@@ -442,25 +441,23 @@ describe('admin account security (design 4.7)', () => {
   it("focuses the title of the code's sheet, never «تم», and holds it through a back gesture", async () => {
     const { api } = await openReset();
     api.peerReset.mockResolvedValueOnce(ok(RESULT));
-    await click(button(strings.admin.resetConfirm));
-    const dialog = screen.getByRole('dialog', { name: strings.admin.resultTitle });
-    await waitFor(() =>
-      expect(document.activeElement?.textContent).toBe(strings.admin.resultTitle),
-    );
+    await click(button(adminStrings.resetConfirm));
+    const dialog = screen.getByRole('dialog', { name: adminStrings.resultTitle });
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(adminStrings.resultTitle));
     expect(document.activeElement).not.toBe(within(dialog).getByRole('button'));
     await act(async () => {
       window.history.back();
     });
-    expect(screen.getByRole('dialog', { name: strings.admin.resultTitle })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: adminStrings.resultTitle })).toBeTruthy();
     expect(window.history.state).toEqual({ 'dar.held': true });
   });
 
   it('moves focus to the password when it is asked for', async () => {
     const { api } = await openReset();
     api.peerReset.mockResolvedValueOnce(problem(403, 'reauth_required'));
-    await click(button(strings.admin.resetConfirm));
+    await click(button(adminStrings.resetConfirm));
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByLabelText(strings.admin.currentPassword)),
+      expect(document.activeElement).toBe(screen.getByLabelText(adminStrings.currentPassword)),
     );
   });
 
@@ -470,23 +467,23 @@ describe('admin account security (design 4.7)', () => {
       .mockResolvedValueOnce(problem(403, 'reauth_required'))
       .mockResolvedValueOnce(offline())
       .mockResolvedValueOnce(ok(RESULT));
-    await click(button(strings.admin.resetConfirm));
+    await click(button(adminStrings.resetConfirm));
     api.reauth.mockResolvedValueOnce(ok(USER));
-    fireEvent.change(screen.getByLabelText(strings.admin.currentPassword), {
+    fireEvent.change(screen.getByLabelText(adminStrings.currentPassword), {
       target: { value: 'a synthetic password' },
     });
-    await click(button(strings.admin.continue));
+    await click(button(adminStrings.continue));
     expect(screen.getByText(strings.errors.offline)).toBeTruthy();
-    expect(screen.queryByLabelText(strings.admin.currentPassword)).toBeNull();
-    await click(button(strings.admin.resetConfirm));
+    expect(screen.queryByLabelText(adminStrings.currentPassword)).toBeNull();
+    await click(button(adminStrings.resetConfirm));
     expect(api.reauth).toHaveBeenCalledOnce();
-    expect(screen.getByRole('dialog', { name: strings.admin.resultTitle })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: adminStrings.resultTitle })).toBeTruthy();
   });
 
   it("stays silent on a 401, which the app's session flow handles", async () => {
     const { api } = await openReset();
     api.peerReset.mockResolvedValueOnce(problem(401, 'unauthenticated'));
-    await click(button(strings.admin.resetConfirm));
+    await click(button(adminStrings.resetConfirm));
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -494,7 +491,7 @@ describe('admin account security (design 4.7)', () => {
   it('keeps the sheet open with the common message on other failures', async () => {
     const { api } = await openReset();
     api.peerReset.mockResolvedValueOnce(offline());
-    await click(button(strings.admin.resetConfirm));
+    await click(button(adminStrings.resetConfirm));
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(screen.getByText(strings.errors.offline)).toBeTruthy();
   });
@@ -519,33 +516,33 @@ describe('the backups (T0.8c)', () => {
       saved.push({ href: this.href, name: this.download });
     });
     const context = setup('/settings');
-    await click(await screen.findByRole('button', { name: strings.admin.backupDownload }));
-    const dialog = await screen.findByRole('dialog', { name: strings.admin.backupDownload });
+    await click(await screen.findByRole('button', { name: adminStrings.backupDownload }));
+    const dialog = await screen.findByRole('dialog', { name: adminStrings.backupDownload });
     return { ...context, dialog };
   }
   const start = (dialog: HTMLElement) =>
-    click(within(dialog).getByRole('button', { name: strings.admin.backupDownload }));
+    click(within(dialog).getByRole('button', { name: adminStrings.backupDownload }));
 
   it('shows when the newest backup was made and its size, without a warning', async () => {
     setup('/settings');
     expect(await screen.findByText(formatDateTime(new Date(AT)))).toBeTruthy();
-    expect(screen.getByText(strings.admin.backupSize('1.3'))).toBeTruthy();
-    expect(screen.queryByText(strings.admin.backupStale)).toBeNull();
+    expect(screen.getByText(adminStrings.backupSize('1.3'))).toBeTruthy();
+    expect(screen.queryByText(adminStrings.backupStale)).toBeNull();
   });
 
   it('warns when the newest backup is old, and still offers it', async () => {
     setup('/settings', (api) => api.latestBackup.mockResolvedValue(ok({ ...BACKUP, stale: true })));
-    expect(await screen.findByText(strings.admin.backupStale)).toBeTruthy();
-    expect(button(strings.admin.backupDownload)).toBeTruthy();
+    expect(await screen.findByText(adminStrings.backupStale)).toBeTruthy();
+    expect(button(adminStrings.backupDownload)).toBeTruthy();
   });
 
   it('warns when there is none, and offers nothing', async () => {
     setup('/settings', (api) =>
       api.latestBackup.mockResolvedValue(ok({ latest: null, stale: true })),
     );
-    expect(await screen.findByText(strings.admin.backupNone)).toBeTruthy();
-    expect(screen.getByText(strings.admin.backupStale)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: strings.admin.backupDownload })).toBeNull();
+    expect(await screen.findByText(adminStrings.backupNone)).toBeTruthy();
+    expect(screen.getByText(adminStrings.backupStale)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: adminStrings.backupDownload })).toBeNull();
   });
 
   it('offers a retry when the read fails', async () => {
@@ -556,7 +553,7 @@ describe('the backups (T0.8c)', () => {
 
   it('downloads nothing before the confirmation', async () => {
     const { api, dialog } = await openDownload();
-    expect(within(dialog).getByText(strings.admin.backupNotified)).toBeTruthy();
+    expect(within(dialog).getByText(adminStrings.backupNotified)).toBeTruthy();
     await click(within(dialog).getByRole('button', { name: strings.shell.cancel }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(api.downloadBackup).not.toHaveBeenCalled();
@@ -570,21 +567,21 @@ describe('the backups (T0.8c)', () => {
     await start(dialog);
     expect(saved).toEqual([]);
     api.reauth.mockResolvedValueOnce(ok(USER));
-    fireEvent.change(screen.getByLabelText(strings.admin.currentPassword), {
+    fireEvent.change(screen.getByLabelText(adminStrings.currentPassword), {
       target: { value: 'a synthetic password' },
     });
-    await click(button(strings.admin.continue));
+    await click(button(adminStrings.continue));
     expect(api.downloadBackup).toHaveBeenLastCalledWith(
       BACKUP.latest?.key,
       expect.any(AbortSignal),
     );
-    expect(screen.getByRole('status').textContent).toBe(strings.admin.backupReady);
-    expect(document.activeElement).toBe(button(strings.admin.backupSave));
+    expect(screen.getByRole('status').textContent).toBe(adminStrings.backupReady);
+    expect(document.activeElement).toBe(button(adminStrings.backupSave));
     expect(saved).toEqual([{ href: 'blob:synthetic', name: NAME }]);
-    await click(button(strings.admin.backupSave));
+    await click(button(adminStrings.backupSave));
     expect(saved).toHaveLength(2);
     expect(api.downloadBackup).toHaveBeenCalledTimes(2);
-    await click(button(strings.admin.done));
+    await click(button(adminStrings.done));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -619,7 +616,7 @@ describe('the backups (T0.8c)', () => {
     api.downloadBackup.mockResolvedValueOnce(problem(404, 'not_found'));
     await start(dialog);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText(strings.admin.backupGone)).toBeTruthy();
+    expect(screen.getByText(adminStrings.backupGone)).toBeTruthy();
     expect(api.latestBackup).toHaveBeenCalledTimes(2);
   });
 });

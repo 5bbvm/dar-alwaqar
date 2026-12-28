@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatDate } from '../../../platform/i18n/format.ts';
-import { strings } from '../../../platform/i18n/strings.ts';
 import { RECOVERY_CODES } from '../../../testing/api.ts';
 import { CODES_FILE_NAME, codesFile, RecoveryCodes } from './recovery-codes.tsx';
+import { mfaStrings } from './strings.ts';
 
 const NOW = new Date('2026-12-13T10:00:00Z');
 
@@ -29,7 +29,7 @@ describe('the recovery codes (design 4.4)', () => {
 
   it('keeps «متابعة» inactive and guards leaving until the box is ticked', () => {
     const { onContinue } = setup();
-    const next = screen.getByRole('button', { name: strings.mfa.continue });
+    const next = screen.getByRole('button', { name: mfaStrings.continue });
     const leave = () => {
       const event = new Event('beforeunload', { cancelable: true });
       window.dispatchEvent(event);
@@ -38,7 +38,7 @@ describe('the recovery codes (design 4.4)', () => {
     expect(leave()).toBe(true);
     fireEvent.click(next);
     expect(onContinue).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByLabelText(strings.mfa.savedCodes));
+    fireEvent.click(screen.getByLabelText(mfaStrings.savedCodes));
     expect(leave()).toBe(false);
     fireEvent.click(next);
     expect(onContinue).toHaveBeenCalledOnce();
@@ -49,15 +49,15 @@ describe('the recovery codes (design 4.4)', () => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: strings.mfa.copyCodes }));
+      fireEvent.click(screen.getByRole('button', { name: mfaStrings.copyCodes }));
     });
     expect(writeText).toHaveBeenCalledWith(RECOVERY_CODES.join('\n'));
-    expect(screen.getByText(strings.mfa.codesCopied)).toBeTruthy();
+    expect(screen.getByText(mfaStrings.codesCopied)).toBeTruthy();
     writeText.mockRejectedValueOnce(new Error('denied'));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: strings.mfa.copyCodes }));
+      fireEvent.click(screen.getByRole('button', { name: mfaStrings.copyCodes }));
     });
-    expect(screen.getByText(strings.mfa.copyCodesFailed)).toBeTruthy();
+    expect(screen.getByText(mfaStrings.copyCodesFailed)).toBeTruthy();
   });
 
   it('downloads a text file made in the page, then releases it', async () => {
@@ -72,7 +72,7 @@ describe('the recovery codes (design 4.4)', () => {
       expect(this.download).toBe(CODES_FILE_NAME);
       expect(this.href).toBe('blob:local');
     });
-    fireEvent.click(screen.getByRole('button', { name: strings.mfa.downloadCodes }));
+    fireEvent.click(screen.getByRole('button', { name: mfaStrings.downloadCodes }));
     expect(clicked).toHaveBeenCalledOnce();
     expect(await create.mock.calls[0]?.[0].text()).toBe(codesFile(RECOVERY_CODES, NOW));
     expect(revoke).not.toHaveBeenCalled();
@@ -85,14 +85,14 @@ describe('the recovery codes (design 4.4)', () => {
     setup();
     const print = vi.fn();
     Object.defineProperty(window, 'print', { value: print, configurable: true });
-    fireEvent.click(screen.getByRole('button', { name: strings.mfa.printCodes }));
+    fireEvent.click(screen.getByRole('button', { name: mfaStrings.printCodes }));
     expect(print).toHaveBeenCalledOnce();
   });
 
   it('writes a title, the date and the numbered codes, and nothing that names the account', () => {
     const text = codesFile(['AAA', 'BBB'], NOW);
     expect(text).toBe(
-      `${strings.mfa.codesFileTitle}\r\n${formatDate(NOW)}\r\n\r\n1. AAA\r\n2. BBB\r\n`,
+      `${mfaStrings.codesFileTitle}\r\n${formatDate(NOW)}\r\n\r\n1. AAA\r\n2. BBB\r\n`,
     );
   });
 });

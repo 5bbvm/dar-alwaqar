@@ -22,6 +22,7 @@ import { APP_CODE_LENGTH, grouped, isAppCode, normaliseAppCode, spelled } from '
 import { QrCode } from './qr.tsx';
 import type { StepApi } from './step-flow.ts';
 import { isDeadStep } from './step-flow.ts';
+import { mfaStrings } from './strings.ts';
 
 type Secret =
   | { readonly state: 'loading' }
@@ -118,12 +119,12 @@ function AppSetup({
   const copyKey = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(enrolment.secret);
-      setCopyNote(strings.mfa.keyCopied);
+      setCopyNote(mfaStrings.keyCopied);
     } catch {
       // Clipboard refused: select the key so it can be copied by hand.
       const key = keyRef.current;
       if (key !== null) window.getSelection()?.selectAllChildren(key);
-      setCopyNote(strings.mfa.copyKeyFailed);
+      setCopyNote(mfaStrings.copyKeyFailed);
     }
   };
 
@@ -134,7 +135,7 @@ function AppSetup({
     setCode(normalised);
     countdown.reset();
     if (!isAppCode(normalised)) {
-      setError({ kind: 'message', text: strings.mfa.appConfirmWrong });
+      setError({ kind: 'message', text: mfaStrings.appConfirmWrong });
       codeRef.current?.focus();
       return;
     }
@@ -153,7 +154,7 @@ function AppSetup({
     }
     if (failure.kind === 'problem' && failure.code === 'invalid_credentials') {
       setCode('');
-      setError({ kind: 'message', text: strings.mfa.appConfirmWrong });
+      setError({ kind: 'message', text: mfaStrings.appConfirmWrong });
       codeRef.current?.focus();
       return;
     }
@@ -164,9 +165,9 @@ function AppSetup({
 
   return (
     <div className="flex flex-col gap-4">
-      <p>{strings.mfa.scan}</p>
+      <p>{mfaStrings.scan}</p>
       <div className="flex justify-center rounded-card border border-line bg-surface-raised p-2">
-        <QrCode value={enrolment.uri} label={strings.mfa.qrLabel} />
+        <QrCode value={enrolment.uri} label={mfaStrings.qrLabel} />
       </div>
       {touch && enrolment.uri.startsWith(OTPAUTH_PREFIX) ? (
         <a
@@ -174,7 +175,7 @@ function AppSetup({
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-card border border-line-strong bg-surface-raised px-5 font-semibold text-ink"
         >
           <Icon icon={Smartphone} />
-          {strings.mfa.openInApp}
+          {mfaStrings.openInApp}
         </a>
       ) : null}
       <div className="rounded-card border border-line bg-surface-raised">
@@ -184,7 +185,7 @@ function AppSetup({
           onClick={() => setManual(!manual)}
           className="flex min-h-12 w-full items-center justify-between gap-2 px-3 text-start font-semibold text-primary"
         >
-          {strings.mfa.manualToggle}
+          {mfaStrings.manualToggle}
           <span className={manual ? 'rotate-180' : undefined}>
             <Icon icon={ChevronDown} size={18} />
           </span>
@@ -200,11 +201,11 @@ function AppSetup({
               </span>
               <span className="sr-only">{spelled(enrolment.secret)}</span>
             </p>
-            <p className="text-ink-muted">{strings.mfa.manualSettings}</p>
+            <p className="text-ink-muted">{mfaStrings.manualSettings}</p>
             <Button variant="quiet" className="self-start px-0" onClick={() => void copyKey()}>
               <span className="inline-flex items-center gap-2">
                 <Icon icon={Copy} size={18} />
-                {strings.mfa.copyKey}
+                {mfaStrings.copyKey}
               </span>
             </Button>
             <p role="status" className="empty:hidden">
@@ -215,7 +216,7 @@ function AppSetup({
       </div>
       <form method="post" noValidate onSubmit={confirm} className="flex flex-col gap-4">
         <TextField
-          label={strings.mfa.appConfirmField}
+          label={mfaStrings.appConfirmField}
           name="one-time-code"
           value={code}
           onChange={(event) => setCode(normaliseAppCode(event.target.value))}
@@ -232,10 +233,10 @@ function AppSetup({
           type="submit"
           block
           busy={busy}
-          busyLabel={strings.mfa.confirming}
+          busyLabel={mfaStrings.confirming}
           disabled={!isAppCode(code) || countdown.remaining > 0}
         >
-          {strings.mfa.confirm}
+          {mfaStrings.confirm}
         </Button>
       </form>
     </div>

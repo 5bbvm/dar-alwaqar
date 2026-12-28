@@ -11,7 +11,6 @@ import {
   type Wait,
   withSilentRetry,
 } from '../../../features/auth/request-flow.ts';
-import { strings } from '../../../platform/i18n/strings.ts';
 import { Button } from '../../../ui/button.tsx';
 import { Icon } from '../../../ui/icon.tsx';
 import { TriangleAlert } from '../../../ui/icons.ts';
@@ -21,6 +20,7 @@ import { normaliseRecoveryCode, RECOVERY_CODE_LENGTH } from './codes.ts';
 import type { EnrolFactor, StepApi } from './step-flow.ts';
 import { isDeadStep } from './step-flow.ts';
 import { StepFooter, StepFrame } from './step-frame.tsx';
+import { mfaStrings } from './strings.ts';
 
 export interface CodeStepProps {
   readonly api: Pick<StepApi, 'mfaCode'>;
@@ -71,7 +71,7 @@ export function CodeStep({
     const normalised = normaliseRecoveryCode(code);
     countdown.reset();
     if (normalised.length !== RECOVERY_CODE_LENGTH) {
-      setFieldError(strings.mfa.codeLength);
+      setFieldError(mfaStrings.codeLength);
       setFormError(null);
       fieldRef.current?.focus();
       return;
@@ -92,7 +92,7 @@ export function CodeStep({
     }
     if (failure.kind === 'problem' && failure.code === 'invalid_credentials') {
       // The value stays, so a typo can be fixed.
-      setFormError({ kind: 'message', text: strings.mfa.codeWrong });
+      setFormError({ kind: 'message', text: mfaStrings.codeWrong });
       fieldRef.current?.focus();
       return;
     }
@@ -109,43 +109,43 @@ export function CodeStep({
         <span />
       ) : (
         <Button variant="quiet" onClick={onBack}>
-          {strings.mfa.back}
+          {mfaStrings.back}
         </Button>
       )}
       <Button variant="quiet" onClick={onCancel}>
-        {strings.mfa.cancel}
+        {mfaStrings.cancel}
       </Button>
     </StepFooter>
   );
-  const title = recovering ? strings.mfa.enrolmentTitle : strings.mfa.recoveryTitle;
+  const title = recovering ? mfaStrings.enrolmentTitle : mfaStrings.recoveryTitle;
 
   if (!passkeys) {
     return (
       <StepFrame title={title}>
-        <InlineAlert tone="error">{strings.mfa.enrolNoPasskeys}</InlineAlert>
+        <InlineAlert tone="error">{mfaStrings.enrolNoPasskeys}</InlineAlert>
         {footer}
       </StepFrame>
     );
   }
 
   return (
-    <StepFrame title={title} intro={recovering ? strings.mfa.recoveringIntro : undefined}>
+    <StepFrame title={title} intro={recovering ? mfaStrings.recoveringIntro : undefined}>
       <div className="flex gap-2 rounded-card border-s-4 border-accent bg-surface-raised px-3 py-2 text-sm text-ink">
         <Icon icon={TriangleAlert} size={18} />
         <div className="flex flex-col gap-1">
           {recovering ? (
-            <p>{strings.mfa.enrolmentWarning}</p>
+            <p>{mfaStrings.enrolmentWarning}</p>
           ) : (
             <>
-              <p>{strings.mfa.recoveryWarning}</p>
-              <p>{strings.mfa.recoveryTimeLimit}</p>
+              <p>{mfaStrings.recoveryWarning}</p>
+              <p>{mfaStrings.recoveryTimeLimit}</p>
             </>
           )}
         </div>
       </div>
       <form method="post" noValidate onSubmit={submit} className="flex flex-col gap-4">
         <TextField
-          label={recovering ? strings.mfa.enrolmentField : strings.mfa.recoveryField}
+          label={recovering ? mfaStrings.enrolmentField : mfaStrings.recoveryField}
           name="recovery-code"
           value={code}
           onChange={(event) => setCode(event.target.value)}
@@ -165,10 +165,10 @@ export function CodeStep({
           type="submit"
           block
           busy={busy}
-          busyLabel={strings.mfa.confirming}
+          busyLabel={mfaStrings.confirming}
           disabled={normaliseRecoveryCode(code).length !== RECOVERY_CODE_LENGTH || waiting}
         >
-          {strings.mfa.continue}
+          {mfaStrings.continue}
         </Button>
       </form>
       {footer}

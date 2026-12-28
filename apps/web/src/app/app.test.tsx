@@ -613,7 +613,7 @@ describe('the admin second-factor step (T0.7b)', () => {
     await act(async () => late?.onCancel());
     expect(api.logout).toHaveBeenCalledOnce();
     // A dead-step answer from the cancelled flow changes nothing.
-    await act(async () => late?.onEnded(strings.mfa.dead));
+    await act(async () => late?.onEnded(strings.errors.sessionEnded));
     expect(session.get()).toEqual({ status: 'signedOut', notice: undefined });
     // A factor the server accepted after the cancel: no layout, and that session is ended.
     await act(async () => late?.onSignedIn(ADMIN_USER));
@@ -626,8 +626,8 @@ describe('the admin second-factor step (T0.7b)', () => {
   it('when the step dies, shows its notice without calling the server', async () => {
     const { api, pwa } = await openStep();
     await screen.findByRole('heading', { name: 'step:verify' });
-    await act(async () => stepProps?.onEnded(strings.mfa.dead));
-    expect(screen.getByText(strings.mfa.dead)).toBeTruthy();
+    await act(async () => stepProps?.onEnded(strings.errors.sessionEnded));
+    expect(screen.getByText(strings.errors.sessionEnded)).toBeTruthy();
     expect(api.logout).not.toHaveBeenCalled();
     expect(pwa.forgetRoleChunks).toHaveBeenCalledOnce();
   });

@@ -22,6 +22,7 @@ import { RequestReference } from '../../ui/request-reference.tsx';
 import { Skeleton } from '../../ui/skeleton.tsx';
 import type { Loaded, NoticesState } from './admin-data.ts';
 import { personName } from './names.ts';
+import { adminStrings } from './strings.ts';
 
 export function MessageAlert({ message }: { readonly message: ShellMessage }) {
   return (
@@ -56,41 +57,41 @@ export function describeNotice(
   name: (id: string | null) => string,
 ): { readonly title: string; readonly detail: string | null } {
   if (notice.details === null) {
-    return { title: strings.admin.unreadableTitle, detail: strings.admin.unreadableDetail };
+    return { title: adminStrings.unreadableTitle, detail: adminStrings.unreadableDetail };
   }
-  const titles = strings.admin.noticeTitles;
+  const titles = adminStrings.noticeTitles;
   switch (notice.action) {
     case 'account.failure_pattern':
       return {
         title: titles[notice.action],
-        detail: strings.admin.failures(notice.details.windowFailures),
+        detail: adminStrings.failures(notice.details.windowFailures),
       };
     case 'mfa.failure_pattern':
       return {
         title: titles[notice.action],
-        detail: `${strings.admin.failures(notice.details.windowFailures)} · ${strings.admin.failuresFactor[notice.details.factor]}`,
+        detail: `${adminStrings.failures(notice.details.windowFailures)} · ${adminStrings.failuresFactor[notice.details.factor]}`,
       };
     case 'mfa.recovery_used':
       return notice.details.kind === 'enrolment'
-        ? { title: strings.admin.enrolmentCodeUsed, detail: null }
+        ? { title: adminStrings.enrolmentCodeUsed, detail: null }
         : {
             title: titles[notice.action],
-            detail: strings.admin.codesRemaining(notice.details.remaining),
+            detail: adminStrings.codesRemaining(notice.details.remaining),
           };
     case 'service.errors':
       return {
         title: titles[notice.action],
-        detail: strings.admin.serverErrors(notice.details.errors, notice.details.appErrors),
+        detail: adminStrings.serverErrors(notice.details.errors, notice.details.appErrors),
       };
     case 'service.alert':
       return {
-        title: strings.admin.alertTitles[notice.details.kind],
-        detail: strings.admin.alertDetails[notice.details.kind],
+        title: adminStrings.alertTitles[notice.details.kind],
+        detail: adminStrings.alertDetails[notice.details.kind],
       };
     case 'mfa.reset_by_peer':
       return {
         title: titles[notice.action],
-        detail: strings.admin.noticeBy(isolate(name(notice.actorId))),
+        detail: adminStrings.noticeBy(isolate(name(notice.actorId))),
       };
     default:
       return { title: titles[notice.action], detail: null };
@@ -121,7 +122,7 @@ export function NoticesPanel(props: NoticesPanelProps) {
     <>
       <NoticesBody {...props} />
       <div role="status">
-        {empty ? <EmptyState icon={ShieldCheck}>{strings.admin.noticesEmpty}</EmptyState> : null}
+        {empty ? <EmptyState icon={ShieldCheck}>{adminStrings.noticesEmpty}</EmptyState> : null}
       </div>
     </>
   );
@@ -178,7 +179,7 @@ function NoticesBody({ state, admins, reloadAdmins, ensureAdmins, selfId }: Noti
   return (
     <section aria-labelledby="notices-title" className="mt-4 flex flex-col gap-3">
       <h2 id="notices-title" className="text-lg font-semibold">
-        {strings.admin.noticesTitle}
+        {adminStrings.noticesTitle}
       </h2>
       <ol className="flex flex-col gap-2">
         {list.map((notice) => {
@@ -195,7 +196,7 @@ function NoticesBody({ state, admins, reloadAdmins, ensureAdmins, selfId }: Noti
                 <p className="font-semibold">{title}</p>
                 {isSystemNotice(notice.action) ? null : (
                   <p className="text-sm">
-                    {strings.admin.noticeAccount(isolate(name(notice.subjectId)))}
+                    {adminStrings.noticeAccount(isolate(name(notice.subjectId)))}
                   </p>
                 )}
                 {detail === null ? null : <p className="text-sm text-ink-muted">{detail}</p>}
@@ -208,16 +209,16 @@ function NoticesBody({ state, admins, reloadAdmins, ensureAdmins, selfId }: Noti
         })}
       </ol>
       {notices.data.more ? (
-        <p className="text-sm text-ink-muted">{strings.admin.noticesMore}</p>
+        <p className="text-sm text-ink-muted">{adminStrings.noticesMore}</p>
       ) : null}
       {error === null ? null : <MessageAlert message={error} />}
       <Button
         block
         busy={busy}
-        busyLabel={strings.admin.markAllSeen}
+        busyLabel={adminStrings.markAllSeen}
         onClick={() => void markSeen()}
       >
-        {strings.admin.markAllSeen}
+        {adminStrings.markAllSeen}
       </Button>
     </section>
   );

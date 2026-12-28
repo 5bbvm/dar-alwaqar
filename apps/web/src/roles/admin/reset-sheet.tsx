@@ -11,6 +11,7 @@ import { holdBack } from '../../platform/router/router.ts';
 import { Button } from '../../ui/button.tsx';
 import { Sheet } from '../../ui/sheet.tsx';
 import { FlowMessage, PasswordStep, useReauthFlow } from './reauth-flow.tsx';
+import { adminStrings } from './strings.ts';
 
 /** How the sheet ended without a code shown, for the settings page to say and act on. */
 export type ResetEnd = 'closed' | 'gone' | 'forbidden';
@@ -36,17 +37,17 @@ export default function ResetSheet({ api, personId, name, onEnd, wait }: ResetSh
   if (result !== null) return <ResultSheet result={result} onDone={() => onEnd('closed')} />;
 
   return (
-    <Sheet title={strings.admin.reset} onClose={() => onEnd('closed')} busy={flow.busy}>
+    <Sheet title={adminStrings.reset} onClose={() => onEnd('closed')} busy={flow.busy}>
       {flow.step === 'confirm' ? (
         <>
           <div className="flex flex-col gap-1">
-            <p>{strings.admin.resetLead}</p>
+            <p>{adminStrings.resetLead}</p>
             <ul className="list-disc ps-5">
-              <li>{strings.admin.resetSessions(isolate(name))}</li>
-              <li>{strings.admin.resetFactors}</li>
-              <li>{strings.admin.resetCode}</li>
+              <li>{adminStrings.resetSessions(isolate(name))}</li>
+              <li>{adminStrings.resetFactors}</li>
+              <li>{adminStrings.resetCode}</li>
             </ul>
-            <p className="font-semibold">{strings.admin.handover}</p>
+            <p className="font-semibold">{adminStrings.handover}</p>
           </div>
           <FlowMessage flow={flow} />
           <div className="flex flex-col gap-2">
@@ -54,11 +55,11 @@ export default function ResetSheet({ api, personId, name, onEnd, wait }: ResetSh
               block
               variant="danger"
               busy={flow.busy}
-              busyLabel={strings.admin.resetConfirm}
+              busyLabel={adminStrings.resetConfirm}
               disabled={flow.waiting}
               onClick={() => void flow.confirm()}
             >
-              {strings.admin.resetConfirm}
+              {adminStrings.resetConfirm}
             </Button>
             <Button block variant="secondary" disabled={flow.busy} onClick={() => onEnd('closed')}>
               {strings.shell.cancel}
@@ -98,15 +99,15 @@ function ResultSheet({
   }, []);
 
   return (
-    <Sheet title={strings.admin.resultTitle} onClose={onDone} dismissible={false}>
+    <Sheet title={adminStrings.resultTitle} onClose={onDone} dismissible={false}>
       <p dir="ltr" className="text-center font-mono text-[0.9375rem] whitespace-nowrap">
         <span aria-hidden="true">{result.enrolmentCode}</span>
         <span className="sr-only">{[...result.enrolmentCode].join(' ')}</span>
       </p>
-      <p>{strings.admin.validUntil(formatDateTime(new Date(result.expiresAt)))}</p>
-      <p className="font-semibold">{strings.admin.handover}</p>
+      <p>{adminStrings.validUntil(formatDateTime(new Date(result.expiresAt)))}</p>
+      <p className="font-semibold">{adminStrings.handover}</p>
       <Button block onClick={onDone}>
-        {strings.admin.done}
+        {adminStrings.done}
       </Button>
     </Sheet>
   );

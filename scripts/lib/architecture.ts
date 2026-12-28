@@ -232,8 +232,8 @@ export function moduleCycles(edges: ReadonlyMap<string, ReadonlySet<string>>): s
 
 /** The web app's tooling folders (T0.7 plan S14): build scripts, and the end-to-end tests. */
 const WEB_TOOLING = ['apps/web/scripts/', 'apps/web/e2e/'] as const;
-/** The one source file the end-to-end tests may read, to assert the copy (S14). */
-const E2E_SHARED_FILE = 'apps/web/src/platform/i18n/strings.ts';
+/** The source files the end-to-end tests may read, to assert the copy: the catalogues (S14, D-117). */
+const CATALOGUE = /^apps\/web\/src\/(?:platform\/i18n|roles(?:\/[a-z0-9-]+)+)\/strings\.ts$/;
 /** Non-code files the build scripts keep: the icons' source drawings. */
 const WEB_SCRIPT_ASSET = /^apps\/web\/scripts\/icon\/[a-z0-9-]+\.svg$/;
 
@@ -262,7 +262,7 @@ function checkWebTooling(
     if (kind === 'url') continue; // a file path in Node, as in tests
     if (specifier.startsWith('./') || specifier.startsWith('../')) {
       const target = posix.normalize(posix.join(posix.dirname(file), specifier));
-      const shared = folder === 'apps/web/e2e/' && target === E2E_SHARED_FILE;
+      const shared = folder === 'apps/web/e2e/' && CATALOGUE.test(target);
       if (!target.startsWith(folder) && !shared) {
         add(specifier, `imports from ${folder} stay in ${folder} (S14)`);
       } else if (!input.files.has(target)) {

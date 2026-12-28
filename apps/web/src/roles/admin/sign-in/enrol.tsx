@@ -12,7 +12,6 @@ import {
   withSilentRetry,
 } from '../../../features/auth/request-flow.ts';
 import type { CurrentUser, EnrolProgress } from '../../../platform/api/client.ts';
-import { strings } from '../../../platform/i18n/strings.ts';
 import { Button } from '../../../ui/button.tsx';
 import { Icon } from '../../../ui/icon.tsx';
 import { Check, KeyRound } from '../../../ui/icons.ts';
@@ -22,6 +21,7 @@ import { EnrolApp } from './enrol-app.tsx';
 import type { EnrolFactor, StepApi, StepOrigin } from './step-flow.ts';
 import { isDeadStep, useUnmountSignal } from './step-flow.ts';
 import { StepFooter, StepFrame } from './step-frame.tsx';
+import { mfaStrings } from './strings.ts';
 import { type CredentialsApi, createPasskey } from './webauthn/ceremony.ts';
 
 export interface EnrolProps {
@@ -58,7 +58,7 @@ export function Enrol({
   // passkey still owed after that refutes the claim, so a second claim is an error, never a loop
   // that would stage a new app secret over the confirmed one (P2 review).
   const [claimedStaged, setClaimedStaged] = useState(false);
-  const intro = origin === 'login' ? strings.mfa.enrolIntroFirst : strings.mfa.enrolIntroAfterCode;
+  const intro = origin === 'login' ? mfaStrings.enrolIntroFirst : mfaStrings.enrolIntroAfterCode;
 
   const progress = (data: EnrolProgress, done: EnrolFactor): void => {
     if (data.stage === 'complete') {
@@ -67,7 +67,7 @@ export function Enrol({
     }
     setRemaining(data.remaining);
     if (done === 'passkey' && !data.remaining.includes('passkey')) {
-      setStatus(strings.mfa.passkeyCreated);
+      setStatus(mfaStrings.passkeyCreated);
     }
   };
 
@@ -81,12 +81,12 @@ export function Enrol({
     <>
       <StepFooter>
         <Button variant="quiet" onClick={cancel}>
-          {strings.mfa.cancel}
+          {mfaStrings.cancel}
         </Button>
       </StepFooter>
       {confirmingCancel ? (
-        <Sheet title={strings.mfa.cancelEnrol} onClose={() => setConfirmingCancel(false)}>
-          <p>{strings.mfa.cancelEnrolPrompt}</p>
+        <Sheet title={mfaStrings.cancelEnrol} onClose={() => setConfirmingCancel(false)}>
+          <p>{mfaStrings.cancelEnrolPrompt}</p>
           <div className="flex flex-col gap-2">
             <Button
               block
@@ -96,10 +96,10 @@ export function Enrol({
                 onCancel();
               }}
             >
-              {strings.mfa.cancelEnrol}
+              {mfaStrings.cancelEnrol}
             </Button>
             <Button block variant="secondary" onClick={() => setConfirmingCancel(false)}>
-              {strings.mfa.keepEnrolling}
+              {mfaStrings.keepEnrolling}
             </Button>
           </div>
         </Sheet>
@@ -110,8 +110,8 @@ export function Enrol({
   if (credentials === undefined) {
     // Both factors are required, so a browser without passkeys cannot enrol at all.
     return (
-      <StepFrame title={strings.mfa.enrolTitle}>
-        <InlineAlert tone="error">{strings.mfa.enrolNoPasskeys}</InlineAlert>
+      <StepFrame title={mfaStrings.enrolTitle}>
+        <InlineAlert tone="error">{mfaStrings.enrolNoPasskeys}</InlineAlert>
         {footer}
       </StepFrame>
     );
@@ -123,7 +123,7 @@ export function Enrol({
   const mayClaimStaged = remaining.includes('totp') && !claimedStaged;
 
   return (
-    <StepFrame title={strings.mfa.enrolTitle} intro={intro}>
+    <StepFrame title={mfaStrings.enrolTitle} intro={intro}>
       <StepIndicator current={current} remaining={remaining} />
       <p role="status" className="text-sm text-primary empty:hidden">
         {status}
@@ -140,7 +140,7 @@ export function Enrol({
                   // If it was not in fact staged, the app's confirmation answers `remaining: [passkey]`.
                   setClaimedStaged(true);
                   setRemaining(remaining.filter((factor) => factor !== 'passkey'));
-                  setStatus(strings.mfa.passkeyRegisteredHere);
+                  setStatus(mfaStrings.passkeyRegisteredHere);
                 }
               : undefined
           }
@@ -168,7 +168,7 @@ function StepIndicator({
   readonly remaining: readonly EnrolFactor[];
 }) {
   return (
-    <ol aria-label={strings.mfa.stepsLabel} className="flex gap-5 text-sm text-ink-muted">
+    <ol aria-label={mfaStrings.stepsLabel} className="flex gap-5 text-sm text-ink-muted">
       {ORDER.map((factor, index) => {
         const done = !remaining.includes(factor);
         const active = factor === current;
@@ -190,9 +190,9 @@ function StepIndicator({
             >
               {done ? <Icon icon={Check} size={14} /> : index + 1}
             </span>
-            <span className="sr-only">{strings.mfa.stepOf(index + 1)}</span>
-            {factor === 'passkey' ? strings.mfa.stepPasskey : strings.mfa.stepApp}
-            {done ? <span className="sr-only">{strings.mfa.stepDone}</span> : null}
+            <span className="sr-only">{mfaStrings.stepOf(index + 1)}</span>
+            {factor === 'passkey' ? mfaStrings.stepPasskey : mfaStrings.stepApp}
+            {done ? <span className="sr-only">{mfaStrings.stepDone}</span> : null}
           </li>
         );
       })}
@@ -227,7 +227,7 @@ function EnrolPasskey({
       return;
     }
     if (failure.kind === 'problem' && failure.code === 'invalid_credentials') {
-      setError({ kind: 'message', text: strings.mfa.passkeyCreateFailed });
+      setError({ kind: 'message', text: mfaStrings.passkeyCreateFailed });
       return;
     }
     const generic = genericFailure(failure);
@@ -256,8 +256,8 @@ function EnrolPasskey({
           kind: 'message',
           text:
             ceremony.reason === 'cancelled'
-              ? strings.mfa.passkeyCreateCancelled
-              : strings.mfa.passkeyCreateFailed,
+              ? mfaStrings.passkeyCreateCancelled
+              : mfaStrings.passkeyCreateFailed,
         });
       }
       return;
@@ -274,17 +274,17 @@ function EnrolPasskey({
         <span className="text-primary">
           <Icon icon={KeyRound} size={28} />
         </span>
-        <p>{strings.mfa.passkeyExplain}</p>
+        <p>{mfaStrings.passkeyExplain}</p>
       </div>
       <FormMessage error={error} remaining={countdown.remaining} over={countdown.over} />
       <Button
         block
         busy={busy}
-        busyLabel={strings.mfa.confirming}
+        busyLabel={mfaStrings.confirming}
         disabled={countdown.remaining > 0}
         onClick={() => void create()}
       >
-        {strings.mfa.passkeyCreate}
+        {mfaStrings.passkeyCreate}
       </Button>
     </div>
   );

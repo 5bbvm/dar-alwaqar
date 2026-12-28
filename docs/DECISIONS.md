@@ -1645,6 +1645,7 @@ The check of messages pushed to `main` ignores exactly one line, `Signed-off-by:
 **Release order.** The first real use comes after Phase 3: people, sections, attendance, evaluations, and the parent's screens with notifications. Exams, certificates, reports and broadcasts (Phases 4 and 5) follow as updates. The student's screens and accounts also follow. The full WSTG assessment, the ASVS L2 review, the performance pass on real devices and the launch checklist all come **before** the first real person. One section uses it for about a week, then everyone.
 
 **How the work runs.**
+
 1. **One approval package** for Phases 1 to 3: tables, rules, threats, acceptance criteria, tests, every screen with its wording, and every question. An Opus reviewer reviews it first. It replaces the separate ticket plans; a ticket that must deviate is T3 again, and its plan is reviewed.
 2. **Still one pull request per ticket,** each with its own independent review, while the next one is built. At most about 1,500 lines without tests and generated files. Accounts, guardian links, admins, teacher access and corrections, parent access, and push are always on their own.
 3. **The implementer starts the existing staging workflows** (proofs, data fixes, migrations, restores) and deletes no resource. Production is unchanged. **Before real data, the implementer has its own GitHub identity,** so that GitHub enforces the limit (D-112).
@@ -1655,6 +1656,7 @@ The check of messages pushed to `main` ignores exactly one line, `Signed-off-by:
 **Production runs on synthetic data for at least three nights** before the first real person: backups, the audit digest, alerts and the uptime check.
 
 **Product and technical choices:**
+
 - **Notifications (amends D-027):** the outbox stays, and sending still starts at once. The five-minute job, not Cloudflare Queues, repeats what failed. Each row is claimed before sending; batches, retries and age are bounded. The CPU for a whole section is measured. Reconsidered before broadcasts and certificates.
 - **Corrections:** a teacher may correct a record for 48 hours. A fixed rule, not a setting.
 - **Admin screens** use one layout on phones and laptops at first.

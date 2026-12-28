@@ -17,12 +17,12 @@ Version 1 is a **management system**: attendance, daily evaluation, communicatio
 
 ## Roles
 
-| Role    | Who                                      | Device focus                          |
-| ------- | ---------------------------------------- | ------------------------------------- |
+| Role    | Who                                      | Device focus                            |
+| ------- | ---------------------------------------- | --------------------------------------- |
 | admin   | Center management                        | One layout for phone and laptop (D-116) |
-| teacher | Runs one or more sections; also examines | Phone                                 |
-| parent  | Guardian of one or more students         | Phone                                 |
-| student | Read-only view of their own information  | Phone                                 |
+| teacher | Runs one or more sections; also examines | Phone                                   |
+| parent  | Guardian of one or more students         | Phone                                   |
+| student | Read-only view of their own information  | Phone                                   |
 
 A user may hold more than one role (e.g., a teacher who is also a parent) and switches between them.
 

@@ -89,7 +89,7 @@ To be verified with current pricing and limits in T0.0.
 
 Claude Code is expected to challenge any decision (stack, platform, architecture) when it has evidence of a better option against the non-negotiables. Changes are proposed, agreed and recorded here, never applied silently. T0.0 is the first formal review.
 
-## D-015: OWASP WSTG as the security verification standard
+## D-015: OWASP WSTG as the security verification standard (amended by D-116)
 
 Full WSTG assessments run at defined milestones (before the pilot and before launch), under the rules in ARCHITECTURE.md §Security testing. Testing every ticket against the full guide would cost too much for too little; at milestones it is required.
 
@@ -131,7 +131,7 @@ Users share IP addresses on Jordanian mobile networks (carrier NAT), so IP-only 
 
 D1 has no Middle East location, so a Worker running at the Amman edge would pay an Amman–Europe round trip on every database call, and an authenticated screen needs at least two. The Worker is therefore placed next to the D1 primary from day one, using a Placement Hint or Smart Placement. The region is chosen by measurement in T0.4, after the data-protection gate fixes the jurisdiction (if a jurisdiction is set, D1 ignores location hints). Static assets are still served from the edge. Placement is a performance setting, not a data-residency control.
 
-## D-027: Transactional outbox for side effects
+## D-027: Transactional outbox for side effects (amended by D-116)
 
 D1 and Queues cannot be written atomically. A change that causes a side effect writes an outbox row in the same D1 `batch`. The row is dispatched to Queues immediately (`waitUntil`), and a cron sweeper re-sends anything left undispatched. Consumers are idempotent by outbox ID.
 
@@ -448,7 +448,7 @@ This holds only while `wrangler dev`, the build and the tests are shown to work 
 - **Why a project script.** The rule set is small and specific, so a project script with its own tests (`scripts/check-architecture.ts`) enforces it without adding a dependency tree. That is consistent with the hygiene scripts (D-046). If the rules outgrow it, a general tool such as dependency-cruiser is the alternative.
 - **Places a future entry will define:** queue consumers, cron handlers, and maintenance commands.
 
-## D-063: Accessibility standard: WCAG 2.2 AA
+## D-063: Accessibility standard: WCAG 2.2 AA (amended by D-116)
 
 From the first UI ticket (T0.7), every screen meets **WCAG 2.2 AA**, including:
 
@@ -497,9 +497,9 @@ When a dependency pins a vulnerable transitive package exactly, a pnpm `override
 - **Version rules.** The fixed version is pinned exactly and must satisfy the 7-day rule (D-024). If it is too new, the D-024 exception process applies.
 - **Each entry** names the advisory and the parent that pins the vulnerable version. It is removed once the parent ships a fixed version.
 - **Checks.** The override must keep `pnpm check` green.
-- **First use:** `ws` 8.23.0 for GHSA-37g9-w4hg-h9qr (high). miniflare 5.20261127.0-beta pins `ws` 8.21.0, and miniflare is used only in dev tooling, through wrangler and the test plugin.
+- **First use:** `ws` 8.23.0 for GHSA-37g9-w4hg-h9qr (high). miniflare 5.20261127.0-beta pins `ws` 8.21.0, and miniflare is used only in dev tooling, through wrangler and the test plugin. Removed with wrangler 4.176.0, whose miniflare asks for `ws` 8.23.1.
 
-## D-066: Batch autonomy with decision tiers (replaces per-ticket approval) (amended by D-104)
+## D-066: Batch autonomy with decision tiers (replaces per-ticket approval) (amended by D-104 and D-116)
 
 **Goal:** fewer stops and less waiting on the maintainer, with no drop in planning or review quality. An independent reviewer replaces the maintainer as the per-ticket gate. The maintainer gates batches and one-way decisions. Applies from the first batch after T0.3.
 
@@ -1042,7 +1042,7 @@ D-062 left `apps/web` to the import rules until T0.7 recorded its structure. Thi
 
 **Revert:** each item reverts on its own. The structure rules go with `architecture-web.ts`.
 
-## D-101: The maintainer's answers on T0.7 (T3, decided by the maintainer on 2026-12-10)
+## D-101: The maintainer's answers on T0.7 (T3, decided by the maintainer on 2026-12-10) (amended by D-116)
 
 All the recommendations in the T0.7 report were approved.
 
@@ -1179,7 +1179,7 @@ T0.7b builds the web screens for the admin second step on the T0.5b routes, unde
 3. **No invisible formatting characters in source.** Bidirectional controls, direction marks, zero-width characters and line separators (every Unicode format or separator character) are written as `\u` escapes in the tests that need them, so a diff shows them (CVE-2021-42574). This covers the two T0.5b tooling tests named in the batch report, plus two web files found by the same scan.
 4. **The `account_roles(role)` index is deferred to T1.3 (Accounts), the first people-management ticket.** The table's key is `(person_id, role)`, so the admin-list query scans it (pinned in `apps/api/src/modules/accounts/admins.test.ts`). At one center it holds a few hundred rows, so the scan costs nothing measurable today. T1.3 adds the index in a migration, with a test that the query uses it, when lookups by role become frequent.
 
-## D-104: The T0.8 batch plan and the maintainer's answers (T3, approved by the maintainer on 2026-12-14; amends D-066 and D-092)
+## D-104: The T0.8 batch plan and the maintainer's answers (T3, approved by the maintainer on 2026-12-14; amends D-066 and D-092) (amended by D-116)
 
 The maintainer approved the Batch 2 plan (v3, after three independent Opus reviews) and every recommended answer. The plan's items marked "approved by this plan" are approved as written below; items that "return" come back as designs in their ticket's plan. Each new place or pattern still gets its own entry before first use (D-062).
 
@@ -1254,9 +1254,9 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
   - it runs in an empty folder, `${{ runner.temp }}/wr`;
   - with `-c "$CONFIG"` (absolute), `--env-file "$RUNNER_TEMP/empty.env"`, a literal `--env`, and `CLOUDFLARE_API_BASE_URL` set in the step;
   - file arguments are absolute;
-  - only the ten wrangler commands the policy lists may run.
+  - only the wrangler commands the policy lists may run.
 
-  The detective check and the bare-deploy proof omit `--env` by design, and only they may. This closes the `.env` and config-redirect paths that could send the token elsewhere (spikes S10, S11).
+  The detective check and the bare-deploy proof (removed by D-115) omit `--env` by design, and only they may. This closes the `.env` and config-redirect paths that could send the token elsewhere (spikes S10, S11).
 - **Tracked config:** `pnpm hygiene` (`scripts/lib/tracked-config.ts`) refuses any tracked `.env*`, `.dev.vars*` (the example excepted), `.wrangler/`, pnpmfile, `.npmrc`, or any wrangler config other than `apps/api/wrangler.jsonc`.
 
 **What a deploy trusts.**
@@ -1587,7 +1587,7 @@ This part makes a backup restorable. Every step runs while the service is closed
 
 **Revert:** move the binding loads back to global scope in `apps/api/src/index.ts` and restore the startup tests, once Cloudflare's upload check gives D1 at global scope.
 
-## D-112: The implementer merges the guarded paths too (T3, approved by the maintainer on 2026-12-25; amends D-104 answers 3, 11 and 18, and D-105)
+## D-112: The implementer merges the guarded paths too (T3, approved by the maintainer on 2026-12-25; amends D-104 answers 3, 11 and 18, and D-105) (amended by D-116)
 
 **Context.** The maintainer asked for a more independent implementer. Until now only the maintainer merged changes to the guarded paths: `.github/workflows/**`, `scripts/deploy/**`, `tools/deploy/**`, `apps/api/wrangler.jsonc`, `apps/api/wrangler.jobs.jsonc` and `apps/api/data-fixes/**`.
 
@@ -1608,7 +1608,7 @@ This part makes a backup restorable. Every step runs while the service is closed
 
 **Revert:** restore D-104 answer 18, and every place that names this entry.
 
-## D-113: Dependabot may author a squash merge on `main` (T3, proposed; amends D-052 and D-056)
+## D-113: Dependabot may author a squash merge on `main` (T3, approved by the maintainer on 2026-12-25; amends D-052 and D-056)
 
 **Context.** D-056 assumed that a squash merge replaces Dependabot with the merging maintainer as the author. The first Dependabot pull request that was actually merged (#40) showed that GitHub keeps Dependabot as the author. Its pull request passed, because that check covers only the pull request's own commits, but the check of `main` failed on the merged commit. It covers the whole history, so it would fail on every later run, and nothing could be deployed.
 
@@ -1623,3 +1623,57 @@ The check of messages pushed to `main` ignores exactly one line, `Signed-off-by:
 **Alternatives.** Accept only the one existing commit, and re-create each later update as the maintainer's own pull request: stricter, but manual work for every update, with no gain in privacy.
 
 **Revert:** remove `withoutDependabotSignOff` and the `main` case from `identityProblems`, and list the existing commits as exceptions.
+
+## D-114: A sign-in opens only against the current password (T3, approved by the maintainer on 2026-12-25; extends D-096)
+
+Checking a password takes tens of milliseconds, and the account can change meanwhile. D-096 covers a password change that races a revocation; this covers a sign-in.
+
+- **Rule.** What a correct password opens, a session or an admin's second-factor step, is written only while the account is active and its stored hash is still the one that was checked. The condition is part of the insert itself, so nothing can change in between.
+- **Otherwise** nothing opens, and the answer is the existing `service_busy` (503, "try again"), as when the MFA state changes under a login. Trying again reads the new state.
+- **Already covered:** proving the password again inside a session, and changing it, both need the old session to exist still, and a password change ends every other session.
+- **No schema change,** and no extra query: the condition reads one row by primary key inside the same batch.
+
+**Revert:** drop the condition from `insertSession` and `openPending`.
+
+## D-115: The bare-deploy proof runs offline (T3, approved by the maintainer on 2026-12-28; amends D-093 and D-105)
+
+**Context.** The staging proofs ran a real `wrangler deploy` without `--env`, to show that it is refused. wrangler does refuse it, because the top-level Worker lacks its required secrets, but only after it has opened an asset upload session under the top-level name. After the first complete run, a top-level `dar-alwaqar-api` existed that the check after the last staging deploy had not found. The proof is its most likely cause; this is not proven.
+
+**Choice.** `pnpm check` runs the same command and configuration with a stub script and asset (`pnpm bare-deploy`), with the deploy jobs' own wrangler, against a stub of the Cloudflare API on this computer, with a made-up token and account. It passes only on wrangler's own refusal, a failing exit and exactly the three recorded requests, so a wrangler that uploads something, or changes the order, fails before it is merged. The step leaves `staging-proofs`, and the workflow policy no longer allows a deploy without `--env` in any token job.
+
+**What it shows.** A deploy without `--env` by mistake uploads no code, but it can leave an empty Worker behind. The check after every staging deploy finds it; one left by hand is found only at the next staging deploy.
+
+**Not covered.** `wrangler.jobs.jsonc` has no required secret, so a deploy of `dar-alwaqar-jobs` without `--env` would not be refused. The workflow policy allows no such command, and the check after every staging deploy looks for that name too. This is accepted for now.
+
+**Alternative.** Keep the proof on the real account without the assets: it would test a configuration we do not deploy, and would go on towards a real upload if a top-level Worker existed.
+
+**Revert:** restore the two steps, their policy entry and `proof-bare`, and remove `pnpm bare-deploy`.
+
+## D-116: A shorter path to production (T3, approved by the maintainer on 2026-12-28; amends D-015, D-027, D-063, D-066, D-101, D-104 answer 14, D-112 and the ROADMAP order)
+
+**Why.** Waiting, for answers and for outside setup, took much of Phase 0's four weeks. The tests, the independent review of every pull request and every security control in the app stay. What is reduced is listed below.
+
+**Release order.** The first real use comes after Phase 3: people, sections, attendance, evaluations, and the parent's screens with notifications. Exams, certificates, reports and broadcasts (Phases 4 and 5) follow as updates. The student's screens and accounts also follow. The full WSTG assessment, the ASVS L2 review, the performance pass on real devices and the launch checklist all come **before** the first real person. One section uses it for about a week, then everyone. The data-protection gate (D-067) is unchanged; its list of data and its retention answers are sought before the package below is approved.
+
+**How the work runs.**
+
+1. **One approval package** for Phases 1 to 3: tables, rules, threats, acceptance criteria, tests, every screen with its wording, and every question. An Opus reviewer reviews it first. It replaces the separate ticket plans; a ticket that must deviate is T3 again, and its plan is reviewed.
+2. **Still one pull request per ticket,** each with its own independent review, while the next one is built. At most about 1,500 lines without tests and generated files. Accounts, guardian links, admins, teacher access and corrections, parent access, and push are always on their own.
+3. **The implementer starts the existing staging workflows** (proofs, data fixes, migrations, restores) and deletes no resource. This is a standing approval for staging's synthetic data only. The account holder's steps stay theirs, and production is unchanged. **Before real data, the implementer has its own GitHub identity,** so that GitHub enforces the limit (D-112, which left it open).
+4. **Routine dependency updates are merged about monthly;** security updates at once. Major versions, wrangler, and sign-in or encryption libraries stay in their own pull requests. One round comes just before the WSTG assessment.
+
+**The restore drills run once, on the final tables (amends D-104 answer 14),** after the assessment's fixes and before real data. Migrations no longer wait for them. An early check comes first: one real backup is opened with its private key, and a data fix that fails is shown to leave nothing behind. If a later migration changes a table before launch, the import drill is repeated.
+
+**Production runs on synthetic data for at least three nights** before the first real person: backups, the audit digest, alerts and the uptime check.
+
+**Product and technical choices:**
+
+- **Notifications (amends D-027):** the outbox stays, and sending still starts at once. The five-minute job, not Cloudflare Queues, repeats what failed. Each row is claimed before sending; batches, retries and age are bounded. The CPU for a whole section is measured. Reconsidered before broadcasts and certificates.
+- **Corrections:** a teacher may correct a record for 48 hours. A fixed rule, not a setting.
+- **Admin screens** use one layout on phones and laptops at first.
+- **Screen readers (amends D-063 and D-101):** TalkBack and VoiceOver are run by hand before launch on sign-in with the password change, the teacher's attendance, and the parent's history and inbox; on the other screens within a month after. The automated audit still covers every screen.
+- **Security testing after launch (amends D-015):** before each release that adds a feature, everything it changes is tested, and access control, sessions, injection, headers and configuration across the app. A full WSTG assessment is done yearly, and after any change to sign-in or the platform. It replaces the second full assessment of Phase 5. No release goes out with an open high or critical finding, and fixes are retested.
+
+**Refused:** launching with one admin, launching without push, and skipping the week with one section.
+
+**Revert:** any point reverts alone. Restoring Queues means one more resource per environment.

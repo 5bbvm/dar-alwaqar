@@ -14,6 +14,8 @@ export interface SecondFactorBeginInput {
   readonly mustChangePassword: boolean;
   /** The `__Host-mfa` token the browser presented, if any: it is ended by the new step. */
   readonly presentedPendingToken: string | null;
+  /** The step is opened only while this holds: the checked password is still current (D-114). */
+  readonly onlyIf: BatchStatement;
   readonly now: number;
 }
 
@@ -31,7 +33,7 @@ export type SecondFactorStart =
       readonly maxAgeSeconds: number;
       /** For the login batch, in order. */
       readonly statements: readonly BatchStatement[];
-      /** One of `statements`: it opens the step only while the MFA state read still holds. */
+      /** One of `statements`: it opens the step only while the MFA state read and `onlyIf` still hold. */
       readonly guarded: BatchStatement;
     };
 

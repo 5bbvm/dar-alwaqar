@@ -40,9 +40,10 @@ export interface PendingIssued {
 }
 
 /**
- * What a sign-in with a correct password produced. `refused` (no MFA grant) and `retry` (the MFA
- * state changed under the login) carry no step, but the presented session and step were ended all
- * the same, so the caller clears both cookies before answering with the error.
+ * What a sign-in with a correct password produced. `refused` (no MFA grant) and `retry` (the
+ * password, the account or the MFA state changed under the login) carry nothing, but the presented
+ * session and step were ended all the same, so the caller clears both cookies before answering with
+ * the error.
  */
 export type LoginOutcome =
   | { readonly kind: 'session'; readonly session: IssuedSession }
@@ -147,7 +148,14 @@ export async function login(
     input.presentedPendingToken === null
       ? []
       : [await context.secondFactor.endPending(input.presentedPendingToken)];
-  await context.repo.commit([...common, ...presented, context.repo.insertSession(minted.row)]);
+  const opened = context.repo.insertSession(
+    minted.row,
+    context.repo.passwordStillCurrent(account.personId, account.passwordHash),
+  );
+  // The password or the account changed while the password was being checked: nothing was opened.
+  // Signing in again reads the new state (D-114).
+  if (!(await context.repo.commitGuarded([...common, ...presented, opened], opened)))
+    return { kind: 'retry' };
   scope.logger.info({ event: 'auth.login_succeeded', personId: account.personId });
   return { kind: 'session', session: await issued(context, minted, account, now) };
 }
@@ -169,6 +177,7 @@ async function beginSecondFactor(
     personId: account.personId,
     mustChangePassword: account.mustChangePassword,
     presentedPendingToken: input.presentedPendingToken,
+    onlyIf: context.repo.passwordStillCurrent(account.personId, account.passwordHash),
     now,
   });
   if (start.kind === 'refused') {
@@ -182,7 +191,7 @@ async function beginSecondFactor(
     return { kind: 'refused' };
   }
   const opened = await context.repo.commitGuarded([...common, ...start.statements], start.guarded);
-  // The MFA state changed between the read and the write (a reset racing this login): nothing was
+  // The MFA state, the password or the account changed between the read and the write: nothing was
   // opened. Signing in again reads the new state.
   if (!opened) return { kind: 'retry' };
   scope.logger.info({ event: 'auth.mfa_pending', personId: account.personId, stage: start.stage });

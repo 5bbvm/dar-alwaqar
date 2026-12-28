@@ -1685,7 +1685,7 @@ Checking a password takes tens of milliseconds, and the account can change meanw
 - **The rule:** `platform/i18n/strings.ts` holds what every role loads. A part of the app that loads on its own keeps its wording in its own `strings.ts`: `roles/admin/strings.ts` and `roles/admin/sign-in/strings.ts` today.
 - **Still one kind of place:** the web source rules (`pnpm hygiene`) refuse Arabic text in code outside a `strings.ts`. Comments may quote it; tests may use it.
 - **Still one rule set:** `testing/catalogues.node.test.ts` holds every catalogue to Western digits and no Latin text but product names. It fails if a `strings.ts` in the source is missing from its list.
-- **The end-to-end tests** may read any catalogue, and no other source file.
+- **The end-to-end tests** may read the shared catalogue and those under `roles/`, and no other source file.
 - **Measured (gzip):** the entry goes from 89.0 to 86.0 KB, each other role from 93.3 to 90.3 KB, the admin from 97.3 to 96.0 KB.
 
 **Revert:** move the texts back into the shared catalogue.

@@ -28,12 +28,25 @@ describe('checkWebSource: emoji (D-091)', () => {
 describe('checkWebSource: Arabic text (D-117)', () => {
   const RULE = '1: put the text in a strings.ts catalogue (D-117)';
 
-  it.each(["const a = 'دخول';", '<p>دخول</p>', "f('دخول'); // the button"])(
-    'rejects %s',
-    (source) => {
-      expect(rules('apps/web/src/roles/admin/x.tsx', source)).toEqual([RULE]);
-    },
-  );
+  it.each([
+    "const a = 'دخول';",
+    '<p>دخول</p>',
+    "f('دخول'); // the button",
+    "/* x */ 'دخول'",
+    '{/* c */} دخول',
+    "const a = 'a // دخول';",
+    "const a = '/* دخول */';",
+    " */ const a = 'دخول';",
+    String.raw`const a = '\u0627\u0644';`,
+    String.raw`const a = '\u{627}';`,
+  ])('rejects %s', (source) => {
+    expect(rules('apps/web/src/roles/admin/x.tsx', source)).toEqual([RULE]);
+  });
+
+  it('accepts the escapes of Arabic digits, which format.ts converts', () => {
+    const source = String.raw`value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, west)`;
+    expect(rules('apps/web/src/platform/i18n/format.ts', source)).toEqual([]);
+  });
 
   it.each([
     '// Shows «دخول»',

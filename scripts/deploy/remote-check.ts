@@ -4,7 +4,7 @@
 //   node scripts/deploy/remote-check.ts migrations <output file>
 //   node scripts/deploy/remote-check.ts blocklist <staging|production> <output file>
 //   node scripts/deploy/remote-check.ts top-level <output file> <exit code file>
-//   node scripts/deploy/remote-check.ts proof-bare|proof-invalid <output file> <exit code file>
+//   node scripts/deploy/remote-check.ts proof-invalid <output file> <exit code file>
 //   node scripts/deploy/remote-check.ts bookmark <output file>
 //   node scripts/deploy/remote-check.ts closed <output file>
 //   node scripts/deploy/remote-check.ts restored <output file>
@@ -12,7 +12,7 @@ import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { migrationNames } from './lib/artifact.ts';
 import { main, UsageError } from './lib/cli.ts';
 import {
-  bareDeployRefused,
+  answerSummary,
   blocklistCount,
   bookmarkOf,
   closedProven,
@@ -54,18 +54,15 @@ await main(() => {
     const exitCode = Number.parseInt(read(second).trim(), 10);
     if (!topLevelAbsent(read(first), exitCode)) {
       throw new Error(
-        'a top-level Worker may exist, or its absence could not be confirmed (D-093)',
+        `a top-level Worker may exist, or its absence could not be confirmed (D-093): ${answerSummary(read(first), exitCode)}`,
       );
     }
     process.stdout.write('Top-level Worker: absent\n');
-  } else if ((kind === 'proof-bare' || kind === 'proof-invalid') && first !== '' && second !== '') {
+  } else if (kind === 'proof-invalid' && first !== '' && second !== '') {
     const exitCode = Number.parseInt(read(second).trim(), 10);
-    const refused =
-      kind === 'proof-bare'
-        ? bareDeployRefused(read(first), exitCode)
-        : invalidVersionRefused(read(first), exitCode);
-    if (!refused)
+    if (!invalidVersionRefused(read(first), exitCode)) {
       throw new Error(`${kind}: not refused the expected way; read the step's output file`);
+    }
     process.stdout.write(`${kind}: refused as expected\n`);
   } else if (kind === 'bookmark' && first !== '') {
     const bookmark = bookmarkOf(read(first));

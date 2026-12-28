@@ -66,8 +66,28 @@ export function blocklistCount(output: string): number {
  * deployment, an authentication error or anything unrecognised fails (D-093's detective check).
  */
 export function topLevelAbsent(output: string, exitCode: number): boolean {
-  if (exitCode === 0) return false;
+  // An unreadable exit code (NaN) is not a failing exit.
+  if (!(exitCode > 0)) return false;
   return /\[code: 10007\]/.test(output);
+}
+
+/**
+ * What a wrangler command answered, for a public log: its exit code, Cloudflare's error codes and,
+ * for a JSON list, only its length. Never the output itself: a deployment names its author.
+ */
+export function answerSummary(output: string, exitCode: number): string {
+  const codes = [...new Set([...output.matchAll(/\[code: (\d+)\]/g)].map((match) => match[1]))];
+  const parts = [
+    `exit code ${exitCode}`,
+    codes.length === 0 ? 'no error code' : `error code ${codes.join(', ')}`,
+  ];
+  try {
+    const value: unknown = JSON.parse(output);
+    if (Array.isArray(value)) parts.push(`a list of ${value.length}`);
+  } catch {
+    // Not JSON: the exit and error codes are all there is to say.
+  }
+  return parts.join(', ');
 }
 
 export type AccessVerdict = 'access' | 'not-access';
@@ -101,23 +121,9 @@ export function accessVerdict(
 }
 
 /**
- * Proof 1 (T0.8a plan §3.4): a bare deploy must be refused by wrangler on the client, before any
- * upload, because the never-deployed top-level Worker lacks its required secrets (S2).
- */
-export function bareDeployRefused(output: string, exitCode: number): boolean {
-  // wrangler 4.169.0: "The following required secrets have not been set: …\nThis Worker does not
-  // exist yet, so secrets cannot be set in advance …" (wrangler-dist, the deploy path).
-  return (
-    exitCode !== 0 &&
-    output.includes('The following required secrets have not been set') &&
-    output.includes('This Worker does not exist yet')
-  );
-}
-
-/**
- * Proof 2: a version whose configuration fails the Worker's startup check must be refused by
- * Cloudflare's upload validation (the Worker throws at global scope). The exact code is pinned once
- * the first run shows it; until then only a startup-validation refusal passes.
+ * The staging proof (D-058): a version whose configuration fails the Worker's startup check must be
+ * refused by Cloudflare's upload validation (the Worker throws at global scope). The exact code is
+ * pinned once the first run shows it; until then only a startup-validation refusal passes.
  */
 export function invalidVersionRefused(output: string, exitCode: number): boolean {
   return (

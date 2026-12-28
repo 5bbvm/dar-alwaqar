@@ -254,8 +254,17 @@ export function createAccountsRepository(db: Database) {
 
     // ---- Sessions ----
 
-    insertSession: (row: SessionRow): SqlStatement =>
-      sql`INSERT INTO sessions (${SESSION_COLUMNS}) VALUES (${sessionValues(row)})`,
+    /**
+     * A condition: the account is active and its password is still the one that was checked. Checking
+     * takes tens of milliseconds, so whatever a sign-in opens is written only while this holds (D-114).
+     */
+    passwordStillCurrent: (personId: string, checkedHash: string): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM accounts WHERE person_id = ${personId} AND status = 'active'
+                  AND password_hash = ${checkedHash})`,
+
+    /** A new sign-in's session, inserted only while `onlyIf` holds. */
+    insertSession: (row: SessionRow, onlyIf: SqlStatement): SqlStatement =>
+      sql`INSERT INTO sessions (${SESSION_COLUMNS}) SELECT ${sessionValues(row)} WHERE ${onlyIf}`,
 
     /**
      * The session a completed second factor opens (T0.5b, design R2). Its person comes from

@@ -1624,6 +1624,17 @@ The check of messages pushed to `main` ignores exactly one line, `Signed-off-by:
 
 **Revert:** remove `withoutDependabotSignOff` and the `main` case from `identityProblems`, and list the existing commits as exceptions.
 
+## D-114: A sign-in opens only against the current password (T3, approved by the maintainer on 2026-12-25; extends D-096)
+
+Checking a password takes tens of milliseconds, and the account can change meanwhile. D-096 covers a password change that races a revocation; this covers a sign-in.
+
+- **Rule.** What a correct password opens, a session or an admin's second-factor step, is written only while the account is active and its stored hash is still the one that was checked. The condition is part of the insert itself, so nothing can change in between.
+- **Otherwise** nothing opens, and the answer is the existing `service_busy` (503, "try again"), as when the MFA state changes under a login. Trying again reads the new state.
+- **Already covered:** proving the password again inside a session, and changing it, both need the old session to exist still, and a password change ends every other session.
+- **No schema change,** and no extra query: the condition reads one row by primary key inside the same batch.
+
+**Revert:** drop the condition from `insertSession` and `openPending`.
+
 ## D-115: The bare-deploy proof runs offline (T3, approved by the maintainer on 2026-12-28; amends D-093 and D-105)
 
 **Context.** The staging proofs ran a real `wrangler deploy` without `--env`, to show that it is refused. wrangler does refuse it, because the top-level Worker lacks its required secrets, but only after it has opened an asset upload session under the top-level name. After the first complete run, a top-level `dar-alwaqar-api` existed that the check after the last staging deploy had not found. The proof is its most likely cause; this is not proven.

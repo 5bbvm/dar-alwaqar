@@ -78,6 +78,7 @@ export function createSecondFactorGate(deps: Pick<AppDeps, 'db'>): SecondFactorG
           expiresAt: input.now + lifetime,
         },
         decision.phase,
+        input.onlyIf,
       );
       const presented =
         input.presentedPendingToken === null

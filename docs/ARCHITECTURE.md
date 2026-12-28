@@ -7,12 +7,12 @@ The whole system runs on Cloudflare's developer platform (D-017). There is no se
 - **One Worker, one origin:**
   - serves the static SPA (an installable PWA) as static assets;
   - serves the HTTP API under `/api`;
-  - consumes the job queue;
+  - sends side effects from the outbox;
   - runs scheduled tasks.
 - **D1** is the only relational datastore.
-- **Queues** carries side effects (notifications, PDFs). **Cron Triggers** run scheduled work.
+- **Cron Triggers** run scheduled work and repeat side effects that failed to send. **Queues** is not used for the first release; it is reconsidered before broadcasts and certificates (D-116).
 - **R2** holds certificates and data exports. **Browser Rendering** produces certificate PDFs.
-- **Separate environments in one account:** staging and production share **one Cloudflare account** (D-092). Each has its own Worker, D1, R2 and Queues resources, rate-limit namespaces and API tokens. Production owns the only custom domain and has `workers.dev` off; staging runs on its `workers.dev` subdomain. Workers and D1 token permissions are account-wide, so deploy control is the main safeguard (D-092).
+- **Separate environments in one account:** staging and production share **one Cloudflare account** (D-092). Each has its own Worker, D1 and R2 resources (and Queues, if used), rate-limit namespaces and API tokens. Production owns the only custom domain and has `workers.dev` off; staging runs on its `workers.dev` subdomain. Workers and D1 token permissions are account-wide, so deploy control is the main safeguard (D-092).
 - **Staging access:** staging is reachable only through Cloudflare Access (D-042).
 - **Placement:** the Worker runs next to the D1 primary, not at the user's edge PoP (D-026). Static assets are still served from the edge.
 
@@ -40,7 +40,7 @@ Use the latest stable versions at the time of scaffolding, and pin them exactly.
 | Repo               | pnpm workspaces: `apps/web`, `apps/api`, `packages/shared`, `packages/api-client` (generated client, D-059)                                              | Shared schemas and types without publishing packages                                                                                                                        |
 | API                | Hono, with zod-based validation that produces an OpenAPI contract; the web app uses a typed client generated from it                                     | Native to Workers, tiny and fast; a single source of truth for the contract                                                                                                 |
 | Database           | Cloudflare D1 + Drizzle ORM, versioned migrations                                                                                                        | Included in the plan; 30-day point-in-time recovery (Time Travel); no database server to run                                                                                |
-| Jobs and schedules | Cloudflare Queues + Cron Triggers                                                                                                                        | Included; guaranteed delivery with retries; no extra infrastructure                                                                                                         |
+| Jobs and schedules | Outbox table + Cron Triggers; Queues later if needed (D-116)                                                                                             | Included; retries from the outbox; no extra infrastructure                                                                                                                  |
 | Web                | React + Vite, a small in-house router (D-101) + TanStack Query                                                                                           | Mature and well understood; the router library did not fit the first-load budget, so per-role code splitting uses literal lazy imports                                      |
 | UI                 | Tailwind CSS + shadcn/ui on Base UI primitives (D-022), RTL                                                                                              | Small CSS output; accessible primitives; shadcn's default with first-class RTL                                                                                              |
 | PWA and push       | Service worker; Web Push (VAPID), sent from the Worker with a WebCrypto-based library (the Node `web-push` package does not run on Workers)              | Free; no third-party push service                                                                                                                                           |
@@ -58,10 +58,10 @@ Adding to or replacing anything in this table requires a decision entry.
 - **Extension by addition.** A new feature (for example, memorization tracking) arrives as a new module that reacts to existing events and uses existing interfaces. Existing modules should not need restructuring. Design every module with this in mind.
 - **Layering.** HTTP handlers stay thin, business rules live in services, and persistence is isolated. Business rules can be tested without HTTP.
 - **One source of truth for contracts.** Validation schemas define the API contract and the client types. There are no hand-written duplicates.
-- **Side effects run through jobs.** Notifications and PDFs are triggered reliably by the change that causes them (via Queues) and processed asynchronously, with retries and idempotent handlers.
+- **Side effects run through jobs.** Notifications and PDFs are triggered reliably by the change that causes them (via the outbox) and processed asynchronously, with retries and idempotent handlers.
 - **Platform-aware data access.** D1 has no interactive transactions. Multi-statement writes use atomic batches, and the invariants in DOMAIN.md are enforced by database constraints wherever possible. All persistence stays behind the repository layer, so moving to another SQL database remains a contained change.
 - **Few round trips.** Each request reaches the database in as few round trips as possible: one batch per screen is the goal. The Worker runs next to the D1 primary (D-026), so a round trip costs milliseconds, not a crossing out of Jordan. The D1 region is provisionally the EU jurisdiction (D-068); the data-protection gate confirms or changes it. Read replicas are used only if measurements show the need.
-- **Reliable side effects.** A change and its side effect are written together through a transactional outbox in one D1 batch, then dispatched to Queues (D-027).
+- **Reliable side effects.** A change and its side effect are written together through a transactional outbox in one D1 batch, then sent at once; a five-minute job repeats what failed (D-027, D-116).
 - **Bulk writes** are split into statements of at most 100 bound parameters (D1's limit) inside one batch.
 - **Simplicity.** Choose the simplest design that keeps every non-negotiable. Add no abstraction, dependency or infrastructure before there is a need for it.
 
@@ -170,7 +170,7 @@ The target is OWASP ASVS Level 2. For every ticket, the plan must state how each
 
 ## Security testing: OWASP WSTG
 
-Security is verified against the **OWASP Web Security Testing Guide (WSTG)**. A full WSTG assessment is a phase gate, required at the milestones listed in ROADMAP.md. It is not required for every ticket, but each ticket's own tests must cover the threats it touches.
+Security is verified against the **OWASP Web Security Testing Guide (WSTG)**. A full WSTG assessment is a phase gate, required at the milestones listed in ROADMAP.md and, after launch, as D-116 sets out. It is not required for every ticket, but each ticket's own tests must cover the threats it touches.
 
 Every assessment follows these rules:
 

@@ -1624,7 +1624,7 @@ The check of messages pushed to `main` ignores exactly one line, `Signed-off-by:
 
 **Revert:** remove `withoutDependabotSignOff` and the `main` case from `identityProblems`, and list the existing commits as exceptions.
 
-## D-115: The bare-deploy proof runs offline (T3, proposed; amends D-093 and D-105)
+## D-115: The bare-deploy proof runs offline (T3, approved by the maintainer on 2026-12-28; amends D-093 and D-105)
 
 **Context.** The staging proofs ran a real `wrangler deploy` without `--env`, to show that it is refused. wrangler does refuse it, because the top-level Worker lacks its required secrets, but only after it has opened an asset upload session under the top-level name. After the first complete run, a top-level `dar-alwaqar-api` existed that the check after the last staging deploy had not found. The proof is its most likely cause; this is not proven.
 

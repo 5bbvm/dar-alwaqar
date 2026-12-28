@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   accessVerdict,
-  bareDeployRefused,
+  answerSummary,
   blocklistCount,
   bookmarkOf,
   CLOSED_PROOF_MS,
@@ -82,6 +82,21 @@ describe('blocklistCount', () => {
   });
 });
 
+describe('answerSummary', () => {
+  it('names the exit code and each error code once, and nothing else of the output', () => {
+    const output = 'private text [code: 10090]\nagain [code: 10090] [code: 10007]';
+    expect(answerSummary(output, 1)).toBe('exit code 1, error code 10090, 10007');
+    expect(answerSummary('private text', 0)).toBe('exit code 0, no error code');
+  });
+
+  it('tells an empty list from a real deployment, by length only', () => {
+    expect(answerSummary('[]', 0)).toBe('exit code 0, no error code, a list of 0');
+    expect(answerSummary('[{"author":"private"}]', 0)).toBe(
+      'exit code 0, no error code, a list of 1',
+    );
+  });
+});
+
 describe('topLevelAbsent', () => {
   // The shape of wrangler's "not found" error; the real output is recorded on the first run (T0.8a).
   const NOT_FOUND =
@@ -96,6 +111,7 @@ describe('topLevelAbsent', () => {
     ['an authentication error', 'Authentication error [code: 10000]', 1],
     ['a network error', 'fetch failed', 1],
     ['"not found" with success', NOT_FOUND, 0],
+    ['"not found" with an unreadable exit code', NOT_FOUND, Number.NaN],
   ])('fails on %s', (_label, output, code) => {
     expect(topLevelAbsent(output, code)).toBe(false);
   });
@@ -129,17 +145,7 @@ describe('accessVerdict', () => {
   });
 });
 
-describe('the proofs', () => {
-  it('accepts only the client-side missing-secrets refusal for a bare deploy', () => {
-    const refusal =
-      'X [ERROR] The following required secrets have not been set: AUTH_THROTTLE_KEY, MFA_TOTP_KEYS, MFA_RECOVERY_KEYS\nThis Worker does not exist yet, so secrets cannot be set in advance with `wrangler secret put`.';
-    expect(bareDeployRefused(refusal, 1)).toBe(true);
-    expect(bareDeployRefused(refusal, 0)).toBe(false);
-    expect(bareDeployRefused('Authentication error [code: 10000]', 1)).toBe(false);
-    expect(bareDeployRefused('Uploaded dar-alwaqar-api', 0)).toBe(false);
-    expect(bareDeployRefused('The following required secrets have not been set: X', 1)).toBe(false);
-  });
-
+describe('the staging proof', () => {
   it("accepts only the Worker's own refusal of the invalid origin", () => {
     const refusal =
       'X [ERROR] Uncaught ConfigError: Invalid configuration: APP_ORIGIN (custom) at worker.js [code: 10021]';

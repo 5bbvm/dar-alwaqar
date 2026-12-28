@@ -21,8 +21,9 @@
     "e2e": "pnpm --filter @dar-alwaqar/web e2e",
     "hygiene": "node scripts/check-ts-nocheck.ts && node scripts/check-authors.ts && node scripts/check-lockfile.ts && node scripts/check-web-source.ts && node scripts/check-tracked-config.ts",
     "supply-chain": "node scripts/verify-supply-chain.ts",
+    "bare-deploy": "node scripts/verify-bare-deploy.ts",
     "secrets": "node scripts/run-gitleaks.ts history && node scripts/run-gitleaks.ts dir",
-    "check": "pnpm lint && pnpm architecture && pnpm typecheck && pnpm contract && pnpm test:coverage && pnpm build && pnpm budgets && pnpm e2e && pnpm hygiene && pnpm supply-chain && pnpm secrets",
+    "check": "pnpm lint && pnpm architecture && pnpm typecheck && pnpm contract && pnpm test:coverage && pnpm build && pnpm budgets && pnpm e2e && pnpm hygiene && pnpm supply-chain && pnpm bare-deploy && pnpm secrets",
     "generate": "pnpm --filter @dar-alwaqar/api generate && pnpm --filter @dar-alwaqar/api-client generate",
     "contract": "pnpm --filter @dar-alwaqar/api generated:check && pnpm --filter @dar-alwaqar/api config:check && pnpm --filter @dar-alwaqar/api migrations:check && pnpm --filter @dar-alwaqar/api-client generated:check && node scripts/deploy/read-target.ts --check"
   },

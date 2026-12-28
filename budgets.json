@@ -20,6 +20,8 @@
     "$placementsComment": "A library that must live in one chunk only, so no shared chunk carries it to another first load (T0.7b). web-vitals loads after the page has (D-109).",
     "placements": [
       { "package": "lean-qr", "chunk": "src/roles/admin/sign-in/entry.tsx" },
+      { "package": "@tanstack/react-query", "chunk": "src/roles/admin/layout.tsx" },
+      { "package": "@tanstack/query-core", "chunk": "src/roles/admin/layout.tsx" },
       { "package": "web-vitals", "chunk": "src/platform/telemetry/vitals-lib.ts" }
     ],
     "lazyChunkGzipMaxBytes": 50000,

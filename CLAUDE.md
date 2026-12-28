@@ -77,7 +77,7 @@ Ambiguity or a conflict with the docs means stop and ask (T3), never guess. Chan
 
 ## Conventions
 
-- **UI:** Arabic only, right-to-left, mobile-first. Western digits (0–9) everywhere. Every user-facing string lives in one place.
+- **UI:** Arabic only, right-to-left, mobile-first. Western digits (0–9) everywhere. Every user-facing string lives in a catalogue: the shared one, or the `strings.ts` of the part that loads it (D-117).
 - **Code:** code, comments, commits and docs are in English. Conventional Commits that reference the ticket ID.
 - **Time:** the center's timezone is Asia/Amman. Hijri dates are for display only.
 - **Public repository (D-036, D-037, D-043):**

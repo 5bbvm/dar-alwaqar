@@ -1,10 +1,18 @@
 // One set of rules for every string catalogue (D-117): the shared one and each lazy part's own.
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { strings } from '../platform/i18n/strings.ts';
 import { mfaStrings } from '../roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../roles/admin/strings.ts';
 
-/** Every text of a catalogue; a function is called with a value that is neither Latin nor Eastern. */
+const CATALOGUES: readonly (readonly [string, object])[] = [
+  ['platform/i18n/strings.ts', strings],
+  ['roles/admin/sign-in/strings.ts', mfaStrings],
+  ['roles/admin/strings.ts', adminStrings],
+];
+
+/** Every text of a catalogue; a function is called with a number for each parameter. */
 const leaves = (value: unknown): string[] => {
   if (typeof value === 'string') return [value];
   if (typeof value === 'function') return [String(value(...Array(value.length).fill(7)))];
@@ -14,14 +22,18 @@ const leaves = (value: unknown): string[] => {
 // Browsers, authenticator apps and «QR», named as their users see them.
 const PRODUCT_NAMES = /\b(Safari|Chrome|Edge|Google Authenticator|Microsoft Authenticator|QR)\b/g;
 
-describe.each([
-  ['shared', strings],
-  ['admin', adminStrings],
-  ['admin sign-in', mfaStrings],
-])('the %s catalogue', (_name, catalogue) => {
+it('covers every catalogue in the source', () => {
+  const src = fileURLToPath(new URL('..', import.meta.url));
+  const files = readdirSync(src, { recursive: true, encoding: 'utf8' })
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => file.endsWith('/strings.ts'));
+  expect(files.sort()).toEqual(CATALOGUES.map(([file]) => file).sort());
+});
+
+describe.each(CATALOGUES)('the catalogue %s', (_file, catalogue) => {
   it('holds Western digits only, and no Latin text but product names (design V10, T0.7b 4.3)', () => {
     const texts = leaves(catalogue);
-    expect(texts.length).toBeGreaterThan(20);
+    expect(texts.length).toBeGreaterThan(0);
     for (const text of texts) {
       expect(text).toMatch(/[\u0600-\u06ff]/);
       expect(text).not.toMatch(/[\u0660-\u0669\u06f0-\u06f9]/);

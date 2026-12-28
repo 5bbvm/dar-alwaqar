@@ -1637,3 +1637,30 @@ The check of messages pushed to `main` ignores exactly one line, `Signed-off-by:
 **Alternative.** Keep the proof on the real account without the assets: it would test a configuration we do not deploy, and would go on towards a real upload if a top-level Worker existed.
 
 **Revert:** restore the two steps, their policy entry and `proof-bare`, and remove `pnpm bare-deploy`.
+
+## D-116: A shorter path to production (T3, approved by the maintainer on 2026-12-28; amends D-027, D-066, D-101 and the ROADMAP order)
+
+**Why.** Rounds of waiting, more than building, made up much of Phase 0's four weeks. Testing, the independent review and every security control stay as they are.
+
+**Release order.** The first real use comes after Phase 3: people, sections, attendance, evaluations, and the parent's screens with notifications. Exams, certificates, reports and broadcasts (Phases 4 and 5) follow as updates. The student's screens and accounts also follow. The full WSTG assessment, the ASVS L2 review, the performance pass on real devices and the launch checklist all come **before** the first real person. One section uses it for about a week, then everyone.
+
+**How the work runs.**
+1. **One approval package** for Phases 1 to 3: tables, rules, threats, acceptance criteria, tests, every screen with its wording, and every question. An Opus reviewer reviews it first. It replaces the separate ticket plans; a ticket that must deviate is T3 again, and its plan is reviewed.
+2. **Still one pull request per ticket,** each with its own independent review, while the next one is built. At most about 1,500 lines without tests and generated files. Accounts, guardian links, admins, teacher access and corrections, parent access, and push are always on their own.
+3. **The implementer starts the existing staging workflows** (proofs, data fixes, migrations, restores) and deletes no resource. Production is unchanged. **Before real data, the implementer has its own GitHub identity,** so that GitHub enforces the limit (D-112).
+4. **Routine dependency updates are merged about monthly;** security updates at once. Major versions, wrangler, and sign-in or encryption libraries stay in their own pull requests. One round comes just before the WSTG assessment.
+
+**The restore drills run once, on the final tables,** after the assessment's fixes and before real data. Migrations no longer wait for them. An early check comes first: one real backup is opened with its private key, and a data fix that fails is shown to leave nothing behind. If a later migration changes a table before launch, the import drill is repeated.
+
+**Production runs on synthetic data for at least three nights** before the first real person: backups, the audit digest, alerts and the uptime check.
+
+**Product and technical choices:**
+- **Notifications (amends D-027):** the outbox stays, and sending still starts at once. The five-minute job, not Cloudflare Queues, repeats what failed. Each row is claimed before sending; batches, retries and age are bounded. The CPU for a whole section is measured. Reconsidered before broadcasts and certificates.
+- **Corrections:** a teacher may correct a record for 48 hours. A fixed rule, not a setting.
+- **Admin screens** use one layout on phones and laptops at first.
+- **Screen readers (amends D-101):** TalkBack and VoiceOver are run by hand before launch on sign-in with the password change, the teacher's attendance, and the parent's history and inbox; on the other screens within a month after. The automated audit still covers every screen.
+- **Security testing after launch:** before each release that adds a feature, everything it changes is tested, and access control, sessions, injection, headers and configuration across the app. A full WSTG assessment is done yearly, and after any change to sign-in or the platform. It replaces the second full assessment of Phase 5.
+
+**Refused:** launching with one admin, launching without push, and skipping the week with one section.
+
+**Revert:** any point reverts alone. Restoring Queues means one more resource per environment.

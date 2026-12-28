@@ -74,6 +74,8 @@ From the list made before step 1, admins repeat each change after opening, befor
 
 ## Drills (staging only, once each, D-104 answer 14)
 
+They run after the security assessment's fixes, on the tables that go live (D-116). If a migration changes a table after that and before launch, repeat session 2. The first data fix of session 1 step 1 (`0006`), and opening one backup, are done earlier.
+
 Two sessions. Record each drill's date, kind and outcome, without data, in the operations log, and attach the evidence to the T0.8c pull request. **[holder]** marks the account holder's steps in their own terminal or the dashboard; the rest are merges and `data.yml` runs.
 
 Close staging only after that night's backup: a closed service writes none. While it is closed, merge nothing else, never re-run an older `ci` run (it would deploy its own commit, which says `open`), and let each run finish before starting the next.

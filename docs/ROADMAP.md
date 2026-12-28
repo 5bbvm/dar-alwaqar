@@ -1,5 +1,7 @@
 # Roadmap
 
+**The order to the first real use is set by D-116:** Phase 1, Phase 2 and Phase 3 without the student's screens, then the security gate, the restore drills, production on synthetic data, one section, and everyone. Phases 4 and 5 follow as updates.
+
 Phases are delivered in order and tickets one at a time. Each ticket states its **goal** and its **acceptance criteria**; the design is proposed in the ticket's plan (see CLAUDE.md). The Definition of Done applies to every ticket.
 
 Status: ☐ todo · ◐ in progress · ☑ done
@@ -210,9 +212,9 @@ Today's sessions, attendance with notification events, daily evaluation, next as
 
 ## Phase 3: Parent and student, then the pilot release
 
-Children switcher, history views, next assignment, contact links, notification inbox, push subscription and delivery, and installation guidance.
+Children switcher, history views, next assignment, contact links, notification inbox, push subscription and delivery, and installation guidance. The student's screens follow after the first real use (D-116).
 
-**Gate before the pilot:** a full OWASP WSTG assessment on staging (ARCHITECTURE.md §Security testing), with no open high or critical findings. **Pilot with real users after this gate.**
+**Gate before the pilot (D-116):** a full OWASP WSTG assessment on staging (ARCHITECTURE.md §Security testing), with no open high or critical findings; the ASVS L2 review; the performance pass on real devices; the launch checklist; the restore drills; and three nights of production on synthetic data. **Pilot with real users after this gate.**
 
 ## Phase 4: Exams and certificates
 
@@ -220,4 +222,4 @@ Exam levels, nomination, scheduling, grading and publishing, certificate generat
 
 ## Phase 5: Reports, broadcasts, launch
 
-Reports with export, broadcasts, a full OWASP WSTG reassessment and an ASVS L2 review, a performance pass on real devices, and the launch checklist.
+Reports with export, and broadcasts. Each release is security-tested as D-116 sets out.

@@ -17,16 +17,18 @@ Version 1 is a **management system**: attendance, daily evaluation, communicatio
 
 ## Roles
 
-| Role    | Who                                      | Device focus                          |
-| ------- | ---------------------------------------- | ------------------------------------- |
-| admin   | Center management                        | Laptop first, fully usable on a phone |
-| teacher | Runs one or more sections; also examines | Phone                                 |
-| parent  | Guardian of one or more students         | Phone                                 |
-| student | Read-only view of their own information  | Phone                                 |
+| Role    | Who                                      | Device focus                            |
+| ------- | ---------------------------------------- | --------------------------------------- |
+| admin   | Center management                        | One layout for phone and laptop (D-116) |
+| teacher | Runs one or more sections; also examines | Phone                                   |
+| parent  | Guardian of one or more students         | Phone                                   |
+| student | Read-only view of their own information  | Phone                                   |
 
 A user may hold more than one role (e.g., a teacher who is also a parent) and switches between them.
 
 ## Version 1 capabilities
+
+The first release leaves out exams, certificates, reports, broadcasts and the student's screens. They follow as updates (D-116).
 
 ### Admin
 
@@ -47,7 +49,7 @@ A user may hold more than one role (e.g., a teacher who is also a parent) and sw
 - **Daily evaluation:** per student per session, grade memorization, tajweed and behavior, with an optional short note.
 - **Next assignment:** a short free-text assignment per student (e.g., «حفظ سورة الملك»), shown to the parent and the student.
 - **Exams:** nominate students for an exam level, and grade the exams assigned to them.
-- **Corrections:** a teacher may edit their own records for a limited window. After it closes, only an admin can. Every edit is traceable.
+- **Corrections:** a teacher may edit their own records for 48 hours (D-116). After it closes, only an admin can. Every edit is traceable.
 
 ### Parent
 

@@ -1772,7 +1772,6 @@ The maintainer approved the tables, the rules, the tickets and the 55 screens wi
 - **An admin's account** is out of reach for a reset, disabling and enabling: 404, as for nobody. Its other roles and its name can change; each is a notice to every admin (`admin.roles_changed`, `admin.renamed`), and the name asks for a recent password. Its gender does not change here.
 - **Every condition is in the batch** (D-120): the caller is still an admin with a live session, and the target is, or is not, an admin as when it was read. When a condition fails, the state is read once more, so the answer and the audit action match what is true now.
 - **Password re-entry** (five minutes) comes before a reset, disabling, enabling and a role change. Creating an account and correcting a teacher's or a parent's name need none, as approved.
+- **Students** (migration 0011) are a row in `students` next to the person, without an account (D-116). The people module owns the table, so every later table about a child can refer to it; the new `enrollment` module owns the endpoint, because T1.3b and T1.4 add the parents and the section to the same batch. Anonymising keeps the row, which holds an ID and a time; a hard delete removes it.
 
 **Revert:** each endpoint reverts alone; the audit actions stay, because entries name them.
-
-- **Students** (migration 0011) are a row in `students` next to the person, without an account (D-116). The people module owns the table, so every later table about a child can refer to it; the new `enrollment` module owns the endpoint, because T1.3b and T1.4 add the parents and the section to the same batch. Anonymising keeps the row, which holds an ID and a time; a hard delete removes it.

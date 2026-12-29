@@ -74,7 +74,7 @@ export default function ResetSheet({ api, personId, name, onEnd, wait }: ResetSh
 }
 
 /** The code, once: no copy, download or print (design 4.7, finding 7); «تم» is the only way out. */
-function ResultSheet({
+export function ResultSheet({
   result,
   onDone,
 }: {

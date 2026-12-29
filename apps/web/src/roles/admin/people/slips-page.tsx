@@ -10,6 +10,7 @@ import { Printer } from '../../../ui/icons.ts';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { PageTitle } from '../page-title.tsx';
 import type { Slip } from '../slips.ts';
+import { adminStrings } from '../strings.ts';
 import { CodeDigits } from './parts.tsx';
 import type { Relative } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
@@ -19,11 +20,14 @@ export function SlipsPage({
   onPrinted,
   onAdd,
   onAddChild,
+  onDone,
 }: {
   readonly slips: readonly Slip[];
   readonly onPrinted: (personIds: readonly string[]) => void;
   readonly onAdd: () => void;
   readonly onAddChild: (parent: Relative) => void;
+  /** Back to the admins, from the slip of one. */
+  readonly onDone: () => void;
 }) {
   const waiting = slips.filter((slip) => !slip.printed);
   const sheets = waiting.length > 0 ? waiting : slips;
@@ -40,7 +44,9 @@ export function SlipsPage({
       <PageTitle key={last.personId}>
         {peopleStrings.slipOf} <bdi>{last.fullName}</bdi>
       </PageTitle>
-      <InlineAlert tone="info">{peopleStrings.shownOnce}</InlineAlert>
+      <InlineAlert tone="info">
+        {last.enrolmentCode === null ? peopleStrings.shownOnce : peopleStrings.shownOnceByHand}
+      </InlineAlert>
       <div className="rounded-card border border-dashed border-line-strong bg-surface-raised px-4 py-3">
         <p className="font-semibold">{strings.appName}</p>
         <p>
@@ -63,9 +69,15 @@ export function SlipsPage({
           {peopleStrings.addChild}
         </Button>
       ) : null}
-      <Button block variant="secondary" onClick={onAdd}>
-        {peopleStrings.add}
-      </Button>
+      {last.enrolmentCode === null ? (
+        <Button block variant="secondary" onClick={onAdd}>
+          {peopleStrings.add}
+        </Button>
+      ) : (
+        <Button block variant="secondary" onClick={onDone}>
+          {adminStrings.done}
+        </Button>
+      )}
       <div role="status" className="text-sm text-ink-muted">
         {slips.length > 1 ? <p>{peopleStrings.slipsOfVisit(slips.length)}</p> : null}
         {waiting.length > 0 ? <p>{peopleStrings.unprinted(waiting.length)}</p> : null}
@@ -108,6 +120,14 @@ function Credentials({
           <bdi dir="ltr">{slip.temporaryPassword}</bdi>
         </dd>
       </div>
+      {slip.enrolmentCode === null ? null : (
+        <div>
+          <dt className="text-sm text-ink-muted">{peopleStrings.setupCode}</dt>
+          <dd className="font-mono text-[0.9375rem] font-semibold whitespace-nowrap">
+            <bdi dir="ltr">{slip.enrolmentCode}</bdi>
+          </dd>
+        </div>
+      )}
       {linkFirst ? null : link}
     </dl>
   );

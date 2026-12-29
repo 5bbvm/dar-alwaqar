@@ -51,6 +51,7 @@ export const peopleStrings = {
   linkedRole: 'لا يمكن إزالة الدور ما دام مرتبطًا بطالب.',
   kind: { student: 'طالب', parent: 'ولي أمر', teacher: 'معلم' },
   kindHint: 'حساب وورقة دخول',
+  adminHint: 'حساب وتحقق بخطوتين',
   formTitle: { student: 'طالب جديد', parent: 'ولي أمر جديد', teacher: 'معلم جديد' },
   fullName: 'الاسم الكامل',
   nameMissing: 'الاسم مطلوب.',
@@ -73,6 +74,8 @@ export const peopleStrings = {
   studentExists: 'أُنشئ هذا الطالب من قبل.',
   studentExistsParents: 'أُنشئ هذا الطالب من قبل. يُرجى مراجعة أولياء الأمور في ملفه.',
   slipOf: 'ورقة دخول',
+  shownOnceByHand: 'تظهر هذه البيانات مرة واحدة فقط، وتُسلَّم باليد.',
+  setupCode: 'رمز الإعداد (صالح 72 ساعة)',
   shownOnce: 'تظهر كلمة المرور مرة واحدة فقط.',
   temporaryPassword: 'كلمة المرور المؤقتة',
   link: 'الرابط',
@@ -113,5 +116,7 @@ export const peopleStrings = {
   grant: 'إضافة الدور',
   revokeTitle: (role: string, name: string) => `إزالة دور ${role} من ${name}؟`,
   revoke: 'إزالة الدور',
+  /** An admin changing their own roles is signed out by it. */
+  ownAccount: 'هذا التغيير على الحساب المستخدم الآن، وسيلزم الدخول من جديد.',
   lastRole: 'لا يمكن إزالة الدور الوحيد للحساب.',
 } as const;

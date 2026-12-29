@@ -44,12 +44,15 @@ export function PersonPage({
   api,
   slips,
   personId,
+  self,
   onAdminRenamed,
   onChunkFailure,
 }: {
   readonly api: Pick<Api, 'request' | 'reauth'>;
   readonly slips: SlipStore;
   readonly personId: string;
+  /** The admin's own page: a change of roles signs them out. */
+  readonly self: boolean;
   /** The admins' names are shown elsewhere too. */
   readonly onAdminRenamed: () => void;
   readonly onChunkFailure: () => boolean;
@@ -244,7 +247,7 @@ export function PersonPage({
       {action === null ? null : (
         <LazySheet
           load={action.kind === 'reset' ? loadWithSlips : loadSheets}
-          sheetProps={{ api, slips, person, action, onEnd: end }}
+          sheetProps={{ api, slips, person, self, action, onEnd: end }}
           onChunkFailure={onChunkFailure}
           onFailed={() => {
             setAction(null);

@@ -215,13 +215,14 @@ test.describe
     test('6. a peer reset: the code once, then the other admin enrols with it', async () => {
       const { page } = a;
       await page.goto('/settings');
-      await expect(page.getByRole('heading', { name: adminStrings.securityTitle })).toBeVisible();
+      await expect(page.getByRole('heading', { name: adminStrings.members })).toBeVisible();
       await audit(page, 'admin account security');
       await page
         .getByRole('listitem')
         .filter({ hasText: NAME_B })
-        .getByRole('button', { name: adminStrings.reset })
+        .getByRole('button', { name: adminStrings.manage })
         .click();
+      await page.getByRole('button', { name: adminStrings.reset, exact: true }).click();
       const confirm = page.getByRole('dialog', { name: adminStrings.reset });
       await expect(confirm).toBeVisible();
       await audit(page, 'reset confirmation');

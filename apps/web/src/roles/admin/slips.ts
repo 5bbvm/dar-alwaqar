@@ -7,6 +7,8 @@ import type { NewPerson } from './people/people-api.ts';
 export interface Slip extends Pick<Schemas['AccountSlip'], 'personId' | 'fullName'> {
   readonly loginCode: string;
   readonly temporaryPassword: string;
+  /** An admin's setup code, handed over with the slip (T1.3c). */
+  readonly enrolmentCode: string | null;
   readonly printed: boolean;
   /** A child can be added for them. */
   readonly parent: boolean;
@@ -20,6 +22,8 @@ export interface SlipState {
   readonly sending: boolean;
 }
 
+type AnySlip = Schemas['AccountSlip'] | Schemas['AdminSlip'];
+
 export interface SlipStore {
   readonly get: () => SlipState;
   readonly subscribe: (listener: () => void) => () => void;
@@ -28,9 +32,9 @@ export interface SlipStore {
   readonly hold: <T>(work: () => Promise<T>) => Promise<T>;
   /** Sends a request that answers with a slip, and keeps the slip before anything else sees the answer. */
   readonly receive: (
-    send: () => Promise<ApiResult<Schemas['AccountSlip']>>,
+    send: () => Promise<ApiResult<AnySlip>>,
     parent?: boolean,
-  ) => Promise<ApiResult<Schemas['AccountSlip']>>;
+  ) => Promise<ApiResult<AnySlip>>;
   readonly markPrinted: (personIds: readonly string[]) => void;
   readonly clear: () => void;
   /** The admin is on another page: the form ends, and passwords already on paper go. */
@@ -90,7 +94,16 @@ export function createSlipStore(): SlipStore {
           const { personId, fullName, loginCode, temporaryPassword } = result.data;
           // A newer password for the same person replaces the slip that no longer works.
           const others = state.slips.filter((slip) => slip.personId !== personId);
-          const slip = { personId, fullName, loginCode, temporaryPassword, printed: false, parent };
+          const enrolmentCode = 'enrolmentCode' in result.data ? result.data.enrolmentCode : null;
+          const slip = {
+            personId,
+            fullName,
+            loginCode,
+            temporaryPassword,
+            enrolmentCode,
+            printed: false,
+            parent,
+          };
           set({ ...state, slips: [...others, slip] });
         }
         return result;

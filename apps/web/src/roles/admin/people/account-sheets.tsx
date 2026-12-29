@@ -37,6 +37,7 @@ export interface AccountSheetProps {
   readonly api: Pick<Api, 'request' | 'reauth'>;
   readonly slips: SlipStore;
   readonly person: PersonPage;
+  readonly self: boolean;
   readonly action: AccountAction;
   readonly onEnd: (end: AccountEnd) => void;
 }
@@ -104,6 +105,7 @@ export default function AccountSheet(props: AccountSheetProps) {
         <ConfirmSheet
           api={api}
           title={title(adminStrings.roleNames[role], name)}
+          body={props.self ? peopleStrings.ownAccount : undefined}
           submit={grant ? peopleStrings.grant : peopleStrings.revoke}
           action={() => setRole(api, personId, role, grant)}
           onEnd={onEnd}
@@ -171,7 +173,7 @@ export function ConfirmSheet<T>({
 }: {
   readonly api: Pick<Api, 'reauth'>;
   readonly title: string;
-  readonly body?: string;
+  readonly body?: string | undefined;
   /** Shown under the text, and still there while the password is typed. */
   readonly children?: ReactNode;
   readonly submit: string;

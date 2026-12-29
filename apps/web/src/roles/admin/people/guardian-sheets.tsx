@@ -5,9 +5,9 @@ import type { Api } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { adminStrings } from '../strings.ts';
 import { type AccountEnd, ConfirmSheet, joined } from './account-sheets.tsx';
-import { ParentPicker } from './parent-picker.tsx';
 import { ParentName } from './parts.tsx';
 import { type ChosenParent, type PersonPage, type Relative, setGuardian } from './people-api.ts';
+import { ParentPicker } from './person-picker.tsx';
 import { peopleStrings } from './strings.ts';
 
 /** Null asks which parent to link; a parent is the one to unlink. */

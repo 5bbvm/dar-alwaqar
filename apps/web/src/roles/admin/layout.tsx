@@ -10,9 +10,9 @@ import { useAdmins, useNotices } from './admin-data.ts';
 import { Backups } from './backups.tsx';
 import { CenterSettings } from './center-settings.tsx';
 import { LazyPage } from './lazy-page.tsx';
+import { MembersSection } from './members/section.tsx';
 import { NoticesPanel } from './notices.tsx';
 import { AdminQueries } from './queries.tsx';
-import { SecuritySettings } from './security-settings.tsx';
 import { useSlipGuard } from './slip-guard.tsx';
 import { createSlipStore } from './slips.ts';
 
@@ -87,7 +87,8 @@ function AdminShell(props: RoleLayoutProps) {
                 pageProps={{
                   api,
                   slips,
-                  onAdminRenamed: () => void reloadAdmins(),
+                  selfId: user.personId,
+                  onAdminsChanged: () => void reloadAdmins(),
                   onChunkFailure,
                 }}
                 onChunkFailure={onChunkFailure}
@@ -98,11 +99,10 @@ function AdminShell(props: RoleLayoutProps) {
             content: (
               <>
                 <CenterSettings api={api} />
-                <SecuritySettings
+                <MembersSection
                   api={api}
-                  admins={admins}
-                  reloadAdmins={reloadAdmins}
-                  ensureAdmins={ensureAdmins}
+                  slips={slips}
+                  onChanged={() => void reloadAdmins()}
                   onChunkFailure={onChunkFailure}
                 />
                 <Backups api={api} onChunkFailure={onChunkFailure} />

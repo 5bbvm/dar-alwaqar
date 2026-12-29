@@ -226,7 +226,8 @@ export async function setAccountStatus(
 }
 
 /**
- * Adds or removes a role; the last one stays. Every session of the account ends, the caller's own too
+ * Adds or removes a role; the last one stays, and so does one still in use (a parent's, while linked to
+ * a child). Every session of the account ends, the caller's own too
  * when it is their account. Repeating it changes nothing.
  */
 export async function setAccountRole(
@@ -243,6 +244,8 @@ export async function setAccountRole(
     const { roles } = await managed(context, personId);
     if (roles.includes(role) === grant) return null;
     if (!grant && roles.length < 2) throw new AppError(409, 'last_role');
+    const unused = context.roleUse.unused(personId, role);
+    if (!grant && !(await repo.holds(unused))) throw new AppError(409, 'role_in_use');
     const isAdmin = roles.includes('admin');
     const entry = { actorId: caller.personId, subjectId: personId, occurredAt: now } as const;
     return [
@@ -266,7 +269,7 @@ export async function setAccountRole(
               isAdmin ? repo.holdsRole(personId, 'admin') : repo.lacksRole(personId, 'admin'),
               ...(grant
                 ? [repo.lacksRole(personId, role)]
-                : [repo.holdsRole(personId, role), repo.holdsSeveralRoles(personId)]),
+                : [repo.holdsRole(personId, role), repo.holdsSeveralRoles(personId), unused]),
               live(context, caller),
             ]),
           ),

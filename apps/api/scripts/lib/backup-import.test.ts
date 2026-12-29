@@ -142,6 +142,15 @@ function source(people = 120, upTo = NAMES.length): DatabaseSync {
   run('UPDATE accounts SET version = 2, temporary_password_expires_at = ?', NOW);
   if (upTo <= NAMES.indexOf('0011_students.sql')) return db;
   run('INSERT INTO students (person_id, created_at) VALUES (?, ?)', hex(3), NOW);
+  if (upTo <= NAMES.indexOf('0012_guardianships.sql')) return db;
+  for (const guardian of [1, 2]) {
+    run(
+      'INSERT INTO guardianships (student_id, guardian_id, created_at) VALUES (?, ?, ?)',
+      hex(3),
+      hex(guardian),
+      NOW,
+    );
+  }
   return db;
 }
 
@@ -293,6 +302,7 @@ describe('parseBackup refuses what the export could not have written', () => {
   const good = exportOf(source(12));
   const lines = good.split('\n');
   const header = JSON.parse(lines[0] ?? '') as Record<string, unknown>;
+  const tablesOf = (h: Record<string, unknown>) => h['tables'] as { name: string; rows: number }[];
   const withHeader = (change: (h: Record<string, unknown>) => void) => {
     const copy = structuredClone(header);
     change(copy);
@@ -346,7 +356,7 @@ describe('parseBackup refuses what the export could not have written', () => {
     [
       'a missing table',
       withHeader((h) => {
-        (h['tables'] as unknown[]).splice(3, 1);
+        h['tables'] = tablesOf(h).filter(({ name }) => name !== 'account_roles');
       }),
       'tables of its migrations',
     ],
@@ -367,7 +377,7 @@ describe('parseBackup refuses what the export could not have written', () => {
     [
       'a wrong count',
       withHeader((h) => {
-        ((h['tables'] as { rows: number }[])[3] as { rows: number }).rows = 2;
+        for (const table of tablesOf(h)) if (table.name === 'account_roles') table.rows += 1;
       }),
       'cut or padded',
     ],

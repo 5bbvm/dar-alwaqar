@@ -17,6 +17,8 @@ export const ListPeopleRequestSchema = z
     search: z.string().max(200),
     /** Only accounts that nobody has settled in yet. Students have no accounts, so it finds none. */
     awaitingFirstSignIn: z.boolean(),
+    /** Only students linked to no parent; the other lists ignore it. */
+    withoutGuardian: z.boolean().optional(),
     offset: z.number().int().min(0).max(MAX_OFFSET),
   })
   .openapi('ListPeopleRequest');
@@ -32,6 +34,8 @@ export const PeopleListSchema = z
       z.object({
         personId: z.string(),
         fullName: z.string(),
+        /** A parent's children, in the order they were linked; empty in the other lists. */
+        children: z.array(z.string()),
         /** Null for a student: no account in the first release. */
         account: z
           .object({ status: z.enum(['active', 'disabled']), awaitingFirstSignIn: z.boolean() })
@@ -53,6 +57,8 @@ export const SameNameSchema = z
         personId: z.string(),
         fullName: z.string(),
         student: z.boolean(),
+        /** The names of their children: what tells two parents of one name apart. */
+        children: z.array(z.string()),
         roles: z.array(z.enum(ROLES)),
       }),
     ),
@@ -62,6 +68,8 @@ export type SameName = z.infer<typeof SameNameSchema>;
 
 export const PersonParamsSchema = z.object({ personId: z.string().regex(/^[0-9a-f]{32}$/) });
 
+const RelativeSchema = z.object({ personId: z.string(), fullName: z.string() });
+
 export const PersonPageSchema = z
   .object({
     personId: z.string(),
@@ -70,6 +78,10 @@ export const PersonPageSchema = z
     /** The version a correction is made from (D-120). */
     version: z.number().int(),
     student: z.boolean(),
+    /** A student's parents. */
+    guardians: z.array(RelativeSchema),
+    /** A parent's children. */
+    children: z.array(RelativeSchema),
     account: z
       .object({
         /** Null for an admin's account. */

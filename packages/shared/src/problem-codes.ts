@@ -30,6 +30,9 @@ export const PROBLEM_CODES = [
   // Managing accounts (T1.3a): a repeated request to create, and the role an account cannot lose.
   'already_exists',
   'last_role',
+  // Parents (T1.3b): a role that is still needed, and someone who cannot be linked (any more).
+  'role_in_use',
+  'guardian_unavailable',
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];

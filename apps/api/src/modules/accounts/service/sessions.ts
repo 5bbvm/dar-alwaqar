@@ -312,6 +312,15 @@ export function liveAdmin(
   return createAccountsRepository(deps.db).liveAdmin(caller.personId, caller.sessionKey);
 }
 
+/** A condition for another module's batch: the person's account is active and holds the role (T1.3b). */
+export function activeWithRole(
+  deps: Pick<AppDeps, 'db'>,
+  personId: string,
+  role: Role,
+): BatchStatement {
+  return createAccountsRepository(deps.db).activeWithRole(personId, role);
+}
+
 /** Ends every session of the person, for the mfa module's recovery batch (T0.5b). */
 export function endAllSessionsStatement(
   deps: Pick<AppDeps, 'db'>,

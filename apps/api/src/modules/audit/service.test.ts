@@ -64,6 +64,8 @@ describe('the action registry', () => {
       'admin.renamed',
       'admin.roles_changed',
       'backup.downloaded',
+      'guardian.linked',
+      'guardian.unlinked',
       'mfa.break_glass',
       'mfa.cleared_after_restore',
       'mfa.enrolled',

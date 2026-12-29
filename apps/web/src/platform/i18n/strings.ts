@@ -211,6 +211,8 @@ export function problemMessage(code: ProblemCode): string {
     case 'stale_version':
     case 'already_exists':
     case 'last_role':
+    case 'role_in_use':
+    case 'guardian_unavailable':
     case 'internal_error':
       return strings.errors.unexpected;
     default:

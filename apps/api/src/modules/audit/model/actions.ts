@@ -128,6 +128,17 @@ export const AUDIT_ACTIONS = {
     details: details({ fields: detail.enumList(['fullName', 'gender']) }),
   },
   'student.created': { notice: false, subjectType: 'person', details: details({}) },
+  /** The student is the subject; both IDs, so an unlinking can be repeated after a restore (T2.0b). */
+  'guardian.linked': {
+    notice: false,
+    subjectType: 'person',
+    details: details({ guardianId: detail.id() }),
+  },
+  'guardian.unlinked': {
+    notice: false,
+    subjectType: 'person',
+    details: details({ guardianId: detail.id() }),
+  },
   'account.password_reset': { notice: false, subjectType: 'person', details: details({}) },
   'account.disabled': { notice: false, subjectType: 'person', details: details({}) },
   'account.enabled': { notice: false, subjectType: 'person', details: details({}) },

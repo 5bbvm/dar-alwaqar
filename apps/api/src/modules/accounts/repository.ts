@@ -301,6 +301,12 @@ export function createAccountsRepository(db: Database) {
     lacksRole: (personId: string, role: Role): SqlStatement =>
       sql`NOT EXISTS (SELECT 1 FROM account_roles WHERE person_id = ${personId} AND role = ${role})`,
 
+    /** The account is active and holds the role. */
+    activeWithRole: (personId: string, role: Role): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM accounts a
+                  JOIN account_roles r ON r.person_id = a.person_id AND r.role = ${role}
+                  WHERE a.person_id = ${personId} AND a.status = 'active')`,
+
     holdsSeveralRoles: (personId: string): SqlStatement =>
       sql`(SELECT count(*) FROM account_roles WHERE person_id = ${personId}) > 1`,
 

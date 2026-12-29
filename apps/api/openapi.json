@@ -167,6 +167,14 @@
             ],
             "type": "string"
           },
+          "guardianIds": {
+            "items": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
           "personId": {
             "pattern": "^[0-9a-f]{32}$",
             "type": "string"
@@ -362,6 +370,9 @@
           "search": {
             "maxLength": 200,
             "type": "string"
+          },
+          "withoutGuardian": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1037,6 +1048,12 @@
                     "null"
                   ]
                 },
+                "children": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "fullName": {
                   "type": "string"
                 },
@@ -1047,6 +1064,7 @@
               "required": [
                 "personId",
                 "fullName",
+                "children",
                 "account"
               ],
               "type": "object"
@@ -1131,6 +1149,24 @@
               "null"
             ]
           },
+          "children": {
+            "items": {
+              "properties": {
+                "fullName": {
+                  "type": "string"
+                },
+                "personId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "personId",
+                "fullName"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "fullName": {
             "type": "string"
           },
@@ -1140,6 +1176,24 @@
               "female"
             ],
             "type": "string"
+          },
+          "guardians": {
+            "items": {
+              "properties": {
+                "fullName": {
+                  "type": "string"
+                },
+                "personId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "personId",
+                "fullName"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           },
           "personId": {
             "type": "string"
@@ -1157,6 +1211,8 @@
           "gender",
           "version",
           "student",
+          "guardians",
+          "children",
           "account"
         ],
         "type": "object"
@@ -1227,6 +1283,12 @@
           "people": {
             "items": {
               "properties": {
+                "children": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "fullName": {
                   "type": "string"
                 },
@@ -1253,6 +1315,7 @@
                 "personId",
                 "fullName",
                 "student",
+                "children",
                 "roles"
               ],
               "type": "object"
@@ -2941,7 +3004,85 @@
             "description": "An error, as RFC 9457 problem details"
           }
         },
-        "summary": "Create a student, without an account"
+        "summary": "Create a student without an account, linked to up to four existing parents"
+      }
+    },
+    "/api/admin/students/{studentId}/guardians/{guardianId}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "guardianId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Not linked, now or already"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Unlink a parent from a student, which ends their access at once"
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "guardianId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Linked, now or already"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Link a parent to a student"
       }
     },
     "/api/auth/login": {

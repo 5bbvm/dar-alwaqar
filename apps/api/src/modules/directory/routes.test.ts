@@ -55,6 +55,11 @@ const erase = (id: string) =>
     sql`UPDATE people SET status = 'anonymised', full_name = NULL, gender = NULL, erased_at = 1
         WHERE id = ${id}`,
   );
+const linked = (studentId: string, guardianId: string, at = 1) =>
+  fx.db.run(
+    sql`INSERT INTO guardianships (student_id, guardian_id, created_at)
+        VALUES (${studentId}, ${guardianId}, ${at})`,
+  );
 /** A word no other test uses, so each test sees only its own people. */
 const word = () => `w${randomId()}`;
 
@@ -77,14 +82,15 @@ describe('the lists', () => {
     expect(await list({ search: mark })).toEqual({
       total: 1,
       awaitingFirstSignIn: 0,
-      people: [{ personId: child, fullName: `${mark} child`, account: null }],
+      people: [{ personId: child, fullName: `${mark} child`, children: [], account: null }],
     });
     const active = { status: 'active', awaitingFirstSignIn: false };
     expect((await list({ list: 'parents', search: mark })).people).toEqual([
-      { personId: both.personId, fullName: `${mark} both`, account: active },
+      { personId: both.personId, fullName: `${mark} both`, children: [], account: active },
       {
         personId: off.personId,
         fullName: `${mark} off`,
+        children: [],
         account: { status: 'disabled', awaitingFirstSignIn: false },
       },
     ]);
@@ -162,14 +168,49 @@ describe('the lists', () => {
     expect(await list({ search: mark, offset: 100 })).toMatchObject({ total: 53, people: [] });
   });
 
-  it('take two reads after the session, whatever the size', async () => {
+  it('name each parent’s children, and find the students without a parent', async () => {
+    const mark = word();
+    const [one, two] = [
+      await fx.account({ roles: ['parent'], fullName: `${mark} p1` }),
+      await fx.account({ roles: ['parent'], fullName: `${mark} p2` }),
+    ];
+    const [first, second, alone] = [
+      await student(`${mark} c1`),
+      await student(`${mark} c2`),
+      await student(`${mark} c3`),
+    ];
+    await linked(second, one.personId, 1);
+    await linked(first, one.personId, 2);
+    const parents = await list({ list: 'parents', search: mark });
+    expect(parents.people.map(({ personId, children }) => [personId, children])).toEqual([
+      [one.personId, [`${mark} c2`, `${mark} c1`]],
+      [two.personId, []],
+    ]);
+    const without = await list({ search: mark, withoutGuardian: true });
+    expect(without).toMatchObject({ total: 1, people: [{ personId: alone, children: [] }] });
+    expect((await list({ search: mark })).total).toBe(3);
+    const { people } = await parse(
+      SameNameSchema,
+      await post('same-name', { fullName: `${mark} p1` }),
+    );
+    expect(people).toMatchObject([{ children: [`${mark} c2`, `${mark} c1`] }]);
+  });
+
+  it('take at most four reads after the session, whatever the size', async () => {
     const recorder = recordingDatabase(sharedDb);
     const { app } = createFixture(TEST_ACCOUNTS, [], { appDb: recorder.db });
-    for (const name of ['students', 'parents'] as const) {
+    // The parents' list also reads the links and the children's names (T1.3b).
+    const parent = await fx.account({ roles: ['parent'] });
+    await linked(await student('Synthetic Child'), parent.personId);
+    for (const [name, count] of [
+      ['students', 2],
+      ['teachers', 2],
+      ['parents', 4],
+    ] as const) {
       recorder.reads.length = 0;
       await list({ list: name }, app);
       const reads = recorder.reads.filter((text) => !/FROM\s+sessions/.test(text));
-      expect(reads, name).toHaveLength(2);
+      expect(reads, name).toHaveLength(count);
     }
     expect(recorder.writes).toEqual([]);
   });
@@ -231,6 +272,8 @@ describe('the person page', () => {
       gender: 'female',
       version: 1,
       student: false,
+      guardians: [],
+      children: [],
       account: {
         loginCode: parent.loginCode,
         status: 'active',
@@ -240,6 +283,28 @@ describe('the person page', () => {
     });
     const child = await student('Synthetic Child');
     expect(await page(child)).toMatchObject({ student: true, account: null });
+  });
+
+  it('shows a student’s parents and a parent’s children, not a sibling’s other parent', async () => {
+    const [one, two] = [
+      await fx.account({ roles: ['parent'] }),
+      await fx.account({ roles: ['parent'] }),
+    ];
+    const [child, sibling] = [await student('Synthetic One'), await student('Synthetic Two')];
+    await linked(child, one.personId, 1);
+    await linked(sibling, one.personId, 2);
+    await linked(sibling, two.personId, 3);
+    expect(await page(child)).toMatchObject({
+      guardians: [{ personId: one.personId, fullName: one.fullName }],
+      children: [],
+    });
+    expect(await page(one.personId)).toMatchObject({
+      guardians: [],
+      children: [
+        { personId: child, fullName: 'Synthetic One' },
+        { personId: sibling, fullName: 'Synthetic Two' },
+      ],
+    });
   });
 
   it('shows a disabled account as disabled, and not as awaiting a first sign-in', async () => {

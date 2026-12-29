@@ -9,6 +9,7 @@ import type { RouteDeclaration } from '../platform/http/define-route.ts';
  * A request in a case. String values may use placeholders the runner fills in: `{self}` (the
  * caller's person ID), `{other}` (another person's ID), `{peer}` (another admin's ID), `{erased}`
  * (someone whose data was erased), `{missing}` (an ID nobody has), `{fresh}` (one for a new person),
+ * `{student}` (a student without an account), `{parent}` (someone with an active parent account),
  * `{role}` (the caller's role) and `{password}` (the seeded account's password). A foreign case's
  * `{other}`, `{peer}` or `{erased}` becomes `{missing}` in the path and the body alike.
  */

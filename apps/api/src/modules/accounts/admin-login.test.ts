@@ -23,6 +23,7 @@ import {
   tokenFrom,
 } from '../../testing/harness.ts';
 import { enrolledAdmin } from '../../testing/mfa-fixture.workerd.ts';
+import { createRoleUse } from '../enrollment/index.ts';
 import { createSecondFactorGate } from '../mfa/index.ts';
 import { DEFAULT_ROLE_ORDER } from './model.ts';
 
@@ -31,6 +32,7 @@ const fx = createFixture();
 /** A gate whose MFA state is moved on by a reset right after it was read: the login races it. */
 const racing = createFixture({
   maxHashesInFlight: 16,
+  roleUse: createRoleUse,
   secondFactor: (deps) => {
     const real = createSecondFactorGate(deps);
     return {

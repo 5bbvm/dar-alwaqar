@@ -30,6 +30,8 @@ export const PROBLEM_TITLES: { readonly [K in ProblemCode]: string } = {
   temporary_password_expired: 'Temporary password expired',
   already_exists: 'Already exists',
   last_role: 'The last role stays',
+  role_in_use: 'The role is still needed',
+  guardian_unavailable: 'Not an active parent account',
 };
 
 export interface ProblemIssue {

@@ -44,6 +44,10 @@
     {
       "name": "0011_students.sql",
       "sha256": "7bd8af576253a6e773455af369664e40aa02a32e594479145a4cf2af8f240c27"
+    },
+    {
+      "name": "0012_guardianships.sql",
+      "sha256": "101d0ef6d0733d59c557eb45e68bb700e93b8c2b0f72fc6904ecc0f0a6196cf9"
     }
   ]
 }

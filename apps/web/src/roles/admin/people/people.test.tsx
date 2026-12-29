@@ -20,10 +20,16 @@ import { peopleStrings } from './strings.ts';
 const ADMIN_ID = 'a'.repeat(32);
 const id = (n: number) => n.toString(16).padStart(32, '0');
 type Row = PeopleList['people'][number];
-const child = (n: number): Row => ({ personId: id(n), fullName: `طالب ${n}`, account: null });
+const child = (n: number): Row => ({
+  personId: id(n),
+  fullName: `طالب ${n}`,
+  children: [],
+  account: null,
+});
 const adult = (n: number, account: Partial<NonNullable<Row['account']>> = {}): Row => ({
   personId: id(n),
   fullName: `ولي أمر ${n}`,
+  children: [],
   account: { status: 'active', awaitingFirstSignIn: false, ...account },
 });
 const page = (people: Row[], rest: Partial<PeopleList> = {}): PeopleList => ({
@@ -291,6 +297,8 @@ describe('one person', () => {
     gender: 'female',
     version: 1,
     student: false,
+    guardians: [],
+    children: [],
     account: {
       loginCode: '48217360',
       status: 'disabled',

@@ -3,6 +3,9 @@
 // it back. Only that exact failure, on the named column, is a guard abort: every other database error
 // stays an error. `guard.test.ts` pins D1's message for each guard column in use.
 
+import type { Database } from './database.ts';
+import type { SqlStatement } from './sql.ts';
+
 /** A `table.column` name, as SQLite reports it. */
 export type QualifiedColumn = `${string}.${string}`;
 
@@ -29,3 +32,20 @@ export function isConstraintAbort(
 /** A guard abort: the NOT NULL failure of a guarded column. */
 export const isGuardAbort = (error: unknown, column: QualifiedColumn): boolean =>
   isConstraintAbort(error, 'NOT NULL', column);
+
+/**
+ * Runs a batch whose audit entry carries the guard (D-120): false when the guard no longer held, so its
+ * subject was NULL and nothing was written.
+ */
+export async function commitGuardedByAudit(
+  db: Pick<Database, 'commit'>,
+  statements: readonly SqlStatement[],
+): Promise<boolean> {
+  try {
+    await db.commit(statements);
+    return true;
+  } catch (error) {
+    if (isGuardAbort(error, 'audit_log.subject_id')) return false;
+    throw error;
+  }
+}

@@ -1,6 +1,6 @@
 // Persistence for `center_settings` (T1.1): at most one row, `id` 1.
 import type { Database } from '../../platform/db/database.ts';
-import { isGuardAbort } from '../../platform/db/guard.ts';
+import { commitGuardedByAudit } from '../../platform/db/guard.ts';
 import { type SqlStatement, sql } from '../../platform/db/sql.ts';
 import { type CenterSettings, CenterSettingsSchema, type SettingsUpdate } from './model.ts';
 
@@ -32,14 +32,7 @@ export function createSettingsRepository(db: Database) {
             updated_at = excluded.updated_at`,
 
     /** Runs the batch; false when its guard no longer held and nothing was written. */
-    async commit(statements: readonly SqlStatement[]): Promise<boolean> {
-      try {
-        await db.commit(statements);
-        return true;
-      } catch (error) {
-        if (isGuardAbort(error, 'audit_log.subject_id')) return false;
-        throw error;
-      }
-    },
+    commit: (statements: readonly SqlStatement[]): Promise<boolean> =>
+      commitGuardedByAudit(db, statements),
   };
 }

@@ -5,19 +5,26 @@ import { ROLES } from '@dar-alwaqar/shared';
 import type { z } from '@hono/zod-openapi';
 import { clearedSessionCookie, requirePrincipal, sessionCookie } from '../../platform/http/auth.ts';
 import { defineRoute } from '../../platform/http/define-route.ts';
+import { ownershipPolicy } from '../../platform/http/ownership.ts';
 import { clearedPendingCookie, pendingCookie } from '../../platform/http/pending.ts';
 import { AppError } from '../../platform/http/problem.ts';
 import type { ApiApp, ApiModule } from '../../platform/http/types.ts';
 import {
+  AccountParamsSchema,
+  AccountRoleParamsSchema,
+  AccountSlipSchema,
   AdminListSchema,
   BUSY_RETRY_AFTER_SECONDS,
   ChangePasswordRequestSchema,
+  CreateAccountRequestSchema,
   CurrentUserSchema,
   LoginRequestSchema,
   PendingLoginSchema,
+  PersonDetailsSchema,
   REAUTH_WINDOW_MS,
   ReauthRequestSchema,
   SwitchRoleRequestSchema,
+  UpdatePersonRequestSchema,
 } from './model.ts';
 import { listActiveAdmins } from './service/admins.ts';
 import {
@@ -26,6 +33,13 @@ import {
   createAccountsContext,
 } from './service/context.ts';
 import { login, reauthenticate } from './service/login.ts';
+import {
+  createAccount,
+  resetPassword,
+  setAccountRole,
+  setAccountStatus,
+  updatePerson,
+} from './service/manage.ts';
 import { changePassword } from './service/password.ts';
 import { currentUser, type IssuedSession, logout, switchRole } from './service/sessions.ts';
 
@@ -138,6 +152,91 @@ export const adminsRoute = defineRoute({
   },
 });
 
+// ---- Managing people and accounts (T1.3a) ----
+
+/** Anyone's account but an admin's: refused with the same 404 as nobody's, inside the service. */
+const memberAccess = {
+  roles: ['admin'],
+  ownership: ownershipPolicy('accounts.member'),
+  reauthWithinMs: REAUTH_WINDOW_MS,
+} as const;
+const slip = (description: string) =>
+  ({ description, content: { 'application/json': { schema: AccountSlipSchema } } }) as const;
+
+export const createAccountRoute = defineRoute({
+  method: 'post',
+  path: '/api/admin/accounts',
+  access: {
+    roles: ['admin'],
+    ownership: { none: 'creates a new person; an ID that was ever used is refused' },
+  },
+  summary: 'Create a teacher or a parent, with an account and a temporary password',
+  request: { body: body(CreateAccountRequestSchema) },
+  responses: { 201: slip('Created. The temporary password is shown once, for the printed slip.') },
+});
+
+export const resetPasswordRoute = defineRoute({
+  method: 'post',
+  path: '/api/admin/accounts/{personId}/reset-password',
+  access: memberAccess,
+  summary: "Replace an account's password with a temporary one and end its sessions",
+  request: { params: AccountParamsSchema },
+  responses: { 200: slip('Reset. The temporary password is shown once, for the printed slip.') },
+});
+
+export const disableAccountRoute = defineRoute({
+  method: 'post',
+  path: '/api/admin/accounts/{personId}/disable',
+  access: memberAccess,
+  summary: 'Disable an account and end its sessions',
+  request: { params: AccountParamsSchema },
+  responses: { 204: { description: 'Disabled, now or already' } },
+});
+
+export const enableAccountRoute = defineRoute({
+  method: 'post',
+  path: '/api/admin/accounts/{personId}/enable',
+  access: memberAccess,
+  summary: 'Enable a disabled account',
+  request: { params: AccountParamsSchema },
+  responses: { 204: { description: 'Enabled, now or already' } },
+});
+
+/** Any account: an admin may also teach or be a parent, and every admin is told. */
+const roleAccess = { ...memberAccess, ownership: ownershipPolicy('accounts.any') } as const;
+
+export const grantRoleRoute = defineRoute({
+  method: 'put',
+  path: '/api/admin/accounts/{personId}/roles/{role}',
+  access: roleAccess,
+  summary: 'Give an account the teacher or the parent role and end its sessions',
+  request: { params: AccountRoleParamsSchema },
+  responses: { 204: { description: 'Given, now or already' } },
+});
+
+export const revokeRoleRoute = defineRoute({
+  method: 'delete',
+  path: '/api/admin/accounts/{personId}/roles/{role}',
+  access: roleAccess,
+  summary: 'Take the teacher or the parent role from an account and end its sessions',
+  request: { params: AccountRoleParamsSchema },
+  responses: { 204: { description: 'Taken, now or already' } },
+});
+
+export const updatePersonRoute = defineRoute({
+  method: 'put',
+  path: '/api/admin/people/{personId}',
+  access: { roles: ['admin'], ownership: ownershipPolicy('people.active') },
+  summary: "Correct a person's name or gender, from the version last read",
+  request: { params: AccountParamsSchema, body: body(UpdatePersonRequestSchema) },
+  responses: {
+    200: {
+      description: 'The person as saved',
+      content: { 'application/json': { schema: PersonDetailsSchema } },
+    },
+  },
+});
+
 /** The client address Cloudflare sets; null when absent (local development only). */
 const clientIp = (c: RouteContext): string | null => c.req.header('cf-connecting-ip') ?? null;
 
@@ -234,6 +333,50 @@ export function registerAccountsRoutes(app: ApiApp, context: AccountsContext): v
   app.openapi(adminsRoute, async (c) => {
     c.header('Cache-Control', 'no-store');
     return c.json(await listActiveAdmins(context, requirePrincipal(c).personId), 200);
+  });
+
+  app.openapi(createAccountRoute, async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const request = c.req.valid('json');
+    return c.json(await createAccount(context, c.var.scope, requirePrincipal(c), request), 201);
+  });
+
+  app.openapi(resetPasswordRoute, async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const { personId } = c.req.valid('param');
+    return c.json(await resetPassword(context, c.var.scope, requirePrincipal(c), personId), 200);
+  });
+
+  app.openapi(disableAccountRoute, async (c) => {
+    const { personId } = c.req.valid('param');
+    await setAccountStatus(context, c.var.scope, requirePrincipal(c), personId, 'disabled');
+    return c.body(null, 204);
+  });
+
+  app.openapi(enableAccountRoute, async (c) => {
+    const { personId } = c.req.valid('param');
+    await setAccountStatus(context, c.var.scope, requirePrincipal(c), personId, 'active');
+    return c.body(null, 204);
+  });
+
+  app.openapi(grantRoleRoute, async (c) => {
+    await setAccountRole(context, c.var.scope, requirePrincipal(c), c.req.valid('param'), true);
+    return c.body(null, 204);
+  });
+
+  app.openapi(revokeRoleRoute, async (c) => {
+    await setAccountRole(context, c.var.scope, requirePrincipal(c), c.req.valid('param'), false);
+    return c.body(null, 204);
+  });
+
+  app.openapi(updatePersonRoute, async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const { personId } = c.req.valid('param');
+    const update = c.req.valid('json');
+    return c.json(
+      await updatePerson(context, c.var.scope, requirePrincipal(c), personId, update),
+      200,
+    );
   });
 }
 

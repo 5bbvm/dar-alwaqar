@@ -54,8 +54,15 @@ describe('the action registry', () => {
   it('registers only actions with an emitter, each about a person or, for the system, a component', () => {
     expect(Object.keys(AUDIT_ACTIONS).sort()).toEqual([
       'account.created',
+      'account.disabled',
+      'account.enabled',
       'account.failure_pattern',
       'account.password_changed',
+      'account.password_reset',
+      'account.role_granted',
+      'account.role_revoked',
+      'admin.renamed',
+      'admin.roles_changed',
       'backup.downloaded',
       'mfa.break_glass',
       'mfa.cleared_after_restore',
@@ -66,6 +73,7 @@ describe('the action registry', () => {
       'mfa.reset_by_peer',
       'person.anonymised',
       'person.deleted',
+      'person.updated',
       'service.alert',
       'service.errors',
       'session.role_switched',

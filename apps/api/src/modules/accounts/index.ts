@@ -8,7 +8,6 @@ export { activeAdminRemains, listActiveAdminIds } from './service/admin-remains.
 export { createAccountsCleanup } from './service/cleanup.ts';
 export type { AccountsOptions } from './service/context.ts';
 export { createAccountsErasure } from './service/erasure.ts';
-export { createRoleStatements } from './service/roles.ts';
 export type {
   BatchStatement,
   SecondFactor,

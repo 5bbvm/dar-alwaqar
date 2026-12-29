@@ -3,6 +3,7 @@
 import { ROLES, type Role } from '@dar-alwaqar/shared';
 import { z } from 'zod';
 import type { Database } from '../../platform/db/database.ts';
+import { commitGuardedByAudit } from '../../platform/db/guard.ts';
 import { type SqlStatement, sql } from '../../platform/db/sql.ts';
 import { HOUSEKEEPING_LIMIT, THROTTLE } from './model.ts';
 
@@ -78,6 +79,21 @@ export interface StoredAccount {
   readonly mustChangePassword: boolean;
   /** When the temporary password stops working; it counts only while the change is owed. */
   readonly temporaryPasswordExpiresAt: number | null;
+  readonly roles: readonly Role[];
+}
+
+export type AccountStatus = 'active' | 'disabled';
+
+const ManagedRowSchema = z.object({
+  loginCode: z.string(),
+  status: z.enum(['active', 'disabled']),
+  role: RoleSchema,
+});
+
+/** An account as an admin manages it, whatever its status. */
+export interface ManagedAccount {
+  readonly loginCode: string;
+  readonly status: AccountStatus;
   readonly roles: readonly Role[];
 }
 
@@ -205,6 +221,85 @@ export function createAccountsRepository(db: Database) {
       );
       return row === null ? null : row.loginCode;
     },
+
+    // ---- Managing accounts (T1.3a, D-120) ----
+
+    /** An account whatever its status, with every role it holds; null when there is none. */
+    async findManaged(personId: string): Promise<ManagedAccount | null> {
+      const rows = await db.all(
+        sql`SELECT a.login_code AS loginCode, a.status AS status, r.role AS role
+            FROM accounts a JOIN account_roles r ON r.person_id = a.person_id
+            WHERE a.person_id = ${personId}`,
+        ManagedRowSchema,
+      );
+      const first = rows[0];
+      if (first === undefined) return null;
+      return {
+        loginCode: first.loginCode,
+        status: first.status,
+        roles: rows.map((row) => row.role),
+      };
+    },
+
+    /** The person's ID while their account exists and `onlyIf` holds, else NULL: an audit guard. */
+    accountWhile: (personId: string, onlyIf: SqlStatement): SqlStatement =>
+      sql`(SELECT person_id FROM accounts WHERE person_id = ${personId} AND ${onlyIf})`,
+
+    /** `personId` while `onlyIf` holds and nobody has, or ever had, this login code; else NULL. */
+    newAccountWhile: (personId: string, loginCode: string, onlyIf: SqlStatement): SqlStatement =>
+      sql`(SELECT ${personId} WHERE ${onlyIf}
+            AND NOT EXISTS (SELECT 1 FROM accounts WHERE login_code = ${loginCode})
+            AND NOT EXISTS (SELECT 1 FROM retired_login_codes WHERE code = ${loginCode}))`,
+
+    holdsRole: (personId: string, role: Role): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM account_roles WHERE person_id = ${personId} AND role = ${role})`,
+
+    lacksRole: (personId: string, role: Role): SqlStatement =>
+      sql`NOT EXISTS (SELECT 1 FROM account_roles WHERE person_id = ${personId} AND role = ${role})`,
+
+    holdsSeveralRoles: (personId: string): SqlStatement =>
+      sql`(SELECT count(*) FROM account_roles WHERE person_id = ${personId}) > 1`,
+
+    hasStatus: (personId: string, status: AccountStatus): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM accounts WHERE person_id = ${personId} AND status = ${status})`,
+
+    /** Every one of these conditions. */
+    all: (conditions: readonly SqlStatement[]): SqlStatement =>
+      conditions.reduce((left, right) => sql`${left} AND ${right}`),
+
+    async holds(condition: SqlStatement): Promise<boolean> {
+      return (await db.first(sql`SELECT 1 AS present WHERE ${condition}`, Present)) !== null;
+    },
+
+    commitUnlessAborted: (statements: readonly SqlStatement[]): Promise<boolean> =>
+      commitGuardedByAudit(db, statements),
+
+    /**
+     * A new temporary password, in place of whatever the account had; every session ends. The delay after
+     * wrong passwords goes too, for it guarded the old one; the alert window stays (as D-096).
+     */
+    resetPassword: (
+      personId: string,
+      codeHmac: string,
+      passwordHash: string,
+      expiresAt: number,
+      now: number,
+    ): SqlStatement[] => [
+      sql`UPDATE accounts SET password_hash = ${passwordHash}, must_change_password = 1,
+                              temporary_password_expires_at = ${expiresAt}, version = version + 1,
+                              updated_at = ${now}
+          WHERE person_id = ${personId}`,
+      sql`DELETE FROM sessions WHERE person_id = ${personId}`,
+      sql`UPDATE login_throttle SET consecutive_failures = 0, delay_until = 0, updated_at = ${now}
+          WHERE code_hmac = ${codeHmac}`,
+    ],
+
+    /** Disables or enables the account; every session ends either way. */
+    setStatus: (personId: string, status: AccountStatus, now: number): SqlStatement[] => [
+      sql`UPDATE accounts SET status = ${status}, version = version + 1, updated_at = ${now}
+          WHERE person_id = ${personId}`,
+      sql`DELETE FROM sessions WHERE person_id = ${personId}`,
+    ],
 
     // ---- The login throttle (D-075) ----
 
@@ -426,32 +521,43 @@ export function createAccountsRepository(db: Database) {
     // sessions in the same batch (tokens are rotated on any privilege change, batch plan section 9).
     // `roles-guard.node.test.ts` fails on any other writer of `account_roles`.
 
-    /** Adds a role and ends every session of the account. No service calls it yet (ROADMAP). */
+    /** A new person's account. Nobody can have a session yet, so there is none to end. */
+    createAccount: (
+      account: {
+        readonly personId: string;
+        readonly loginCode: string;
+        readonly passwordHash: string;
+        readonly expiresAt: number;
+        readonly roles: readonly Role[];
+      },
+      now: number,
+    ): SqlStatement[] => [
+      sql`INSERT INTO accounts (person_id, login_code, password_hash, must_change_password, status,
+                                created_at, updated_at, temporary_password_expires_at)
+          VALUES (${account.personId}, ${account.loginCode}, ${account.passwordHash}, 1, 'active',
+                  ${now}, ${now}, ${account.expiresAt})`,
+      ...account.roles.map(
+        (role) =>
+          sql`INSERT INTO account_roles (person_id, role) VALUES (${account.personId}, ${role})`,
+      ),
+    ],
+
+    /** Adds a role and ends every session of the account. */
     grantRole: (personId: string, role: Role): SqlStatement[] => [
       sql`INSERT INTO account_roles (person_id, role) VALUES (${personId}, ${role})`,
       sql`DELETE FROM sessions WHERE person_id = ${personId}`,
     ],
 
     /**
-     * Removes a role and ends every session of the account. An account's last role is never removed:
-     * a role-less account is unknown to the resolver. The check is made here and again inside the
-     * statement, so a concurrent revoke cannot empty the account.
+     * Removes a role and ends every session of the account. An account's last role is never removed (a
+     * role-less account is unknown to the resolver): the batch's guard refuses it (`accountWhile`), and
+     * so does the statement itself.
      */
-    async revokeRole(personId: string, role: Role): Promise<SqlStatement[]> {
-      const held = await db.all(
-        sql`SELECT role FROM account_roles WHERE person_id = ${personId}`,
-        z.object({ role: RoleSchema }),
-      );
-      if (!held.some((row) => row.role === role)) {
-        throw new Error('The account does not hold that role.');
-      }
-      if (held.length < 2) throw new Error("An account's last role cannot be revoked.");
-      return [
-        sql`DELETE FROM account_roles WHERE person_id = ${personId} AND role = ${role}
-              AND (SELECT count(*) FROM account_roles WHERE person_id = ${personId}) > 1`,
-        sql`DELETE FROM sessions WHERE person_id = ${personId}`,
-      ];
-    },
+    revokeRole: (personId: string, role: Role): SqlStatement[] => [
+      sql`DELETE FROM account_roles WHERE person_id = ${personId} AND role = ${role}
+            AND (SELECT count(*) FROM account_roles WHERE person_id = ${personId}) > 1`,
+      sql`DELETE FROM sessions WHERE person_id = ${personId}`,
+    ],
 
     /**
      * Erasure (D-089): moves the login code to `retired_login_codes` (a code is never reused), then

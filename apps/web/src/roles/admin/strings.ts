@@ -9,10 +9,16 @@ export const adminStrings = {
   markAllSeen: 'تعليم الكل كمقروء',
   noticeAccount: (name: string) => `الحساب: ${name}`,
   noticeBy: (name: string) => `بواسطة: ${name}`,
+  roleChange: {
+    granted: (role: string) => `أُضيف دور: ${role}`,
+    revoked: (role: string) => `أُزيل دور: ${role}`,
+  },
   settingsFields: { contactPhone: 'هاتف المركز', groupLink: 'رابط المجموعة' },
   settingsChanged: (fields: string, name: string) => `تغيّر: ${fields} · من: ${name}`,
   noticeTitles: {
     'account.failure_pattern': 'محاولات دخول خاطئة متكررة',
+    'admin.renamed': 'تغيير اسم عضو إدارة',
+    'admin.roles_changed': 'تغيير أدوار عضو إدارة',
     'mfa.failure_pattern': 'محاولات تحقق خاطئة متكررة',
     'mfa.login_totp': 'دخول برمز تطبيق المصادقة',
     'mfa.enrolled': 'تفعيل التحقق بخطوتين',

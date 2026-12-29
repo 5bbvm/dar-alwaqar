@@ -1,5 +1,6 @@
-// The people module's public entry point (D-062). It has no routes yet.
+// The people module's public entry point (D-062). It has no routes.
 export type {
+  EditablePerson,
   ErasureMode,
   Gender,
   NewPerson,
@@ -8,8 +9,15 @@ export type {
   PersonSummary,
   Tombstone,
 } from './model.ts';
-export { ERASURE_MODES, GENDERS } from './model.ts';
-export { createPerson, getPersonNames, getPersonSummary } from './service/create.ts';
+export { ERASURE_MODES, FULL_NAME_MAX_LENGTH, GENDERS, NewPersonSchema } from './model.ts';
+export {
+  createPerson,
+  findEditablePerson,
+  getPersonNames,
+  getPersonSummary,
+  preparePerson,
+  preparePersonUpdate,
+} from './service/create.ts';
 export {
   createErasureService,
   type ErasureRefusal,

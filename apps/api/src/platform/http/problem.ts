@@ -28,6 +28,8 @@ export const PROBLEM_TITLES: { readonly [K in ProblemCode]: string } = {
   service_unavailable: 'Service unavailable',
   stale_version: 'Changed by someone else',
   temporary_password_expired: 'Temporary password expired',
+  already_exists: 'Already exists',
+  last_role: 'The last role stays',
 };
 
 export interface ProblemIssue {

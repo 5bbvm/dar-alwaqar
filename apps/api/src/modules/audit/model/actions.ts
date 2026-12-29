@@ -118,6 +118,34 @@ export const AUDIT_ACTIONS = {
       mustChangePassword: detail.bool(),
     }),
   },
+  /**
+   * Managing people and accounts (T1.3a). An admin's own name and roles have their own actions, which
+   * every admin is shown; after a restore both kinds are read (T2.0b), so the role is recorded.
+   */
+  'person.updated': {
+    notice: false,
+    subjectType: 'person',
+    details: details({ fields: detail.enumList(['fullName', 'gender']) }),
+  },
+  'account.password_reset': { notice: false, subjectType: 'person', details: details({}) },
+  'account.disabled': { notice: false, subjectType: 'person', details: details({}) },
+  'account.enabled': { notice: false, subjectType: 'person', details: details({}) },
+  'account.role_granted': {
+    notice: false,
+    subjectType: 'person',
+    details: details({ role: detail.enum(ROLES) }),
+  },
+  'account.role_revoked': {
+    notice: false,
+    subjectType: 'person',
+    details: details({ role: detail.enum(ROLES) }),
+  },
+  'admin.renamed': { notice: true, subjectType: 'person', details: details({}) },
+  'admin.roles_changed': {
+    notice: true,
+    subjectType: 'person',
+    details: details({ change: detail.enum(['granted', 'revoked']), role: detail.enum(ROLES) }),
+  },
   'account.password_changed': {
     notice: false,
     subjectType: 'person',

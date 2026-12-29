@@ -33,6 +33,54 @@ export const readPerson = (api: Requests, personId: string): Promise<ApiResult<P
     client.GET('/api/admin/people/{personId}', { ...init, params: { path: { personId } } }),
   );
 
+const at = (personId: string) => ({ params: { path: { personId } } });
+
+export const updatePerson = (
+  api: Requests,
+  personId: string,
+  body: Schemas['UpdatePersonRequest'],
+): Promise<ApiResult<Schemas['PersonDetails']>> =>
+  api.request<Schemas['PersonDetails']>((client, init) =>
+    client.PUT('/api/admin/people/{personId}', { ...init, ...at(personId), body }),
+  );
+
+export const resetPassword = (
+  api: Requests,
+  personId: string,
+): Promise<ApiResult<Schemas['AccountSlip']>> =>
+  api.request<Schemas['AccountSlip']>((client, init) =>
+    client.POST('/api/admin/accounts/{personId}/reset-password', { ...init, ...at(personId) }),
+  );
+
+export const setEnabled = (
+  api: Requests,
+  personId: string,
+  enabled: boolean,
+): Promise<ApiResult<null>> =>
+  api.request<null>((client, init) =>
+    enabled
+      ? client.POST('/api/admin/accounts/{personId}/enable', { ...init, ...at(personId) })
+      : client.POST('/api/admin/accounts/{personId}/disable', { ...init, ...at(personId) }),
+  );
+
+/** The roles an admin gives and takes; the others are not changed on this page. */
+export const MANAGED_ROLES = ['parent', 'teacher'] as const;
+export type ManagedRole = (typeof MANAGED_ROLES)[number];
+
+export const setRole = (
+  api: Requests,
+  personId: string,
+  role: ManagedRole,
+  grant: boolean,
+): Promise<ApiResult<null>> => {
+  const params = { path: { personId, role } };
+  return api.request<null>((client, init) =>
+    grant
+      ? client.PUT('/api/admin/accounts/{personId}/roles/{role}', { ...init, params })
+      : client.DELETE('/api/admin/accounts/{personId}/roles/{role}', { ...init, params }),
+  );
+};
+
 export const samePeople = (
   api: Requests,
   fullName: string,

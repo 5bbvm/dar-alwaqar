@@ -83,6 +83,8 @@ export default function AddFlow({
         slips={slips}
         person={person}
         onSaved={(kind: NewPersonKind) => {
+          // An answer that comes after the admin left this form changes nothing on the page they are on.
+          if (slips.get().person?.personId !== person.personId) return;
           if (kind === 'student') onStudentSaved();
           else onPerson(null);
         }}

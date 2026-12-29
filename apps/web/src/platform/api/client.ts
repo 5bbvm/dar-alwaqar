@@ -100,7 +100,7 @@ export type SendRequest<T> = (
 export interface Api {
   /**
    * One call of a role's own screens, which name its path in the role's folder, so no other role
-   * downloads it (D-124). `T` is the 2xx body, which must match the path's.
+   * downloads it (D-124). `T` is the 2xx body, which must match the path's; null for a 204.
    */
   readonly request: <T>(send: SendRequest<T>) => Promise<ApiResult<T>>;
   readonly login: (code: string, password: string) => Promise<ApiResult<LoginResult>>;
@@ -197,7 +197,12 @@ export function createApi(
     call(send, read, false);
 
   return {
-    request: <T>(send: SendRequest<T>) => call(() => send(client, init()), body<T>()),
+    // 204 has no body: such a path's T is null.
+    request: <T>(send: SendRequest<T>) =>
+      call(
+        () => send(client, init()),
+        (raw) => (raw.response.status === 204 ? null : raw.data) as T | undefined,
+      ),
     login: (code, password) =>
       call(
         () => client.POST('/api/auth/login', { ...init(), body: { code, password } }),

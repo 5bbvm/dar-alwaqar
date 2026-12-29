@@ -338,6 +338,26 @@ describe('the form', () => {
     },
   );
 
+  it.each(['parent', 'student'] as const)(
+    'leaves the admin where they went when a %s is saved after a long-press on Back',
+    async (kind) => {
+      const { network, arrive } = slow(/(accounts|students)$/);
+      const { history } = setup(network);
+      await openForm(kind);
+      type(NAME);
+      await click(button(peopleStrings.genders.male));
+      await click(
+        button(kind === 'student' ? peopleStrings.saveStudent : peopleStrings.createAccount),
+      );
+      await act(async () => history.push('/people'));
+      await openForm('teacher');
+      type('معلم 1');
+      await arrive();
+      expect(history.path()).toBe(ADD_PATH);
+      expect(nameField().value).toBe('معلم 1');
+    },
+  );
+
   it('says when the server refuses the name', async () => {
     setup((path, body) =>
       path === '/api/admin/accounts' ? problem(422, 'validation_failed') : willing(path, body),

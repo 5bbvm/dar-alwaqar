@@ -83,7 +83,12 @@ function AdminShell(props: RoleLayoutProps) {
               <LazyPage
                 title={strings.tabs.people}
                 load={loadPeople}
-                pageProps={{ api, slips, onChunkFailure }}
+                pageProps={{
+                  api,
+                  slips,
+                  onAdminRenamed: () => void reloadAdmins(),
+                  onChunkFailure,
+                }}
                 onChunkFailure={onChunkFailure}
               />
             ),

@@ -13,7 +13,7 @@ import { settle } from '../../../testing/settle.ts';
 import { ToastProvider } from '../../../ui/toast.tsx';
 import AdminLayout from '../layout.tsx';
 import { adminStrings } from '../strings.ts';
-import { SEARCH_DELAY_MS } from './list-page.tsx';
+import { SEARCH_DELAY_MS } from './paging.ts';
 import type { PeopleList, PersonPage } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
 
@@ -116,7 +116,13 @@ describe('the lists', () => {
     const { sent } = setup('/people', () => page([]));
     expect(await screen.findByText(peopleStrings.empty.students)).toBeTruthy();
     expect(sent.map(({ body }) => body)).toEqual([
-      { list: 'students', search: '', awaitingFirstSignIn: false, offset: 0 },
+      {
+        list: 'students',
+        search: '',
+        awaitingFirstSignIn: false,
+        withoutGuardian: false,
+        offset: 0,
+      },
     ]);
     expect(button(peopleStrings.kinds.students).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);

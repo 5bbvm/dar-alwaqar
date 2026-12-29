@@ -211,7 +211,13 @@ describe('the form', () => {
       path.endsWith('/same-name')
         ? Response.json({
             people: [
-              { personId: OTHER, fullName: body['fullName'], student: false, roles: ['parent'] },
+              {
+                personId: OTHER,
+                fullName: body['fullName'],
+                student: false,
+                children: [],
+                roles: ['parent'],
+              },
             ],
           })
         : willing(path, body),
@@ -267,7 +273,13 @@ describe('the form', () => {
       return path.endsWith('/same-name')
         ? Response.json({
             people: [
-              { personId: OTHER, fullName: body['fullName'], student: false, roles: ['parent'] },
+              {
+                personId: OTHER,
+                fullName: body['fullName'],
+                student: false,
+                children: [],
+                roles: ['parent'],
+              },
             ],
           })
         : nobody();
@@ -289,7 +301,9 @@ describe('the form', () => {
       }
       return path.endsWith('/same-name') && made !== ''
         ? Response.json({
-            people: [{ personId: made, fullName: NAME, student: false, roles: ['parent'] }],
+            people: [
+              { personId: made, fullName: NAME, student: false, children: [], roles: ['parent'] },
+            ],
           })
         : willing(path, body);
     });

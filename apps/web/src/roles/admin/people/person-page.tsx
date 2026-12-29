@@ -1,10 +1,12 @@
 // One person's page (screens 24 and 27): who they are, their login code and roles, and what an admin may
-// change. The children, the section and the notifications join it with their own tickets.
+// change, with a student's parents and a parent's children. The section and the notifications join it with
+// their own tickets.
 import { useEffect, useRef, useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
+import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { loadChunk } from '../../../platform/pwa/chunk.ts';
-import { useRouter } from '../../../platform/router/react.tsx';
+import { Link, useRouter } from '../../../platform/router/react.tsx';
 import { Button } from '../../../ui/button.tsx';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
@@ -16,15 +18,18 @@ import { ADD_PATH } from '../slip-guard.tsx';
 import type { SlipStore } from '../slips.ts';
 import { adminStrings } from '../strings.ts';
 import type { AccountAction, AccountEnd } from './account-sheets.tsx';
+import type { GuardianAction } from './guardian-sheets.tsx';
 import { AccountPill, Chip, CodeDigits, LoadFailure } from './parts.tsx';
 import {
   MANAGED_ROLES,
   type ManagedRole,
   type PersonPage as Person,
+  type Relative,
   readPerson,
 } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
 
+const loadGuardians = () => loadChunk(() => import('./guardian-sheets.tsx'));
 const loadSheets = () => loadChunk(() => import('./account-sheets.tsx'));
 /**
  * A new password is shown once, by the adding screens: they are here before it is asked for, so a failed
@@ -53,7 +58,8 @@ export function PersonPage({
   const toast = useToast();
   const { state, reload } = useRead<Person>(`person:${personId}`, () => readPerson(api, personId));
   const [action, setAction] = useState<AccountAction | null>(null);
-  const [onlyRole, setOnlyRole] = useState(false);
+  const [guardianAction, setGuardianAction] = useState<GuardianAction | null>(null);
+  const [keptRole, setKeptRole] = useState<string | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const data = state.status === 'ready' ? state.data : null;
   // A change can take away the button that asked for it: the focus goes to the name then, not nowhere.
@@ -74,7 +80,7 @@ export function PersonPage({
     );
   }
   const person = state.data;
-  const { fullName, student, account } = person;
+  const { fullName, student, guardians, children, account } = person;
   const held = account?.roles ?? [];
   const admin = held.includes('admin');
   const disabled = account?.status === 'disabled';
@@ -85,16 +91,18 @@ export function PersonPage({
   ];
 
   const open = (next: AccountAction) => (): void => {
-    setOnlyRole(false);
+    setKeptRole(null);
     setAction(next);
   };
   const changeRole = (role: ManagedRole) => (): void => {
     if (!held.includes(role)) open({ kind: 'grant', role })();
-    else if (held.length > 1) open({ kind: 'revoke', role })();
-    else setOnlyRole(true);
+    else if (held.length < 2) setKeptRole(peopleStrings.lastRole);
+    else if (role === 'parent' && children.length > 0) setKeptRole(peopleStrings.linkedRole);
+    else open({ kind: 'revoke', role })();
   };
   const end = (how: AccountEnd): void => {
     setAction(null);
+    setGuardianAction(null);
     // Also when the admin went back meanwhile: the slip is shown wherever they are.
     if (how === 'slip') history.push(ADD_PATH);
     if (how === 'slip' || how === 'closed') return;
@@ -152,8 +160,55 @@ export function PersonPage({
                 </li>
               ))}
         </ul>
-        {onlyRole ? <InlineAlert tone="error">{peopleStrings.lastRole}</InlineAlert> : null}
+        {keptRole === null ? null : <InlineAlert tone="error">{keptRole}</InlineAlert>}
       </section>
+      {student ? (
+        <section aria-labelledby="person-guardians" className="flex flex-col gap-2">
+          <h2 id="person-guardians" className="text-lg font-semibold">
+            {peopleStrings.guardians}
+          </h2>
+          {guardians.length === 0 ? null : (
+            <ul className="flex flex-col gap-2">
+              {guardians.map((parent) => (
+                <li
+                  key={parent.personId}
+                  className="flex items-center justify-between gap-2 rounded-card border border-line bg-surface-raised px-3 py-1"
+                >
+                  <PersonLink person={parent} />
+                  <Button
+                    variant="quiet"
+                    className="shrink-0"
+                    aria-label={peopleStrings.unlinkNamed(isolate(parent.fullName))}
+                    onClick={() => setGuardianAction({ unlink: parent })}
+                  >
+                    {peopleStrings.unlink}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button block variant="secondary" onClick={() => setGuardianAction({ unlink: null })}>
+            {peopleStrings.linkParent}
+          </Button>
+        </section>
+      ) : null}
+      {children.length === 0 ? null : (
+        <section aria-labelledby="person-children" className="flex flex-col gap-2">
+          <h2 id="person-children" className="text-lg font-semibold">
+            {peopleStrings.children}
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {children.map((child) => (
+              <li
+                key={child.personId}
+                className="rounded-card border border-line bg-surface-raised px-3 py-1"
+              >
+                <PersonLink person={child} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {account === null || admin ? null : (
         <section aria-labelledby="person-account" className="flex flex-col gap-2">
           <h2 id="person-account" className="text-lg font-semibold">
@@ -175,6 +230,17 @@ export function PersonPage({
           )}
         </section>
       )}
+      {guardianAction === null ? null : (
+        <LazySheet
+          load={loadGuardians}
+          sheetProps={{ api, student: person, action: guardianAction, onEnd: end }}
+          onChunkFailure={onChunkFailure}
+          onFailed={() => {
+            setGuardianAction(null);
+            toast(strings.errorScreen.title);
+          }}
+        />
+      )}
       {action === null ? null : (
         <LazySheet
           load={action.kind === 'reset' ? loadWithSlips : loadSheets}
@@ -187,6 +253,17 @@ export function PersonPage({
         />
       )}
     </div>
+  );
+}
+
+function PersonLink({ person }: { readonly person: Relative }) {
+  return (
+    <Link
+      to={`/people/${person.personId}`}
+      className="flex min-h-11 min-w-0 flex-1 items-center font-semibold"
+    >
+      <bdi className="min-w-0 wrap-anywhere">{person.fullName}</bdi>
+    </Link>
   );
 }
 

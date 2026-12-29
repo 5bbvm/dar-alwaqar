@@ -18,6 +18,13 @@ import { peopleStrings } from './strings.ts';
 
 const PERSON_PATH = /^\/people\/([0-9a-f]{32})$/;
 
+const ALL_STUDENTS: ListView = {
+  kind: 'students',
+  search: '',
+  awaiting: false,
+  withoutGuardian: false,
+};
+
 const loadAdd = () => loadChunk(() => import('./add.tsx'));
 const loadKinds = () => loadAdd().then((module) => ({ default: module.KindSheet }));
 
@@ -36,7 +43,7 @@ export default function PeoplePages({
   const history = useRouter();
   const toast = useToast();
   const state = useSyncExternalStore(slips.subscribe, slips.get);
-  const [view, setView] = useState<ListView>({ kind: 'students', search: '', awaiting: false });
+  const [view, setView] = useState<ListView>(ALL_STUDENTS);
   const [choosing, setChoosing] = useState(false);
   const { person } = state;
   const personId = PERSON_PATH.exec(path)?.[1];
@@ -75,7 +82,7 @@ export default function PeoplePages({
               toast(peopleStrings.studentSaved);
               slips.choose(null);
               if (unprinted(slips.get()) > 0) return;
-              setView({ kind: 'students', search: '', awaiting: false });
+              setView(ALL_STUDENTS);
               history.replace(PEOPLE_PATH);
             },
           }}

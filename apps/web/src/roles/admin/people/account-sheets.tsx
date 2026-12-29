@@ -1,7 +1,7 @@
 // What an admin changes about one person (T1.3a, screens 27, 38, 39 and 46): the name, the roles, a new
 // password, and whether the account may sign in. Each asks first, with what it does, and asks for the
 // admin's own password when the server wants it. Loaded when the first of them opens.
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api, ApiResult } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
@@ -42,7 +42,7 @@ export interface AccountSheetProps {
 }
 
 /** An isolate cuts the joined «لـ» from a name, so a name in Arabic letters goes without one. */
-const joined = (name: string): string =>
+export const joined = (name: string): string =>
   /^\p{Script=Arabic}[\p{Script=Arabic}\p{M}\p{Nd}\p{Zs}]*$/u.test(name)
     ? name
     : `ـ${isolate(name)}`;
@@ -61,7 +61,12 @@ export default function AccountSheet(props: AccountSheetProps) {
           title={peopleStrings.resetTitle(joined(person.fullName))}
           body={peopleStrings.resetBody}
           submit={peopleStrings.resetConfirm}
-          action={() => slips.receive(() => resetPassword(api, personId))}
+          action={() =>
+            slips.receive(
+              () => resetPassword(api, personId),
+              person.account?.roles.includes('parent') === true,
+            )
+          }
           hold={slips.hold}
           done="slip"
           onEnd={onEnd}
@@ -138,6 +143,8 @@ function useChange<T>(
     onEnd: () => onEnd('outdated'),
     refused: (code) => {
       if (code === 'last_role') return peopleStrings.lastRole;
+      if (code === 'role_in_use') return peopleStrings.linkedRole;
+      if (code === 'guardian_unavailable') return peopleStrings.parentUnavailable;
       if (code === 'validation_failed') return peopleStrings.nameInvalid;
       if (code !== 'stale_version') return undefined;
       releaseFocus();
@@ -149,10 +156,11 @@ function useChange<T>(
   return { flow, stale, cancel };
 }
 
-function ConfirmSheet<T>({
+export function ConfirmSheet<T>({
   api,
   title,
   body,
+  children,
   submit,
   variant = 'primary',
   cancelLabel = strings.shell.cancel,
@@ -164,6 +172,8 @@ function ConfirmSheet<T>({
   readonly api: Pick<Api, 'reauth'>;
   readonly title: string;
   readonly body?: string;
+  /** Shown under the text, and still there while the password is typed. */
+  readonly children?: ReactNode;
   readonly submit: string;
   readonly variant?: ButtonVariant;
   readonly cancelLabel?: string;
@@ -176,6 +186,7 @@ function ConfirmSheet<T>({
   return (
     <Sheet title={title} onClose={cancel} busy={flow.busy}>
       {body === undefined ? null : <p>{body}</p>}
+      {children}
       {flow.step === 'reauth' ? (
         <PasswordStep
           flow={flow}

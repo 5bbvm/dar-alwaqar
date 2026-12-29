@@ -9,6 +9,7 @@ import { strings } from '../../../platform/i18n/strings.ts';
 import { useRouter } from '../../../platform/router/react.tsx';
 import { Button } from '../../../ui/button.tsx';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
+import { Sheet } from '../../../ui/sheet.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import { MessageAlert } from '../notices.tsx';
 import { PageTitle } from '../page-title.tsx';
@@ -16,7 +17,8 @@ import { failureMessage } from '../queries.tsx';
 import type { SlipStore } from '../slips.ts';
 import { adminStrings } from '../strings.ts';
 import { checkName } from './full-name.ts';
-import { Chip } from './parts.tsx';
+import { ParentPicker } from './parent-picker.tsx';
+import { Chip, ParentName } from './parts.tsx';
 import {
   createAccount,
   createStudent,
@@ -29,17 +31,24 @@ import { peopleStrings } from './strings.ts';
 
 const GENDERS = ['male', 'female'] as const;
 
-/** «ولي أمر», or «طالب» for a child; both, or several roles, when the person has them. */
-function describe({ fullName, student, roles }: SamePerson): string {
+/** As many as the server takes at once. */
+const MAX_GUARDIANS = 4;
+
+/** «ولي أمر», or «طالب» for a child; both, or several roles, when the person has them; and the children. */
+function describe({ fullName, student, children, roles }: SamePerson): string {
   const child = student && !roles.includes('student') ? (['student'] as const) : [];
-  const about = [...child, ...roles].map((role) => adminStrings.roleNames[role]).join('، ');
+  const names = children.map(isolate).join('، ');
+  const about = [
+    ...[...child, ...roles].map((role) => adminStrings.roleNames[role]),
+    ...(names === '' ? [] : [peopleStrings.childrenNamed(names)]),
+  ].join('، ');
   return peopleStrings.sameName(isolate(fullName), about);
 }
 
 export function AddForm({
   api,
   slips,
-  person: { kind, personId },
+  person: { kind, personId, guardians: known },
   onSaved,
 }: {
   readonly api: Pick<Api, 'request'>;
@@ -55,6 +64,11 @@ export function AddForm({
   const [nameError, setNameError] = useState<string | undefined>();
   const [gender, setGender] = useState<(typeof GENDERS)[number] | null>(null);
   const [genderMissing, setGenderMissing] = useState(false);
+  const [guardians, setGuardians] = useState(known);
+  const [picking, setPicking] = useState(false);
+  /** The question that names the child and every parent before they are linked (screen 44). */
+  const [confirming, setConfirming] = useState(false);
+  const guardiansRef = useRef<HTMLElement>(null);
   const [same, setSame] = useState<readonly SamePerson[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<ShellMessage | null>(null);
@@ -71,15 +85,23 @@ export function AddForm({
     (askedRef.current ?? saveRef.current?.querySelector('button'))?.focus();
   }, [same, exists]);
 
+  // With the last parent allowed, the button that opened the choice is gone, and the focus with it.
+  const full = guardians.length === MAX_GUARDIANS;
+  useEffect(() => {
+    if (full && !picking) guardiansRef.current?.querySelector('h2')?.focus();
+  }, [full, picking]);
+
   const refuse = (failure: ApiFailure): void => {
     if (failure.kind === 'problem' && failure.code === 'already_exists') setExists(true);
-    else if (failure.kind === 'problem' && failure.code === 'validation_failed') {
+    else if (failure.kind === 'problem' && failure.code === 'guardian_unavailable') {
+      setMessage({ text: peopleStrings.parentsUnavailable });
+    } else if (failure.kind === 'problem' && failure.code === 'validation_failed') {
       setNameError(peopleStrings.nameInvalid);
       nameRef.current?.focus();
     } else setMessage(failureMessage(failure));
   };
 
-  const save = async (anotherPerson: boolean): Promise<void> => {
+  const save = async (anotherPerson: boolean, confirmed = false): Promise<void> => {
     const { fullName, problem } = checkName(name);
     setNameError(problem);
     setGenderMissing(gender === null);
@@ -90,9 +112,12 @@ export function AddForm({
     setBusy(true);
     try {
       // Held from the first question on, so nobody is created after the admin left.
-      const saved = await slips.hold(() => send({ personId, fullName, gender }, anotherPerson));
+      const saved = await slips.hold(() =>
+        send({ personId, fullName, gender }, anotherPerson, confirmed),
+      );
       if (saved) onSaved(kind);
     } finally {
+      if (confirmed) setConfirming(false);
       setBusy(false);
     }
   };
@@ -101,6 +126,7 @@ export function AddForm({
   const send = async (
     body: { personId: string; fullName: string; gender: (typeof GENDERS)[number] },
     anotherPerson: boolean,
+    confirmed: boolean,
   ): Promise<boolean> => {
     if (!anotherPerson) {
       const found = await samePeople(api, body.fullName);
@@ -115,11 +141,17 @@ export function AddForm({
         return false;
       }
     }
+    if (guardians.length > 0 && !confirmed) {
+      setConfirming(true);
+      return false;
+    }
+    const guardianIds = guardians.map((parent) => parent.personId);
     const result =
       kind === 'student'
-        ? await createStudent(api, body)
-        : await slips.receive(() =>
-            withSilentRetry(() => createAccount(api, { ...body, roles: [kind] }), sleep),
+        ? await createStudent(api, { ...body, guardianIds })
+        : await slips.receive(
+            () => withSilentRetry(() => createAccount(api, { ...body, roles: [kind] }), sleep),
+            kind === 'parent',
           );
     if (!result.ok) refuse(result.failure);
     return result.ok;
@@ -177,6 +209,50 @@ export function AddForm({
             </p>
           ) : null}
         </fieldset>
+        {kind !== 'student' ? null : (
+          <section
+            ref={guardiansRef}
+            aria-labelledby={`${genderId}-parents`}
+            className="flex flex-col gap-2"
+          >
+            <h2
+              id={`${genderId}-parents`}
+              tabIndex={-1}
+              className="text-lg font-semibold outline-none"
+            >
+              {peopleStrings.guardian}
+            </h2>
+            {guardians.length === 0 ? null : (
+              <ul className="flex flex-col gap-2">
+                {guardians.map((parent) => (
+                  <li
+                    key={parent.personId}
+                    className="flex items-center justify-between gap-2 rounded-card border border-line bg-surface-raised px-3 py-1"
+                  >
+                    <ParentName parent={parent} />
+                    <Button
+                      variant="quiet"
+                      className="shrink-0"
+                      disabled={busy}
+                      aria-label={peopleStrings.removeNamed(isolate(parent.fullName))}
+                      onClick={() => {
+                        guardiansRef.current?.querySelector('h2')?.focus();
+                        setGuardians(guardians.filter((one) => one !== parent));
+                      }}
+                    >
+                      {peopleStrings.remove}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {full ? null : (
+              <Button block variant="secondary" disabled={busy} onClick={() => setPicking(true)}>
+                {guardians.length === 0 ? peopleStrings.linkParent : peopleStrings.anotherParent}
+              </Button>
+            )}
+          </section>
+        )}
         {same.length === 0 ? null : (
           <div
             ref={askedRef}
@@ -207,7 +283,11 @@ export function AddForm({
             className="flex flex-col items-start gap-2 outline-none"
           >
             <InlineAlert tone="error">
-              {kind === 'student' ? peopleStrings.studentExists : peopleStrings.accountExists}
+              {kind !== 'student'
+                ? peopleStrings.accountExists
+                : guardians.length === 0
+                  ? peopleStrings.studentExists
+                  : peopleStrings.studentExistsParents}
             </InlineAlert>
             <Button variant="secondary" onClick={open(personId)}>
               {peopleStrings.openFile}
@@ -226,6 +306,53 @@ export function AddForm({
           </div>
         )}
       </form>
+      {picking ? (
+        <ParentPicker
+          api={api}
+          title={guardians.length === 0 ? peopleStrings.linkParent : peopleStrings.anotherParent}
+          taken={guardians.map((parent) => parent.personId)}
+          onChoose={(parent) => {
+            setGuardians([...guardians, parent]);
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+        />
+      ) : null}
+      {confirming ? (
+        <Sheet
+          title={peopleStrings.saveTitle(isolate(checkName(name).fullName))}
+          onClose={() => setConfirming(false)}
+          busy={busy}
+        >
+          <p>
+            {peopleStrings.saveBody(
+              guardians.map((parent) => isolate(parent.fullName)).join(peopleStrings.and),
+              isolate(checkName(name).fullName),
+            )}
+          </p>
+          {/* Without children on any of them, this would only repeat the names above. */}
+          {guardians.every(({ children }) => children.length === 0) ? null : (
+            <ul className="flex flex-col gap-2">
+              {guardians.map((parent) => (
+                <li key={parent.personId}>
+                  <ParentName parent={parent} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button
+            block
+            busy={busy}
+            busyLabel={adminStrings.save}
+            onClick={() => void save(true, true)}
+          >
+            {adminStrings.save}
+          </Button>
+          <Button block variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>
+            {adminStrings.back}
+          </Button>
+        </Sheet>
+      ) : null}
     </>
   );
 }

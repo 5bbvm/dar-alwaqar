@@ -31,6 +31,9 @@ export const PROBLEM_TITLES: { readonly [K in ProblemCode]: string } = {
   already_exists: 'Already exists',
   last_role: 'The last role stays',
   role_in_use: 'The role is still needed',
+  name_taken: 'Name taken',
+  schedule_overlap: 'Schedule overlaps',
+  teacher_unavailable: 'Teacher unavailable',
   guardian_unavailable: 'Not an active parent account',
 };
 

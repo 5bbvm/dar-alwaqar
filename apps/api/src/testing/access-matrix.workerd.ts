@@ -14,7 +14,7 @@
 //
 // The runner fails the table if it omits any of that, or names a route nobody declared. Denied and
 // foreign requests that are not GETs must not write (the sliding-expiry touch aside, D-080).
-import { ROLES, type Role } from '@dar-alwaqar/shared';
+import { addDays, centerDate, ROLES, type Role } from '@dar-alwaqar/shared';
 import { describe, expect, it } from 'vitest';
 import { randomId } from '../platform/crypto/tokens.ts';
 import { sql } from '../platform/db/sql.ts';
@@ -97,6 +97,11 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
             VALUES (${student}, 'Synthetic Student', 'male', 'active', 1, 1)`,
         sql`INSERT INTO students (person_id, created_at) VALUES (${student}, 1)`,
       ]);
+      const section = randomId();
+      await fixture.db.run(
+        sql`INSERT INTO sections (id, name, gender, status, version, created_at, updated_at)
+            VALUES (${section}, ${`Synthetic ${section}`}, 'male', 'active', 1, 1, 1)`,
+      );
       const vars = {
         self: who?.personId ?? randomId(),
         other: other.personId,
@@ -104,6 +109,9 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
         erased,
         student,
         parent: (await fixture.account({ roles: ['parent'] })).personId,
+        teacher: (await fixture.account({ roles: ['teacher'] })).personId,
+        section,
+        tomorrow: addDays(centerDate(Date.now()), 1),
         fresh: randomId(),
         missing: randomId(),
         role: who?.role ?? 'student',

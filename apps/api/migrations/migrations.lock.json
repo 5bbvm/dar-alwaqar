@@ -48,6 +48,10 @@
     {
       "name": "0012_guardianships.sql",
       "sha256": "101d0ef6d0733d59c557eb45e68bb700e93b8c2b0f72fc6904ecc0f0a6196cf9"
+    },
+    {
+      "name": "0013_sections.sql",
+      "sha256": "2bdae2aaff9e4de4c2be7034e83ee4ba9ed12abc62e6c157523c89ab7b711910"
     }
   ]
 }

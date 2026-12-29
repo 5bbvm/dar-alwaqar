@@ -8,6 +8,7 @@ import type { AppDeps, RequestScope } from '../../../platform/http/types.ts';
 import { activeWithRole, liveAdmin, type RoleUse } from '../../accounts/index.ts';
 import { auditEntry } from '../../audit/index.ts';
 import { activeStudent } from '../../people/index.ts';
+import { teachesNothing } from '../../sections/index.ts';
 import { type BatchStatement, createEnrollmentRepository, type Link } from '../repository.ts';
 
 export type { Link };
@@ -95,11 +96,17 @@ export const guardianLinks = (
   return ids === null ? repo.allLinks() : repo.linksOf(ids);
 };
 
-/** The accounts module's question: the parent role stays while the person is linked to a child. */
+/**
+ * The accounts module's question: the parent role stays while the person is linked to a child, and the
+ * teacher role while they teach a section.
+ */
 export const createRoleUse: RoleUse = (deps) => {
   const repo = createEnrollmentRepository(deps.db);
   return {
-    unused: (personId, role) => (role === 'parent' ? repo.hasNoChild(personId) : repo.always()),
+    unused: (personId, role) => {
+      if (role === 'parent') return repo.hasNoChild(personId);
+      return role === 'teacher' ? teachesNothing(deps, personId) : repo.always();
+    },
   };
 };
 

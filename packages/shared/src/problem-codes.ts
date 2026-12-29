@@ -33,6 +33,10 @@ export const PROBLEM_CODES = [
   // Parents (T1.3b): a role that is still needed, and someone who cannot be linked (any more).
   'role_in_use',
   'guardian_unavailable',
+  // Sections (T1.2): a name in use, meetings of one section at one time, and someone who cannot teach.
+  'name_taken',
+  'schedule_overlap',
+  'teacher_unavailable',
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];

@@ -139,6 +139,60 @@ export const BACKUP_TABLES: readonly TableSpec[] = [
         : sql`SELECT student_id, guardian_id, created_at FROM guardianships WHERE (student_id, guardian_id) > (${v(after, 0)}, ${v(after, 1)}) ORDER BY student_id, guardian_id LIMIT ${limit}`,
   },
   {
+    name: 'sections',
+    since: '0013_sections.sql',
+    columns: [
+      'id',
+      'name',
+      'gender',
+      'group_link',
+      'status',
+      'version',
+      'created_at',
+      'updated_at',
+      'archived_at',
+    ],
+    key: [0],
+    insert: (r) =>
+      sql`INSERT INTO sections (id, name, gender, group_link, status, version, created_at, updated_at, archived_at) SELECT ${v(r, 0)}, ${v(r, 1)}, ${v(r, 2)}, ${v(r, 3)}, ${v(r, 4)}, ${v(r, 5)}, ${v(r, 6)}, ${v(r, 7)}, ${v(r, 8)} WHERE NOT EXISTS (SELECT 1 FROM sections WHERE id = ${v(r, 0)})`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT id, name, gender, group_link, status, version, created_at, updated_at, archived_at FROM sections ORDER BY id LIMIT ${limit}`
+        : sql`SELECT id, name, gender, group_link, status, version, created_at, updated_at, archived_at FROM sections WHERE id > ${v(after, 0)} ORDER BY id LIMIT ${limit}`,
+  },
+  {
+    name: 'section_schedule',
+    since: '0013_sections.sql',
+    columns: [
+      'id',
+      'section_id',
+      'weekday',
+      'starts_minute',
+      'ends_minute',
+      'valid_from',
+      'valid_to',
+    ],
+    key: [0],
+    insert: (r) =>
+      sql`INSERT INTO section_schedule (id, section_id, weekday, starts_minute, ends_minute, valid_from, valid_to) SELECT ${v(r, 0)}, ${v(r, 1)}, ${v(r, 2)}, ${v(r, 3)}, ${v(r, 4)}, ${v(r, 5)}, ${v(r, 6)} WHERE NOT EXISTS (SELECT 1 FROM section_schedule WHERE id = ${v(r, 0)})`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT id, section_id, weekday, starts_minute, ends_minute, valid_from, valid_to FROM section_schedule ORDER BY id LIMIT ${limit}`
+        : sql`SELECT id, section_id, weekday, starts_minute, ends_minute, valid_from, valid_to FROM section_schedule WHERE id > ${v(after, 0)} ORDER BY id LIMIT ${limit}`,
+  },
+  {
+    name: 'section_teachers',
+    since: '0013_sections.sql',
+    columns: ['section_id', 'teacher_id', 'created_at'],
+    key: [0, 1],
+    insert: (r) =>
+      sql`INSERT INTO section_teachers (section_id, teacher_id, created_at) SELECT ${v(r, 0)}, ${v(r, 1)}, ${v(r, 2)} WHERE NOT EXISTS (SELECT 1 FROM section_teachers WHERE section_id = ${v(r, 0)} AND teacher_id = ${v(r, 1)})`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT section_id, teacher_id, created_at FROM section_teachers ORDER BY section_id, teacher_id LIMIT ${limit}`
+        : sql`SELECT section_id, teacher_id, created_at FROM section_teachers WHERE (section_id, teacher_id) > (${v(after, 0)}, ${v(after, 1)}) ORDER BY section_id, teacher_id LIMIT ${limit}`,
+  },
+  {
     name: 'account_roles',
     columns: ['person_id', 'role'],
     key: [0, 1],

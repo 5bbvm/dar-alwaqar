@@ -7,6 +7,13 @@ export const LISTS = ['students', 'parents', 'teachers', 'admins'] as const;
 /** The furthest a list is paged: far beyond the centre's size, and it keeps the number safe. */
 const MAX_OFFSET = 10_000;
 
+/** A weekly meeting, in minutes from midnight; the sections' own shape (a model imports no other module). */
+const SlotSchema = z.object({
+  weekday: z.number().int(),
+  startsMinute: z.number().int(),
+  endsMinute: z.number().int(),
+});
+
 /**
  * The text travels in the body, never in the address: a child's name must not reach a log of
  * addresses.
@@ -67,6 +74,43 @@ export const SameNameSchema = z
 export type SameName = z.infer<typeof SameNameSchema>;
 
 export const PersonParamsSchema = z.object({ personId: z.string().regex(/^[0-9a-f]{32}$/) });
+
+export const SectionParamsSchema = z.object({ sectionId: z.string().regex(/^[0-9a-f]{32}$/) });
+
+const TimetableSchema = z.object({
+  /** The weekly meetings in force today; of an archived section, its last ones. Weekday 0 is Sunday. */
+  current: z.array(SlotSchema),
+  /** What replaces them from a later day on. */
+  upcoming: z.object({ from: z.string(), slots: z.array(SlotSchema) }).nullable(),
+  /** The first day an edit may start, `YYYY-MM-DD` at the center. */
+  earliestStart: z.string(),
+});
+const sectionFields = {
+  sectionId: z.string(),
+  name: z.string(),
+  gender: z.enum(['male', 'female']),
+  status: z.enum(['active', 'archived']),
+  timetable: TimetableSchema,
+};
+
+export const SectionListSchema = z
+  .object({
+    /** Every section, archived ones too, by name. */
+    sections: z.array(z.object({ ...sectionFields, teachers: z.number().int() })),
+  })
+  .openapi('SectionList');
+export type SectionList = z.infer<typeof SectionListSchema>;
+
+export const SectionPageSchema = z
+  .object({
+    ...sectionFields,
+    groupLink: z.string().nullable(),
+    /** The version a change is made from (D-120). */
+    version: z.number().int(),
+    teachers: z.array(z.object({ personId: z.string(), fullName: z.string() })),
+  })
+  .openapi('SectionPage');
+export type SectionPage = z.infer<typeof SectionPageSchema>;
 
 const RelativeSchema = z.object({ personId: z.string(), fullName: z.string() });
 

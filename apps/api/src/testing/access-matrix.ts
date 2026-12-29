@@ -10,7 +10,8 @@ import type { RouteDeclaration } from '../platform/http/define-route.ts';
  * caller's person ID), `{other}` (another person's ID), `{peer}` (another admin's ID), `{erased}`
  * (someone whose data was erased), `{missing}` (an ID nobody has), `{fresh}` (one for a new person),
  * `{student}` (a student without an account), `{parent}` (someone with an active parent account),
- * `{role}` (the caller's role) and `{password}` (the seeded account's password). A foreign case's
+ * `{teacher}` (someone with an active teacher account), `{section}` (a new section, at version 1),
+ * `{tomorrow}` (tomorrow at the center), `{role}` (the caller's role) and `{password}` (the seeded account's password). A foreign case's
  * `{other}`, `{peer}` or `{erased}` becomes `{missing}` in the path and the body alike.
  */
 export interface CaseRequest {

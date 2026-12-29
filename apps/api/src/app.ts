@@ -28,6 +28,7 @@ import {
 } from './modules/mfa/index.ts';
 import { createAlertJob, observabilityModule } from './modules/observability/index.ts';
 import { createErasureService, createStudentsErasure } from './modules/people/index.ts';
+import { createSectionTeachersErasure, sectionsModule } from './modules/sections/index.ts';
 import { settingsModule } from './modules/settings/index.ts';
 import type { AppConfig } from './platform/config/schema.ts';
 import type { ErasureParticipant } from './platform/erasure/participant.ts';
@@ -68,6 +69,8 @@ export const MODULES: readonly ApiModule[] = [
   observabilityModule,
   // The center's phone and group link (T1.1).
   settingsModule,
+  // The sections, their schedules and teachers (T1.2).
+  sectionsModule,
   // Students and their parents, and later their sections (T1.3a, T1.3b).
   enrollmentModule,
   // The admins' lists and the person page: reads only, above the modules it reads (T1.3a).
@@ -86,6 +89,7 @@ export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[
     createErasureRequestsErasure(),
     // Before the students: a link refers to the student's row, which a hard delete removes.
     createGuardianshipsErasure(deps),
+    createSectionTeachersErasure(deps),
     createStudentsErasure(deps),
   ];
 }

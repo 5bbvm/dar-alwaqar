@@ -1841,3 +1841,18 @@ An admin sees and changes everything, so becoming one, and taking over one, are 
 - **Residual, accepted with the plan (Q2):** the admins must trust each other. Whoever adds an admin holds the slip and the code. One admin can also take over another: give them a second role, remove them, promote them again and issue a new slip, or reset the password in between as for any account. One live admin session and that admin's password are enough. The removal, the promotion and the new slip are notices, and the audit log has every step; but the second role and an ordinary password reset are not notices, and the person removed no longer sees any. With two admins, nobody else does.
 
 **Revert:** the endpoints revert alone. The audit actions stay, because entries use them.
+
+## D-128: Sections, schedules and teachers (T1.2; applies D-089, D-116, D-119, D-120, D-126)
+
+- **The module `sections`** owns `sections`, `section_schedule` and `section_teachers` (migration 0013). It is above `people`, `accounts`, `settings` and `audit`, and below `enrollment`, which will put students in a section, and `directory`, which reads the list and the section's page.
+- **The version covers the whole section.** A correction, a schedule, archiving, and assigning or removing a teacher each raise `sections.version`, and each checks it inside its batch. So of two admins who save at once the second is told `stale_version`, and archiving ends exactly the assignments it recorded.
+- **A schedule is replaced as a whole** from a day on. The save deletes the rows that have not started, sets the end of the rows in force to that day (earlier or later than a previous edit had set it), and inserts the new ones. `valid_to` is the first day no longer covered.
+- **Overlaps are refused before the write** (409 `schedule_overlap`): a save replaces every later row, so new hours can only overlap each other. **The two triggers are a second line, and no code reads their text (T2, changes the plan).** The plan had the Worker recognise the trigger's message, proven on staging's D1 before the merge. Nothing depends on that text now: an overlap that ever reached a trigger would be a 500 and write nothing.
+- **One teacher in two sections at one time** is a warning (Q9). The save answers 200 with `saved: false` and the clashes, and is sent again with `acceptClashes`. It is read outside the batch: it is advice, and two admins at the same moment may both miss it (T1).
+- **Assigning and removing** follow D-126: an active account with the teacher role, and the caller's live session, inside the batch; `PUT` and `DELETE` on one address per pair; 409 `role_in_use` while the person teaches, through the same port. No recent password is asked, as the approved plan has none here.
+- **Archiving ends the teachers' access at once**, with a `section.teacher_removed` entry for each, because `section_teachers` holds current assignments only. The meetings of that day stay.
+- **Days at the center** are `YYYY-MM-DD` text in Asia/Amman, from `centerDate`, `addDays` and `isCalendarDate` in `packages/shared` (T1, pattern): nothing else turns a moment into a day.
+- **New problem codes:** `name_taken`, `schedule_overlap`, `teacher_unavailable`.
+- **Erasing** a teacher deletes their assignments, in both modes: an assignment is an access, not a history.
+
+**Revert:** the endpoints and the port's answer revert alone; the tables and the audit actions stay. Erase nobody while a version from before 0013 runs: it does not know the assignments, and a hard delete would be refused by them.

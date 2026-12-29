@@ -9,8 +9,11 @@ import {
   PersonParamsSchema,
   SameNameRequestSchema,
   SameNameSchema,
+  SectionListSchema,
+  SectionPageSchema,
+  SectionParamsSchema,
 } from './model.ts';
-import { listDirectory, personPage, sameName } from './service.ts';
+import { listDirectory, personPage, sameName, sectionList, sectionPage } from './service.ts';
 
 const access = {
   roles: ['admin'],
@@ -64,6 +67,33 @@ export const personRoute = defineRoute({
   },
 });
 
+export const sectionListRoute = defineRoute({
+  method: 'get',
+  path: '/api/admin/sections',
+  access: { roles: ['admin'], ownership: { none: 'every admin manages every section' } },
+  summary: 'Every section, with its schedule',
+  responses: {
+    200: {
+      description: 'The sections, by name',
+      content: { 'application/json': { schema: SectionListSchema } },
+    },
+  },
+});
+
+export const sectionRoute = defineRoute({
+  method: 'get',
+  path: '/api/admin/sections/{sectionId}',
+  access: { roles: ['admin'], ownership: ownershipPolicy('sections.known') },
+  summary: "One section's page",
+  request: { params: SectionParamsSchema },
+  responses: {
+    200: {
+      description: 'The section, its schedule and its teachers',
+      content: { 'application/json': { schema: SectionPageSchema } },
+    },
+  },
+});
+
 export const directoryModule: ApiModule = {
   name: 'directory',
   register(app: ApiApp, deps: AppDeps) {
@@ -78,6 +108,14 @@ export const directoryModule: ApiModule = {
     app.openapi(personRoute, async (c) => {
       c.header('Cache-Control', 'no-store');
       return c.json(await personPage(deps, c.req.valid('param').personId), 200);
+    });
+    app.openapi(sectionListRoute, async (c) => {
+      c.header('Cache-Control', 'no-store');
+      return c.json(await sectionList(deps), 200);
+    });
+    app.openapi(sectionRoute, async (c) => {
+      c.header('Cache-Control', 'no-store');
+      return c.json(await sectionPage(deps, c.req.valid('param').sectionId), 200);
     });
   },
 };

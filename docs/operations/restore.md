@@ -32,6 +32,8 @@ WHERE occurred_at > <restore point> AND action IN ('account.created', 'account.p
                      'account.role_granted', 'account.role_revoked', 'admin.roles_changed', 'admin.renamed', 'person.updated',
                      'admin.added', 'admin.reissued', 'admin.removed', 'admin.disabled', 'admin.enabled',
                      'student.created', 'guardian.linked', 'guardian.unlinked',
+                     'section.created', 'section.updated', 'section.schedule_changed', 'section.archived',
+                     'section.teacher_assigned', 'section.teacher_removed',
                      'settings.updated')
 ORDER BY occurred_at;
 ```

@@ -23,16 +23,26 @@ const readSettings = (api: Requests): Promise<ApiResult<Settings>> =>
 const isStale = (result: ApiResult<unknown>): boolean =>
   !result.ok && result.failure.kind === 'problem' && result.failure.code === 'stale_version';
 
-async function saveSettings(api: Requests, body: Settings): Promise<ApiResult<Settings>> {
-  const result = await api.request<Settings>((client, init) =>
-    client.PUT('/api/admin/settings', { ...init, body }),
-  );
+const putSettings = (api: Requests, body: Settings): Promise<ApiResult<Settings>> =>
+  api.request<Settings>((client, init) => client.PUT('/api/admin/settings', { ...init, body }));
+
+const sameValues = (one: Settings, other: Settings): boolean =>
+  one.contactPhone === other.contactPhone && one.groupLink === other.groupLink;
+
+/** `unanswered` is an earlier try whose answer never came: it may have been saved, and is no conflict. */
+async function saveSettings(
+  api: Requests,
+  body: Settings,
+  unanswered: Settings | null,
+): Promise<ApiResult<Settings>> {
+  const result = await putSettings(api, body);
   if (!isStale(result)) return result;
-  // An earlier try may have been saved although its answer was lost: then this is no conflict.
   const now = await readSettings(api);
   if (!now.ok) return now;
-  const same = now.data.contactPhone === body.contactPhone && now.data.groupLink === body.groupLink;
-  return same ? now : result;
+  if (sameValues(now.data, body)) return now;
+  return unanswered !== null && sameValues(now.data, unanswered)
+    ? putSettings(api, { ...body, version: now.data.version })
+    : result;
 }
 
 export function CenterSettings({ api }: { readonly api: Requests }) {
@@ -95,6 +105,7 @@ function SettingsForm({
   const [message, setMessage] = useState<ShellMessage | null>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const linkRef = useRef<HTMLInputElement>(null);
+  const unanswered = useRef<Settings | null>(null);
 
   const save = async (): Promise<void> => {
     const contactPhone = checkPhone(phone);
@@ -105,8 +116,11 @@ function SettingsForm({
     if (contactPhone === undefined) return phoneRef.current?.focus();
     if (groupLink === undefined) return linkRef.current?.focus();
     setBusy(true);
-    const result = await saveSettings(api, { contactPhone, groupLink, version });
+    const body = { contactPhone, groupLink, version };
+    const result = await saveSettings(api, body, unanswered.current);
     setBusy(false);
+    if (result.ok) unanswered.current = null;
+    else if (result.failure.kind === 'network') unanswered.current = body;
     if (result.ok) {
       // As stored, which is what parents will see.
       setPhone(result.data.contactPhone ?? '');

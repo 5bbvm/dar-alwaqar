@@ -141,17 +141,20 @@ it('knows its own save when the first answer was lost', async () => {
   expect(screen.getByText(adminStrings.saved)).toBeTruthy();
 });
 
-it('saves what was added after a save whose answer was lost, and blames nobody', async () => {
-  let lost = false;
+it('saves what was added after saves whose answers were lost, and blames nobody', async () => {
+  let tries = 0;
   const context = await setup(EMPTY, (method) => {
-    if (method === 'GET' || lost) return undefined;
-    lost = true;
+    if (method === 'GET') return undefined;
+    tries += 1;
+    if (tries > 2) return undefined;
+    // The first try is stored; the second never arrives.
     context.server.stored = { contactPhone: PHONE, groupLink: null, version: 1 };
     throw new TypeError('Failed to fetch');
   });
   type(phone(), PHONE);
   await press(adminStrings.save);
   type(link(), LINK);
+  await press(adminStrings.save);
   await press(adminStrings.save);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(context.server.stored).toEqual({ contactPhone: PHONE, groupLink: LINK, version: 2 });

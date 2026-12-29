@@ -36,6 +36,13 @@ export function createPeopleRepository(db: Database) {
       sql`INSERT INTO people (id, full_name, gender, status, created_at, updated_at)
           VALUES (${person.id}, ${person.fullName}, ${person.gender}, 'active', ${person.now}, ${person.now})`,
 
+    /** Makes a person of the same batch a student. */
+    insertStudent: (personId: string, now: number): SqlStatement =>
+      sql`INSERT INTO students (person_id, created_at) VALUES (${personId}, ${now})`,
+
+    deleteStudent: (personId: string): SqlStatement =>
+      sql`DELETE FROM students WHERE person_id = ${personId}`,
+
     /** A condition: nobody has, or ever had, this ID. */
     neverExisted: (id: string): SqlStatement =>
       sql`NOT EXISTS (SELECT 1 FROM people WHERE id = ${id})`,

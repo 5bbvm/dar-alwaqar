@@ -40,6 +40,10 @@
     {
       "name": "0010_people_accounts.sql",
       "sha256": "d01703744fe3a65e5cc18219798b2ba9ecdcaa2491e99989ed119610abf66296"
+    },
+    {
+      "name": "0011_students.sql",
+      "sha256": "7bd8af576253a6e773455af369664e40aa02a32e594479145a4cf2af8f240c27"
     }
   ]
 }

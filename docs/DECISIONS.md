@@ -1774,3 +1774,5 @@ The maintainer approved the tables, the rules, the tickets and the 55 screens wi
 - **Password re-entry** (five minutes) comes before a reset, disabling, enabling and a role change. Creating an account and correcting a teacher's or a parent's name need none, as approved.
 
 **Revert:** each endpoint reverts alone; the audit actions stay, because entries name them.
+
+- **Students** (migration 0011) are a row in `students` next to the person, without an account (D-116). The people module owns the table, so every later table about a child can refer to it; the new `enrollment` module owns the endpoint, because T1.3b and T1.4 add the parents and the section to the same batch. Anonymising keeps the row, which holds an ID and a time; a hard delete removes it.

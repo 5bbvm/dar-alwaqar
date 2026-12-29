@@ -78,6 +78,7 @@ describe('the action registry', () => {
       'service.errors',
       'session.role_switched',
       'settings.updated',
+      'student.created',
     ]);
     // A component is the subject of the system's own notices only (D-109, answer 13).
     const others: Record<string, string> = { service: 'component', settings: 'settings' };

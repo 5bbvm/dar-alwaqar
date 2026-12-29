@@ -8,6 +8,7 @@ import {
 } from './modules/accounts/index.ts';
 import { auditModule, createAuditErasure, createDigestCheckJob } from './modules/audit/index.ts';
 import { backupModule, createFreshnessJob } from './modules/backup/index.ts';
+import { enrollmentModule } from './modules/enrollment/index.ts';
 import {
   createErasureRequestsErasure,
   createErasureRequestsJob,
@@ -21,7 +22,7 @@ import {
   mfaModule,
 } from './modules/mfa/index.ts';
 import { createAlertJob, observabilityModule } from './modules/observability/index.ts';
-import { createErasureService } from './modules/people/index.ts';
+import { createErasureService, createStudentsErasure } from './modules/people/index.ts';
 import { settingsModule } from './modules/settings/index.ts';
 import type { AppConfig } from './platform/config/schema.ts';
 import type { ErasureParticipant } from './platform/erasure/participant.ts';
@@ -61,6 +62,8 @@ export const MODULES: readonly ApiModule[] = [
   observabilityModule,
   // The center's phone and group link (T1.1).
   settingsModule,
+  // Students, and later their parents and sections (T1.3a).
+  enrollmentModule,
 ];
 
 /**
@@ -73,6 +76,7 @@ export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[
     createAuditErasure(),
     createMfaErasure(deps),
     createErasureRequestsErasure(),
+    createStudentsErasure(deps),
   ];
 }
 

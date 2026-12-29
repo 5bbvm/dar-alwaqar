@@ -140,6 +140,8 @@ function source(people = 120, upTo = NAMES.length): DatabaseSync {
   if (upTo <= SHAPE) return db;
   run('UPDATE people SET version = 7 WHERE id = ?', hex(1));
   run('UPDATE accounts SET version = 2, temporary_password_expires_at = ?', NOW);
+  if (upTo <= NAMES.indexOf('0011_students.sql')) return db;
+  run('INSERT INTO students (person_id, created_at) VALUES (?, ?)', hex(3), NOW);
   return db;
 }
 

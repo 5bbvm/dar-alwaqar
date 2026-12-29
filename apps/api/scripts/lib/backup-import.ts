@@ -115,6 +115,18 @@ export const BACKUP_TABLES: readonly TableSpec[] = [
         : sql`SELECT person_id, login_code, password_hash, must_change_password, status, created_at, updated_at, temporary_password_expires_at, version FROM accounts WHERE person_id > ${v(after, 0)} ORDER BY person_id LIMIT ${limit}`,
   },
   {
+    name: 'students',
+    since: '0011_students.sql',
+    columns: ['person_id', 'created_at'],
+    key: [0],
+    insert: (r) =>
+      sql`INSERT INTO students (person_id, created_at) SELECT ${v(r, 0)}, ${v(r, 1)} WHERE NOT EXISTS (SELECT 1 FROM students WHERE person_id = ${v(r, 0)})`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT person_id, created_at FROM students ORDER BY person_id LIMIT ${limit}`
+        : sql`SELECT person_id, created_at FROM students WHERE person_id > ${v(after, 0)} ORDER BY person_id LIMIT ${limit}`,
+  },
+  {
     name: 'account_roles',
     columns: ['person_id', 'role'],
     key: [0, 1],

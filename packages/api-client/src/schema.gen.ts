@@ -1,6 +1,268 @@
 // GENERATED from apps/api/openapi.json by `pnpm generate`. Do not edit (D-059).
 
 export type paths = {
+    "/api/admin/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a teacher or a parent, with an account and a temporary password */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateAccountRequest"];
+                };
+            };
+            responses: {
+                /** @description Created. The temporary password is shown once, for the printed slip. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccountSlip"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts/{personId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable an account and end its sessions */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    personId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Disabled, now or already */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts/{personId}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable a disabled account */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    personId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Enabled, now or already */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts/{personId}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace an account's password with a temporary one and end its sessions */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    personId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Reset. The temporary password is shown once, for the printed slip. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccountSlip"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts/{personId}/roles/{role}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Give an account the teacher or the parent role and end its sessions */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    personId: string;
+                    role: "teacher" | "parent";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Given, now or already */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Take the teacher or the parent role from an account and end its sessions */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    personId: string;
+                    role: "teacher" | "parent";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Taken, now or already */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/admins": {
         parameters: {
             query?: never;
@@ -277,6 +539,57 @@ export type paths = {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/people/{personId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Correct a person's name or gender, from the version last read */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    personId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePersonRequest"];
+                };
+            };
+            responses: {
+                /** @description The person as saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PersonDetails"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1177,6 +1490,13 @@ export type paths = {
 export type webhooks = Record<string, never>;
 export type components = {
     schemas: {
+        AccountSlip: {
+            expiresAt: number;
+            fullName: string;
+            loginCode: string;
+            personId: string;
+            temporaryPassword: string;
+        };
         AdminList: {
             admins: {
                 fullName: string;
@@ -1194,6 +1514,13 @@ export type components = {
         };
         ChangePasswordRequest: {
             newPassword: string;
+        };
+        CreateAccountRequest: {
+            fullName: string;
+            /** @enum {string} */
+            gender: "male" | "female";
+            personId: string;
+            roles: ("teacher" | "parent")[];
         };
         CurrentUser: {
             /** @enum {string} */
@@ -1354,6 +1681,12 @@ export type components = {
             /** @enum {string} */
             stage: "verify" | "enroll";
         };
+        PersonDetails: {
+            fullName: string;
+            /** @enum {string} */
+            gender: "male" | "female";
+            version: number;
+        };
         Problem: {
             code: string;
             issues?: {
@@ -1372,6 +1705,27 @@ export type components = {
         SecurityNoticePage: {
             more: boolean;
             notices: ({
+                /** @enum {string} */
+                action: "admin.renamed";
+                actorId: string | null;
+                details: Record<string, never>;
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "admin.roles_changed";
+                actorId: string | null;
+                details: {
+                    /** @enum {string} */
+                    change: "granted" | "revoked";
+                    /** @enum {string} */
+                    role: "admin" | "teacher" | "parent" | "student";
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
                 /** @enum {string} */
                 action: "account.failure_pattern";
                 actorId: string | null;
@@ -1519,7 +1873,7 @@ export type components = {
         };
         UnreadableSecurityNotice: {
             /** @enum {string} */
-            action: "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.break_glass" | "mfa.cleared_after_restore" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern" | "backup.downloaded" | "settings.updated" | "service.errors" | "service.alert";
+            action: "admin.renamed" | "admin.roles_changed" | "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.break_glass" | "mfa.cleared_after_restore" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern" | "backup.downloaded" | "settings.updated" | "service.errors" | "service.alert";
             actorId: string | null;
             details: null;
             id: number;
@@ -1529,6 +1883,12 @@ export type components = {
         UpdateCenterSettingsRequest: {
             contactPhone: string;
             groupLink: string;
+            version: number;
+        };
+        UpdatePersonRequest: {
+            fullName: string;
+            /** @enum {string} */
+            gender: "male" | "female";
             version: number;
         };
         VitalsReport: {

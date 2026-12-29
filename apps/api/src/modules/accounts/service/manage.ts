@@ -6,6 +6,7 @@
 // An account that holds the admin role is not managed here: its password and its status are out of
 // reach (404, as for nobody), and a change of its name or its other roles is shown to every admin.
 import { randomTemporaryPassword } from '../../../platform/crypto/tokens.ts';
+import { requireRecentReauth } from '../../../platform/http/auth.ts';
 import { requireOwned } from '../../../platform/http/ownership.ts';
 import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
@@ -23,6 +24,7 @@ import {
   type CreateAccountRequest,
   type ManagedRole,
   type PersonDetails,
+  REAUTH_WINDOW_MS,
   TEMPORARY_PASSWORD_MS,
   type UpdatePersonRequest,
 } from '../model.ts';
@@ -269,7 +271,7 @@ export async function setAccountRole(
 
 /**
  * Corrects a person's name or gender, from the version the admin saw. Anyone's name; an admin's gender
- * is not corrected here, and an admin's new name is shown to every admin.
+ * is not corrected here, and an admin's new name needs a recent password and is shown to every admin.
  */
 export async function updatePerson(
   context: AccountsContext,
@@ -295,7 +297,10 @@ export async function updatePerson(
       return null;
     }
     const isAdmin = (await repo.findManaged(personId))?.roles.includes('admin') === true;
-    if (isAdmin && fields.includes('gender')) throw new AppError(403, 'forbidden');
+    if (isAdmin) {
+      if (fields.includes('gender')) throw new AppError(403, 'forbidden');
+      requireRecentReauth(caller, REAUTH_WINDOW_MS, now);
+    }
     const { subject, update } = preparePersonUpdate(
       context.deps,
       { id: personId, ...next, version },

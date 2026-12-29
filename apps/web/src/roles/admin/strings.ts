@@ -9,6 +9,7 @@ export const adminStrings = {
   markAllSeen: 'تعليم الكل كمقروء',
   noticeAccount: (name: string) => `الحساب: ${name}`,
   noticeBy: (name: string) => `بواسطة: ${name}`,
+  roleNames: { admin: 'عضو إدارة', teacher: 'معلم', parent: 'ولي أمر', student: 'طالب' },
   roleChange: {
     granted: (role: string) => `أُضيف دور: ${role}`,
     revoked: (role: string) => `أُزيل دور: ${role}`,

@@ -133,6 +133,29 @@ describe('describing a notice (design 4.6)', () => {
       adminStrings.noticeBy(isolate(PEER_NAME)),
     ],
     [
+      notice(1, {
+        action: 'admin.roles_changed',
+        actorId: PEER,
+        details: { change: 'granted', role: 'teacher' },
+      }),
+      adminStrings.noticeTitles['admin.roles_changed'],
+      `أُضيف دور: معلم · ${adminStrings.noticeBy(isolate(PEER_NAME))}`,
+    ],
+    [
+      notice(1, {
+        action: 'admin.roles_changed',
+        actorId: PEER,
+        details: { change: 'revoked', role: 'parent' },
+      }),
+      adminStrings.noticeTitles['admin.roles_changed'],
+      `أُزيل دور: ولي أمر · ${adminStrings.noticeBy(isolate(PEER_NAME))}`,
+    ],
+    [
+      notice(1, { action: 'admin.renamed', actorId: PEER, details: {} }),
+      adminStrings.noticeTitles['admin.renamed'],
+      adminStrings.noticeBy(isolate(PEER_NAME)),
+    ],
+    [
       notice(1, { action: 'mfa.break_glass', details: { origin: 'maintenance' } }),
       adminStrings.noticeTitles['mfa.break_glass'],
       null,

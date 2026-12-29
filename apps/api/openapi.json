@@ -2,6 +2,33 @@
   "components": {
     "parameters": {},
     "schemas": {
+      "AccountSlip": {
+        "properties": {
+          "expiresAt": {
+            "type": "integer"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "loginCode": {
+            "type": "string"
+          },
+          "personId": {
+            "type": "string"
+          },
+          "temporaryPassword": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "personId",
+          "fullName",
+          "loginCode",
+          "temporaryPassword",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
       "AdminList": {
         "additionalProperties": false,
         "properties": {
@@ -82,6 +109,46 @@
         },
         "required": [
           "newPassword"
+        ],
+        "type": "object"
+      },
+      "CreateAccountRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "fullName": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "gender": {
+            "enum": [
+              "male",
+              "female"
+            ],
+            "type": "string"
+          },
+          "personId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "enum": [
+                "teacher",
+                "parent"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "personId",
+          "fullName",
+          "gender",
+          "roles"
         ],
         "type": "object"
       },
@@ -880,6 +947,29 @@
         ],
         "type": "object"
       },
+      "PersonDetails": {
+        "properties": {
+          "fullName": {
+            "type": "string"
+          },
+          "gender": {
+            "enum": [
+              "male",
+              "female"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fullName",
+          "gender",
+          "version"
+        ],
+        "type": "object"
+      },
       "Problem": {
         "properties": {
           "code": {
@@ -949,6 +1039,107 @@
           "notices": {
             "items": {
               "anyOf": [
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "admin.renamed"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "admin.roles_changed"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "change": {
+                          "enum": [
+                            "granted",
+                            "revoked"
+                          ],
+                          "type": "string"
+                        },
+                        "role": {
+                          "enum": [
+                            "admin",
+                            "teacher",
+                            "parent",
+                            "student"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "change",
+                        "role"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
                 {
                   "properties": {
                     "action": {
@@ -1662,6 +1853,8 @@
         "properties": {
           "action": {
             "enum": [
+              "admin.renamed",
+              "admin.roles_changed",
               "account.failure_pattern",
               "mfa.login_totp",
               "mfa.reset_by_peer",
@@ -1731,6 +1924,34 @@
         ],
         "type": "object"
       },
+      "UpdatePersonRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "fullName": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "gender": {
+            "enum": [
+              "male",
+              "female"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fullName",
+          "gender",
+          "version"
+        ],
+        "type": "object"
+      },
       "VitalsReport": {
         "additionalProperties": false,
         "properties": {
@@ -1783,6 +2004,227 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/accounts": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSlip"
+                }
+              }
+            },
+            "description": "Created. The temporary password is shown once, for the printed slip."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Create a teacher or a parent, with an account and a temporary password"
+      }
+    },
+    "/api/admin/accounts/{personId}/disable": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "personId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Disabled, now or already"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Disable an account and end its sessions"
+      }
+    },
+    "/api/admin/accounts/{personId}/enable": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "personId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Enabled, now or already"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Enable a disabled account"
+      }
+    },
+    "/api/admin/accounts/{personId}/reset-password": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "personId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSlip"
+                }
+              }
+            },
+            "description": "Reset. The temporary password is shown once, for the printed slip."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Replace an account's password with a temporary one and end its sessions"
+      }
+    },
+    "/api/admin/accounts/{personId}/roles/{role}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "personId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "enum": [
+                "teacher",
+                "parent"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Taken, now or already"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Take the teacher or the parent role from an account and end its sessions"
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "personId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "enum": [
+                "teacher",
+                "parent"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Given, now or already"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Give an account the teacher or the parent role and end its sessions"
+      }
+    },
     "/api/admin/admins": {
       "get": {
         "responses": {
@@ -1974,6 +2416,54 @@
           }
         },
         "summary": "Mark the notices seen up to an ID (clamped to what could have been served)"
+      }
+    },
+    "/api/admin/people/{personId}": {
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "personId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePersonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDetails"
+                }
+              }
+            },
+            "description": "The person as saved"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Correct a person's name or gender, from the version last read"
       }
     },
     "/api/admin/settings": {

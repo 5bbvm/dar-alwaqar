@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Smartphone,
   TriangleAlert,
+  Users,
 } from '../../ui/icons.ts';
 import { InlineAlert } from '../../ui/inline-alert.tsx';
 import { RequestReference } from '../../ui/request-reference.tsx';
@@ -37,6 +38,8 @@ export function MessageAlert({ message }: { readonly message: ShellMessage }) {
 
 const ICONS: Record<SecurityNotice['action'], IconGlyph> = {
   'account.failure_pattern': ShieldAlert,
+  'admin.renamed': Users,
+  'admin.roles_changed': Users,
   'mfa.failure_pattern': ShieldAlert,
   'mfa.login_totp': Smartphone,
   'mfa.enrolled': ShieldCheck,
@@ -99,6 +102,13 @@ export function describeNotice(
           isolate(name(notice.actorId)),
         ),
       };
+    case 'admin.roles_changed': {
+      const role = adminStrings.roleNames[notice.details.role];
+      const change = adminStrings.roleChange[notice.details.change](role);
+      const by = adminStrings.noticeBy(isolate(name(notice.actorId)));
+      return { title: titles[notice.action], detail: `${change} · ${by}` };
+    }
+    case 'admin.renamed':
     case 'mfa.reset_by_peer':
       return {
         title: titles[notice.action],

@@ -16,6 +16,12 @@ const REPOSITORY = 'modules/accounts/repository.ts';
 /** Repository members allowed to write `account_roles`; each must also delete the account's sessions. */
 const ALLOWED_MEMBERS = ['grantRole', 'revokeRole', 'eraseAccount'];
 /**
+ * The one member that writes the roles of a new account (T1.3a): its batch also inserts the account, whose
+ * key refuses an existing one, so there is no session to end. Reviewed like the scripts below.
+ */
+const CREATING_MEMBER = 'createAccount';
+const ACCOUNT_INSERT = /INSERT\s+INTO\s+accounts\b/i;
+/**
  * Scripts that create accounts, so no session exists to end (named here, reviewed one by one). The
  * importer restores them into a database with no sessions; a restore's sign-in reset ends any (D-110).
  */
@@ -44,6 +50,18 @@ export function roleWriterOffences(
         continue;
       }
       const member = enclosingMember(source, write.index);
+      if (member?.name === CREATING_MEMBER) {
+        const inserts = extractSqlTemplates(member.text).some(({ text }) =>
+          ACCOUNT_INSERT.test(text),
+        );
+        if (!inserts || !write.statement.startsWith('INSERT')) {
+          offences.push({
+            file,
+            reason: `${member.name} writes roles of an account it does not create`,
+          });
+        }
+        continue;
+      }
       if (member === null || !ALLOWED_MEMBERS.includes(member.name)) {
         offences.push({ file, reason: `${write.statement} in ${member?.name ?? 'no member'}` });
       } else if (
@@ -85,6 +103,7 @@ describe('writers of account_roles', () => {
       `src/${REPOSITORY} DELETE FROM account_roles`,
       `src/${REPOSITORY} DELETE FROM account_roles`,
       `src/${REPOSITORY} INSERT INTO account_roles`,
+      `src/${REPOSITORY} INSERT INTO account_roles`,
     ]);
     expect(roleWriterOffences(files)).toEqual([]);
   });
@@ -111,6 +130,16 @@ describe('writers of account_roles', () => {
     const source = `export const r = {\n    grantRole: (id: string) => [sql\`INSERT INTO account_roles (person_id) VALUES (\${id})\`],\n};`;
     expect(roleWriterOffences([{ file: `src/${REPOSITORY}`, source }])).toEqual([
       { file: `src/${REPOSITORY}`, reason: "grantRole does not delete the account's sessions" },
+    ]);
+  });
+
+  it('fails on the creating member when it does not insert the account itself', () => {
+    const source = `export const r = {\n    createAccount: (id: string) => [sql\`INSERT INTO account_roles (person_id) VALUES (\${id})\`],\n};`;
+    expect(roleWriterOffences([{ file: `src/${REPOSITORY}`, source }])).toEqual([
+      {
+        file: `src/${REPOSITORY}`,
+        reason: 'createAccount writes roles of an account it does not create',
+      },
     ]);
   });
 

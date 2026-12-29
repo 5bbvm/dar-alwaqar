@@ -27,7 +27,7 @@ The order is `erasure.md` § After a restore, steps 1 to 9. This runbook fills i
 **Before step 1, list what the restore will undo.** A restore brings back old passwords and accounts, and loses what was created since. While the database still answers, the account holder runs this in the dashboard's D1 console, with the restore point in epoch milliseconds, and keeps the result off the repository:
 
 ```sql
-SELECT occurred_at, action, subject_id FROM audit_log
+SELECT occurred_at, action, subject_id, details FROM audit_log
 WHERE occurred_at > <restore point> AND action IN ('account.created', 'account.password_changed', 'account.password_reset', 'account.disabled', 'account.enabled',
                      'account.role_granted', 'account.role_revoked', 'admin.roles_changed', 'admin.renamed', 'person.updated',
                      'student.created',

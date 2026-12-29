@@ -103,6 +103,13 @@ const rolesOf = async (personId: string) =>
       z.object({ role: z.string() }),
     )
   ).map((row) => row.role);
+const nameOf = async (personId: string) =>
+  (
+    await fx.db.first(
+      sql`SELECT full_name AS name FROM people WHERE id = ${personId}`,
+      z.object({ name: z.string() }),
+    )
+  )?.name;
 const endSession = (who: Admin) =>
   sharedDb.run(sql`DELETE FROM sessions WHERE person_id = ${who.personId}`);
 const setRole = (personId: string, name: Role) =>
@@ -250,6 +257,22 @@ describe('resetting a password', () => {
     expect(await entriesOf(target.personId)).toEqual([]);
   });
 
+  it('gives one slip when two admins reset at once: the second is refused', async () => {
+    const [who, other, race] = [await admin(), await admin(), racing()];
+    const target = await fx.account({ roles: ['parent'] });
+    let first: Response | undefined;
+    race.before = async () => {
+      first = await post(other, `/${target.personId}/reset-password`);
+    };
+    const late = await post(who, `/${target.personId}/reset-password`, undefined, race.app);
+    expect(late.status).toBe(409);
+    expect(await codeOf(late)).toBe('stale_version');
+    if (first === undefined) throw new Error('The first reset did not run.');
+    const slip = await slipOf(first);
+    expect((await fx.login(slip.loginCode, slip.temporaryPassword)).status).toBe(200);
+    expect(await entriesOf(target.personId)).toHaveLength(1);
+  });
+
   it.each(['reset-password', 'disable'])(
     'lets no sign-in with the old password survive a %s that got there first',
     async (action) => {
@@ -297,6 +320,48 @@ describe('disabling and enabling', () => {
     const response = await post(who, `/${target.personId}/disable`, undefined, race.app);
     expect(response.status).toBe(401);
     expect(await accountOf(target.personId)).toMatchObject({ status: 'active', version: 1 });
+    expect(await entriesOf(target.personId)).toEqual([]);
+  });
+});
+
+describe('an account that becomes an admin in the meantime', () => {
+  it('is not disabled', async () => {
+    const [who, race] = [await admin(), racing()];
+    const target = await fx.account({ roles: ['teacher'] });
+    race.before = () => setRole(target.personId, 'admin');
+    const response = await post(who, `/${target.personId}/disable`, undefined, race.app);
+    expect(response.status).toBe(404);
+    expect(await accountOf(target.personId)).toMatchObject({ status: 'active', version: 1 });
+    expect(await entriesOf(target.personId)).toEqual([]);
+  });
+
+  it('is not renamed without a recent password', async () => {
+    const [stale, race] = [await admin(['admin'], null), racing()];
+    const target = await fx.account({ roles: ['teacher'], gender: 'female' });
+    race.before = () => setRole(target.personId, 'admin');
+    const change = { fullName: 'Synthetic Renamed', gender: 'female', version: 1 };
+    const response = await rename(stale, target.personId, change, race.app);
+    expect(response.status).toBe(403);
+    expect(await codeOf(response)).toBe('reauth_required');
+    expect(await nameOf(target.personId)).toBe(target.fullName);
+    expect(await entriesOf(target.personId)).toEqual([]);
+  });
+});
+
+describe('a caller signed out in the meantime', () => {
+  it('changes no role and no name', async () => {
+    const target = await fx.account({ roles: ['parent'], gender: 'female' });
+    const change = { fullName: 'Synthetic Renamed', gender: 'female', version: 1 };
+    for (const attempt of [
+      (who: Admin, app: typeof fx.app) => role(who, 'PUT', target.personId, 'teacher', app),
+      (who: Admin, app: typeof fx.app) => rename(who, target.personId, change, app),
+    ]) {
+      const [who, race] = [await admin(), racing()];
+      race.before = () => endSession(who);
+      expect((await attempt(who, race.app)).status).toBe(401);
+    }
+    expect(await rolesOf(target.personId)).toEqual(['parent']);
+    expect(await nameOf(target.personId)).toBe(target.fullName);
     expect(await entriesOf(target.personId)).toEqual([]);
   });
 });

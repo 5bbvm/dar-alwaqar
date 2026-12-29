@@ -18,7 +18,9 @@ import type {
   SecondFactorStart,
 } from '../../accounts/index.ts';
 import { type MfaPhase, PENDING_LIFETIME_MS } from '../model.ts';
-import { createMfaRepository, type GateState } from '../repository.ts';
+import type { GateState } from '../repository.ts';
+import { newEnrolmentCode } from './codes.ts';
+import { createMfaContext } from './context.ts';
 
 type Decision =
   | { readonly kind: 'refused' }
@@ -58,8 +60,9 @@ export function decideStep(state: GateState | null, mustChangePassword: boolean)
   }
 }
 
-export function createSecondFactorGate(deps: Pick<AppDeps, 'db'>): SecondFactorGate {
-  const repo = createMfaRepository(deps.db);
+export function createSecondFactorGate(deps: AppDeps): SecondFactorGate {
+  const context = createMfaContext(deps);
+  const { repo } = context;
   return {
     async begin(input: SecondFactorBeginInput): Promise<SecondFactorStart> {
       const decision = decideStep(
@@ -96,5 +99,16 @@ export function createSecondFactorGate(deps: Pick<AppDeps, 'db'>): SecondFactorG
     },
     endPending: async (token) => repo.endPending(await sha256Hex(token)),
     revokeAllPending: (personId) => repo.revokeAllPending(personId),
+    async grantEnrolment(personId, now) {
+      const { plain, row, expiresAt } = await newEnrolmentCode(context, personId, now);
+      return {
+        enrolmentCode: plain,
+        expiresAt,
+        statements: repo.resetToRecovery(personId, row, now, expiresAt),
+      };
+    },
+    removeAll: (personId) => repo.eraseAll(personId),
+    notActive: (personId) => repo.notActive(personId),
+    activeAmong: async (personIds) => new Set(await repo.activeAmong(personIds)),
   };
 }

@@ -301,7 +301,314 @@ export type paths = {
             };
         };
         put?: never;
+        /** Create a new admin, with a temporary password and an enrolment code */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddAdminRequest"];
+                };
+            };
+            responses: {
+                /** @description Created. The password and the code are shown once, for a face-to-face handover. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSlip"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/admins/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every admin, with their status and whether their second factor is set up */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The admins, disabled ones too; `self` marks the caller */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminMembers"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/admins/{personId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take the admin role from another admin, with their sessions and second factor */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    personId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Taken */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/admins/{personId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable another admin and end their sessions */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    personId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Disabled, now or already */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/admins/{personId}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable another admin */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    personId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Enabled, now or already */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/admins/{personId}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give an existing account the admin role, end its sessions and issue an enrolment code */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    personId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Given. The code is shown once; the password stays the same. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSetupCode"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/admins/{personId}/reissue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new password and enrolment code for an admin who never finished enrolling */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    personId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Issued. The password and the code are shown once. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSlip"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1751,12 +2058,37 @@ export type components = {
             personId: string;
             temporaryPassword: string;
         };
+        AddAdminRequest: {
+            fullName: string;
+            /** @enum {string} */
+            gender: "male" | "female";
+            personId: string;
+        };
         AdminList: {
             admins: {
                 fullName: string;
                 personId: string;
                 self: boolean;
             }[];
+        };
+        AdminMembers: {
+            admins: {
+                fullName: string;
+                personId: string;
+                reissuable: boolean;
+                secondFactor: boolean;
+                self: boolean;
+                /** @enum {string} */
+                status: "active" | "disabled";
+            }[];
+        };
+        AdminSetupCode: {
+            enrolmentCode: string;
+            enrolmentCodeExpiresAt: number;
+        };
+        AdminSlip: components["schemas"]["AccountSlip"] & {
+            enrolmentCode: string;
+            enrolmentCodeExpiresAt: number;
         };
         BackupDownloadRequest: {
             key: string;
@@ -2024,6 +2356,49 @@ export type components = {
             more: boolean;
             notices: ({
                 /** @enum {string} */
+                action: "admin.added";
+                actorId: string | null;
+                details: {
+                    /** @enum {string} */
+                    person: "new" | "existing";
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "admin.reissued";
+                actorId: string | null;
+                details: Record<string, never>;
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "admin.removed";
+                actorId: string | null;
+                details: Record<string, never>;
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "admin.disabled";
+                actorId: string | null;
+                details: Record<string, never>;
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
+                action: "admin.enabled";
+                actorId: string | null;
+                details: Record<string, never>;
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
                 action: "admin.renamed";
                 actorId: string | null;
                 details: Record<string, never>;
@@ -2195,7 +2570,7 @@ export type components = {
         };
         UnreadableSecurityNotice: {
             /** @enum {string} */
-            action: "admin.renamed" | "admin.roles_changed" | "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.break_glass" | "mfa.cleared_after_restore" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern" | "backup.downloaded" | "settings.updated" | "service.errors" | "service.alert";
+            action: "admin.added" | "admin.reissued" | "admin.removed" | "admin.disabled" | "admin.enabled" | "admin.renamed" | "admin.roles_changed" | "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.break_glass" | "mfa.cleared_after_restore" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern" | "backup.downloaded" | "settings.updated" | "service.errors" | "service.alert";
             actorId: string | null;
             details: null;
             id: number;

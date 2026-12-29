@@ -1826,3 +1826,17 @@ A link shows a child's whole record to someone, so a wrong or outdated one is th
 - **What the lists show:** a parent's children, the students without a parent, and in the same-name warning the children of whoever has that name. The parents' list costs four reads after the session's, whatever its size; the others still cost two.
 
 **Revert:** the endpoints and the port's answer revert alone; the table and the audit actions stay. Erase nobody while a version from before 0012 runs: it does not know the links and would leave them behind.
+
+## D-127: The admins themselves (T1.3c; amends D-098, applies D-116, D-120)
+
+An admin sees and changes everything, so becoming one, and taking over one, are the changes this app guards most.
+
+- **Adding** a new person creates the account, the admin role, a temporary password and one enrolment code (72 hours) in one batch. **Promoting** gives the role and a code to an active account whose owner already chose the password; every session ends. Both leave MFA in `recovering`, so the password alone never enrols. The first-enrolment grant stays with the maintenance commands (D-098).
+- **Disabling, enabling and removing** act on another admin, never on oneself (the same 404 as for nobody). The caller is an active admin with a live session inside the batch, so an active admin always remains, also when two act on each other at once. Someone who is only an admin cannot be removed (`last_role`), because an account always has a role; that is no protection, since any admin can first give them another one.
+- **Removing deletes the whole second factor** (state, factors, codes and steps). This amends D-098, where only a recovery, a peer reset or break-glass removed factors.
+- **A new slip and code** (`admin.reissued`) is the only path in the app that sets the password of someone who is an admin at that moment, so it is closed to anyone who finished enrolling since they were last added. **The audit log decides, not `mfa_state`:** the person has an `admin.added` entry with no later `mfa.enrolled`, `mfa.break_glass` or `mfa.cleared_after_restore`, and MFA is not active. `activated_at` looked like the marker, but break-glass empties it and the sign-in reset after a restore deletes the row; a peer reset after either would then have let one admin take over another. Stricter than the approved plan: after a break-glass or a restore, only the operator hands out an admin's password.
+- **Every change** needs a password from the last five minutes and is a notice to every admin: `admin.added`, `admin.reissued`, `admin.removed`, `admin.disabled`, `admin.enabled`. `admin.reissued` was not in the plan (T1).
+- **No new problem codes (T1).** The page offers only what is possible, so a refusal means that it was out of date: `stale_version`.
+- **Residual, accepted with the plan (Q2):** the admins must trust each other. Whoever adds an admin holds the slip and the code. One admin can also take over another: give them a second role, remove them, promote them again and issue a new slip, or reset the password in between as for any account. One live admin session and that admin's password are enough. The removal, the promotion and the new slip are notices, and the audit log has every step; but the second role and an ordinary password reset are not notices, and the person removed no longer sees any. With two admins, nobody else does.
+
+**Revert:** the endpoints revert alone. The audit actions stay, because entries use them.

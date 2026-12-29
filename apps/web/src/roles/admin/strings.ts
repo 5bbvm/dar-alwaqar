@@ -23,6 +23,11 @@ export const adminStrings = {
   settingsChanged: (fields: string, name: string) => `تغيّر: ${fields} · من: ${name}`,
   noticeTitles: {
     'account.failure_pattern': 'محاولات دخول خاطئة متكررة',
+    'admin.added': 'إضافة عضو إدارة',
+    'admin.reissued': 'إصدار بيانات دخول جديدة لعضو إدارة',
+    'admin.removed': 'إزالة عضو إدارة',
+    'admin.disabled': 'تعطيل حساب عضو إدارة',
+    'admin.enabled': 'تفعيل حساب عضو إدارة',
     'admin.renamed': 'تغيير اسم عضو إدارة',
     'admin.roles_changed': 'تغيير أدوار عضو إدارة',
     'mfa.failure_pattern': 'محاولات تحقق خاطئة متكررة',

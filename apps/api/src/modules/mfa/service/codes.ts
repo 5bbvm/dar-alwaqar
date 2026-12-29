@@ -12,7 +12,12 @@ import { mac } from '../../../platform/crypto/keyring.ts';
 import { randomId, randomToken } from '../../../platform/crypto/tokens.ts';
 import { endAllSessionsStatement } from '../../accounts/index.ts';
 import { auditEntry } from '../../audit/index.ts';
-import { CODE_BYTES, CODE_LENGTH, PENDING_LIFETIME_MS } from '../model.ts';
+import {
+  CODE_BYTES,
+  CODE_LENGTH,
+  ENROLMENT_CODE_LIFETIME_MS,
+  PENDING_LIFETIME_MS,
+} from '../model.ts';
 import type { CodeRow, StoredCode } from '../repository.ts';
 import {
   commitGuarded,
@@ -59,6 +64,15 @@ export async function newCodes(
     });
   }
   return { plain, rows };
+}
+
+/** One enrolment code (a peer reset, or a new admin): the text to show once and the row to store. */
+export async function newEnrolmentCode(context: MfaContext, personId: string, now: number) {
+  const codes = await newCodes(context, personId, 'enrolment', 1);
+  const [row] = codes.rows;
+  const [plain] = codes.plain;
+  if (row === undefined || plain === undefined) throw new Error('No enrolment code was made.');
+  return { plain, row, expiresAt: now + ENROLMENT_CODE_LIFETIME_MS };
 }
 
 /**

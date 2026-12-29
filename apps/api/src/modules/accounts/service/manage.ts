@@ -5,17 +5,14 @@
 //
 // An account that holds the admin role is not managed here: its password and its status are out of
 // reach (404, as for nobody), and a change of its name or its other roles is shown to every admin.
-import { randomTemporaryPassword } from '../../../platform/crypto/tokens.ts';
 import { requireRecentReauth } from '../../../platform/http/auth.ts';
 import { requireOwned } from '../../../platform/http/ownership.ts';
 import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
-import type { RequestScope } from '../../../platform/http/types.ts';
 import { auditEntry } from '../../audit/index.ts';
 import {
   findEditablePerson,
   getPersonSummary,
-  NewPersonSchema,
   preparePerson,
   preparePersonUpdate,
 } from '../../people/index.ts';
@@ -25,71 +22,18 @@ import {
   type ManagedRole,
   type PersonDetails,
   REAUTH_WINDOW_MS,
-  TEMPORARY_PASSWORD_MS,
   type UpdatePersonRequest,
 } from '../model.ts';
-import type { AccountStatus, BatchStatement, ManagedAccount } from '../repository.ts';
+import type { AccountStatus, ManagedAccount } from '../repository.ts';
+import { change, live, managed, newPassword, type Scope, validPerson } from './changes.ts';
 import type { AccountsContext } from './context.ts';
 import { issueLoginCode } from './login-code.ts';
-
-type Scope = Pick<RequestScope, 'trace'>;
-
-/** One reading of the state, and one more when it changed before the write. */
-const ATTEMPTS = 2;
-
-const live = (context: AccountsContext, caller: Principal): BatchStatement =>
-  context.repo.liveAdmin(caller.personId, caller.sessionKey);
-
-/** The name and gender in their stored form, by the people module's one rule. */
-function validPerson(input: { readonly fullName: string; readonly gender: 'male' | 'female' }) {
-  const person = NewPersonSchema.safeParse(input);
-  if (person.success) return person.data;
-  throw new AppError(422, 'validation_failed', {
-    issues: [{ path: 'fullName', code: 'invalid_format' }],
-  });
-}
-
-/**
- * Runs what `plan` makes of the current state. `plan` throws a refusal, returns null when there is
- * nothing to change, or returns the batch. An aborted batch means the state moved: the caller's own
- * session is checked, then the state is read again.
- */
-async function change(
-  context: AccountsContext,
-  caller: Principal,
-  plan: () => Promise<readonly BatchStatement[] | null>,
-): Promise<void> {
-  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-    const statements = await plan();
-    if (statements === null || (await context.repo.commitUnlessAborted(statements))) return;
-    if (!(await context.repo.holds(live(context, caller)))) {
-      throw new AppError(401, 'unauthenticated');
-    }
-  }
-  throw new AppError(409, 'stale_version');
-}
-
-/** The account, or a 404. */
-async function managed(context: AccountsContext, personId: string): Promise<ManagedAccount> {
-  const account = await context.repo.findManaged(personId);
-  if (account === null) throw new AppError(404, 'not_found');
-  return account;
-}
 
 /** The account while it does not hold the admin role; the same 404 otherwise. */
 async function managedMember(context: AccountsContext, personId: string): Promise<ManagedAccount> {
   const account = await managed(context, personId);
   requireOwned(!account.roles.includes('admin'));
   return account;
-}
-
-async function newPassword(context: AccountsContext, now: number) {
-  const temporaryPassword = randomTemporaryPassword();
-  return {
-    temporaryPassword,
-    passwordHash: await context.hashing.withSlot(() => context.hashing.hash(temporaryPassword)),
-    expiresAt: now + TEMPORARY_PASSWORD_MS,
-  };
 }
 
 /**

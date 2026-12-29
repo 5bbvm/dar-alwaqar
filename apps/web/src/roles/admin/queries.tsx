@@ -1,4 +1,4 @@
-// How the admin's screens read data (D-117): TanStack Query, in the admin's own chunks only. A read
+// How the admin's screens read data (D-118): TanStack Query, in the admin's own chunks only. A read
 // happens when a screen asks for it: no retry, no polling, no read on focus or reconnect. Nothing
 // outlives the screens that show it (gcTime 0), so no personal data stays in memory after sign-out.
 // A screen that keeps data longer must also clear it when the layout goes.

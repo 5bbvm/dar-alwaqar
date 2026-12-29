@@ -1,4 +1,4 @@
-// The admin's reads (D-117): when they run, what they show, and that nothing outlives its screen.
+// The admin's reads (D-118): when they run, what they show, and that nothing outlives its screen.
 import { useQueryClient } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
 import { StrictMode } from 'react';
@@ -36,7 +36,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("the admin's reads (D-117)", () => {
+describe("the admin's reads (D-118)", () => {
   it('reads once for every screen that shares the key, also under StrictMode', async () => {
     vi.useFakeTimers();
     const read = vi.fn<Read>(async () => ok('one'));

@@ -617,7 +617,7 @@ New and changed passwords are checked against an offline list of the 100,000 mos
 
 `limits.cpu_ms` applies to the whole Worker, so raising it loosens D-033 on every route. It is set to twice the measured CPU time of a login in workerd, never above 300 ms, and the measurement is recorded when T0.5a sets it.
 
-## D-078: API bundle ceiling 200 KB (supersedes D-064's 150 KB ceiling)
+## D-078: API bundle ceiling 200 KB (supersedes D-064's 150 KB ceiling) (amended by D-119)
 
 Argon2id wasm (T0.5a) and the MFA libraries (T0.5b) do not fit under 150 KB gzip. After T0.5b, the cap is set to the measured size plus 25%, never above 200 KB gzip, citing the measurement. Exceeding the cap means stop and ask. A higher ceiling needs a new entry.
 
@@ -1689,3 +1689,55 @@ Checking a password takes tens of milliseconds, and the account can change meanw
 - **Measured (gzip):** the entry goes from 89.0 to 86.0 KB, each other role from 93.3 to 90.3 KB, the admin from 97.3 to 96.0 KB.
 
 **Revert:** move the texts back into the shared catalogue.
+
+## D-118: The admin's screens read through TanStack Query (T1.0; approved by the maintainer on 2026-12-29; amends D-100)
+
+**Why.** The admin screens of Phase 1 share lists, reload them after a change and page through them. Writing that by hand per screen repeats the same mistakes.
+
+- **Where:** `roles/admin/queries.tsx` only, in the admin's own chunks. The budget check refuses the library in any other chunk, so no other role downloads it.
+- **How:** a read happens when a screen asks for it. No retry, no polling, no read on focus or reconnect. Nothing outlives the screens that show it (`gcTime: 0`), and each layout has its own client, so no personal data stays in memory after sign-out or a change of role.
+- **Measured (gzip):** the admin's first load goes from 96.0 to about 106 KB; the cap is 150 KB. The other roles do not change.
+
+**Alternative.** Load it with the first list page: it saves the download only for an admin who opens no list.
+
+**Revert:** `useRead` is the only caller; its earlier hand-written version replaces it.
+
+## D-119: The approval package for Phases 1 to 3 (T3, approved by the maintainer on 2026-12-29; applies D-116; amends D-064, D-069, D-078, D-089 and D-108)
+
+The maintainer approved the tables, the rules, the tickets and the 55 screens with their wording. A ticket records its own details as it is built; what follows is what binds them all.
+
+**How the center works**
+
+1. **Grades** are four words: ممتاز، جيد جدًا، جيد، يحتاج متابعة. They are stored as 4 to 1.
+2. **A teacher's window** runs from the start of a class until 48 hours after its end, for recording, correcting and marking it "not held". After that only an admin can. An admin may undo "not held".
+3. **Late entry:** an enrolment may start up to 30 days back, and an admin may fill in the missed days. A transfer or an ending is refused on or before a day with attendance for that student, so after today's class it starts tomorrow.
+4. **Exams, reports and announcements** leave the admin's navigation until they are built.
+5. **Student accounts** come after the first release (D-116). A student is a person without an account.
+
+**What parents see and receive**
+
+6. **Push at once** for absent, late, excused and any corrected status; one push per student and session, 10 to 15 minutes after the first evaluation is saved. Present is shown in the app only, and so is anything entered or corrected more than 48 hours after the class.
+7. **The lock screen shows one fixed text,** never a child's name. The push has no content, so nothing about a child passes through a push service.
+8. **No message for a cancelled class or a closure** at first; the app shows the next class.
+9. **A newly linked parent sees the child's whole history,** the notes included.
+
+**Privacy and safety**
+
+10. **Notes and assignments are encrypted in the application** (AES-256-GCM, a key ring per environment). Losing the key loses the texts, in every backup too. It does not protect against a compromised Worker. The key has a second, sealed copy with the center director.
+11. **Who reads them:** the section's teachers, admins and the child's current guardians. The audit log keeps who saved one, never the text.
+12. **Linking parents while creating a student** does not ask for the password again; the confirmation names the child and every parent, and each link has its own audit entry. Linking to an existing student still asks.
+13. **After a restore,** access taken away since is taken away again before the service opens, and an account whose password changed since is disabled until an admin issues a new slip. This needs the old database to be readable.
+
+**Data and technique**
+
+14. **Eleven tables** for Phases 2 and 3: closures, class sessions, attendance, evaluations, assignments, notifications, push subscriptions, the push outbox, access requests, notice receipts and guardian consents. The push tables are final only after the test on real phones. Notifications are kept 6 months; the other periods wait for the data-protection gate, and so does any real person's data (D-067).
+15. **The backup gets a multi-part format** before the first attendance table: today's single file would be too large after some months.
+16. **The API bundle may grow to 275 KB gzip** instead of 200 (amends D-078), if the start-up time measured on staging grows by at most 10%, comparing the median of the last five deploys on both sides. At 270 KB the work stops and the maintainer decides. The jobs Worker keeps 200 KB.
+17. **Erasing a student who has attendance that day** ends the enrolment on the next day. Anonymising keeps attendance and grades without a name and removes the notes.
+18. **Push goes only to Apple, Google and Mozilla.** Edge on Windows gets none.
+
+**Order:** T1.0, T1.1, T1.3a, T1.3b, T1.3c, T1.2, T1.4, T2.0, T2.0b, T2.1, T1.5, T2.2, T2.3, T2.3b, T2.4, T3.1 to T3.5.
+
+**Not in the package:** the privacy notice, the consent and the retention periods. They wait for the data-protection gate.
+
+**Revert:** each point reverts with its ticket. The tables are free to change until real data exists.

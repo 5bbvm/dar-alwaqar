@@ -11,6 +11,7 @@ This document defines the core entities, their relationships and the rules that 
 - **Session:** a meeting of one section on one date.
 - **Attendance:** one status per student per session: present, late, absent or excused.
 - **Evaluation:** one per student per session. Holds grades for memorization, tajweed and behavior, plus an optional note.
+- **Grades (D-119):** four words, ممتاز، جيد جدًا، جيد، يحتاج متابعة.
 - **Assignment:** the student's current next assignment, as short free text. Replacing it keeps the previous one in the history.
 - **Exam:** a nomination for an exam level, then scheduling with an examining teacher, then a result, then a certificate if the student passed.
 - **Notification:** a message in a user's inbox, optionally also delivered as a push notification.
@@ -22,6 +23,7 @@ This document defines the core entities, their relationships and the rules that 
 - A student has at most one active enrollment at any time. Reports attribute records to the section the student was in on that date.
 - Attendance and evaluation exist only for students enrolled in the session's section on that date.
 - A teacher acts only on sections assigned to them. A parent sees only linked students. A student sees only themselves.
+- Notes and assignments about a child are stored encrypted, and read only by the section's teachers, admins and the child's current guardians (D-119).
 - A record can be corrected by its teacher only within the correction window (48 hours, D-116). After that, only an admin can correct it. Every correction is audited.
 - Sections are archived, never deleted. A person's data can be anonymised or hard-deleted under the retention policy (D-070). Audit and history records reference people by ID only, never by copied personal data, so neither operation breaks audit integrity or leaves personal data in the history.
 - A certificate exists only for a published, passing exam result, and cannot be changed after it is issued.

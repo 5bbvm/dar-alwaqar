@@ -9,6 +9,7 @@ import { RouterProvider } from '../../../platform/router/react.tsx';
 import { fakeApi, ok } from '../../../testing/api.ts';
 import { fakeInstall } from '../../../testing/install.ts';
 import { createMemoryHistory } from '../../../testing/memory-history.ts';
+import { ToastProvider } from '../../../ui/toast.tsx';
 import AdminLayout from '../layout.tsx';
 import { adminStrings } from '../strings.ts';
 import { SEARCH_DELAY_MS } from './list-page.tsx';
@@ -55,24 +56,27 @@ function setup(path: string, network: (body: Body | null, url: string) => Answer
   api.notices.mockResolvedValue(ok({ notices: [], more: false }));
   const history = createMemoryHistory(path);
   render(
-    <RouterProvider history={history}>
-      <AdminLayout
-        user={{
-          personId: ADMIN_ID,
-          fullName: 'مدير تجريبي',
-          gender: null,
-          activeRole: 'admin',
-          roles: ['admin'],
-          mustChangePassword: false,
-        }}
-        api={api}
-        onSignOut={() => new Promise(() => undefined)}
-        onSwitchRole={() => new Promise(() => undefined)}
-        onLoaded={() => undefined}
-        onChunkFailure={() => false}
-        install={fakeInstall()}
-      />
-    </RouterProvider>,
+    <ToastProvider>
+      <RouterProvider history={history}>
+        <AdminLayout
+          user={{
+            personId: ADMIN_ID,
+            fullName: 'مدير تجريبي',
+            gender: null,
+            activeRole: 'admin',
+            roles: ['admin'],
+            mustChangePassword: false,
+          }}
+          api={api}
+          onSignOut={() => new Promise(() => undefined)}
+          onSwitchRole={() => new Promise(() => undefined)}
+          onLoaded={() => undefined}
+          onChunkFailure={() => false}
+          holdUpdates={() => () => undefined}
+          install={fakeInstall()}
+        />
+      </RouterProvider>
+    </ToastProvider>,
   );
   return { history, sent };
 }

@@ -13,16 +13,17 @@ export interface ShellMessage {
 
 /**
  * A session action resolves with the message to show when it failed. On success the page is
- * replaced, so it never resolves (and the control stays busy until the new page loads).
+ * replaced, so it never resolves (and the control stays busy until the new page loads). Null: the
+ * layout asks something first, so the sheet closes (T1.3a).
  */
-export type SessionAction = () => Promise<ShellMessage>;
+export type SessionAction = () => Promise<ShellMessage | null>;
 
 export interface RoleLayoutProps {
   readonly user: CurrentUser;
   /** The app's API, with the session signal wired: a 401 ends the session everywhere. */
   readonly api: Api;
   readonly onSignOut: SessionAction;
-  readonly onSwitchRole: (role: Role) => Promise<ShellMessage>;
+  readonly onSwitchRole: (role: Role) => Promise<ShellMessage | null>;
   /** Called once the layout has mounted, so a later chunk failure may reload again (S7). */
   readonly onLoaded: () => void;
   /**
@@ -30,6 +31,8 @@ export interface RoleLayoutProps {
    * (online, and not already that reload, S7); false means the caller shows its own retry.
    */
   readonly onChunkFailure: () => boolean;
+  /** Keeps a new version of the app from replacing this page until released (T1.3a). */
+  readonly holdUpdates: () => () => void;
   /** The install card's state, shown on the role's home page (design §5.4). */
   readonly install: InstallStore;
 }

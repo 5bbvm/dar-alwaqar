@@ -77,6 +77,29 @@ describe('holdBack (T0.7b)', () => {
     release(); // A second release does nothing.
   });
 
+  it('tells its owner about back, and can leave its entry for a page being left', async () => {
+    window.history.replaceState(null, '', '/people/new');
+    const onBack = vi.fn();
+    const release = holdBack(window, onBack);
+    const back = popped();
+    window.history.back();
+    await back;
+    expect(onBack).toHaveBeenCalledOnce();
+    const again = popped();
+    window.history.back();
+    await again;
+    expect(onBack).toHaveBeenCalledTimes(2);
+    const takeBack = vi.spyOn(window.history, 'back');
+    release({ keepEntry: true });
+    expect(takeBack).not.toHaveBeenCalled();
+    takeBack.mockRestore();
+    // What leaves takes the entry's place.
+    const { length } = window.history;
+    createBrowserHistory(window).replace('/settings');
+    expect(window.history.length).toBe(length);
+    expect(window.history.state).toBeNull();
+  });
+
   it('reuses a guard entry still on top, so a quick release and hold leaves one entry', async () => {
     // A browser runs back later, as a task (jsdom runs it at once): a fake history with that timing.
     const entries: unknown[] = [null];

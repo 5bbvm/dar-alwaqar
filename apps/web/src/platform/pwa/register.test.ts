@@ -269,6 +269,25 @@ describe('startPwa', () => {
     }
   });
 
+  it('waits while a page holds something not saved anywhere, then follows the next navigation', async () => {
+    const { pwa, load, registration, container, navigate, reload } = setup({ waiting: true });
+    await load();
+    const [first, second] = [pwa.hold(), pwa.hold()];
+    expect(pwa.applyIfPending('/results')).toBe(false);
+    first();
+    first();
+    expect(pwa.applyIfPending()).toBe(false);
+    // Another tab's takeover does not end the hold either.
+    registration.waiting = null;
+    container.fire('controllerchange');
+    expect(pwa.applyIfPending('/results')).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    second();
+    expect(pwa.applyIfPending('/results')).toBe(true);
+    expect(navigate).toHaveBeenCalledWith('/results', false);
+  });
+
   it('keeps a redirect in place of the current entry', async () => {
     const { pwa, load, container, navigate } = setup({ waiting: true });
     await load();

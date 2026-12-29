@@ -69,6 +69,7 @@ function setup(path: string, prepare?: (api: ReturnType<typeof fakeApi>) => void
         onSwitchRole={() => new Promise(() => undefined)}
         onLoaded={() => undefined}
         onChunkFailure={() => false}
+        holdUpdates={() => () => undefined}
         install={fakeInstall()}
       />
     </RouterProvider>,

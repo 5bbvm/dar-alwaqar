@@ -1,0 +1,202 @@
+// Adding people and their login slips (T1.3a), on Chrome against the real API: what only a real browser
+// shows. Back, the browser's own question before a page goes, printing, and the temporary password
+// opening the account it was printed for. One admin and one page for the whole run; axe needs the CSP
+// bypassed, so csp.spec.ts makes a slip under it.
+import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { strings } from '../src/platform/i18n/strings.ts';
+import { peopleStrings } from '../src/roles/admin/people/strings.ts';
+import { mfaStrings } from '../src/roles/admin/sign-in/strings.ts';
+import { account } from './support/accounts.ts';
+import { axeViolations, scrollsSideways, smallTargets } from './support/audit.ts';
+import {
+  changePassword,
+  enrolBoth,
+  leaveCodes,
+  submitLogin,
+  withAuthenticator,
+} from './support/mfa.ts';
+import { loginHeading, navigation } from './support/shell.ts';
+
+const ADD_URL = /\/people\/new$/;
+
+test.describe
+  .serial('adding people (T1.3a)', () => {
+    let context: BrowserContext;
+    let page: Page;
+    let adminPassword = '';
+    /** The browser's own questions, answered with «leave»: a confirmed exit must bring none. */
+    const asked: string[] = [];
+
+    const people = () => navigation(page).getByRole('link', { name: strings.tabs.people });
+    const settings = () => navigation(page).getByRole('link', { name: strings.tabs.settings });
+    const dialog = () => page.getByRole('dialog');
+    const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    const passwordShown = () => page.getByRole('main').locator('dd.font-mono');
+
+    async function openForm(kind: 'student' | 'parent' | 'teacher') {
+      await press(peopleStrings.add);
+      await dialog().getByRole('button', { name: peopleStrings.kind[kind] }).click();
+      await expect(page).toHaveURL(ADD_URL);
+    }
+    async function create(kind: 'parent' | 'teacher', name: string) {
+      await openForm(kind);
+      await page.getByLabel(peopleStrings.fullName).fill(name);
+      await press(peopleStrings.genders.female);
+      await press(peopleStrings.createAccount);
+      await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    }
+    async function audit(screen: string) {
+      for (const width of [360, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        expect(await axeViolations(page), `axe on ${screen} at ${width}`).toEqual([]);
+        expect(await smallTargets(page), `44×44 on ${screen} at ${width}`).toEqual([]);
+      }
+      await page.setViewportSize({ width: 320, height: 640 });
+      expect(await scrollsSideways(page), screen).toBe(false);
+      await page.setViewportSize({ width: 1280, height: 800 });
+    }
+
+    test.beforeAll(async ({ browser }) => {
+      context = await browser.newContext({
+        bypassCSP: true,
+        viewport: { width: 1280, height: 800 },
+      });
+      page = await context.newPage();
+      page.on('dialog', (question) => {
+        asked.push(question.type());
+        void question.accept();
+      });
+      await withAuthenticator(context, page);
+      await submitLogin(page, 'mfaD');
+      await enrolBoth(page);
+      await leaveCodes(page);
+      adminPassword = await changePassword(page, account('mfaD').password);
+      await people().click();
+    });
+    test.afterAll(() => context.close());
+
+    test('1. back asks first, and holds again after staying', async () => {
+      await create('parent', 'ولي أمر تجريبي 1');
+      for (let time = 0; time < 2; time += 1) {
+        await page.goBack();
+        await expect(dialog().getByText(peopleStrings.leaveBody(1))).toBeVisible();
+        await expect(page).toHaveURL(ADD_URL);
+        await press(peopleStrings.backToSlips);
+        await expect(dialog()).toHaveCount(0);
+        await expect(passwordShown()).toBeVisible();
+      }
+      await audit('a slip');
+      expect(asked).toEqual([]);
+    });
+
+    test('2. prints every waiting slip and nothing else, then lets the admin go', async () => {
+      await create('teacher', 'معلم تجريبي 1');
+      // From the form of a next person too, the way back leads to the slips.
+      await openForm('parent');
+      await page.goBack();
+      await press(peopleStrings.backToSlips);
+      await expect(passwordShown()).toBeVisible();
+      await page.emulateMedia({ media: 'print' });
+      const sheets = page.locator('[data-print-sheets] section');
+      await expect(sheets).toHaveCount(2);
+      for (const sheet of await sheets.all()) await expect(sheet).toBeVisible();
+      await expect(sheets.first()).toContainText(peopleStrings.sheetEnd);
+      await expect(page.locator('main')).toBeHidden();
+      await expect(page.locator('header')).toBeHidden();
+      await page.emulateMedia({ media: null });
+      await expect(sheets.first()).toBeHidden();
+
+      await expect(page.getByText(peopleStrings.unprinted(2))).toBeVisible();
+      await press(peopleStrings.print);
+      // A headless browser may print without the event a real one sends.
+      await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+      await expect(page.getByText(peopleStrings.unprinted(2))).toHaveCount(0);
+      // On paper: Back asks nothing and leaves, and nothing brings the passwords back on screen.
+      await page.goBack();
+      await expect(page).toHaveURL(/\/people$/);
+      await expect(dialog()).toHaveCount(0);
+      await settings().click();
+      await expect(page).toHaveURL(/\/settings$/);
+      expect(asked).toEqual([]);
+    });
+
+    test('3. a confirmed leave lands on its target and stays there', async () => {
+      await people().click();
+      await create('parent', 'ولي أمر تجريبي 2');
+      // The two printed before the admin left went with that visit.
+      await expect(page.locator('[data-print-sheets] section')).toHaveCount(1);
+      await settings().click();
+      await press(peopleStrings.leave);
+      await expect(page).toHaveURL(/\/settings$/);
+      await page.waitForTimeout(300);
+      await expect(page).toHaveURL(/\/settings$/);
+      await expect(page.locator('[data-print-sheets]')).toHaveCount(0);
+      expect(asked).toEqual([]);
+    });
+
+    test('4. a student is saved without a slip, and the same name is asked about', async () => {
+      await people().click();
+      await openForm('student');
+      await audit('the form');
+      await page.getByLabel(peopleStrings.fullName).fill('ولي أمر تجريبي 2');
+      await press(peopleStrings.genders.male);
+      await press(peopleStrings.saveStudent);
+      await expect(page.getByRole('alert')).toContainText(peopleStrings.kind.parent);
+      await audit('the same name');
+      await page.getByLabel(peopleStrings.fullName).fill('طالب تجريبي 1');
+      await press(peopleStrings.saveStudent);
+      await expect(page).toHaveURL(/\/people$/);
+      await page.waitForTimeout(300);
+      await expect(page).toHaveURL(/\/people$/);
+      await expect(page.getByRole('main').getByRole('link')).toHaveText(['طالب تجريبي 1']);
+    });
+
+    test('5. the printed code and password open the account', async ({ browser }) => {
+      await create('parent', 'ولي أمر تجريبي 3');
+      const password = (await passwordShown().textContent()) ?? '';
+      const code = (await page.getByRole('main').locator('dd [aria-hidden]').textContent()) ?? '';
+      const parent = await browser.newPage();
+      await parent.goto('/login');
+      await parent.getByLabel(strings.login.code).fill(code);
+      await parent.getByLabel(strings.login.password, { exact: true }).fill(password);
+      await parent.getByRole('button', { name: strings.login.submit, exact: true }).click();
+      await expect(parent).toHaveURL(/\/password$/);
+      await parent.close();
+    });
+
+    test('6. a confirmed role switch, then a confirmed sign-out, bring no second question', async () => {
+      await page.getByRole('button', { name: strings.shell.changeRole }).click();
+      await dialog().getByRole('button', { name: strings.roles.teacher }).click();
+      await press(peopleStrings.leave);
+      await expect(page).toHaveURL(/\/$/);
+      await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(
+        strings.tabs.sessions,
+      );
+      expect(asked).toEqual([]);
+
+      await page.getByRole('button', { name: strings.shell.changeRole }).click();
+      await dialog().getByRole('button', { name: strings.roles.admin }).click();
+      await people().click();
+      await create('teacher', 'معلم تجريبي 2');
+      await page.getByRole('button', { name: strings.shell.account, exact: true }).click();
+      await dialog().getByRole('button', { name: strings.shell.signOut, exact: true }).click();
+      await dialog().getByRole('button', { name: strings.shell.signOut, exact: true }).click();
+      await press(peopleStrings.leave);
+      await expect(page).toHaveURL(/\/login$/);
+      await expect(loginHeading(page)).toBeVisible();
+      expect(asked).toEqual([]);
+    });
+
+    test('7. the browser asks before a reload loses a slip, and the choice comes back', async () => {
+      await submitLogin(page, 'mfaD', adminPassword);
+      await page.getByRole('button', { name: mfaStrings.passkeySignIn }).click();
+      await people().click();
+      await create('parent', 'ولي أمر تجريبي 4');
+      await page.reload();
+      expect(asked).toEqual(['beforeunload']);
+      await expect(
+        dialog().getByRole('button', { name: peopleStrings.kind.student }),
+      ).toBeVisible();
+      await expect(page.locator('[data-print-sheets]')).toHaveCount(0);
+    });
+  });

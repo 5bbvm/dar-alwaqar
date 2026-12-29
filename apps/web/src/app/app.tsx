@@ -229,6 +229,7 @@ function RoleView({
           onSwitchRole={(next) => switchRole(services, next)}
           onLoaded={env.clearReloadMarker}
           onChunkFailure={() => reloadForChunk(env)}
+          holdUpdates={services.pwa.hold}
           install={services.install}
         />
       </Suspense>

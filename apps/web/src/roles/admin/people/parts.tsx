@@ -6,6 +6,19 @@ import { Button } from '../../../ui/button.tsx';
 import { MessageAlert } from '../notices.tsx';
 import { peopleStrings } from './strings.ts';
 
+/** A login code in two groups, as people read it out and type it. */
+const groupedCode = (code: string): string => code.replace(/(.{4})(?=.)/g, '$1 ');
+
+/** Read out digit by digit. */
+export function CodeDigits({ code }: { readonly code: string }) {
+  return (
+    <>
+      <span aria-hidden="true">{groupedCode(code)}</span>
+      <span className="sr-only">{[...code].join(' ')}</span>
+    </>
+  );
+}
+
 /** One choice of several: its state is announced, and shown by more than colour (WCAG 1.4.1). */
 export function Chip({
   on,

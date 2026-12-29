@@ -38,6 +38,7 @@ function show(onChunkFailure: () => boolean) {
         onSwitchRole={() => new Promise(() => undefined)}
         onLoaded={() => undefined}
         onChunkFailure={onChunkFailure}
+        holdUpdates={() => () => undefined}
         install={fakeInstall()}
       />
     </RouterProvider>,

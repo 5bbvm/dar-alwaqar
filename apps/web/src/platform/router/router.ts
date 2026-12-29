@@ -46,10 +46,14 @@ const HELD = 'dar.held';
  * Keeps the current page through the back gesture while something on it must not be left by
  * accident (T0.7b: an enrolment code shown once, design 4.7). It adds one history entry for the
  * same path and puts it back each time back pops it; the path never changes, so the router sees
- * nothing. The returned release removes the guard and its entry. A real navigation by the app
- * (push or replace) is not held.
+ * nothing. `onBack` hears each time back was held. The returned release removes the guard and its
+ * entry; with `keepEntry` the entry stays, for a page being left or replaced, since taking it back is
+ * a navigation of its own. A real navigation by the app (push or replace) is not held.
  */
-export function holdBack(win: Window = window): () => void {
+export function holdBack(
+  win: Window = window,
+  onBack?: () => void,
+): (how?: { readonly keepEntry?: boolean }) => void {
   const here = (): string => win.location.pathname + win.location.search;
   const path = here();
   const held = (): boolean => {
@@ -62,15 +66,17 @@ export function holdBack(win: Window = window): () => void {
     if (!held()) win.history.pushState({ [HELD]: true }, '', path);
   };
   const rearm = (): void => {
-    if (here() === path) arm();
+    if (here() !== path || held()) return;
+    arm();
+    onBack?.();
   };
   arm();
   win.addEventListener('popstate', rearm);
   let released = false;
-  return () => {
+  return ({ keepEntry = false } = {}) => {
     if (released) return;
     released = true;
     win.removeEventListener('popstate', rearm);
-    if (held()) win.history.back();
+    if (!keepEntry && held()) win.history.back();
   };
 }

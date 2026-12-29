@@ -10,7 +10,8 @@ const MAX_TURNS = 200;
 export async function settle(): Promise<void> {
   let before = '';
   let quiet = 0;
-  for (let turn = 0; turn < MAX_TURNS && quiet < QUIET_TURNS; turn += 1) {
+  for (let turn = 0; quiet < QUIET_TURNS; turn += 1) {
+    if (turn === MAX_TURNS) throw new Error('The page never came to rest');
     await act(() => new Promise((resolve) => setTimeout(resolve, TURN_MS)));
     const now = document.body.innerHTML;
     quiet = now === before ? quiet + 1 : 0;

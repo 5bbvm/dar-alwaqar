@@ -197,6 +197,30 @@ describe('the name', () => {
     expect(screen.getByText(adminStrings.saved)).toBeTruthy();
   });
 
+  it('that the server refuses says so in the sheet', async () => {
+    setup(parent, (call) =>
+      call.startsWith('PUT') ? problem(422, 'validation_failed') : undefined,
+    );
+    await rename('ولي أمر 2');
+    expect(dialog().getByText(peopleStrings.nameInvalid)).toBeTruthy();
+  });
+
+  it('is not taken for saved when someone else changed the gender meanwhile', async () => {
+    const { store } = setup(parent, (call) =>
+      call.startsWith('PUT') ? problem(409, 'stale_version') : undefined,
+    );
+    await settle();
+    store({ ...parent, fullName: 'ولي أمر 2', gender: 'male', version: 4 });
+    await rename('ولي أمر 2');
+    expect(dialog().getByText(adminStrings.stale)).toBeTruthy();
+  });
+
+  it('is sent in the one form names are stored in', async () => {
+    const { bodies } = setup();
+    await rename('\u0627\u0654حمد');
+    expect(bodies).toMatchObject([{ fullName: '\u0623حمد' }]);
+  });
+
   it('is checked before anything is sent, and an unchanged one sends nothing', async () => {
     const { changes } = setup();
     await rename(' ');
@@ -325,6 +349,33 @@ describe('a new password', () => {
     expect(changes()).toHaveLength(1);
   });
 
+  it('keeps a name in other letters apart from the joined «لـ»', async () => {
+    setup({ ...parent, fullName: 'Test 1' });
+    await settle();
+    await click(button(peopleStrings.newPassword));
+    expect(screen.getByRole('heading', { level: 2, name: /جديدة/ }).textContent).toBe(
+      'كلمة مرور جديدة لـ\u2068Test 1\u2069؟',
+    );
+  });
+
+  it('is waited for through the second try after a busy answer, which nobody gets who left', async () => {
+    const { history, changes } = setup(parent, (call) => {
+      if (!call.endsWith('/reset-password')) return undefined;
+      const busy = problem(503, 'service_busy');
+      busy.headers.set('retry-after', '1');
+      return busy;
+    });
+    await settle();
+    await click(button(peopleStrings.newPassword));
+    await click(inDialog(peopleStrings.resetConfirm));
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+    await act(async () => history.push('/people'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1100)));
+    await settle();
+    expect(changes()).toHaveLength(1);
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+  });
+
   it('says when another admin was quicker, and offers no second try from the old page', async () => {
     setup(parent, (call) =>
       call.endsWith('/reset-password') ? problem(409, 'stale_version') : undefined,
@@ -363,6 +414,8 @@ describe('the roles', () => {
     store(parent);
     await click(inDialog(strings.shell.cancel));
     expect(changes()).toHaveLength(1);
+    // The server knew better than the page, so the page reads again.
+    expect(button(adminStrings.roleNames.teacher).getAttribute('aria-pressed')).toBe('false');
   });
 
   it('say at once that the only role stays', async () => {
@@ -404,6 +457,39 @@ describe('the account', () => {
     await click(inDialog(peopleStrings.enable));
     expect(button(peopleStrings.disable)).toBeTruthy();
     expect(changes()).toEqual([`POST ${ACCOUNT}/disable`, `POST ${ACCOUNT}/enable`]);
+  });
+
+  it('is read again when the admin gives up after an answer was lost', async () => {
+    const { store } = setup(parent, (call) => {
+      if (!call.endsWith('/disable')) return undefined;
+      store(withAccount({ status: 'disabled' }));
+      throw new TypeError('Failed to fetch');
+    });
+    await settle();
+    await click(button(peopleStrings.disable));
+    await click(inDialog(peopleStrings.disable));
+    expect(dialog().getByText(strings.errors.offline)).toBeTruthy();
+    await click(inDialog(adminStrings.back));
+    expect(screen.getByText(peopleStrings.disabled)).toBeTruthy();
+  });
+
+  it('leaves the focus alone on the page the admin went to meanwhile', async () => {
+    let arrive: () => void = () => undefined;
+    const { history } = setup(parent, (call) =>
+      call.endsWith('/disable')
+        ? new Promise((resolve) => (arrive = () => resolve(problem(403, 'reauth_required'))))
+        : undefined,
+    );
+    await settle();
+    await click(button(peopleStrings.disable));
+    await click(inDialog(peopleStrings.disable));
+    await act(async () => history.push('/people'));
+    await settle();
+    const search = screen.getByLabelText(peopleStrings.search);
+    search.focus();
+    await act(async () => arrive());
+    await settle();
+    expect(document.activeElement).toBe(search);
   });
 
   it('that is gone, or an admin’s by now, is read again', async () => {

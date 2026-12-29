@@ -1,7 +1,7 @@
 // What an admin changes about one person (T1.3a, screens 27, 38, 39 and 46): the name, the roles, a new
 // password, and whether the account may sign in. Each asks first, with what it does, and asks for the
 // admin's own password when the server wants it. Loaded when the first of them opens.
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import type { Api, ApiResult } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
@@ -62,6 +62,7 @@ export default function AccountSheet(props: AccountSheetProps) {
           body={peopleStrings.resetBody}
           submit={peopleStrings.resetConfirm}
           action={() => slips.receive(() => resetPassword(api, personId))}
+          hold={slips.hold}
           done="slip"
           onEnd={onEnd}
         />
@@ -74,7 +75,7 @@ export default function AccountSheet(props: AccountSheetProps) {
           body={peopleStrings.disableBody}
           submit={peopleStrings.disable}
           variant="danger"
-          cancel={adminStrings.back}
+          cancelLabel={adminStrings.back}
           action={() => setEnabled(api, personId, false)}
           onEnd={onEnd}
         />
@@ -108,16 +109,30 @@ export default function AccountSheet(props: AccountSheetProps) {
 }
 
 /** The flow every change shares: what another admin changed meanwhile, or a refusal, is said in the sheet. */
+type Hold<T> = (work: () => Promise<ApiResult<T>>) => Promise<ApiResult<T>>;
+
 function useChange<T>(
   api: Pick<Api, 'reauth'>,
   action: () => Promise<ApiResult<T>>,
   onDone: () => void,
   onEnd: (end: AccountEnd) => void,
+  hold?: Hold<T>,
 ) {
   const [stale, setStale] = useState(false);
+  /** A failed try may have been carried out all the same, or shown that the page is out of date. */
+  const failed = useRef(false);
   const flow = useReauthFlow({
     api,
-    action,
+    action: async () => {
+      const result = await action();
+      const asksPassword =
+        !result.ok &&
+        result.failure.kind === 'problem' &&
+        result.failure.code === 'reauth_required';
+      if (!result.ok && !asksPassword) failed.current = true;
+      return result;
+    },
+    hold,
     onDone,
     // Gone, or an admin's by now: the page reads again and says so.
     onEnd: () => onEnd('outdated'),
@@ -130,7 +145,8 @@ function useChange<T>(
       return adminStrings.stale;
     },
   });
-  return { flow, stale };
+  const cancel = (): void => onEnd(failed.current ? 'outdated' : 'closed');
+  return { flow, stale, cancel };
 }
 
 function ConfirmSheet<T>({
@@ -139,8 +155,9 @@ function ConfirmSheet<T>({
   body,
   submit,
   variant = 'primary',
-  cancel = strings.shell.cancel,
+  cancelLabel = strings.shell.cancel,
   action,
+  hold,
   done = 'saved',
   onEnd,
 }: {
@@ -149,14 +166,15 @@ function ConfirmSheet<T>({
   readonly body?: string;
   readonly submit: string;
   readonly variant?: ButtonVariant;
-  readonly cancel?: string;
+  readonly cancelLabel?: string;
   readonly action: () => Promise<ApiResult<T>>;
+  readonly hold?: Hold<T>;
   readonly done?: AccountEnd;
   readonly onEnd: (end: AccountEnd) => void;
 }) {
-  const { flow, stale } = useChange(api, action, () => onEnd(done), onEnd);
+  const { flow, stale, cancel } = useChange(api, action, () => onEnd(done), onEnd, hold);
   return (
-    <Sheet title={title} onClose={() => onEnd('closed')} busy={flow.busy}>
+    <Sheet title={title} onClose={cancel} busy={flow.busy}>
       {body === undefined ? null : <p>{body}</p>}
       {flow.step === 'reauth' ? (
         <PasswordStep
@@ -184,26 +202,10 @@ function ConfirmSheet<T>({
           )}
         </>
       )}
-      <Cancel busy={flow.busy} onEnd={onEnd}>
-        {cancel}
-      </Cancel>
+      <Button block variant="secondary" disabled={flow.busy} onClick={cancel}>
+        {cancelLabel}
+      </Button>
     </Sheet>
-  );
-}
-
-function Cancel({
-  busy,
-  onEnd,
-  children,
-}: {
-  readonly busy: boolean;
-  readonly onEnd: (end: AccountEnd) => void;
-  readonly children: ReactNode;
-}) {
-  return (
-    <Button block variant="secondary" disabled={busy} onClick={() => onEnd('closed')}>
-      {children}
-    </Button>
   );
 }
 
@@ -236,16 +238,16 @@ function RenameSheet({ api, person, onEnd }: AccountSheetProps) {
     if (!now.ok) return now;
     return now.data.fullName === fullName && now.data.gender === gender ? now : result;
   };
-  const { flow, stale } = useChange(api, save, () => onEnd('saved'), onEnd);
+  const { flow, stale, cancel } = useChange(api, save, () => onEnd('saved'), onEnd);
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     setNameError(problem);
     if (problem !== undefined) nameRef.current?.focus();
-    else if (fullName === person.fullName) onEnd('closed');
+    else if (fullName === person.fullName) cancel();
     else void flow.confirm();
   };
   return (
-    <Sheet title={peopleStrings.rename} onClose={() => onEnd('closed')} busy={flow.busy}>
+    <Sheet title={peopleStrings.rename} onClose={cancel} busy={flow.busy}>
       {flow.step === 'reauth' ? (
         <PasswordStep flow={flow} help={adminStrings.ownPassword} submit={adminStrings.save} />
       ) : (
@@ -279,9 +281,9 @@ function RenameSheet({ api, person, onEnd }: AccountSheetProps) {
           )}
         </form>
       )}
-      <Cancel busy={flow.busy} onEnd={onEnd}>
+      <Button block variant="secondary" disabled={flow.busy} onClick={cancel}>
         {strings.shell.cancel}
-      </Cancel>
+      </Button>
     </Sheet>
   );
 }

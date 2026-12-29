@@ -251,6 +251,14 @@ test.describe
       await expect(field).toBeFocused();
       await audit('the password step');
       await field.fill(adminPassword);
+      // The try after the password fails once: the focus stays in the sheet, next to the retry.
+      await page.route('**/reset-password', (route) => route.abort(), { times: 1 });
+      await press(peopleStrings.resetConfirm);
+      await expect(dialog().getByText(strings.errors.offline)).toBeVisible();
+      await page.waitForTimeout(200);
+      expect(
+        await page.evaluate(() => document.activeElement?.closest('[role=dialog]') !== null),
+      ).toBe(true);
       await press(peopleStrings.resetConfirm);
       await expect(page).toHaveURL(ADD_URL);
       const second = (await passwordShown().textContent()) ?? '';

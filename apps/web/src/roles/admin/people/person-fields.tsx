@@ -11,12 +11,21 @@ import { peopleStrings } from './strings.ts';
 const GENDERS = ['male', 'female'] as const;
 export type Gender = (typeof GENDERS)[number];
 
+/** What the field says: about a person, unless the form is about something else. */
+interface GenderLabels {
+  readonly gender: string;
+  readonly genders: Readonly<Record<Gender, string>>;
+  readonly genderMissing: string;
+}
+
 export function GenderField({
+  labels = peopleStrings,
   value,
   missing,
   fieldRef,
   onChoose,
 }: {
+  readonly labels?: GenderLabels;
   readonly value: Gender | null;
   readonly missing: boolean;
   readonly fieldRef: Ref<HTMLFieldSetElement>;
@@ -29,17 +38,17 @@ export function GenderField({
       aria-describedby={missing ? errorId : undefined}
       className="flex flex-col gap-1"
     >
-      <legend className="mb-1 text-sm font-semibold">{peopleStrings.gender}</legend>
+      <legend className="mb-1 text-sm font-semibold">{labels.gender}</legend>
       <div className="flex gap-2">
         {GENDERS.map((option) => (
           <Chip key={option} on={value === option} onClick={() => onChoose(option)}>
-            {peopleStrings.genders[option]}
+            {labels.genders[option]}
           </Chip>
         ))}
       </div>
       {missing ? (
         <p id={errorId} className="text-sm text-danger">
-          {peopleStrings.genderMissing}
+          {labels.genderMissing}
         </p>
       ) : null}
     </fieldset>

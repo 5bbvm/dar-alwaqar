@@ -3,6 +3,7 @@
 // on each, and the real screens arrive with their tickets.
 import {
   Component,
+  Fragment,
   lazy,
   type ReactNode,
   Suspense,
@@ -289,11 +290,14 @@ export function RoleShell({
             body: (
               <>
                 {path === '/' ? <InstallCard install={install} /> : null}
-                {content?.content ?? (
-                  <EmptyState icon={DESTINATION_ICONS[shown?.icon ?? 'home']}>
-                    {shown?.empty}
-                  </EmptyState>
-                )}
+                {/* Two pages may be of one component: without a key, the first would stay under the second's address. */}
+                <Fragment key={shown?.path}>
+                  {content?.content ?? (
+                    <EmptyState icon={DESTINATION_ICONS[shown?.icon ?? 'home']}>
+                      {shown?.empty}
+                    </EmptyState>
+                  )}
+                </Fragment>
               </>
             ),
           };

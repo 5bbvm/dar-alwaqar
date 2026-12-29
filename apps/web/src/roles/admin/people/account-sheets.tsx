@@ -1,6 +1,7 @@
 // What an admin changes about one person (T1.3a, screens 27, 38, 39 and 46): the name, the roles, a new
 // password, and whether the account may sign in. Each asks first, with what it does, and asks for the
 // admin's own password when the server wants it. Loaded when the first of them opens.
+import type { ProblemCode } from '@dar-alwaqar/shared';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api, ApiResult } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
@@ -107,6 +108,9 @@ export default function AccountSheet(props: AccountSheetProps) {
           title={title(adminStrings.roleNames[role], name)}
           body={props.self ? peopleStrings.ownAccount : undefined}
           submit={grant ? peopleStrings.grant : peopleStrings.revoke}
+          refusals={{
+            role_in_use: role === 'teacher' ? peopleStrings.teachingRole : peopleStrings.linkedRole,
+          }}
           action={() => setRole(api, personId, role, grant)}
           onEnd={onEnd}
         />
@@ -115,16 +119,19 @@ export default function AccountSheet(props: AccountSheetProps) {
   }
 }
 
+/** What a refusal means here; the server's other refusals have their general message. */
+type Refusals = Readonly<Partial<Record<ProblemCode, string>>>;
+
 type Hold<T> = (work: () => Promise<ApiResult<T>>) => Promise<ApiResult<T>>;
 
 /** The flow every change shares: what another admin changed meanwhile, or a refusal, is said in the sheet. */
-function useChange<T>(
+export function useChange<T>(
   api: Pick<Api, 'reauth'>,
   action: () => Promise<ApiResult<T>>,
-  onDone: () => void,
+  onDone: (data: T) => void,
   onEnd: (end: AccountEnd) => void,
+  refusals: Refusals = {},
   hold?: Hold<T>,
-  exists?: string,
 ) {
   const [stale, setStale] = useState(false);
   const flow = useReauthFlow({
@@ -135,11 +142,10 @@ function useChange<T>(
     // Gone, or an admin's by now: the page reads again and says so.
     onEnd: () => onEnd('outdated'),
     refused: (code) => {
+      if (refusals[code] !== undefined) return refusals[code];
       if (code === 'last_role') return peopleStrings.lastRole;
-      if (code === 'role_in_use') return peopleStrings.linkedRole;
       if (code === 'guardian_unavailable') return peopleStrings.parentUnavailable;
       if (code === 'validation_failed') return peopleStrings.nameInvalid;
-      if (code === 'already_exists') return exists;
       if (code !== 'stale_version') return undefined;
       releaseFocus();
       setStale(true);
@@ -161,7 +167,7 @@ export function ConfirmSheet<T>({
   action,
   hold,
   done = 'saved',
-  exists,
+  refusals,
   onEnd,
 }: {
   readonly api: Pick<Api, 'reauth'>;
@@ -175,11 +181,10 @@ export function ConfirmSheet<T>({
   readonly action: () => Promise<ApiResult<T>>;
   readonly hold?: Hold<T>;
   readonly done?: AccountEnd;
-  /** Said when what is asked for is already so. */
-  readonly exists?: string;
+  readonly refusals?: Refusals;
   readonly onEnd: (end: AccountEnd) => void;
 }) {
-  const { flow, stale, cancel } = useChange(api, action, () => onEnd(done), onEnd, hold, exists);
+  const { flow, stale, cancel } = useChange(api, action, () => onEnd(done), onEnd, refusals, hold);
   return (
     <Sheet title={title} onClose={cancel} busy={flow.busy}>
       {body === undefined ? null : <p>{body}</p>}
@@ -218,7 +223,7 @@ export function ConfirmSheet<T>({
 }
 
 /** Takes the place of the save button after a conflict, and the focus that button had. */
-function CurrentData({ onEnd }: { readonly onEnd: (end: AccountEnd) => void }) {
+export function CurrentData({ onEnd }: { readonly onEnd: (end: AccountEnd) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.querySelector('button')?.focus(), []);
   return (

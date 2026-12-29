@@ -15,7 +15,11 @@ export interface Slip extends Pick<Schemas['AccountSlip'], 'personId' | 'fullNam
 }
 
 /** An admin's setup code without a slip (a reset, a promotion), and whose it is. */
-export interface SetupCode extends PeerReset {
+export interface SetupCode extends PeerReset, CodeOwner {}
+
+/** Whose setup code it is. */
+export interface CodeOwner {
+  readonly personId: string;
   readonly fullName: string;
 }
 
@@ -44,7 +48,7 @@ export interface SlipStore {
   ) => Promise<ApiResult<AnySlip>>;
   /** Sends a request that answers with a setup code, and keeps the code in the same way. */
   readonly reveal: (
-    fullName: string,
+    owner: CodeOwner,
     send: () => Promise<ApiResult<PeerReset>>,
   ) => Promise<ApiResult<PeerReset>>;
   /** The code on screen was read. */
@@ -123,10 +127,14 @@ export function createSlipStore(): SlipStore {
         }
         return result;
       }),
-    reveal: (fullName, send) =>
+    reveal: ({ personId, fullName }, send) =>
       hold(async () => {
         const result = await send();
-        if (result.ok) set({ ...state, codes: [...state.codes, { fullName, ...result.data }] });
+        if (result.ok) {
+          // A newer code for the same person replaces the one that no longer works.
+          const others = state.codes.filter((code) => code.personId !== personId);
+          set({ ...state, codes: [...others, { personId, fullName, ...result.data }] });
+        }
         return result;
       }),
     forgetCode: () => set({ ...state, codes: state.codes.slice(1) }),

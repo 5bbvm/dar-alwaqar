@@ -259,7 +259,7 @@ function Promote({
       title={memberStrings.promoteTitle(isolate(person.fullName))}
       body={`${memberStrings.warning} ${memberStrings.sessionsEnd}`}
       submit={memberStrings.add}
-      action={() => slips.reveal(person.fullName, () => promoteAdmin(api, person.personId))}
+      action={() => slips.reveal(person, () => promoteAdmin(api, person.personId))}
       hold={slips.hold}
       done="code"
       exists={memberStrings.alreadyAdmin}

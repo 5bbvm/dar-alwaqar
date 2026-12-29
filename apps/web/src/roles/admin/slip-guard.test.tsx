@@ -53,8 +53,9 @@ it('lets a failed download reload the page only when no slip can be lost', async
 
 it('asks nothing while a setup code is on screen, nor after it was read', async () => {
   const { slips, onSignOut, history, result } = setup();
+  const owner = { personId: '1'.repeat(32), fullName: 'عضو إدارة 1' };
   const code = { enrolmentCode: 'ABCDE', expiresAt: 0 };
-  await act(() => slips.reveal('عضو إدارة 1', async () => ({ ok: true, data: code })));
+  await act(() => slips.reveal(owner, async () => ({ ok: true, data: code })));
   expect(result.current.sheet).not.toBeNull();
   // Back, a link and a sign-out: each waits, and none is remembered for later.
   act(() => {
@@ -63,7 +64,7 @@ it('asks nothing while a setup code is on screen, nor after it was read', async 
   });
   act(() => slips.forgetCode());
   expect(result.current.sheet).toBeNull();
-  await act(() => slips.reveal('عضو إدارة 1', async () => ({ ok: true, data: code })));
+  await act(() => slips.reveal(owner, async () => ({ ok: true, data: code })));
   act(() => result.current.history.push('/settings'));
   await act(async () => {
     await result.current.onSignOut();

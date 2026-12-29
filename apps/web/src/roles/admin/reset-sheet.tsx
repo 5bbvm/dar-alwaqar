@@ -25,7 +25,7 @@ export interface ResetSheetProps {
 export default function ResetSheet({ api, slips, personId, name, onEnd, wait }: ResetSheetProps) {
   const flow = useReauthFlow({
     api,
-    action: () => slips.reveal(name, () => api.peerReset(personId)),
+    action: () => slips.reveal({ personId, fullName: name }, () => api.peerReset(personId)),
     hold: slips.hold,
     onDone: () => onEnd('code'),
     onEnd,

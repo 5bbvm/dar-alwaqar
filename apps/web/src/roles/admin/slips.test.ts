@@ -61,19 +61,33 @@ describe('the slip store', () => {
   it('keeps a setup code until it was read, whatever page the admin goes to', async () => {
     const store = createSlipStore();
     const data = { enrolmentCode: 'ABCDE', expiresAt: 0 };
-    await store.reveal('عضو إدارة 1', async () => ({ ok: true, data }));
+    const first = { personId: '1'.repeat(32), fullName: 'عضو إدارة 1' };
+    const second = { personId: '2'.repeat(32), fullName: 'عضو إدارة 2' };
+    await store.reveal(first, async () => ({ ok: true, data }));
     store.departed();
     store.clear();
-    expect(store.get().codes).toEqual([{ fullName: 'عضو إدارة 1', ...data }]);
+    expect(store.get().codes).toEqual([{ ...first, ...data }]);
     expect(atRisk(store.get())).toBe(true);
     // Another one that comes meanwhile waits, and never takes the place of the first.
-    await store.reveal('عضو إدارة 2', async () => ({ ok: true, data }));
+    await store.reveal(second, async () => ({ ok: true, data }));
     expect(store.get().codes[0]?.fullName).toBe('عضو إدارة 1');
     store.forgetCode();
     expect(store.get().codes.map((code) => code.fullName)).toEqual(['عضو إدارة 2']);
     expect(atRisk(store.get())).toBe(true);
     store.forgetCode();
     expect(atRisk(store.get())).toBe(false);
+  });
+
+  it('keeps one setup code per person, the newest: the server ended the earlier one', async () => {
+    const store = createSlipStore();
+    const owner = (n: number) => ({ personId: String(n).repeat(32), fullName: 'عضو إدارة' });
+    const code = (enrolmentCode: string) => async () =>
+      ({ ok: true, data: { enrolmentCode, expiresAt: 0 } }) as const;
+    await store.reveal(owner(1), code('FIRST'));
+    // Someone else of the same name keeps theirs.
+    await store.reveal(owner(2), code('OTHER'));
+    await store.reveal(owner(1), code('SECOND'));
+    expect(store.get().codes.map((kept) => kept.enrolmentCode)).toEqual(['OTHER', 'SECOND']);
   });
 
   it('stays held until the outer work ends, not only the request inside it', async () => {

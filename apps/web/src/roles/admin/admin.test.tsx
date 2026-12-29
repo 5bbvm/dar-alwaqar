@@ -368,7 +368,7 @@ describe('the bell (design 4.6)', () => {
       description: strings.shell.newNotifications,
     });
     // The status region is there, empty, before the change, so the change is announced.
-    const status = await screen.findByRole('status');
+    const status = await within(screen.getByRole('main')).findByRole('status');
     expect(status.textContent).toBe('');
     api.noticesSeen.mockResolvedValueOnce(ok({ seenUpTo: 2 }));
     api.notices.mockResolvedValue(ok({ notices: [], more: false }));
@@ -658,9 +658,7 @@ describe('the backups (T0.8c)', () => {
       BACKUP.latest?.key,
       expect.any(AbortSignal),
     );
-    expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe(
-      adminStrings.backupReady,
-    );
+    expect(within(dialog).getByRole('status').textContent).toBe(adminStrings.backupReady);
     expect(document.activeElement).toBe(button(adminStrings.backupSave));
     expect(saved).toEqual([{ href: 'blob:synthetic', name: NAME }]);
     await click(button(adminStrings.backupSave));

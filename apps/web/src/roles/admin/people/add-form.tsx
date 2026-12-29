@@ -330,13 +330,16 @@ export function AddForm({
               isolate(checkName(name).fullName),
             )}
           </p>
-          <ul className="flex flex-col gap-2">
-            {guardians.map((parent) => (
-              <li key={parent.personId}>
-                <ParentName parent={parent} />
-              </li>
-            ))}
-          </ul>
+          {/* Without children on any of them, this would only repeat the names above. */}
+          {guardians.every(({ children }) => children.length === 0) ? null : (
+            <ul className="flex flex-col gap-2">
+              {guardians.map((parent) => (
+                <li key={parent.personId}>
+                  <ParentName parent={parent} />
+                </li>
+              ))}
+            </ul>
+          )}
           <Button
             block
             busy={busy}

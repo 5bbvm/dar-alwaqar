@@ -47,10 +47,11 @@ export function useContinued(list: string, length: number, selector: string, rea
     if (continued === null || (continued.list === list && length <= continued.from)) return;
     setContinued(null);
     if (continued.list !== list) return;
-    // Only for someone still waiting there: whoever moved on, to the search for example, stays.
-    const { activeElement, body } = document;
-    if (activeElement !== null && activeElement !== body && activeElement !== continued.button)
-      return;
+    // Only for someone still waiting there: whoever moved on, to the search for example, stays. When the
+    // button is gone, the focus is on whatever holds the list: the page, or the dialog around it.
+    const { activeElement } = document;
+    const waiting = activeElement === continued.button || activeElement?.contains(ref.current);
+    if (activeElement !== null && !waiting) return;
     const controls = [...(ref.current?.querySelectorAll<HTMLElement>(selector) ?? [])];
     controls.find((one, index) => index >= continued.from && !one.matches(':disabled'))?.focus();
   }, [continued, list, length, selector]);

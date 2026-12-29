@@ -60,7 +60,7 @@ export default function GuardianSheet({
       action={() => setGuardian(api, student.personId, chosen.personId, true)}
       onEnd={onEnd}
     >
-      <ParentName parent={chosen} />
+      {chosen.children.length === 0 ? null : <ParentName parent={chosen} />}
     </ConfirmSheet>
   );
 }

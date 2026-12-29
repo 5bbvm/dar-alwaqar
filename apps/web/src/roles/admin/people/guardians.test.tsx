@@ -222,7 +222,7 @@ describe('a student’s page', () => {
     await click(button(peopleStrings.linkParent));
     await click(dialog().getByRole('button', { name: peopleStrings.more }));
     expect(dialog().queryByRole('button', { name: peopleStrings.more })).toBeNull();
-    expect(document.activeElement?.textContent).toContain('ولي أمر 4');
+    expect(document.activeElement).toBe(dialog().getByRole('button', { name: /ولي أمر 4/ }));
   });
 
   it('does not offer the parents already linked, nor a disabled account', async () => {

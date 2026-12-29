@@ -148,7 +148,7 @@ describe('describing a notice (design 4.6)', () => {
         details: { change: 'revoked', role: 'parent' },
       }),
       adminStrings.noticeTitles['admin.roles_changed'],
-      `أُزيل دور: ولي أمر · ${adminStrings.noticeBy(isolate(PEER_NAME))}`,
+      adminStrings.noticeBy(isolate(PEER_NAME)),
     ],
     [
       notice(1, { action: 'admin.renamed', actorId: PEER, details: {} }),

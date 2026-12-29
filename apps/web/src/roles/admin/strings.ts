@@ -10,10 +10,7 @@ export const adminStrings = {
   noticeAccount: (name: string) => `الحساب: ${name}`,
   noticeBy: (name: string) => `بواسطة: ${name}`,
   roleNames: { admin: 'عضو إدارة', teacher: 'معلم', parent: 'ولي أمر', student: 'طالب' },
-  roleChange: {
-    granted: (role: string) => `أُضيف دور: ${role}`,
-    revoked: (role: string) => `أُزيل دور: ${role}`,
-  },
+  roleGranted: (role: string) => `أُضيف دور: ${role}`,
   settingsFields: { contactPhone: 'هاتف المركز', groupLink: 'رابط المجموعة' },
   settingsChanged: (fields: string, name: string) => `تغيّر: ${fields} · من: ${name}`,
   noticeTitles: {

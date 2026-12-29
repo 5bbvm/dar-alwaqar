@@ -103,10 +103,16 @@ export function describeNotice(
         ),
       };
     case 'admin.roles_changed': {
-      const role = adminStrings.roleNames[notice.details.role];
-      const change = adminStrings.roleChange[notice.details.change](role);
       const by = adminStrings.noticeBy(isolate(name(notice.actorId)));
-      return { title: titles[notice.action], detail: `${change} · ${by}` };
+      // A removed role is not named yet: its sentence waits for approval with the T1.3a screens.
+      const { change, role } = notice.details;
+      return {
+        title: titles[notice.action],
+        detail:
+          change === 'granted'
+            ? `${adminStrings.roleGranted(adminStrings.roleNames[role])} · ${by}`
+            : by,
+      };
     }
     case 'admin.renamed':
     case 'mfa.reset_by_peer':

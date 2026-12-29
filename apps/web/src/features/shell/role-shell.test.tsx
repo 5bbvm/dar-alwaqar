@@ -12,6 +12,7 @@ import TeacherLayout from '../../roles/teacher/layout.tsx';
 import { fakeApi } from '../../testing/api.ts';
 import { fakeInstall } from '../../testing/install.ts';
 import { createMemoryHistory } from '../../testing/memory-history.ts';
+import { type Destination, RoleShell } from './role-shell.tsx';
 import type { RoleLayoutProps, ShellMessage } from './types.ts';
 
 const USER: CurrentUser = {
@@ -51,6 +52,29 @@ function setup(
   );
   return { history, onSignOut, onSwitchRole, onLoaded };
 }
+
+const label = strings.tabs;
+const SEVEN: readonly Destination[] = [
+  { path: '/', label: label.home, icon: 'home', empty: '' },
+  { path: '/sections', label: label.sections, icon: 'sections', empty: '' },
+  { path: '/people', label: label.people, icon: 'people', empty: '', nested: true },
+  { path: '/exams', label: label.exams, icon: 'exams', empty: '' },
+  { path: '/reports', label: label.reports, icon: 'reports', empty: strings.empty.reports },
+  { path: '/announcements', label: label.announcements, icon: 'announcements', empty: '' },
+  { path: '/settings', label: label.settings, icon: 'settings', empty: '' },
+];
+const SevenDestinations = (props: RoleLayoutProps) => (
+  <RoleShell
+    {...props}
+    destinations={SEVEN}
+    wide="rail"
+    phoneTabs={3}
+    pages={{
+      '/people': { ownTitle: true, content: <h1>one person</h1> },
+      '/settings': { content: <p>the settings</p> },
+    }}
+  />
+);
 
 const navs = () => screen.getAllByRole('navigation', { name: strings.shell.navigation });
 const bottomNav = () => navs().at(-1) as HTMLElement;
@@ -155,13 +179,13 @@ describe('RoleShell', () => {
 });
 
 describe('the admin navigation (design V10)', () => {
-  it('has a rail with all seven destinations', () => {
-    setup(AdminLayout, { user: { activeRole: 'admin', roles: ['admin'] } });
+  it('has a rail with every destination', () => {
+    setup(SevenDestinations);
     expect(within(navs()[0] as HTMLElement).getAllByRole('link')).toHaveLength(7);
   });
 
-  it('gives phones three tabs and «المزيد», which lists the rest', async () => {
-    const { history } = setup(AdminLayout, { user: { activeRole: 'admin', roles: ['admin'] } });
+  it('gives a role with more destinations a tab for the rest, «المزيد»', async () => {
+    const { history } = setup(SevenDestinations);
     const links = within(bottomNav()).getAllByRole('link');
     expect(links.map((link) => link.textContent)).toEqual([
       strings.tabs.home,
@@ -189,6 +213,38 @@ describe('the admin navigation (design V10)', () => {
         .getByRole('link', { name: strings.shell.more })
         .getAttribute('aria-current'),
     ).toBe('page');
+  });
+
+  it('shows a page in place of the empty state, and keeps the empty state elsewhere', async () => {
+    const { history } = setup(SevenDestinations, { path: '/settings' });
+    expect(screen.getByText('the settings')).toBeTruthy();
+    expect(screen.getByRole('main').querySelector('svg')).toBeNull();
+    await act(async () => history.push('/reports'));
+    expect(screen.getByText(strings.empty.reports)).toBeTruthy();
+  });
+
+  it('answers addresses below a nested destination: its tab and its own heading', () => {
+    const { history } = setup(SevenDestinations, { path: '/people/one' });
+    expect(history.moves).toEqual([]);
+    expect(heading().textContent).toBe('one person');
+    const tab = within(bottomNav()).getByRole('link', { name: strings.tabs.people });
+    expect(tab.getAttribute('aria-current')).toBe('page');
+  });
+
+  it.each(['/settings/more', '/peopleless', '/exams/1'])('sends %s home', (path) => {
+    const { history } = setup(SevenDestinations, { path });
+    expect(history.path()).toBe('/');
+  });
+
+  it('gives the admin four tabs and no «المزيد» until more is built (D-119)', () => {
+    setup(AdminLayout, { user: { activeRole: 'admin', roles: ['admin'] } });
+    const links = within(bottomNav()).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual([
+      strings.tabs.home,
+      strings.tabs.sections,
+      strings.tabs.people,
+      strings.tabs.settings,
+    ]);
   });
 });
 

@@ -87,6 +87,7 @@ function setup({
   const session = createSessionStore();
   const history = createMemoryHistory(path);
   const api = {
+    request: async () => offline<never>(),
     me: vi.fn(async () => me),
     login: vi.fn(async (): Promise<ApiResult<LoginResult>> => ok({ kind: 'user', user: USER })),
     logout: vi.fn(async (): Promise<ApiResult<null>> => ok(null)),

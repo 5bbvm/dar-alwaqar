@@ -3,11 +3,13 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { strings } from '../platform/i18n/strings.ts';
+import { peopleStrings } from '../roles/admin/people/strings.ts';
 import { mfaStrings } from '../roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../roles/admin/strings.ts';
 
 const CATALOGUES: readonly (readonly [string, object])[] = [
   ['platform/i18n/strings.ts', strings],
+  ['roles/admin/people/strings.ts', peopleStrings],
   ['roles/admin/sign-in/strings.ts', mfaStrings],
   ['roles/admin/strings.ts', adminStrings],
 ];

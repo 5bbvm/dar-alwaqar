@@ -3,6 +3,7 @@
 // the service worker's registration. A clean context: nothing is injected into the page.
 import { expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
+import { peopleStrings } from '../src/roles/admin/people/strings.ts';
 import { mfaStrings } from '../src/roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../src/roles/admin/strings.ts';
 import { type AccountKey, account, signIn } from './support/accounts.ts';
@@ -95,6 +96,13 @@ test('an admin’s second factor, notices and reset sheet run without a violatio
   await expect(
     page.getByText(adminStrings.noticeTitles['mfa.enrolled'], { exact: true }),
   ).toBeVisible();
+  // The people pages are their own lazy chunk, and a reload lands on the same person.
+  await page.goto('/people');
+  await page.getByRole('button', { name: peopleStrings.kinds.teachers }).click();
+  await page.getByRole('main').getByRole('link').first().click();
+  await expect(page.getByText(strings.login.code, { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(strings.login.code, { exact: true })).toBeVisible();
   await page.goto('/settings');
   // The reset sheet is its own lazy chunk; it is opened and closed, and resets nobody.
   const sheet = page.waitForResponse((response) =>

@@ -29,20 +29,20 @@ It runs after `check` on every push to `main`:
 Staging is reachable (`workers_dev: true`), so the blocklist count and both Access checks are enforced. The checks ask for the page and for one API route, without credentials.
 
 3. `staging-smoke` then checks the live app through Access as the synthetic CI admin. It holds no Cloudflare token and installs no package. It checks:
-   - the security headers, and that `index.html` and the fallback page are byte-identical to the build;
+   - the security headers, and that `index.html` and the fallback page are byte-identical to the build. Cloudflare may still serve the version before the deploy, so a wrong page is asked for again for up to a minute, and the log says so;
    - sign-in with the password and the app code, the cookies' attributes, and sign-out;
    - that resetting someone who is not an admin is refused with "not found", which proves the API recognises the remote database's own error text (D-095).
 
 **If `staging-smoke` fails,** the commit cannot go to production. The log names the check and the answer, never a value:
 
-| The log says                                                                     | Likely cause                                                                                                              |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| "redirected", or "/api/health answered 403, not 200" followed by missing headers | The Access service token expired, or its policy is missing, not attached to the application, or not "Service Auth".       |
-| "sign-in: answered 401" or "second factor: … 401"                                | The CI admin's password or app secret changed. Update the environment's secrets.                                          |
-| "answered 429 too_many_attempts"                                                 | Runs with an old password or app secret used up the attempts. Fix the secret first, wait up to an hour, then re-run once. |
-| "reset of a member with no role: answered 500"                                   | The remote error text differs from the one the API expects. **Stop and report it** (D-095).                               |
-| "the service should be open" or "should be closed"                               | The live version is not the one this run deployed, or `SERVICE_MODE` was changed in the dashboard. Deploy again.          |
-| "differs from the build"                                                         | Something changed the page between the Worker and the browser. Check the Worker's settings in the dashboard.              |
+| The log says                                                                     | Likely cause                                                                                                                                                                                                             |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "redirected", or "/api/health answered 403, not 200" followed by missing headers | The Access service token expired, or its policy is missing, not attached to the application, or not "Service Auth".                                                                                                      |
+| "sign-in: answered 401" or "second factor: … 401"                                | The CI admin's password or app secret changed. Update the environment's secrets.                                                                                                                                         |
+| "answered 429 too_many_attempts"                                                 | Runs with an old password or app secret used up the attempts. Fix the secret first, wait up to an hour, then re-run once.                                                                                                |
+| "reset of a member with no role: answered 500"                                   | The remote error text differs from the one the API expects. **Stop and report it** (D-095).                                                                                                                              |
+| "the service should be open" or "should be closed"                               | The live version is not the one this run deployed, or `SERVICE_MODE` was changed in the dashboard. Deploy again.                                                                                                         |
+| "differs from the build"                                                         | For more than a minute, the page was not this build's: an older version is still served, or something changes the page on its way. Re-run the job once; if it fails again, check the Worker's settings in the dashboard. |
 
 Wait a minute before re-running the job: one app code is accepted only once.
 
@@ -73,7 +73,7 @@ Staging holds synthetic data only (D-067), so this exposes the app, not people.
    - `/api/health` answers 200;
    - a protected route answers 401, or 503 while the service is closed (D-107);
    - the exact security headers are present;
-   - `index.html` is byte-identical to the build.
+   - `index.html` is byte-identical to the build. A wrong page is asked for again for up to a minute, as on staging.
 
 **If the smoke check fails, roll back** (next section). Nothing rolls back automatically.
 

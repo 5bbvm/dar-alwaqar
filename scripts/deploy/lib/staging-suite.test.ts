@@ -95,6 +95,7 @@ function staging(override: Override = () => undefined, serviceMode: 'open' | 'cl
     return answer(call);
   }) as typeof fetch;
   const output: string[] = [];
+  const pauses: number[] = [];
   const run = async (): Promise<string> => {
     try {
       await runStagingSuite({
@@ -106,6 +107,7 @@ function staging(override: Override = () => undefined, serviceMode: 'open' | 'cl
         report: (line) => void output.push(line),
         fetch: send,
         now: () => NOW,
+        pause: async (ms) => void pauses.push(ms),
       });
       return 'passed';
     } catch (error) {
@@ -119,7 +121,7 @@ function staging(override: Override = () => undefined, serviceMode: 'open' | 'cl
       }
     }
   };
-  return { calls, output, run };
+  return { calls, output, pauses, run };
 }
 
 describe('totpAt', () => {
@@ -190,6 +192,27 @@ describe('runStagingSuite', () => {
     ]);
     for (const { body } of resets) expect(body).toEqual({ personId: SYNTHETIC_MEMBER_ID });
     expect(calls.at(-2)?.path).toBe('/api/auth/logout');
+  });
+
+  it('waits while Cloudflare still serves the version before the deploy, and says so', async () => {
+    let old = 2;
+    const { output, pauses, run } = staging((call) => {
+      if (call.path !== '/' || old === 0) return undefined;
+      old -= 1;
+      return new Response('older', { headers: PAGE_HEADERS });
+    });
+    expect(await run()).toBe('passed');
+    expect(pauses).toEqual([10_000, 10_000]);
+    expect(output).toContain('waited for the new version: 2 more tries of /');
+  });
+
+  it('fails when the page is still another one after a minute, and goes no further', async () => {
+    const { calls, pauses, run } = staging((call) =>
+      call.path === '/' ? new Response('other', { headers: PAGE_HEADERS }) : undefined,
+    );
+    expect(await run()).toContain('index.html differs from the build');
+    expect(pauses).toHaveLength(6);
+    expect(new Set(calls.map((call) => call.path))).toEqual(new Set(['/api/health', '/']));
   });
 
   it('sends only requests the API contract describes', async () => {

@@ -56,7 +56,7 @@ describe('the checks', () => {
       ]),
     );
     expect(pageProblems({ status: 200, headers: page }, page, 'injected', 'h')).toEqual([
-      '/: index.html differs from the build (something was injected at the edge)',
+      '/: index.html differs from the build (an older version is still served, or something was injected at the edge)',
     ]);
     expect(headerProblems('/', { status: 200, headers: { a: 'evil' } }, { a: 'good' })).toEqual([
       '/: header a is missing or differs',

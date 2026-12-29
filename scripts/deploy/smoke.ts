@@ -12,6 +12,8 @@ import {
   PROTECTED_PATH,
   pageHeaders,
   pageProblems,
+  settledPage,
+  sleep,
 } from './lib/smoke.ts';
 import { isDeployEnvironment, readTarget } from './lib/target.ts';
 
@@ -43,16 +45,16 @@ await main(async () => {
       : parseManifest(readFileSync(join(artifact, MANIFEST_FILE), 'utf8')).indexSha256;
   const health = await get(`${target.appOrigin}/api/health`);
   const guarded = await get(`${target.appOrigin}${PROTECTED_PATH}`);
-  const page = await get(`${target.appOrigin}/`);
+  const headers = pageHeaders(readFileSync('apps/web/public/_headers', 'utf8'));
+  const { problems: wrongPage, waited } = await settledPage(async () => {
+    const page = await get(`${target.appOrigin}/`);
+    return pageProblems(page.observed, headers, sha256(page.body), expectedSha);
+  }, sleep);
+  if (waited > 0) process.stdout.write(`Waited for the new version: ${waited} more tries\n`);
   const problems = [
     ...apiProblems(health.observed),
     ...modeProblems(target.serviceMode, guarded.observed.status, guarded.body),
-    ...pageProblems(
-      page.observed,
-      pageHeaders(readFileSync('apps/web/public/_headers', 'utf8')),
-      sha256(page.body),
-      expectedSha,
-    ),
+    ...wrongPage,
   ];
   if (problems.length > 0) throw new Error(`smoke check failed: ${problems.join('; ')}`);
   process.stdout.write('Smoke check: OK\n');

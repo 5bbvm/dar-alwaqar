@@ -1275,7 +1275,7 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 - pending or unknown migrations refuse a production deploy;
 - the blocklist count;
 - the detective check that no top-level Worker exists (`if: always()`);
-- the production smoke: health, the exact security headers, and a byte-identical `index.html`;
+- the production smoke: health, the exact security headers, and a byte-identical `index.html`. Since 2026-12-29 (T1) both smoke checks ask again for up to a minute while the page is wrong, because one staging run met the older page 31 seconds after the deploy; a page that stays wrong still fails;
 - rollback runs the smoke without the hash.
 
 `deploy.yml` deploys production only for a commit whose `ci.yml` push run on `main` succeeded, and every production `data.yml` action requires the same. Every dispatch takes a typed confirmation. The staging build waits for `check` and the workflow linters.

@@ -73,6 +73,30 @@ export async function liveMode(
   return 'unknown';
 }
 
+const PAGE_TRIES = 7;
+const PAGE_PAUSE_MS = 10_000;
+export const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Right after a deploy, Cloudflare may still serve the version before it: a page with problems is asked for
+ * again, for a minute. The last answer is judged as strictly as ever, so a page that stays wrong still fails.
+ * `waited` counts the extra tries, for the log.
+ */
+export async function settledPage(
+  check: () => Promise<readonly string[]>,
+  pause: (ms: number) => Promise<unknown>,
+): Promise<{ readonly problems: readonly string[]; readonly waited: number }> {
+  let problems = await check();
+  let waited = 0;
+  while (problems.length > 0 && waited < PAGE_TRIES - 1) {
+    await pause(PAGE_PAUSE_MS);
+    waited += 1;
+    problems = await check();
+  }
+  return { problems, waited };
+}
+
 /** The headers the `/*` rule of `apps/web/public/_headers` sets, lower-cased, in file order. */
 export function pageHeaders(headersFile: string): Record<string, string> {
   const result: Record<string, string> = {};
@@ -131,7 +155,9 @@ export function pageProblems(
 ): string[] {
   const problems = headerProblems('/', observed, expectedHeaders);
   if (expectedSha256 !== null && bodySha256 !== expectedSha256) {
-    problems.push('/: index.html differs from the build (something was injected at the edge)');
+    problems.push(
+      '/: index.html differs from the build (an older version is still served, or something was injected at the edge)',
+    );
   }
   return problems;
 }

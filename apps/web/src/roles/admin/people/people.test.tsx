@@ -9,6 +9,7 @@ import { RouterProvider } from '../../../platform/router/react.tsx';
 import { fakeApi, ok } from '../../../testing/api.ts';
 import { fakeInstall } from '../../../testing/install.ts';
 import { createMemoryHistory } from '../../../testing/memory-history.ts';
+import { settle } from '../../../testing/settle.ts';
 import { ToastProvider } from '../../../ui/toast.tsx';
 import AdminLayout from '../layout.tsx';
 import { adminStrings } from '../strings.ts';
@@ -83,8 +84,6 @@ function setup(path: string, network: (body: Body | null, url: string) => Answer
 
 const main = () => within(screen.getByRole('main'));
 const button = (name: string) => main().getByRole('button', { name });
-/** The request, its answer and the render after it each take a turn. */
-const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
 const click = async (element: Element) => {
   fireEvent.click(element);
   await settle();

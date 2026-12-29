@@ -12,6 +12,13 @@ export const adminStrings = {
   roleNames: { admin: 'عضو إدارة', teacher: 'معلم', parent: 'ولي أمر', student: 'طالب' },
   roleGranted: (role: string) => `أُضيف دور: ${role}`,
   roleRevoked: (role: string) => `أُزيل دور: ${role}`,
+  // The center's settings (T1.1, screen 32).
+  center: 'المركز',
+  centerLink: 'رابط مجموعة المركز',
+  phoneHelp: 'هاتف المركز، لا هاتف شخصي. يراه أولياء الأمور.',
+  phoneInvalid: 'رقم الهاتف غير صحيح. يُكتب مع رمز الدولة، ويبدأ بعلامة +.',
+  // Isolated left to right, or its slashes land on the other side of it.
+  linkInvalid: 'الرابط غير صحيح. يجب أن يبدأ بـ \u2066https://\u2069',
   settingsFields: { contactPhone: 'هاتف المركز', groupLink: 'رابط المجموعة' },
   settingsChanged: (fields: string, name: string) => `تغيّر: ${fields} · من: ${name}`,
   noticeTitles: {

@@ -21,8 +21,9 @@ const leaves = (value: unknown): string[] => {
   return Object.values(value as object).flatMap(leaves);
 };
 
-// Browsers, authenticator apps and «QR», named as their users see them.
-const PRODUCT_NAMES = /\b(Safari|Chrome|Edge|Google Authenticator|Microsoft Authenticator|QR)\b/g;
+// Browsers, authenticator apps and «QR», named as their users see them, and the start of a link to type.
+const PRODUCT_NAMES =
+  /\b(Safari|Chrome|Edge|Google Authenticator|Microsoft Authenticator|QR|https(?=:\/\/))\b/g;
 
 it('covers every catalogue in the source', () => {
   const src = fileURLToPath(new URL('..', import.meta.url));

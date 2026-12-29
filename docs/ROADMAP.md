@@ -175,12 +175,12 @@ Status: ☐ todo · ◐ in progress · ☑ done
 
 **Approved as one package with Phases 2 and 3 (D-119), in this order:** T1.0, T1.1, T1.3a (people and accounts), T1.3b (guardians), T1.3c (admins), T1.2, T1.4, then T2.0, T2.0b and T2.1, then T1.5.
 
-### ◐ T1.0 Groundwork
+### ☑ T1.0 Groundwork
 
 - **Goal:** one string catalogue per part (D-117) and the admin's data layer (D-118).
 - **Acceptance:** no screen changes; the other roles download less than before.
 
-### ◐ T1.1 Center settings
+### ☑ T1.1 Center settings
 
 - **Goal:** admins view and edit the center settings.
 - **Acceptance:** changes are validated and audited.
@@ -192,7 +192,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - Invalid or overlapping schedules are rejected.
   - Archived sections stay available in reports.
 
-### ☐ T1.3 Accounts
+### ◐ T1.3 Accounts
 
 - **Goal:** create staff, students and parents; link parents to students; issue accounts with printable credential slips; reset passwords; disable accounts.
 - **Acceptance:**

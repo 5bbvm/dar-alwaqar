@@ -308,4 +308,23 @@ test.describe
       await expect(page.getByRole('alert')).toHaveText(peopleStrings.lastRole);
       expect(asked).toEqual(['beforeunload']);
     });
+
+    // Here because this admin is signed in already: a second factor is the slow part of every admin test.
+    test('10. the center’s phone and link are saved as typed in Arabic digits, and stay', async () => {
+      await settings().click();
+      const phone = page.getByLabel(adminStrings.settingsFields.contactPhone);
+      const link = page.getByLabel(adminStrings.centerLink);
+      await phone.fill('06 555 0100');
+      await link.fill('http://example.com/group');
+      await press(adminStrings.save);
+      await expect(page.getByText(adminStrings.linkInvalid)).toBeVisible();
+      await audit('the settings');
+      await phone.fill('٠٠٩٦٢ ٦ ٥٥٥ ٠١٠٠');
+      await link.fill('https://example.com/group');
+      await press(adminStrings.save);
+      await expect(phone).toHaveValue('+96265550100');
+      await page.reload();
+      await expect(phone).toHaveValue('+96265550100');
+      await expect(link).toHaveValue('https://example.com/group');
+    });
   });

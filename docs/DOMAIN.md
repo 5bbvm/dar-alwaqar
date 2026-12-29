@@ -24,7 +24,7 @@ This document defines the core entities, their relationships and the rules that 
 - A student has at most one active enrollment at any time. Reports attribute records to the section the student was in on that date.
 - Attendance and evaluation exist only for students enrolled in the session's section on that date.
 - A teacher acts only on sections assigned to them. A parent sees only linked students. A student sees only themselves.
-- A parent is linked to a student only while they hold an active account with the parent role, and that role cannot be taken away while a link exists. Unlinking ends the access at once (D-126).
+- Only someone with an active account and the parent role can be linked to a student as a parent, and the role cannot be taken away while a link exists. A disabled parent keeps the link but cannot sign in. Unlinking ends the access at once (D-126).
 - Notes and assignments about a child are stored encrypted, and read only by the section's teachers, admins and the child's current guardians (D-119).
 - A record can be corrected by its teacher only within the correction window (48 hours, D-116). After that, only an admin can correct it. Every correction is audited.
 - Sections are archived, never deleted. A person's data can be anonymised or hard-deleted under the retention policy (D-070). Audit and history records reference people by ID only, never by copied personal data, so neither operation breaks audit integrity or leaves personal data in the history.

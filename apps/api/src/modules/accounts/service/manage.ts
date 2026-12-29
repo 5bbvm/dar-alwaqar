@@ -142,7 +142,10 @@ export async function createAccount(
   return { personId, fullName, loginCode, temporaryPassword, expiresAt };
 }
 
-/** Issues a new temporary password, shown once. The old one stops and every session ends. */
+/**
+ * Issues a new temporary password, shown once. The old one stops and every session ends. Of two resets at
+ * once the second is refused (409): its slip would replace one that was already handed over.
+ */
 export async function resetPassword(
   context: AccountsContext,
   scope: Scope,
@@ -150,12 +153,13 @@ export async function resetPassword(
   personId: string,
   now: number = Date.now(),
 ): Promise<AccountSlip> {
-  const { loginCode } = await managedMember(context, personId);
+  const { loginCode, version } = await managedMember(context, personId);
   const person = await getPersonSummary(context.deps, personId);
   const { temporaryPassword, passwordHash, expiresAt } = await newPassword(context, now);
   const codeHmac = await context.hmac(loginCode);
   await change(context, caller, async () => {
-    await managedMember(context, personId);
+    const current = await managedMember(context, personId);
+    if (current.version !== version) throw new AppError(409, 'stale_version');
     return [
       auditEntry(
         scope,
@@ -169,7 +173,11 @@ export async function resetPassword(
         {
           subject: context.repo.accountWhile(
             personId,
-            context.repo.all([context.repo.lacksRole(personId, 'admin'), live(context, caller)]),
+            context.repo.all([
+              context.repo.lacksRole(personId, 'admin'),
+              context.repo.hasVersion(personId, version),
+              live(context, caller),
+            ]),
           ),
         },
       ),

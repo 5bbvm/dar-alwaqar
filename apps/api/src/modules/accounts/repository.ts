@@ -87,6 +87,7 @@ export type AccountStatus = 'active' | 'disabled';
 const ManagedRowSchema = z.object({
   loginCode: z.string(),
   status: z.enum(['active', 'disabled']),
+  version: z.number(),
   role: RoleSchema,
 });
 
@@ -94,6 +95,7 @@ const ManagedRowSchema = z.object({
 export interface ManagedAccount {
   readonly loginCode: string;
   readonly status: AccountStatus;
+  readonly version: number;
   readonly roles: readonly Role[];
 }
 
@@ -227,7 +229,7 @@ export function createAccountsRepository(db: Database) {
     /** An account whatever its status, with every role it holds; null when there is none. */
     async findManaged(personId: string): Promise<ManagedAccount | null> {
       const rows = await db.all(
-        sql`SELECT a.login_code AS loginCode, a.status AS status, r.role AS role
+        sql`SELECT a.login_code AS loginCode, a.status AS status, a.version AS version, r.role AS role
             FROM accounts a JOIN account_roles r ON r.person_id = a.person_id
             WHERE a.person_id = ${personId}`,
         ManagedRowSchema,
@@ -237,6 +239,7 @@ export function createAccountsRepository(db: Database) {
       return {
         loginCode: first.loginCode,
         status: first.status,
+        version: first.version,
         roles: rows.map((row) => row.role),
       };
     },
@@ -262,6 +265,9 @@ export function createAccountsRepository(db: Database) {
 
     hasStatus: (personId: string, status: AccountStatus): SqlStatement =>
       sql`EXISTS (SELECT 1 FROM accounts WHERE person_id = ${personId} AND status = ${status})`,
+
+    hasVersion: (personId: string, version: number): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM accounts WHERE person_id = ${personId} AND version = ${version})`,
 
     /** Every one of these conditions. */
     all: (conditions: readonly SqlStatement[]): SqlStatement =>

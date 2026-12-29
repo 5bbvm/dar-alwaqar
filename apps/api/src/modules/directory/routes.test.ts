@@ -82,14 +82,15 @@ describe('the lists', () => {
     expect(await list({ search: mark })).toEqual({
       total: 1,
       awaitingFirstSignIn: 0,
-      people: [{ personId: child, fullName: `${mark} child`, account: null }],
+      people: [{ personId: child, fullName: `${mark} child`, children: [], account: null }],
     });
     const active = { status: 'active', awaitingFirstSignIn: false };
     expect((await list({ list: 'parents', search: mark })).people).toEqual([
-      { personId: both.personId, fullName: `${mark} both`, account: active },
+      { personId: both.personId, fullName: `${mark} both`, children: [], account: active },
       {
         personId: off.personId,
         fullName: `${mark} off`,
+        children: [],
         account: { status: 'disabled', awaitingFirstSignIn: false },
       },
     ]);

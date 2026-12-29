@@ -1812,3 +1812,17 @@ A temporary password reaches the browser once and the server keeps only its hash
 **Limit:** closing the browser by force, or a crash, still loses an unprinted slip; so does leaving after a cancelled print, which counts as printed. A new password is the way back.
 
 **Revert:** the adding screens go with their folder; `hold` and the null answer of a session action are unused without them.
+
+## D-126: Who is whose parent (T1.3b; applies D-119, D-120, D-123)
+
+A link shows a child's whole record to someone, so a wrong or outdated one is the worst mistake this data can hold.
+
+- **`guardianships`** (migration 0012) belongs to `enrollment`, above `people` and `accounts`. A row exists exactly while the access does; the audit log keeps the history (`guardian.linked`, `guardian.unlinked`, each with both IDs).
+- **Conditions in the batch** (D-120): the student was not erased, the parent's account is active and holds the parent role, and the caller is still an admin with a live session. Unlinking needs only the link and the caller, so a disabled parent can always be unlinked.
+- **An existing student** is linked and unlinked by `PUT` and `DELETE /api/admin/students/{studentId}/guardians/{guardianId}`, after a recent password. The approved annex names a `POST`; one address per pair makes a repeat harmless, like the roles' addresses (T1).
+- **A new student** takes 0 to 4 existing parents without the password (T3, approved): one batch, one entry per link. If one parent cannot be linked, nothing is created. A repeat is refused whatever it names, so it never adds or changes a link.
+- **The parent role stays while a child is linked:** 409 `role_in_use`. `accounts` asks through a required port, `RoleUse`, that `app.ts` wires, so it never depends on a higher module; T1.2 answers it for teachers.
+- **Erasing** the child or the parent deletes the links, in both modes: a link is an access, not a history.
+- **What the lists show:** a parent's children, the students without a parent, and in the same-name warning the children of whoever has that name. The parents' list costs four reads after the session's, whatever its size; the others still cost two.
+
+**Revert:** the endpoints and the port's answer revert alone; the table and the audit actions stay.

@@ -339,6 +339,39 @@
         ],
         "type": "object"
       },
+      "ListPeopleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "awaitingFirstSignIn": {
+            "type": "boolean"
+          },
+          "list": {
+            "enum": [
+              "students",
+              "parents",
+              "teachers",
+              "admins"
+            ],
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "search": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "list",
+          "search",
+          "awaitingFirstSignIn",
+          "offset"
+        ],
+        "type": "object"
+      },
       "LoginRequest": {
         "properties": {
           "code": {
@@ -974,6 +1007,63 @@
         ],
         "type": "object"
       },
+      "PeopleList": {
+        "properties": {
+          "awaitingFirstSignIn": {
+            "type": "integer"
+          },
+          "people": {
+            "items": {
+              "properties": {
+                "account": {
+                  "properties": {
+                    "awaitingFirstSignIn": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "enum": [
+                        "active",
+                        "disabled"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "awaitingFirstSignIn"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "fullName": {
+                  "type": "string"
+                },
+                "personId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "personId",
+                "fullName",
+                "account"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "awaitingFirstSignIn",
+          "people"
+        ],
+        "type": "object"
+      },
       "PersonDetails": {
         "properties": {
           "fullName": {
@@ -994,6 +1084,80 @@
           "fullName",
           "gender",
           "version"
+        ],
+        "type": "object"
+      },
+      "PersonPage": {
+        "properties": {
+          "account": {
+            "properties": {
+              "awaitingFirstSignIn": {
+                "type": "boolean"
+              },
+              "loginCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "roles": {
+                "items": {
+                  "enum": [
+                    "admin",
+                    "teacher",
+                    "parent",
+                    "student"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "status": {
+                "enum": [
+                  "active",
+                  "disabled"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "loginCode",
+              "status",
+              "awaitingFirstSignIn",
+              "roles"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "gender": {
+            "enum": [
+              "male",
+              "female"
+            ],
+            "type": "string"
+          },
+          "personId": {
+            "type": "string"
+          },
+          "student": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "personId",
+          "fullName",
+          "gender",
+          "version",
+          "student",
+          "account"
         ],
         "type": "object"
       },
@@ -1055,6 +1219,63 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "SameName": {
+        "properties": {
+          "people": {
+            "items": {
+              "properties": {
+                "fullName": {
+                  "type": "string"
+                },
+                "personId": {
+                  "type": "string"
+                },
+                "roles": {
+                  "items": {
+                    "enum": [
+                      "admin",
+                      "teacher",
+                      "parent",
+                      "student"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "student": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "personId",
+                "fullName",
+                "student",
+                "roles"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "people"
+        ],
+        "type": "object"
+      },
+      "SameNameRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "fullName": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "fullName"
         ],
         "type": "object"
       },
@@ -2460,7 +2681,117 @@
         "summary": "Mark the notices seen up to an ID (clamped to what could have been served)"
       }
     },
+    "/api/admin/people/same-name": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SameNameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SameName"
+                }
+              }
+            },
+            "description": "At most five people"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Who already has this name, asked before creating a person"
+      }
+    },
+    "/api/admin/people/search": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListPeopleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleList"
+                }
+              }
+            },
+            "description": "At most 50 people, sorted by name"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "A page of the students, parents, teachers or admins, by name"
+      }
+    },
     "/api/admin/people/{personId}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "personId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonPage"
+                }
+              }
+            },
+            "description": "The person, and their account if they have one"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "One person's page"
+      },
       "put": {
         "parameters": [
           {

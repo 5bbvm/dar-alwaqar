@@ -1775,3 +1775,13 @@ The maintainer approved the tables, the rules, the tickets and the 55 screens wi
 - **Students** (migration 0011) are a row in `students` next to the person, without an account (D-116). The people module owns the table, so every later table about a child can refer to it; the new `enrollment` module owns the endpoint, because T1.3b and T1.4 add the parents and the section to the same batch. Anonymising keeps the row, which holds an ID and a time; a hard delete removes it.
 
 **Revert:** each endpoint reverts alone; the audit actions stay, because entries name them.
+
+## D-123: The admins' lists (T1.3a; applies D-103, D-119)
+
+- **A module of its own, `directory`,** holds every list and the person page. It only reads, through the other modules' entry points, so no lower module depends on a higher one for a list.
+- **Two steps.** The module that knows who belongs to a list gives the IDs; `people` gets them as one JSON value and returns 50 names sorted by the folded name, with the total, in one statement. A list costs two reads after the session's, whatever its size.
+- **The search** is a POST that only reads, because a typed name must not appear in an address or its logs. The text is cleaned of invisible marks and extra spaces and folded like the stored key; it is matched as plain text, so `%` and `_` mean themselves.
+- **"Awaiting a first sign-in"** is an active account that still owes the change of a temporary password. It is true again after a reset, which is what an admin wants to see.
+- **An admin's login code** is never shown, not even on that person's page.
+
+**Revert:** the module is removed from the registry; nothing else uses it.

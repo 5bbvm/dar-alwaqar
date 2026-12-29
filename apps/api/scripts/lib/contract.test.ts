@@ -34,6 +34,8 @@ describe('buildContract', () => {
       '/api/admin/mfa/reset',
       '/api/admin/notices',
       '/api/admin/notices/seen',
+      '/api/admin/people/same-name',
+      '/api/admin/people/search',
       '/api/admin/people/{personId}',
       '/api/admin/settings',
       '/api/admin/students',

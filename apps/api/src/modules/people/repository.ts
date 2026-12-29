@@ -1,4 +1,5 @@
 // Persistence for the `people` table.
+import { z } from 'zod';
 import type { Database } from '../../platform/db/database.ts';
 import { isGuardAbort } from '../../platform/db/guard.ts';
 import { type SqlStatement, sql } from '../../platform/db/sql.ts';
@@ -6,6 +7,9 @@ import {
   type EditablePerson,
   EditablePersonSchema,
   type Gender,
+  PAGE_SIZE,
+  PageRowSchema,
+  type PeoplePage,
   type PersonName,
   PersonNameSchema,
   PersonStatusRowSchema,
@@ -14,6 +18,8 @@ import {
   type Tombstone,
   TombstoneSchema,
 } from './model.ts';
+
+const IdRow = z.object({ id: z.string() });
 
 export interface PersonRow {
   readonly id: string;
@@ -103,6 +109,53 @@ export function createPeopleRepository(db: Database) {
         sql`SELECT id, full_name AS fullName, gender, status FROM people WHERE id = ${id}`,
         PersonSummarySchema,
       );
+    },
+
+    /**
+     * A page of the active people among these IDs whose name contains `key`, and how many there are. One
+     * statement, whatever the size: the IDs travel as one JSON array. The total comes back on a row of
+     * its own when the page is empty.
+     */
+    async page(ids: readonly string[], key: string, offset: number): Promise<PeoplePage> {
+      const rows = await db.all(
+        sql`WITH found AS (
+              SELECT id, full_name, search_key FROM people
+              WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
+                AND status = 'active' AND instr(search_key, ${key}) > 0
+            )
+            SELECT t.total AS total, p.id AS id, p.full_name AS fullName
+            FROM (SELECT count(*) AS total FROM found) t
+            LEFT JOIN (SELECT * FROM found ORDER BY search_key, id
+                       LIMIT ${PAGE_SIZE} OFFSET ${offset}) p
+            ORDER BY p.search_key, p.id`,
+        PageRowSchema,
+      );
+      return {
+        total: rows[0]?.total ?? 0,
+        people: rows.flatMap(({ id, fullName }) =>
+          id === null || fullName === null ? [] : [{ id, fullName }],
+        ),
+      };
+    },
+
+    /** The active people with exactly this folded name; a few are enough for a warning. */
+    sameName: (key: string, limit: number): Promise<PersonName[]> =>
+      db.all(
+        sql`SELECT id, full_name AS fullName FROM people
+            WHERE search_key = ${key} AND status = 'active' ORDER BY id LIMIT ${limit}`,
+        PersonNameSchema,
+      ),
+
+    /** The students among these IDs, or every student. */
+    async studentIds(among: readonly string[] | null): Promise<string[]> {
+      const rows = await db.all(
+        among === null
+          ? sql`SELECT person_id AS id FROM students`
+          : sql`SELECT person_id AS id FROM students
+                WHERE person_id IN (SELECT value FROM json_each(${JSON.stringify(among)}))`,
+        IdRow,
+      );
+      return rows.map(({ id }) => id);
     },
 
     /** Every erased person's row (D-107). */

@@ -1,0 +1,83 @@
+// The directory's routes (T1.3a): admins only, reads only, never cached.
+import { defineRoute } from '../../platform/http/define-route.ts';
+import { ownershipPolicy } from '../../platform/http/ownership.ts';
+import type { ApiApp, ApiModule, AppDeps } from '../../platform/http/types.ts';
+import {
+  ListPeopleRequestSchema,
+  PeopleListSchema,
+  PersonPageSchema,
+  PersonParamsSchema,
+  SameNameRequestSchema,
+  SameNameSchema,
+} from './model.ts';
+import { listDirectory, personPage, sameName } from './service.ts';
+
+const access = {
+  roles: ['admin'],
+  ownership: { none: 'every admin manages everyone at the centre; the request names no person' },
+} as const;
+
+/** A POST that only reads: a name typed to search must not appear in an address. */
+export const listPeopleRoute = defineRoute({
+  method: 'post',
+  path: '/api/admin/people/search',
+  access,
+  summary: 'A page of the students, parents, teachers or admins, by name',
+  request: {
+    body: { required: true, content: { 'application/json': { schema: ListPeopleRequestSchema } } },
+  },
+  responses: {
+    200: {
+      description: 'At most 50 people, sorted by name',
+      content: { 'application/json': { schema: PeopleListSchema } },
+    },
+  },
+});
+
+export const sameNameRoute = defineRoute({
+  method: 'post',
+  path: '/api/admin/people/same-name',
+  access,
+  summary: 'Who already has this name, asked before creating a person',
+  request: {
+    body: { required: true, content: { 'application/json': { schema: SameNameRequestSchema } } },
+  },
+  responses: {
+    200: {
+      description: 'At most five people',
+      content: { 'application/json': { schema: SameNameSchema } },
+    },
+  },
+});
+
+export const personRoute = defineRoute({
+  method: 'get',
+  path: '/api/admin/people/{personId}',
+  access: { roles: ['admin'], ownership: ownershipPolicy('people.active') },
+  summary: "One person's page",
+  request: { params: PersonParamsSchema },
+  responses: {
+    200: {
+      description: 'The person, and their account if they have one',
+      content: { 'application/json': { schema: PersonPageSchema } },
+    },
+  },
+});
+
+export const directoryModule: ApiModule = {
+  name: 'directory',
+  register(app: ApiApp, deps: AppDeps) {
+    app.openapi(listPeopleRoute, async (c) => {
+      c.header('Cache-Control', 'no-store');
+      return c.json(await listDirectory(deps, c.req.valid('json')), 200);
+    });
+    app.openapi(sameNameRoute, async (c) => {
+      c.header('Cache-Control', 'no-store');
+      return c.json(await sameName(deps, c.req.valid('json').fullName), 200);
+    });
+    app.openapi(personRoute, async (c) => {
+      c.header('Cache-Control', 'no-store');
+      return c.json(await personPage(deps, c.req.valid('param').personId), 200);
+    });
+  },
+};

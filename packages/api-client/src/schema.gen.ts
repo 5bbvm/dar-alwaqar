@@ -545,7 +545,7 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/people/{personId}": {
+    "/api/admin/people/same-name": {
         parameters: {
             query?: never;
             header?: never;
@@ -553,6 +553,135 @@ export type paths = {
             cookie?: never;
         };
         get?: never;
+        put?: never;
+        /** Who already has this name, asked before creating a person */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SameNameRequest"];
+                };
+            };
+            responses: {
+                /** @description At most five people */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SameName"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/people/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A page of the students, parents, teachers or admins, by name */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ListPeopleRequest"];
+                };
+            };
+            responses: {
+                /** @description At most 50 people, sorted by name */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PeopleList"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/people/{personId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One person's page */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    personId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The person, and their account if they have one */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PersonPage"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         /** Correct a person's name or gender, from the version last read */
         put: {
             parameters: {
@@ -1608,6 +1737,13 @@ export type components = {
             } | null;
             stale: boolean;
         };
+        ListPeopleRequest: {
+            awaitingFirstSignIn: boolean;
+            /** @enum {string} */
+            list: "students" | "parents" | "teachers" | "admins";
+            offset: number;
+            search: string;
+        };
         LoginRequest: {
             code: string;
             password: string;
@@ -1736,10 +1872,38 @@ export type components = {
             /** @enum {string} */
             stage: "verify" | "enroll";
         };
+        PeopleList: {
+            awaitingFirstSignIn: number;
+            people: {
+                account: {
+                    awaitingFirstSignIn: boolean;
+                    /** @enum {string} */
+                    status: "active" | "disabled";
+                } | null;
+                fullName: string;
+                personId: string;
+            }[];
+            total: number;
+        };
         PersonDetails: {
             fullName: string;
             /** @enum {string} */
             gender: "male" | "female";
+            version: number;
+        };
+        PersonPage: {
+            account: {
+                awaitingFirstSignIn: boolean;
+                loginCode: string | null;
+                roles: ("admin" | "teacher" | "parent" | "student")[];
+                /** @enum {string} */
+                status: "active" | "disabled";
+            } | null;
+            fullName: string;
+            /** @enum {string} */
+            gender: "male" | "female";
+            personId: string;
+            student: boolean;
             version: number;
         };
         Problem: {
@@ -1756,6 +1920,17 @@ export type components = {
         };
         ReauthRequest: {
             password: string;
+        };
+        SameName: {
+            people: {
+                fullName: string;
+                personId: string;
+                roles: ("admin" | "teacher" | "parent" | "student")[];
+                student: boolean;
+            }[];
+        };
+        SameNameRequest: {
+            fullName: string;
         };
         SecurityNoticePage: {
             more: boolean;

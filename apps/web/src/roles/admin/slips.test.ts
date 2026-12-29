@@ -78,7 +78,7 @@ describe('the slip store', () => {
     store.markPrinted(['1'.repeat(32)]);
     await store.receive(async () => answer(2));
     store.choose({ kind: 'parent', personId: '3'.repeat(32) });
-    store.left();
+    store.departed();
     expect(store.get().person).toBeNull();
     expect(store.get().slips.map((slip) => slip.personId)).toEqual(['2'.repeat(32)]);
   });

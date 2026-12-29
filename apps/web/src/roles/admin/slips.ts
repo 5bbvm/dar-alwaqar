@@ -31,7 +31,7 @@ export interface SlipStore {
   readonly markPrinted: (personIds: readonly string[]) => void;
   readonly clear: () => void;
   /** The admin is on another page: the form ends, and passwords already on paper go. */
-  readonly left: () => void;
+  readonly departed: () => void;
   /** Resolves once nobody is being created. */
   readonly settled: () => Promise<void>;
 }
@@ -100,7 +100,8 @@ export function createSlipStore(): SlipStore {
         ),
       }),
     clear: () => set({ ...state, slips: [] }),
-    left: () => set({ ...state, person: null, slips: state.slips.filter((slip) => !slip.printed) }),
+    departed: () =>
+      set({ ...state, person: null, slips: state.slips.filter((slip) => !slip.printed) }),
     settled: () => settled,
   };
 }

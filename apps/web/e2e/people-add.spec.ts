@@ -111,6 +111,10 @@ test.describe
       // A headless browser may print without the event a real one sends.
       await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
       await expect(page.getByText(peopleStrings.unprinted(2))).toHaveCount(0);
+      // On paper: Back asks nothing and leaves, and nothing brings the passwords back on screen.
+      await page.goBack();
+      await expect(page).toHaveURL(/\/people$/);
+      await expect(dialog()).toHaveCount(0);
       await settings().click();
       await expect(page).toHaveURL(/\/settings$/);
       expect(asked).toEqual([]);
@@ -141,6 +145,8 @@ test.describe
       await audit('the same name');
       await page.getByLabel(peopleStrings.fullName).fill('طالب تجريبي 1');
       await press(peopleStrings.saveStudent);
+      await expect(page).toHaveURL(/\/people$/);
+      await page.waitForTimeout(300);
       await expect(page).toHaveURL(/\/people$/);
       await expect(page.getByRole('main').getByRole('link')).toHaveText(['طالب تجريبي 1']);
     });

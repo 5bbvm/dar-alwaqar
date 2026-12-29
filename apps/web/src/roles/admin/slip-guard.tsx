@@ -36,32 +36,40 @@ export function useSlipGuard(
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   /** A confirmed sign-out or role switch replaces the page: the browser must not ask again. */
   const [confirmed] = useState({ current: false });
+  /** Back is held: whatever leaves the page takes the held entry's place, so Back never returns to it. */
+  const [holding] = useState({ current: false });
 
   const history = useMemo<RouterHistory>(() => {
     const change = (method: 'push' | 'replace') => (to: string) => {
       const now = slips.get();
-      if (to === ADD_PATH || !atRisk(now)) outer[method](to);
+      if (to === ADD_PATH || !atRisk(now)) outer[holding.current ? 'replace' : method](to);
       // While someone is being created the page waits for the answer; the busy button says so.
       else if (!now.sending) setLeaving({ to });
     };
     return { ...outer, push: change('push'), replace: change('replace') };
-  }, [outer, slips]);
+  }, [outer, slips, holding]);
 
   const risky = atRisk(state);
-  const held = risky && path === ADD_PATH;
+  // Once held, held until the page is left: taking the entry back is a navigation of its own, which could
+  // undo the one that leaves.
+  const [held, setHeld] = useState(false);
+  if (path === ADD_PATH ? risky && !held : held) setHeld(!held);
   useEffect(() => {
     if (!held) return;
     const release = holdBack(window, () => {
-      if (!slips.get().sending) setLeaving({ to: PEOPLE_PATH });
+      const now = slips.get();
+      if (!atRisk(now)) outer.replace(PEOPLE_PATH);
+      else if (!now.sending) setLeaving({ to: PEOPLE_PATH });
     });
-    // The spare entry goes only while the page stays: taking it back is a navigation of its own, and it
-    // would undo the one that is leaving.
-    return () =>
-      release({ keepEntry: atRisk(slips.get()) || window.location.pathname !== ADD_PATH });
-  }, [held, slips]);
+    holding.current = true;
+    return () => {
+      holding.current = false;
+      release({ keepEntry: true });
+    };
+  }, [held, slips, outer, holding]);
 
   useEffect(() => {
-    if (path !== ADD_PATH) slips.left();
+    if (path !== ADD_PATH) slips.departed();
   }, [path, slips]);
 
   useEffect(() => (risky ? holdUpdates() : undefined), [risky, holdUpdates]);

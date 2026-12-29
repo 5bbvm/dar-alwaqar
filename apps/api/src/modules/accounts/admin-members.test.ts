@@ -334,6 +334,20 @@ describe('a new slip and code', () => {
     expect(await mfaStateOf(fx.db, slip.personId)).toMatchObject({ phase: 'active' });
   });
 
+  it('are given again to an admin who finished, was removed, and was added again', async () => {
+    const who = await admin();
+    const personId = await finished(who);
+    await fx.db.run(
+      sql`INSERT INTO account_roles (person_id, role) VALUES (${personId}, 'teacher')`,
+    );
+    await fx.db.run(
+      sql`UPDATE accounts SET must_change_password = 0 WHERE person_id = ${personId}`,
+    );
+    expect((await remove(who, personId)).status).toBe(204);
+    expect((await act(who, `/${personId}/promote`)).status).toBe(200);
+    expect((await act(who, `/${personId}/reissue`)).status).toBe(200);
+  });
+
   it('of two at once, only one is handed over', async () => {
     const who = await admin();
     const { personId } = await add(who);
@@ -359,6 +373,77 @@ describe('a new slip and code', () => {
     expect((await act(who, `/${personId}/promote`)).status).toBe(200);
     expect((await act(who, `/${personId}/reissue`)).status).toBe(200);
   });
+});
+
+/** Each request is right when it is read, and the other one gets there first. */
+describe('an admin changed by someone else right before', () => {
+  const taught = async () => (await admin(['admin', 'teacher'])).personId;
+  const entries = async (personId: string, action: string) =>
+    (await actionsOf(personId)).filter((one) => one === action).length;
+
+  it('is not removed when the only other role went', async () => {
+    const who = await admin();
+    const personId = await taught();
+    const app = racingApp(() =>
+      send(fx.app, `/api/admin/accounts/${personId}/roles/teacher`, {
+        method: 'DELETE',
+        token: who.token,
+      }),
+    );
+    expect(await answer(await remove(who, personId, app))).toEqual({
+      status: 409,
+      code: 'last_role',
+    });
+    expect(await rolesOf(personId)).toEqual(['admin']);
+    expect(await entries(personId, 'admin.removed')).toBe(0);
+  });
+
+  it('is not disabled as an admin when they no longer are one', async () => {
+    const who = await admin();
+    const personId = await taught();
+    const app = racingApp(() => remove(who, personId));
+    expect((await act(who, `/${personId}/disable`, undefined, app)).status).toBe(404);
+    expect(await accountOf(personId)).toMatchObject({ status: 'active' });
+    expect(await entries(personId, 'admin.disabled')).toBe(0);
+  });
+
+  it.each([
+    ['removed', 404, (who: Admin, id: string) => remove(who, id)],
+    ['disabled', 409, (who: Admin, id: string) => act(who, `/${id}/disable`)],
+  ] as const)('gets no new slip when %s', async (_label, status, first) => {
+    const who = await admin();
+    const { personId } = await fx.account({ roles: ['teacher'] });
+    expect((await act(who, `/${personId}/promote`)).status).toBe(200);
+    const before = await accountOf(personId);
+    const app = racingApp(() => first(who, personId));
+    expect((await act(who, `/${personId}/reissue`, undefined, app)).status).toBe(status);
+    expect((await accountOf(personId))?.hash).toBe(before?.hash);
+    expect(await entries(personId, 'admin.reissued')).toBe(0);
+  });
+
+  it('is promoted once, by the first of two', async () => {
+    const who = await admin();
+    const { personId } = await fx.account({ roles: ['teacher'] });
+    const app = racingApp(() => act(who, `/${personId}/promote`));
+    expect(await answer(await act(who, `/${personId}/promote`, undefined, app))).toEqual({
+      status: 409,
+      code: 'stale_version',
+    });
+    expect(await entries(personId, 'admin.added')).toBe(1);
+  });
+});
+
+it('an enrolment step left open does not outlive disabling and enabling', async () => {
+  const who = await admin();
+  const slip = await add(who);
+  const step = await openEnrolment(slip, slip.temporaryPassword);
+  await act(who, `/${slip.personId}/disable`);
+  await act(who, `/${slip.personId}/enable`);
+  const response = await send(fx.app, '/api/auth/mfa/enroll/totp', {
+    method: 'POST',
+    pendingToken: step,
+  });
+  expect(response.status).toBe(401);
 });
 
 describe('disabling, enabling and removing an admin', () => {

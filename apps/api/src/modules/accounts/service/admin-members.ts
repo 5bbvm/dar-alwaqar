@@ -138,8 +138,8 @@ export async function promoteToAdmin(
 
 /**
  * A new temporary password and a new enrolment code, only for an admin who was added here and never finished
- * enrolling. This is the one path that sets an admin's password, so it must never reach an admin who did:
- * the audit log decides, because a break-glass and a restore both make an enrolled admin's second-factor
+ * enrolling since. This is the one path that sets the password of a present admin, so it must never reach one
+ * who did: the audit log decides, because a break-glass and a restore both make an enrolled admin's second-factor
  * state look new.
  */
 export async function reissueAdmin(

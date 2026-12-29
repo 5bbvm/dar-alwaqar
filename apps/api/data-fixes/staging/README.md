@@ -6,3 +6,4 @@ Fixes in this folder run on staging only: `data.yml` refuses them for production
 - `0002`, `0003` and `0004` **must fail** with `audit_log is append-only`: they prove the triggers on the remote database (`docs/operations/deploy.md`).
 - `0005` creates one synthetic person for the erasure drill (`docs/operations/restore.md`). Run it once.
 - `0006` **must fail** with `malformed JSON`, and leave no row behind: it proves that a failed fix is not half applied.
+- `0007` proves the computed search column of T1.3a on a table of its own, which it drops. It must succeed.

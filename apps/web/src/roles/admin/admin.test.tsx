@@ -154,6 +154,31 @@ describe('describing a notice (design 4.6)', () => {
       `أُزيل دور: ولي أمر · ${adminStrings.noticeBy(isolate(PEER_NAME))}`,
     ],
     [
+      notice(1, { action: 'admin.reissued', actorId: PEER, details: {} }),
+      adminStrings.noticeTitles['admin.reissued'],
+      adminStrings.noticeBy(isolate(PEER_NAME)),
+    ],
+    [
+      notice(1, { action: 'admin.removed', actorId: PEER, details: {} }),
+      adminStrings.noticeTitles['admin.removed'],
+      adminStrings.noticeBy(isolate(PEER_NAME)),
+    ],
+    [
+      notice(1, { action: 'admin.disabled', actorId: PEER, details: {} }),
+      adminStrings.noticeTitles['admin.disabled'],
+      adminStrings.noticeBy(isolate(PEER_NAME)),
+    ],
+    [
+      notice(1, { action: 'admin.enabled', actorId: PEER, details: {} }),
+      adminStrings.noticeTitles['admin.enabled'],
+      adminStrings.noticeBy(isolate(PEER_NAME)),
+    ],
+    [
+      notice(1, { action: 'admin.added', actorId: PEER, details: { person: 'new' } }),
+      adminStrings.noticeTitles['admin.added'],
+      adminStrings.noticeBy(isolate(PEER_NAME)),
+    ],
+    [
       notice(1, { action: 'admin.renamed', actorId: PEER, details: {} }),
       adminStrings.noticeTitles['admin.renamed'],
       adminStrings.noticeBy(isolate(PEER_NAME)),

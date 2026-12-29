@@ -13,7 +13,11 @@ import {
   AccountParamsSchema,
   AccountRoleParamsSchema,
   AccountSlipSchema,
+  AddAdminRequestSchema,
   AdminListSchema,
+  AdminMembersSchema,
+  AdminSetupCodeSchema,
+  AdminSlipSchema,
   BUSY_RETRY_AFTER_SECONDS,
   ChangePasswordRequestSchema,
   CreateAccountRequestSchema,
@@ -26,6 +30,14 @@ import {
   SwitchRoleRequestSchema,
   UpdatePersonRequestSchema,
 } from './model.ts';
+import {
+  addAdmin,
+  listAdminMembers,
+  promoteToAdmin,
+  reissueAdmin,
+  removeAdmin,
+  setAdminStatus,
+} from './service/admin-members.ts';
 import { listActiveAdmins } from './service/admins.ts';
 import {
   type AccountsContext,
@@ -237,6 +249,101 @@ export const updatePersonRoute = defineRoute({
   },
 });
 
+// ---- The admins themselves (T1.3c, D-127) ----
+
+/** Another admin: anyone else, the caller included, is refused with the same 404 inside the service. */
+const peerAccess = { ...memberAccess, ownership: ownershipPolicy('accounts.peer-admin') } as const;
+
+export const adminMembersRoute = defineRoute({
+  method: 'get',
+  path: '/api/admin/admins/members',
+  access: {
+    roles: ['admin'],
+    ownership: { none: "the centre's admins are shown to every admin; no person in the request" },
+  },
+  summary: 'Every admin, with their status and whether their second factor is set up',
+  responses: {
+    200: {
+      description: 'The admins, disabled ones too; `self` marks the caller',
+      content: { 'application/json': { schema: AdminMembersSchema } },
+    },
+  },
+});
+
+export const addAdminRoute = defineRoute({
+  method: 'post',
+  path: '/api/admin/admins',
+  access: {
+    roles: ['admin'],
+    ownership: { none: 'creates a new person; an ID that was ever used is refused' },
+    reauthWithinMs: REAUTH_WINDOW_MS,
+  },
+  summary: 'Create a new admin, with a temporary password and an enrolment code',
+  request: { body: body(AddAdminRequestSchema) },
+  responses: {
+    201: {
+      description:
+        'Created. The password and the code are shown once, for a face-to-face handover.',
+      content: { 'application/json': { schema: AdminSlipSchema } },
+    },
+  },
+});
+
+export const promoteAdminRoute = defineRoute({
+  method: 'post',
+  path: '/api/admin/admins/{personId}/promote',
+  access: roleAccess,
+  summary: 'Give an existing account the admin role, end its sessions and issue an enrolment code',
+  request: { params: AccountParamsSchema },
+  responses: {
+    200: {
+      description: 'Given. The code is shown once; the password stays the same.',
+      content: { 'application/json': { schema: AdminSetupCodeSchema } },
+    },
+  },
+});
+
+export const reissueAdminRoute = defineRoute({
+  method: 'post',
+  path: '/api/admin/admins/{personId}/reissue',
+  access: peerAccess,
+  summary: 'A new password and enrolment code for an admin who never finished enrolling',
+  request: { params: AccountParamsSchema },
+  responses: {
+    200: {
+      description: 'Issued. The password and the code are shown once.',
+      content: { 'application/json': { schema: AdminSlipSchema } },
+    },
+  },
+});
+
+export const disableAdminRoute = defineRoute({
+  method: 'post',
+  path: '/api/admin/admins/{personId}/disable',
+  access: peerAccess,
+  summary: 'Disable another admin and end their sessions',
+  request: { params: AccountParamsSchema },
+  responses: { 204: { description: 'Disabled, now or already' } },
+});
+
+export const enableAdminRoute = defineRoute({
+  method: 'post',
+  path: '/api/admin/admins/{personId}/enable',
+  access: peerAccess,
+  summary: 'Enable another admin',
+  request: { params: AccountParamsSchema },
+  responses: { 204: { description: 'Enabled, now or already' } },
+});
+
+export const removeAdminRoute = defineRoute({
+  method: 'delete',
+  path: '/api/admin/admins/{personId}',
+  access: peerAccess,
+  summary: 'Take the admin role from another admin, with their sessions and second factor',
+  request: { params: AccountParamsSchema },
+  responses: { 204: { description: 'Taken' } },
+});
+
 /** The client address Cloudflare sets; null when absent (local development only). */
 const clientIp = (c: RouteContext): string | null => c.req.header('cf-connecting-ip') ?? null;
 
@@ -366,6 +473,47 @@ export function registerAccountsRoutes(app: ApiApp, context: AccountsContext): v
 
   app.openapi(revokeRoleRoute, async (c) => {
     await setAccountRole(context, c.var.scope, requirePrincipal(c), c.req.valid('param'), false);
+    return c.body(null, 204);
+  });
+
+  app.openapi(adminMembersRoute, async (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json(await listAdminMembers(context, requirePrincipal(c).personId), 200);
+  });
+
+  app.openapi(addAdminRoute, async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const request = c.req.valid('json');
+    return c.json(await addAdmin(context, c.var.scope, requirePrincipal(c), request), 201);
+  });
+
+  app.openapi(promoteAdminRoute, async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const { personId } = c.req.valid('param');
+    return c.json(await promoteToAdmin(context, c.var.scope, requirePrincipal(c), personId), 200);
+  });
+
+  app.openapi(reissueAdminRoute, async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const { personId } = c.req.valid('param');
+    return c.json(await reissueAdmin(context, c.var.scope, requirePrincipal(c), personId), 200);
+  });
+
+  app.openapi(disableAdminRoute, async (c) => {
+    const { personId } = c.req.valid('param');
+    await setAdminStatus(context, c.var.scope, requirePrincipal(c), personId, 'disabled');
+    return c.body(null, 204);
+  });
+
+  app.openapi(enableAdminRoute, async (c) => {
+    const { personId } = c.req.valid('param');
+    await setAdminStatus(context, c.var.scope, requirePrincipal(c), personId, 'active');
+    return c.body(null, 204);
+  });
+
+  app.openapi(removeAdminRoute, async (c) => {
+    const { personId } = c.req.valid('param');
+    await removeAdmin(context, c.var.scope, requirePrincipal(c), personId);
     return c.body(null, 204);
   });
 

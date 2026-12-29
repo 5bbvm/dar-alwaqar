@@ -8,6 +8,12 @@ import type { AccountsContext } from './context.ts';
 
 const byName = new Intl.Collator('ar', { sensitivity: 'base' });
 
+type Named = { readonly personId: string; readonly fullName: string };
+/** One order for every list of the admins. */
+export const byNameThenId = (a: Named, b: Named): number =>
+  byName.compare(a.fullName, b.fullName) ||
+  (a.personId < b.personId ? -1 : a.personId > b.personId ? 1 : 0);
+
 export async function listActiveAdmins(
   context: Pick<AccountsContext, 'deps' | 'repo'>,
   callerId: string,
@@ -20,10 +26,6 @@ export async function listActiveAdmins(
       fullName: person.fullName,
       self: person.id === callerId,
     }))
-    .sort(
-      (a, b) =>
-        byName.compare(a.fullName, b.fullName) ||
-        (a.personId < b.personId ? -1 : a.personId > b.personId ? 1 : 0),
-    );
+    .sort(byNameThenId);
   return { admins };
 }

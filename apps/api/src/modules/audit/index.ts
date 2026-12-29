@@ -13,6 +13,8 @@ export { createDigestCheckJob } from './service/digest.ts';
 export {
   type AuditOptions,
   type AuditStatement,
+  adminSetupOpen,
+  adminsWithOpenSetup,
   auditEntry,
   createAuditErasure,
   erasureParticipantNames,

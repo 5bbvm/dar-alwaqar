@@ -37,6 +37,64 @@ export const accountsAccessCases: readonly RouteAccessCases[] = [
   { route: 'POST /api/auth/role', cases: forEveryRole(200, { body: { role: '{role}' } }) },
   // T0.7b: admins only; the list holds no person from the request, so there is no other-user case.
   { route: 'GET /api/admin/admins', cases: [{ kind: 'allowed', role: 'admin', status: 200 }] },
+  // T1.3c: admins only, and never on themselves. The peer here was not added through the app, and holds only
+  // the admin role, so two of the calls reach the service and are refused there with their own answer.
+  {
+    route: 'GET /api/admin/admins/members',
+    cases: [{ kind: 'allowed', role: 'admin', status: 200 }],
+  },
+  {
+    route: 'POST /api/admin/admins',
+    cases: [
+      {
+        kind: 'allowed',
+        role: 'admin',
+        request: { body: { personId: '{fresh}', fullName: 'Synthetic Admin', gender: 'male' } },
+        status: 201,
+      },
+    ],
+  },
+  {
+    route: 'POST /api/admin/admins/{personId}/promote',
+    cases: [
+      {
+        kind: 'own',
+        role: 'admin',
+        request: { path: '/api/admin/admins/{other}/promote' },
+        status: 200,
+      },
+      {
+        kind: 'foreign',
+        role: 'admin',
+        request: { path: '/api/admin/admins/{erased}/promote' },
+      },
+    ],
+  },
+  ...(
+    [
+      ['POST', '/reissue', 409],
+      ['POST', '/disable', 204],
+      ['POST', '/enable', 204],
+      ['DELETE', '', 409],
+    ] as const
+  ).map(
+    ([method, action, status]): RouteAccessCases => ({
+      route: `${method} /api/admin/admins/{personId}${action}`,
+      cases: [
+        {
+          kind: 'own',
+          role: 'admin',
+          request: { path: `/api/admin/admins/{peer}${action}` },
+          status,
+        },
+        {
+          kind: 'foreign',
+          role: 'admin',
+          request: { path: `/api/admin/admins/{other}${action}` },
+        },
+      ],
+    }),
+  ),
   // T1.3a: admins only. Another admin's password and status are out of reach (the foreign cases of the
   // first three); anyone's roles and name are not, so there the stranger is someone already erased.
   {

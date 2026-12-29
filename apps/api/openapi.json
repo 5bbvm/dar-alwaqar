@@ -29,6 +29,33 @@
         ],
         "type": "object"
       },
+      "AddAdminRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "fullName": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "gender": {
+            "enum": [
+              "male",
+              "female"
+            ],
+            "type": "string"
+          },
+          "personId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "personId",
+          "fullName",
+          "gender"
+        ],
+        "type": "object"
+      },
       "AdminList": {
         "additionalProperties": false,
         "properties": {
@@ -60,6 +87,89 @@
           "admins"
         ],
         "type": "object"
+      },
+      "AdminMembers": {
+        "properties": {
+          "admins": {
+            "items": {
+              "properties": {
+                "fullName": {
+                  "type": "string"
+                },
+                "personId": {
+                  "type": "string"
+                },
+                "reissuable": {
+                  "type": "boolean"
+                },
+                "secondFactor": {
+                  "type": "boolean"
+                },
+                "self": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "enum": [
+                    "active",
+                    "disabled"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "personId",
+                "fullName",
+                "self",
+                "status",
+                "secondFactor",
+                "reissuable"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "admins"
+        ],
+        "type": "object"
+      },
+      "AdminSetupCode": {
+        "properties": {
+          "enrolmentCode": {
+            "type": "string"
+          },
+          "enrolmentCodeExpiresAt": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enrolmentCode",
+          "enrolmentCodeExpiresAt"
+        ],
+        "type": "object"
+      },
+      "AdminSlip": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AccountSlip"
+          },
+          {
+            "properties": {
+              "enrolmentCode": {
+                "type": "string"
+              },
+              "enrolmentCodeExpiresAt": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "enrolmentCode",
+              "enrolmentCodeExpiresAt"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "BackupDownloadRequest": {
         "properties": {
@@ -1354,6 +1464,217 @@
                   "properties": {
                     "action": {
                       "enum": [
+                        "admin.added"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "person": {
+                          "enum": [
+                            "new",
+                            "existing"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "person"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "admin.reissued"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "admin.removed"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "admin.disabled"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "admin.enabled"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
                         "admin.renamed"
                       ],
                       "type": "string"
@@ -2179,6 +2500,11 @@
         "properties": {
           "action": {
             "enum": [
+              "admin.added",
+              "admin.reissued",
+              "admin.removed",
+              "admin.disabled",
+              "admin.enabled",
               "admin.renamed",
               "admin.roles_changed",
               "account.failure_pattern",
@@ -2582,6 +2908,237 @@
           }
         },
         "summary": "The active admins, by name (ID and name only)"
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddAdminRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSlip"
+                }
+              }
+            },
+            "description": "Created. The password and the code are shown once, for a face-to-face handover."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Create a new admin, with a temporary password and an enrolment code"
+      }
+    },
+    "/api/admin/admins/members": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMembers"
+                }
+              }
+            },
+            "description": "The admins, disabled ones too; `self` marks the caller"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Every admin, with their status and whether their second factor is set up"
+      }
+    },
+    "/api/admin/admins/{personId}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "personId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Taken"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Take the admin role from another admin, with their sessions and second factor"
+      }
+    },
+    "/api/admin/admins/{personId}/disable": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "personId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Disabled, now or already"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Disable another admin and end their sessions"
+      }
+    },
+    "/api/admin/admins/{personId}/enable": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "personId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Enabled, now or already"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Enable another admin"
+      }
+    },
+    "/api/admin/admins/{personId}/promote": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "personId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSetupCode"
+                }
+              }
+            },
+            "description": "Given. The code is shown once; the password stays the same."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Give an existing account the admin role, end its sessions and issue an enrolment code"
+      }
+    },
+    "/api/admin/admins/{personId}/reissue": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "personId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSlip"
+                }
+              }
+            },
+            "description": "Issued. The password and the code are shown once."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "A new password and enrolment code for an admin who never finished enrolling"
       }
     },
     "/api/admin/backups/download": {

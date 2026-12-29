@@ -134,6 +134,45 @@ export const AccountSlipSchema = z
   .openapi('AccountSlip');
 export type AccountSlip = z.infer<typeof AccountSlipSchema>;
 
+// ---- The admins themselves (T1.3c, D-127) ----
+
+export const AddAdminRequestSchema = z
+  .strictObject({ personId: PersonIdSchema, ...PersonFields })
+  .openapi('AddAdminRequest');
+export type AddAdminRequest = z.infer<typeof AddAdminRequestSchema>;
+
+/** What a new admin is handed face to face: the setup code beside the slip. Each appears here once. */
+export const AdminSlipSchema = AccountSlipSchema.extend({
+  enrolmentCode: z.string(),
+  enrolmentCodeExpiresAt: z.number().int(),
+}).openapi('AdminSlip');
+export type AdminSlip = z.infer<typeof AdminSlipSchema>;
+
+/** For an existing account, whose owner keeps their password. */
+export const AdminSetupCodeSchema = z
+  .object({ enrolmentCode: z.string(), enrolmentCodeExpiresAt: z.number().int() })
+  .openapi('AdminSetupCode');
+export type AdminSetupCode = z.infer<typeof AdminSetupCodeSchema>;
+
+/** Every admin, disabled ones too, for the page that manages them. */
+export const AdminMembersSchema = z
+  .object({
+    admins: z.array(
+      z.object({
+        personId: z.string(),
+        fullName: z.string(),
+        self: z.boolean(),
+        status: z.enum(['active', 'disabled']),
+        /** The second factor is set up and in use. */
+        secondFactor: z.boolean(),
+        /** Never finished setting up: a new slip and code can be issued. */
+        reissuable: z.boolean(),
+      }),
+    ),
+  })
+  .openapi('AdminMembers');
+export type AdminMembers = z.infer<typeof AdminMembersSchema>;
+
 export const AccountParamsSchema = z.object({ personId: PersonIdSchema });
 export const AccountRoleParamsSchema = z.object({
   personId: PersonIdSchema,

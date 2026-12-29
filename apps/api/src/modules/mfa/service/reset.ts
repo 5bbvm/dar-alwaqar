@@ -14,8 +14,7 @@ import { AppError } from '../../../platform/http/problem.ts';
 import type { RequestScope } from '../../../platform/http/types.ts';
 import { activeAdminPeerSubject, endAllSessionsStatement } from '../../accounts/index.ts';
 import { auditEntry } from '../../audit/index.ts';
-import { ENROLMENT_CODE_LIFETIME_MS } from '../model.ts';
-import { newCodes } from './codes.ts';
+import { newEnrolmentCode } from './codes.ts';
 import type { MfaContext } from './context.ts';
 
 export interface PeerResetResult {
@@ -31,11 +30,7 @@ export async function peerReset(
   targetId: string,
   now: number = Date.now(),
 ): Promise<PeerResetResult> {
-  const codes = await newCodes(context, targetId, 'enrolment', 1);
-  const [row] = codes.rows;
-  const [plain] = codes.plain;
-  if (row === undefined || plain === undefined) throw new Error('No enrolment code was made.');
-  const expiresAt = now + ENROLMENT_CODE_LIFETIME_MS;
+  const { plain, row, expiresAt } = await newEnrolmentCode(context, targetId, now);
   const statements = [
     auditEntry(
       scope,

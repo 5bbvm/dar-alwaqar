@@ -38,6 +38,11 @@ export function MessageAlert({ message }: { readonly message: ShellMessage }) {
 
 const ICONS: Record<SecurityNotice['action'], IconGlyph> = {
   'account.failure_pattern': ShieldAlert,
+  'admin.added': Users,
+  'admin.reissued': Users,
+  'admin.removed': Users,
+  'admin.disabled': Users,
+  'admin.enabled': Users,
   'admin.renamed': Users,
   'admin.roles_changed': Users,
   'mfa.failure_pattern': ShieldAlert,
@@ -110,6 +115,11 @@ export function describeNotice(
         detail: `${(change === 'granted' ? adminStrings.roleGranted : adminStrings.roleRevoked)(adminStrings.roleNames[role])} · ${by}`,
       };
     }
+    case 'admin.added':
+    case 'admin.reissued':
+    case 'admin.removed':
+    case 'admin.disabled':
+    case 'admin.enabled':
     case 'admin.renamed':
     case 'mfa.reset_by_peer':
       return {

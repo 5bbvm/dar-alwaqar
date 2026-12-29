@@ -26,10 +26,12 @@ import {
   type AuditStatement,
   createNoticeRepository,
   eraseNoticeMark,
+  findOpenSetups,
   initNoticeMark,
   insertAuditRow,
   type NoticeRepository,
   noEntrySince,
+  adminSetupOpen as setupOpenFor,
 } from '../repository.ts';
 
 export type { AuditStatement } from '../repository.ts';
@@ -105,6 +107,16 @@ export function noRecentFailurePattern(
 ): AuditStatement {
   return noEntrySince(action, personId, now - FAILURE_PATTERN_DEDUP_MS);
 }
+
+/** A condition: this person was added as an admin and has not finished enrolling since (T1.3c). */
+export const adminSetupOpen = (personId: string): AuditStatement => setupOpenFor(personId);
+
+/** Which of these people that condition holds for. */
+export const adminsWithOpenSetup = async (
+  deps: Pick<AppDeps, 'db'>,
+  personIds: readonly string[],
+): Promise<ReadonlySet<string>> =>
+  new Set((await findOpenSetups(deps.db, personIds)).map(({ personId }) => personId));
 
 /** What a system notice says: the error burst, or one failure that matters at once (D-109). */
 export type SystemNotice =

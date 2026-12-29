@@ -464,7 +464,7 @@ From the first UI ticket (T0.7), every screen meets **WCAG 2.2 AA**, including:
 
   A failure of either automated check fails the check.
 
-## D-064: Performance budgets, made concrete
+## D-064: Performance budgets, made concrete (amended by D-119)
 
 These are field targets at the 75th percentile, on a mid-range Android phone over 4G, from the first UI ticket onward.
 
@@ -547,7 +547,7 @@ The staging and production D1 databases are created with `jurisdiction=eu`.
 - The R2 jurisdiction (D-038) stays open. It is decided when the first ticket that needs R2 is planned.
 - Changing this entry is T3 (D-066).
 
-## D-069: Data minimisation, provisional schema
+## D-069: Data minimisation, provisional schema (amended by D-119)
 
 - **A student record** holds only the name, the section and the link to the guardian account. No date of birth, national ID, address or phone number.
 - **Gender** stays modelled as already decided (DOMAIN.md).
@@ -617,7 +617,7 @@ New and changed passwords are checked against an offline list of the 100,000 mos
 
 `limits.cpu_ms` applies to the whole Worker, so raising it loosens D-033 on every route. It is set to twice the measured CPU time of a login in workerd, never above 300 ms, and the measurement is recorded when T0.5a sets it.
 
-## D-078: API bundle ceiling 200 KB (supersedes D-064's 150 KB ceiling)
+## D-078: API bundle ceiling 200 KB (supersedes D-064's 150 KB ceiling) (amended by D-119)
 
 Argon2id wasm (T0.5a) and the MFA libraries (T0.5b) do not fit under 150 KB gzip. After T0.5b, the cap is set to the measured size plus 25%, never above 200 KB gzip, citing the measurement. Exceeding the cap means stop and ask. A higher ceiling needs a new entry.
 
@@ -692,7 +692,7 @@ Argon2id wasm (T0.5a) and the MFA libraries (T0.5b) do not fit under 150 KB gzip
 - `onlyIf` is a guard in the INSERT's `WHERE` (for example `sessionExists`), not `changes()`, so an earlier statement that matched nothing writes no audit row (R2). `subject` may be a scalar subselect whose NOT NULL abort rolls the batch back when a race changed the row (R1).
 - **Revert:** services may call the audit repository's input type directly; the pattern is a convention enforced by tests, not by types.
 
-## D-089: The erasure contract (T0.6; T2 items flagged)
+## D-089: The erasure contract (T0.6; T2 items flagged) (amended by D-119)
 
 - **Transitions:** only `active → anonymised` and `active → deleted` are implemented (D-070). Every other transition, including repeats and `anonymised → deleted`, is refused with `ErasureRefusedError('transition_not_allowed')`, fail closed, with no write and no audit row. The maintainer kept `anonymised → deleted` refused (Batch 1 answer 3); a later ticket adds it with its own audit action.
 - **One batch:** `people` (`markErased`, guarded `status = 'active'`), every participant's statements, and the audit entry commit in one `batch()`; any failure rolls back all of it. This was proven first (gate test in `d1-behaviour.test.ts`) and again on the real schema (`erasure.test.ts`).
@@ -938,7 +938,7 @@ The design approved with conditions in D-091, as implemented in phases 1 to 6 (d
 - **Bundle:** 163.0 KB gzip after T0.5b; D-078's measured + 25% is 203.75 KB, held at the 200 KB ceiling, so the cap stays 200 KB.
 - **Revert:** replacing the verifier with a library needs a new entry (D-091 chose our own).
 
-## D-100: The web app's structure and toolchain (T0.7; T2, recorded before first use, final with the T0.7 merge, D-102) (amended by D-117)
+## D-100: The web app's structure and toolchain (T0.7; T2, recorded before first use, final with the T0.7 merge, D-102) (amended by D-117 and D-118)
 
 D-062 left `apps/web` to the import rules until T0.7 recorded its structure. This is that record, and `pnpm architecture` enforces it (`scripts/lib/architecture-web.ts`).
 
@@ -1151,7 +1151,7 @@ T0.7b builds the web screens for the admin second step on the T0.5b routes, unde
     - A factor accepted after «إلغاء», when a new login's step has already begun, leaves the old session cookie until that step ends. Signing it out would also end the new step. Changing this is a session decision, so it is a follow-up.
 - **The gitleaks rule tests get 30 s (T1, approved by the maintainer):** each runs the real binary, and under the fully parallel `pnpm check` two of them passed the default 5 s limit on two runs in a row. The limit is set in `scripts/lib/gitleaks.test.ts` only, like the API tooling tests' 60 s. Revert: remove the `timeout` option.
 - **The Worker startup test waits for the refusal's log line (T1, approved by the maintainer):** under the fully parallel `pnpm check` the line could arrive after the test had read its output. `apps/api/src/index.node.test.ts` now waits up to 10 s for it; the assertions are unchanged. Revert: read the output at once again.
-- **TanStack Query stays deferred (provisional, T2):** these screens make two small reads and one mutation, with no shared cache. It would add about 10 KB to the admin first load for nothing they use. It joins with the first T1 data screen.
+- **TanStack Query stays deferred (provisional, T2; it joined with D-118):** these screens make two small reads and one mutation, with no shared cache. It would add about 10 KB to the admin first load for nothing they use. It joins with the first T1 data screen.
 - **Deviations from the plan or design:**
   - **Credential JSON:** the client builds it member by member instead of calling `toJSON()`. The server's schemas are strict, and key-set tests guard both option sets.
   - **The e2e TOTP helper** never sends the previous step (`max(now, last + 1)`), so a code picked late in its period cannot miss the server's window (P2 review).
@@ -1413,7 +1413,7 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 
 **Revert:** the jobs, the ledger and the commands are additions. Removing the ledger brings back D-104's blocker, so no restore could reopen the service. Migration 0008 is forward-only; an unused table is harmless.
 
-## D-108: Nightly backups in a second Worker, and their download (T0.8c part 1; applies D-104 answer 11, amends D-062 and D-087)
+## D-108: Nightly backups in a second Worker, and their download (T0.8c part 1; applies D-104 answer 11, amends D-062 and D-087) (amended by D-119)
 
 T0.8c is split. This part covers the export and the weekly download. The importer, the sign-in reset after a restore, the restore runbook and the drills wait for the maintainer's answers and come as part 2. **Until part 2, a backup can be decrypted and read with the `age` tool, but no tool restores it.**
 
@@ -1689,3 +1689,55 @@ Checking a password takes tens of milliseconds, and the account can change meanw
 - **Measured (gzip):** the entry goes from 89.0 to 86.0 KB, each other role from 93.3 to 90.3 KB, the admin from 97.3 to 96.0 KB.
 
 **Revert:** move the texts back into the shared catalogue.
+
+## D-118: The admin's screens read through TanStack Query (T1.0; approved by the maintainer on 2026-12-29; amends D-100)
+
+**Why.** The admin screens of Phase 1 share lists, reload them after a change and page through them. Writing that by hand per screen repeats the same mistakes.
+
+- **Where:** `roles/admin/queries.tsx` only, in the admin's own chunks. The budget check refuses the library in any other chunk, so no other role downloads it.
+- **How:** a read happens when a screen asks for it. No retry, no polling, no read on focus or reconnect. Nothing outlives the last screen that shows it (`gcTime: 0`; the layout itself, for the admins and the notices), and each layout has its own client, so no personal data stays in memory after sign-out or a change of role.
+- **Measured (gzip):** the admin's first load goes from 96.0 to about 106 KB; the cap is 150 KB. The other roles do not change.
+
+**Alternative.** Load it with the first list page: it saves the download only for an admin who opens no list.
+
+**Revert:** `useRead` is the only caller; its earlier hand-written version replaces it.
+
+## D-119: The approval package for Phases 1 to 3 (T3, approved by the maintainer on 2026-12-29; applies D-116; amends D-064, D-069, D-078, D-089 and D-108)
+
+The maintainer approved the tables, the rules, the tickets and the 55 screens with their wording. A ticket records its own details as it is built; what follows is what binds them all.
+
+**How the center works**
+
+1. **Grades** are four words: ممتاز، جيد جدًا، جيد، يحتاج متابعة. They are stored as 4 to 1.
+2. **A teacher's window** runs from the start of a class until 48 hours after its end, for recording, correcting and marking it "not held". After that only an admin can. An admin may undo "not held".
+3. **Late entry:** an enrolment may start up to 30 days back, and an admin may fill in the missed days. A transfer or an ending is refused on or before a day with attendance for that student, so after today's class it starts tomorrow.
+4. **Exams, reports and announcements** leave the admin's navigation until they are built.
+5. **Student accounts** come after the first release (D-116). A student is a person without an account.
+
+**What parents see and receive**
+
+6. **Push at once** for absent, late, excused and any corrected status; one push 10 to 15 minutes after the first evaluation is saved, covering every save until then; a later change sends another. Present is shown in the app only, and so is anything entered or corrected more than 48 hours after the class.
+7. **The lock screen shows one fixed text,** never a child's name. The push has no content, so nothing about a child passes through a push service.
+8. **No message for a cancelled class or a closure** at first; the app shows the next class.
+9. **A newly linked parent sees the child's whole history,** the notes included.
+
+**Privacy and safety**
+
+10. **Notes and assignments are encrypted in the application** (AES-256-GCM, a key ring per environment). Losing the key loses the texts, in every backup too. It does not protect against a compromised Worker. The key will have a second, sealed copy with the center director.
+11. **Who reads them:** the section's teachers, admins and the child's current guardians. The audit log keeps who saved one, never the text.
+12. **Linking parents while creating a student** does not ask for the password again; the confirmation names the child and every parent, and each link has its own audit entry. The write itself checks each parent's active account and role, and a repeated request never adds or changes links. Linking to an existing student still asks.
+13. **After a restore,** access taken away since is taken away again before the service opens, and an account whose password was changed or reset since is disabled until an admin issues a new slip. Admins who changed their own password are not disabled: the sign-in reset covers them. The last active admin is never disabled. This needs the old database to be readable. After an import from a backup file, the in-app notices are empty.
+
+**Data and technique**
+
+14. **Eleven tables** for Phases 2 and 3: closures, class sessions, attendance, evaluations, assignments, notifications, push subscriptions, the push outbox, access requests, notice receipts and guardian consents. The push tables are final only after the test on real phones. Notifications are kept 6 months; the other periods wait for the data-protection gate, and so does any real person's data (D-067).
+15. **The backup gets a multi-part format** before the first attendance table: today's single file would be too large after some months.
+16. **The API bundle may grow to 275 KB gzip** instead of 200 (amends D-078), if the start-up time measured on staging grows by at most 10%, comparing the median of the last five deploys on both sides. At 270 KB the work stops and the maintainer decides. The jobs Worker keeps 200 KB.
+17. **Erasing a student who has attendance that day** ends the enrolment on the next day. Anonymising keeps attendance and grades without a name and removes the notes.
+18. **Push goes only to Apple, Google and Mozilla.** Edge on Windows gets none.
+
+**Order:** T1.0, T1.1, T1.3a, T1.3b, T1.3c, T1.2, T1.4, T2.0, T2.0b, T2.1, T1.5, T2.2, T2.3, T2.3b, T2.4, T3.1 to T3.5.
+
+**Not in the package:** the privacy notice, the consent and the retention periods. They wait for the data-protection gate.
+
+**Revert:** each point reverts with its ticket. Until real data exists, a table can still change, through a new migration and the usual T3 approval.

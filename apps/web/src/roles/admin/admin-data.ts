@@ -3,65 +3,19 @@
 // dot, the notices page and the settings page share one copy. There is no polling: the notices are
 // read when the layout mounts and each time the notices page opens (design 4.6); the admins, once,
 // when the notices or the settings page first opens.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { ShellMessage } from '../../features/shell/types.ts';
-import type {
-  AdminList,
-  Api,
-  ApiFailure,
-  ApiResult,
-  NoticePage,
-} from '../../platform/api/client.ts';
-import { problemMessage, strings } from '../../platform/i18n/strings.ts';
-
-/** What a failed read or action shows: the code's message, with the request ID when unexpected. */
-export function failureMessage(failure: ApiFailure): ShellMessage {
-  if (failure.kind === 'network') return { text: strings.errors.offline };
-  if (failure.code === undefined) {
-    return { text: strings.errors.unexpected, requestId: failure.requestId };
-  }
-  const text = problemMessage(failure.code);
-  return text === strings.errors.unexpected ? { text, requestId: failure.requestId } : { text };
-}
-
-export type Loaded<T> =
-  | { readonly status: 'loading' }
-  | { readonly status: 'ready'; readonly data: T }
-  | { readonly status: 'failed'; readonly message: ShellMessage };
-
-/**
- * One read, re-runnable. A later run wins: an answer that arrives after a newer request started is
- * dropped, so a slow first read never overwrites a fresh one.
- */
-export function useRead<T>(read: () => Promise<ApiResult<T>>) {
-  const [state, setState] = useState<Loaded<T>>({ status: 'loading' });
-  const latest = useRef(0);
-  const reload = useCallback(async (): Promise<void> => {
-    const id = ++latest.current;
-    setState((previous) => (previous.status === 'ready' ? previous : { status: 'loading' }));
-    const result = await read();
-    if (id !== latest.current) return;
-    setState(
-      result.ok
-        ? { status: 'ready', data: result.data }
-        : { status: 'failed', message: failureMessage(result.failure) },
-    );
-  }, [read]);
-  return { state, reload };
-}
+import type { AdminList, Api, NoticePage } from '../../platform/api/client.ts';
+import { failureMessage, type Loaded, useRead } from './queries.tsx';
 
 /**
  * The active admins, read only when a page that names them first opens (the notices, the settings),
  * so the other admin screens stay at one read each (ARCHITECTURE §Performance, whole-PR review).
  */
 export function useAdmins(api: Pick<Api, 'admins'>) {
-  const { state, reload } = useRead<AdminList>(api.admins);
-  const started = useRef(false);
-  const ensureAdmins = useCallback((): void => {
-    if (started.current) return;
-    started.current = true;
-    void reload();
-  }, [reload]);
+  const [wanted, setWanted] = useState(false);
+  const { state, reload } = useRead<AdminList>('admins', api.admins, wanted);
+  const ensureAdmins = useCallback((): void => setWanted(true), []);
   return { admins: state, reloadAdmins: reload, ensureAdmins };
 }
 
@@ -75,10 +29,7 @@ export interface NoticesState {
 }
 
 export function useNotices(api: Pick<Api, 'notices' | 'noticesSeen'>): NoticesState {
-  const { state, reload } = useRead<NoticePage>(api.notices);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const { state, reload } = useRead<NoticePage>('notices', api.notices);
 
   const markSeen = useCallback(async (): Promise<ShellMessage | null> => {
     if (state.status !== 'ready') return null;

@@ -173,6 +173,13 @@ Status: ☐ todo · ◐ in progress · ☑ done
 
 **Outcome:** the center is fully set up: settings, sections, people, accounts and enrollments.
 
+**Approved as one package with Phases 2 and 3 (D-119), in this order:** T1.0, T1.1, T1.3a (people and accounts), T1.3b (guardians), T1.3c (admins), T1.2, T1.4, then T2.0, T2.0b and T2.1, then T1.5.
+
+### ◐ T1.0 Groundwork
+
+- **Goal:** one string catalogue per part (D-117) and the admin's data layer (D-118).
+- **Acceptance:** no screen changes; the other roles download less than before.
+
 ### ☐ T1.1 Center settings
 
 - **Goal:** admins view and edit the center settings.
@@ -211,9 +218,17 @@ Status: ☐ todo · ◐ in progress · ☑ done
 
 Today's sessions, attendance with notification events, daily evaluation, next assignment, and the correction window with audit.
 
+- **T2.0:** a backup in several parts, for two years of data. **T2.0b:** taking away again, after a restore, the access that was removed.
+- **T2.1:** the calendar: closures, cancelled and extra sessions.
+- **T2.2:** today and attendance. **T2.3:** corrections and missing attendance.
+- **T2.3b:** the keys for notes. **T2.4:** evaluation and the next assignment.
+
 ## Phase 3: Parent and student, then the pilot release
 
 Children switcher, history views, next assignment, contact links, notification inbox, push subscription and delivery, and installation guidance. The student's screens follow after the first real use (D-116).
+
+- **T3.1:** the inbox and its outbox. **T3.2:** push. **T3.3:** the parent's screens.
+- **T3.4:** installing, and who has notifications on. **T3.5:** the privacy notice and consent, after the gate.
 
 **Gate before the pilot (D-116):** a full OWASP WSTG assessment on staging (ARCHITECTURE.md §Security testing), with no open high or critical findings; the ASVS L2 review; the performance pass on real devices; the launch checklist; the restore drills; three nights of production on synthetic data; and the data-protection gate (D-067). **Pilot with real users after this gate.**
 

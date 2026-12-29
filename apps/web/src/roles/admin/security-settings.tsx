@@ -10,9 +10,9 @@ import { Icon } from '../../ui/icon.tsx';
 import { RotateCcw } from '../../ui/icons.ts';
 import { InlineAlert } from '../../ui/inline-alert.tsx';
 import { Skeleton } from '../../ui/skeleton.tsx';
-import type { Loaded } from './admin-data.ts';
 import { LazySheet } from './lazy-sheet.tsx';
 import { MessageAlert } from './notices.tsx';
+import type { Loaded } from './queries.tsx';
 import type { ResetEnd } from './reset-sheet.tsx';
 import { adminStrings } from './strings.ts';
 

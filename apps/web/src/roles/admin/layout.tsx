@@ -5,6 +5,7 @@ import { strings } from '../../platform/i18n/strings.ts';
 import { useAdmins, useNotices } from './admin-data.ts';
 import { Backups } from './backups.tsx';
 import { NoticesPanel } from './notices.tsx';
+import { AdminQueries } from './queries.tsx';
 import { SecuritySettings } from './security-settings.tsx';
 
 const DESTINATIONS: readonly Destination[] = [
@@ -38,6 +39,14 @@ const DESTINATIONS: readonly Destination[] = [
 ];
 
 export default function AdminLayout(props: RoleLayoutProps) {
+  return (
+    <AdminQueries>
+      <AdminShell {...props} />
+    </AdminQueries>
+  );
+}
+
+function AdminShell(props: RoleLayoutProps) {
   const { api, user, onChunkFailure } = props;
   // One copy of the security data for the bell, the notices page and the settings (T0.7b).
   const { admins, reloadAdmins, ensureAdmins } = useAdmins(api);

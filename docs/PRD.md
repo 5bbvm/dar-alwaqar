@@ -32,7 +32,7 @@ The first release leaves out exams, certificates, reports, broadcasts and the st
 
 ### Admin
 
-- **Center settings:** contact phone, group link, grading scale.
+- **Center settings:** contact phone and group link.
 - **Sections:** create, edit and archive sections; set the weekly schedule; assign teachers.
 - **People:**
   - Create teachers, students and parents, and link parents to students.
@@ -45,8 +45,8 @@ The first release leaves out exams, certificates, reports, broadcasts and the st
 
 ### Teacher
 
-- **Attendance:** every student counts as **present by default**, but no box is pre-filled. The teacher taps only the exceptions and chooses absent, late or excused. An empty box means present. Before submitting, the teacher confirms a short summary (e.g., «2 غائب، 1 متأخر — إرسال؟»). Submitting notifies parents. A correction notifies them again.
-- **Daily evaluation:** per student per session, grade memorization, tajweed and behavior, with an optional short note.
+- **Attendance:** every student counts as **present by default**, but no box is pre-filled. The teacher taps only the exceptions and chooses absent, late or excused. An empty box means present. Before submitting, the teacher confirms a short summary (e.g., «2 غائب، 1 متأخر — إرسال؟»). Submitting notifies parents. A correction notifies them again (see Notifications).
+- **Daily evaluation:** per student per session, grade memorization, tajweed and behavior (ممتاز، جيد جدًا، جيد، يحتاج متابعة; D-119), with an optional short note.
 - **Next assignment:** a short free-text assignment per student (e.g., «حفظ سورة الملك»), shown to the parent and the student.
 - **Exams:** nominate students for an exam level, and grade the exams assigned to them.
 - **Corrections:** a teacher may edit their own records for 48 hours (D-116). After it closes, only an admin can. Every edit is traceable.
@@ -67,6 +67,7 @@ The first release leaves out exams, certificates, reports, broadcasts and the st
 ## Notifications
 
 - Every user has an in-app inbox. Push notifications are delivered through the installed PWA.
+- Absent, late, excused and corrections are pushed at once, an evaluation after 10 to 15 minutes. Present is shown in the app only, and so is anything entered or corrected more than 48 hours after the class. The lock screen shows one fixed text without a name (D-119).
 - **Known risk:** on iPhone, push works only after the user adds the app to their home screen. Version 1 therefore includes:
   - first-login guidance for installing the app and enabling notifications;
   - an admin view showing who has notifications enabled.
@@ -87,7 +88,6 @@ These are defined in ARCHITECTURE.md: security, performance budgets, accessibili
 
 ## Open questions
 
-- **Grading scale:** numeric (e.g., 0–10) or verbal (ممتاز / جيد جداً / ...)?
 - **Exam levels** and the passing score for each.
 - **Examiners:** may a teacher examine students from their own section?
 - **Certificates:** design and wording, and whether a public verification link is wanted.

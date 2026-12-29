@@ -1,5 +1,5 @@
 {
-  "$comment": "Performance budgets checked by scripts/check-budgets.ts (ARCHITECTURE §Performance budgets, D-064). Sizes are gzip-compressed; 1 KB = 1000 bytes. The API cap is the T0.5b phase 3 measurement (160.7 KB) plus 25%, held at the 200 KB ceiling (D-095); a ticket that grows the bundle re-baselines it in its approved plan.",
+  "$comment": "Performance budgets checked by scripts/check-budgets.ts (ARCHITECTURE §Performance budgets, D-064). Sizes are gzip-compressed; 1 KB = 1000 bytes. The API cap is 275 KB (D-119); at 270 KB the work stops and the maintainer decides.",
   "web": {
     "manifest": "apps/web/dist/.vite/manifest.json",
     "distDir": "apps/web/dist",
@@ -20,6 +20,8 @@
     "$placementsComment": "A library that must live in one chunk only, so no shared chunk carries it to another first load (T0.7b). web-vitals loads after the page has (D-109).",
     "placements": [
       { "package": "lean-qr", "chunk": "src/roles/admin/sign-in/entry.tsx" },
+      { "package": "@tanstack/react-query", "chunk": "src/roles/admin/layout.tsx" },
+      { "package": "@tanstack/query-core", "chunk": "src/roles/admin/layout.tsx" },
       { "package": "web-vitals", "chunk": "src/platform/telemetry/vitals-lib.ts" }
     ],
     "lazyChunkGzipMaxBytes": 50000,
@@ -28,9 +30,9 @@
   },
   "api": {
     "distDir": "apps/api/dist",
-    "bundleGzipMaxBytes": 200000
+    "bundleGzipMaxBytes": 275000
   },
-  "$jobsComment": "The jobs Worker (D-108): 161 KB measured, held at the API's 200 KB ceiling.",
+  "$jobsComment": "The jobs Worker (D-108): 161 KB measured, held at 200 KB.",
   "jobs": {
     "distDir": "apps/api/dist/jobs",
     "bundleGzipMaxBytes": 200000

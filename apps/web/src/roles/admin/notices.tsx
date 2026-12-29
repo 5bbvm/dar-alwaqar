@@ -20,8 +20,9 @@ import {
 import { InlineAlert } from '../../ui/inline-alert.tsx';
 import { RequestReference } from '../../ui/request-reference.tsx';
 import { Skeleton } from '../../ui/skeleton.tsx';
-import type { Loaded, NoticesState } from './admin-data.ts';
+import type { NoticesState } from './admin-data.ts';
 import { personName } from './names.ts';
+import type { Loaded } from './queries.tsx';
 import { adminStrings } from './strings.ts';
 
 export function MessageAlert({ message }: { readonly message: ShellMessage }) {

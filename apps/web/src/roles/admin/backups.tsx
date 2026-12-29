@@ -1,6 +1,6 @@
 // «النسخ الاحتياطية» on the settings page (T0.8c, D-108): when the newest backup was made, a warning
 // when the nightly run stopped, and the download. Read each time the page opens, kept nowhere.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import type { Api, LatestBackup } from '../../platform/api/client.ts';
 import { formatDateTime, formatNumber } from '../../platform/i18n/format.ts';
@@ -11,10 +11,10 @@ import { Icon } from '../../ui/icon.tsx';
 import { Download } from '../../ui/icons.ts';
 import { InlineAlert } from '../../ui/inline-alert.tsx';
 import { Skeleton } from '../../ui/skeleton.tsx';
-import { type Loaded, useRead } from './admin-data.ts';
 import type { DownloadEnd } from './download-sheet.tsx';
 import { LazySheet } from './lazy-sheet.tsx';
 import { MessageAlert } from './notices.tsx';
+import { type Loaded, useRead } from './queries.tsx';
 import { adminStrings } from './strings.ts';
 
 const loadDownloadSheet = () => loadChunk(() => import('./download-sheet.tsx'));
@@ -30,12 +30,9 @@ export function Backups({
   readonly api: Pick<Api, 'latestBackup' | 'downloadBackup' | 'reauth'>;
   readonly onChunkFailure: () => boolean;
 }) {
-  const { state, reload } = useRead<LatestBackup>(api.latestBackup);
+  const { state, reload } = useRead<LatestBackup>('latest-backup', api.latestBackup);
   const [target, setTarget] = useState<string | null>(null);
   const [notice, setNotice] = useState<ShellMessage | null>(null);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
 
   const ended = (end: DownloadEnd): void => {
     setTarget(null);

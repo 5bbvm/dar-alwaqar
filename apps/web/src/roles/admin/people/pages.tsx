@@ -24,10 +24,12 @@ const loadKinds = () => loadAdd().then((module) => ({ default: module.KindSheet 
 export default function PeoplePages({
   api,
   slips,
+  onAdminRenamed,
   onChunkFailure,
 }: {
-  readonly api: Pick<Api, 'request'>;
+  readonly api: Pick<Api, 'request' | 'reauth'>;
   readonly slips: SlipStore;
+  readonly onAdminRenamed: () => void;
   readonly onChunkFailure: () => boolean;
 }) {
   const path = usePath();
@@ -47,7 +49,14 @@ export default function PeoplePages({
   if (personId !== undefined) {
     return (
       <Column>
-        <PersonPage key={personId} api={api} personId={personId} />
+        <PersonPage
+          key={personId}
+          api={api}
+          slips={slips}
+          personId={personId}
+          onAdminRenamed={onAdminRenamed}
+          onChunkFailure={onChunkFailure}
+        />
       </Column>
     );
   }

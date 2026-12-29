@@ -1,9 +1,9 @@
 // Button (T0.7 design §6): primary, secondary and quiet variants, and danger for an action that
-// cannot be undone (T0.7b design 4.7). At least 44×44 (D-063). A
+// cannot be undone (T0.7b design 4.7); dangerOutline opens the question before one (T1.3a). At least 44×44 (D-063). A
 // disabled or busy button keeps focus and its width: it is aria-disabled and ignores activation.
 import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from 'react';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger' | 'dangerOutline';
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
@@ -13,6 +13,8 @@ const VARIANTS: Record<ButtonVariant, string> = {
   quiet: 'text-primary underline-offset-4 hover:underline aria-disabled:text-ink-muted',
   danger:
     'bg-danger text-primary-ink active:brightness-90 aria-disabled:bg-ink-muted aria-disabled:active:brightness-100',
+  dangerOutline:
+    'border border-danger bg-surface-raised text-danger active:bg-surface aria-disabled:text-ink-muted',
 };
 
 export interface ButtonProps

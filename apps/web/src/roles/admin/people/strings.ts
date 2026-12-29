@@ -65,4 +65,23 @@ export const peopleStrings = {
     `أوراق لم تُطبع: ${count}. بعد الخروج لا يمكن عرض كلمات المرور مرة أخرى، ويلزم إصدار كلمات جديدة.`,
   backToSlips: 'العودة إلى الأوراق',
   leave: 'خروج دون طباعة',
+  rename: 'تعديل الاسم',
+  account: 'الحساب',
+  newPassword: 'كلمة مرور جديدة',
+  resetTitle: (name: string) => `كلمة مرور جديدة ل${name}؟`,
+  resetBody:
+    'تتوقف كلمة المرور الحالية وتنتهي كل جلساته، وتتوقف الإشعارات على أجهزته حتى يدخل من جديد.',
+  resetConfirm: 'إصدار كلمة جديدة',
+  disable: 'تعطيل الحساب',
+  disableTitle: (name: string) => `تعطيل حساب ${name}؟`,
+  disableBody:
+    'تنتهي جلساته الآن على كل أجهزته، ولا يستطيع الدخول حتى يُفعَّل الحساب من جديد. لا تُحذف أي بيانات.',
+  enable: 'تفعيل الحساب',
+  enableTitle: (name: string) => `تفعيل حساب ${name}؟`,
+  enableBody: 'يستطيع الدخول من جديد.',
+  grantTitle: (role: string, name: string) => `إضافة دور ${role} إلى ${name}؟`,
+  grant: 'إضافة الدور',
+  revokeTitle: (role: string, name: string) => `إزالة دور ${role} من ${name}؟`,
+  revoke: 'إزالة الدور',
+  lastRole: 'لا يمكن إزالة الدور الوحيد للحساب.',
 } as const;

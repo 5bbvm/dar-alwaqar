@@ -11,6 +11,7 @@ export const adminStrings = {
   noticeBy: (name: string) => `بواسطة: ${name}`,
   roleNames: { admin: 'عضو إدارة', teacher: 'معلم', parent: 'ولي أمر', student: 'طالب' },
   roleGranted: (role: string) => `أُضيف دور: ${role}`,
+  roleRevoked: (role: string) => `أُزيل دور: ${role}`,
   settingsFields: { contactPhone: 'هاتف المركز', groupLink: 'رابط المجموعة' },
   settingsChanged: (fields: string, name: string) => `تغيّر: ${fields} · من: ${name}`,
   noticeTitles: {
@@ -63,7 +64,14 @@ export const adminStrings = {
   resetConfirm: 'تأكيد إعادة الضبط',
   currentPassword: 'كلمة المرور الحالية',
   wrongPassword: 'كلمة المرور غير صحيحة.',
+  ownPassword: 'كلمة مرورك أنت، للتأكد.',
   continue: 'متابعة',
+  // A record changed by another admin meanwhile (screen 38).
+  stale: 'عُدّلت هذه البيانات من حساب آخر قبل الحفظ. لم يُحفظ التعديل.',
+  showCurrent: 'عرض البيانات الحالية',
+  save: 'حفظ',
+  saved: 'تم الحفظ',
+  back: 'رجوع',
   resultTitle: 'رمز الإعداد',
   validUntil: (when: string) => `صالح حتى ${when}`,
   done: 'تم',

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createApi, type SessionSignal, toFailure } from './client.ts';
+import { createApi, type SendRequest, type SessionSignal, toFailure } from './client.ts';
 
 const ORIGIN = 'http://localhost:8787';
 const USER = {
@@ -259,6 +259,17 @@ describe('the admin security calls (T0.7b)', () => {
     cancel.abort();
     expect((await result).ok).toBe(false);
     expect(seen?.aborted).toBe(true);
+  });
+
+  it('answers a role’s own call with its body, or with null for a 204', async () => {
+    const send: SendRequest<unknown> = (client, init) => client.GET('/api/admin/settings', init);
+    const settings = { contactPhone: null, groupLink: null, version: 0 };
+    expect(await setup(json(200, settings)).api.request(send)).toEqual({
+      ok: true,
+      data: settings,
+    });
+    const empty = setup(new Response(null, { status: 204 }));
+    expect(await empty.api.request(send)).toEqual({ ok: true, data: null });
   });
 
   it('returns the reset answer as sent', async () => {

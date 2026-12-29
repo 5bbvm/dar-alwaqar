@@ -1,4 +1,4 @@
-// Adding people and their login slips (T1.3a), on Chrome against the real API: what only a real browser
+// Adding people, their login slips, and changing their accounts (T1.3a), on Chrome against the real API: what only a real browser
 // shows. Back, the browser's own question before a page goes, printing, and the temporary password
 // opening the account it was printed for. One admin and one page for the whole run; axe needs the CSP
 // bypassed, so csp.spec.ts makes a slip under it.
@@ -6,6 +6,7 @@ import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
 import { peopleStrings } from '../src/roles/admin/people/strings.ts';
 import { mfaStrings } from '../src/roles/admin/sign-in/strings.ts';
+import { adminStrings } from '../src/roles/admin/strings.ts';
 import { account } from './support/accounts.ts';
 import { axeViolations, scrollsSideways, smallTargets } from './support/audit.ts';
 import {
@@ -198,5 +199,113 @@ test.describe
         dialog().getByRole('button', { name: peopleStrings.kind.student }),
       ).toBeVisible();
       await expect(page.locator('[data-print-sheets]')).toHaveCount(0);
+      await press(strings.shell.cancel);
+    });
+
+    test('8. a new password ends the old one and its session, and opens the account', async ({
+      browser,
+    }) => {
+      const name = 'ولي أمر تجريبي 5';
+      await create('parent', name);
+      const code = (await page.getByRole('main').locator('dd [aria-hidden]').textContent()) ?? '';
+      const first = (await passwordShown().textContent()) ?? '';
+      const parent = await browser.newPage();
+      const signIn = async (password: string) => {
+        await parent.goto('/login');
+        await parent.getByLabel(strings.login.code).fill(code);
+        await parent.getByLabel(strings.login.password, { exact: true }).fill(password);
+        await parent.getByRole('button', { name: strings.login.submit, exact: true }).click();
+      };
+      await signIn(first);
+      await expect(parent).toHaveURL(/\/password$/);
+      const own = await changePassword(parent, first);
+      await expect(parent).toHaveURL(/\/$/);
+
+      await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+      await people().click();
+      await press(peopleStrings.kinds.parents);
+      await page.getByRole('main').getByRole('link', { name }).click();
+      await audit('a person');
+      await press(peopleStrings.newPassword);
+      await audit('the question');
+      // The sign-in is recent, so the server would not ask: once, this test does.
+      await page.route(
+        '**/reset-password',
+        (route) =>
+          route.fulfill({
+            status: 403,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({
+              status: 403,
+              code: 'reauth_required',
+              requestId: 'f'.repeat(32),
+            }),
+          }),
+        { times: 1 },
+      );
+      await press(peopleStrings.resetConfirm);
+      const field = dialog().getByLabel(adminStrings.currentPassword);
+      await expect(field).toBeFocused();
+      // Nor does the dialog take the focus back a frame later.
+      await page.waitForTimeout(200);
+      await expect(field).toBeFocused();
+      await audit('the password step');
+      await field.fill(adminPassword);
+      // The try after the password fails once: the focus stays in the sheet, next to the retry.
+      await page.route('**/reset-password', (route) => route.abort(), { times: 1 });
+      await press(peopleStrings.resetConfirm);
+      await expect(dialog().getByText(strings.errors.offline)).toBeVisible();
+      await page.waitForTimeout(200);
+      expect(
+        await page.evaluate(() => document.activeElement?.closest('[role=dialog]') !== null),
+      ).toBe(true);
+      await press(peopleStrings.resetConfirm);
+      await expect(page).toHaveURL(ADD_URL);
+      const second = (await passwordShown().textContent()) ?? '';
+      expect(second).not.toBe(first);
+
+      await parent.reload();
+      await expect(parent).toHaveURL(/\/login$/);
+      await signIn(own);
+      await expect(parent.getByText(strings.errors.invalidCredentials)).toBeVisible();
+      await signIn(second);
+      await expect(parent).toHaveURL(/\/password$/);
+      await changePassword(parent, second);
+      await expect(parent).toHaveURL(/\/$/);
+
+      // The same person, disabled while signed in: out at once, and back only when enabled.
+      await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+      await people().click();
+      await page.getByRole('main').getByRole('link', { name }).click();
+      await press(peopleStrings.disable);
+      await dialog().getByRole('button', { name: peopleStrings.disable }).click();
+      await expect(page.getByText(peopleStrings.disabled, { exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name })).toBeFocused();
+      await parent.reload();
+      await expect(parent).toHaveURL(/\/login$/);
+      await press(peopleStrings.enable);
+      await dialog().getByRole('button', { name: peopleStrings.enable }).click();
+      await expect(page.getByRole('button', { name: peopleStrings.disable })).toBeVisible();
+      await parent.close();
+    });
+
+    test('9. a name and the roles change on the page', async () => {
+      await press(peopleStrings.rename);
+      await dialog().getByLabel(peopleStrings.fullName).fill('ولي أمر تجريبي 6');
+      await audit('the name');
+      await press(adminStrings.save);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('ولي أمر تجريبي 6');
+      const role = (name: string) =>
+        page.getByRole('main').getByRole('button', { name, exact: true });
+      const { parent, teacher } = adminStrings.roleNames;
+      await role(teacher).click();
+      await dialog().getByRole('button', { name: peopleStrings.grant }).click();
+      await expect(role(teacher)).toHaveAttribute('aria-pressed', 'true');
+      await role(parent).click();
+      await dialog().getByRole('button', { name: peopleStrings.revoke }).click();
+      await expect(role(parent)).toHaveAttribute('aria-pressed', 'false');
+      await role(teacher).click();
+      await expect(page.getByRole('alert')).toHaveText(peopleStrings.lastRole);
+      expect(asked).toEqual(['beforeunload']);
     });
   });

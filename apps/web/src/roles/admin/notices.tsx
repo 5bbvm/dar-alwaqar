@@ -104,14 +104,10 @@ export function describeNotice(
       };
     case 'admin.roles_changed': {
       const by = adminStrings.noticeBy(isolate(name(notice.actorId)));
-      // A removed role is not named yet: its sentence waits for approval with the T1.3a screens.
       const { change, role } = notice.details;
       return {
         title: titles[notice.action],
-        detail:
-          change === 'granted'
-            ? `${adminStrings.roleGranted(adminStrings.roleNames[role])} · ${by}`
-            : by,
+        detail: `${(change === 'granted' ? adminStrings.roleGranted : adminStrings.roleRevoked)(adminStrings.roleNames[role])} · ${by}`,
       };
     }
     case 'admin.renamed':

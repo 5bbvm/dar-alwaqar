@@ -10,6 +10,7 @@ import { RouterProvider } from '../../../platform/router/react.tsx';
 import { fakeApi, ok } from '../../../testing/api.ts';
 import { fakeInstall } from '../../../testing/install.ts';
 import { createMemoryHistory } from '../../../testing/memory-history.ts';
+import { settle } from '../../../testing/settle.ts';
 import { ToastProvider } from '../../../ui/toast.tsx';
 import AdminLayout from '../layout.tsx';
 import { ADD_PATH } from '../slip-guard.tsx';
@@ -108,7 +109,6 @@ function setup(network: Network = willing, path = '/people') {
   };
 }
 
-const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
 const click = async (element: Element) => {
   fireEvent.click(element);
   await settle();
@@ -335,6 +335,26 @@ describe('the form', () => {
       // A student has nothing to print, so the sign-out goes on; a slip is asked about first.
       expect(onSignOut).toHaveBeenCalledTimes(kind === 'student' ? 1 : 0);
       if (kind === 'parent') expect(screen.getByText(peopleStrings.leaveBody(1))).toBeTruthy();
+    },
+  );
+
+  it.each(['parent', 'student'] as const)(
+    'leaves the admin where they went when a %s is saved after a long-press on Back',
+    async (kind) => {
+      const { network, arrive } = slow(/(accounts|students)$/);
+      const { history } = setup(network);
+      await openForm(kind);
+      type(NAME);
+      await click(button(peopleStrings.genders.male));
+      await click(
+        button(kind === 'student' ? peopleStrings.saveStudent : peopleStrings.createAccount),
+      );
+      await act(async () => history.push('/people'));
+      await openForm('teacher');
+      type('معلم 1');
+      await arrive();
+      expect(history.path()).toBe(ADD_PATH);
+      expect(nameField().value).toBe('معلم 1');
     },
   );
 

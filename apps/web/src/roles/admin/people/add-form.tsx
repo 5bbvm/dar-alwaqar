@@ -15,6 +15,7 @@ import { PageTitle } from '../page-title.tsx';
 import { failureMessage } from '../queries.tsx';
 import type { SlipStore } from '../slips.ts';
 import { adminStrings } from '../strings.ts';
+import { checkName } from './full-name.ts';
 import { Chip } from './parts.tsx';
 import {
   createAccount,
@@ -26,8 +27,6 @@ import {
 } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
 
-/** As the people module counts it (FULL_NAME_MAX_LENGTH), after single spaces. */
-const NAME_MAX_LENGTH = 200;
 const GENDERS = ['male', 'female'] as const;
 
 /** «ولي أمر», or «طالب» for a child; both, or several roles, when the person has them. */
@@ -81,13 +80,7 @@ export function AddForm({
   };
 
   const save = async (anotherPerson: boolean): Promise<void> => {
-    const fullName = name.replace(/\p{Zs}+/gu, ' ').trim();
-    const problem =
-      fullName === ''
-        ? peopleStrings.nameMissing
-        : fullName.length > NAME_MAX_LENGTH
-          ? peopleStrings.nameTooLong
-          : undefined;
+    const { fullName, problem } = checkName(name);
     setNameError(problem);
     setGenderMissing(gender === null);
     setMessage(null);

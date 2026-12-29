@@ -9,7 +9,10 @@ export function checkName(typed: string): {
   readonly fullName: string;
   readonly problem: string | undefined;
 } {
-  const fullName = typed.replace(/\p{Zs}+/gu, ' ').trim();
+  const fullName = typed
+    .normalize('NFC')
+    .replace(/\p{Zs}+/gu, ' ')
+    .trim();
   if (fullName === '') return { fullName, problem: peopleStrings.nameMissing };
   const problem = fullName.length > NAME_MAX_LENGTH ? peopleStrings.nameTooLong : undefined;
   return { fullName, problem };

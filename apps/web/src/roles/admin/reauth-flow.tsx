@@ -48,6 +48,7 @@ export function useReauthFlow<T>({
   onDone,
   onEnd,
   refused,
+  hold = (work) => work(),
   wait = sleep,
 }: {
   readonly api: Pick<Api, 'reauth'>;
@@ -57,6 +58,8 @@ export function useReauthFlow<T>({
   readonly onEnd: (end: 'gone' | 'forbidden') => void;
   /** The action's own message for a refusal it knows; undefined leaves it to the general ones. */
   readonly refused?: ((code: ProblemCode) => string | undefined) | undefined;
+  /** Surrounds the action, its second try included, for one whose answer must not be missed. */
+  readonly hold?: ((work: () => Promise<ApiResult<T>>) => Promise<ApiResult<T>>) | undefined;
   readonly wait?: Wait | undefined;
 }): ReauthFlow {
   const [step, setStep] = useState<'confirm' | 'reauth'>('confirm');
@@ -86,12 +89,21 @@ export function useReauthFlow<T>({
 
   /** The action; after a fresh re-authentication a second reauth_required is not asked again. */
   const act = async (afterReauth: boolean): Promise<void> => {
-    const result = await withSilentRetry(action, wait);
+    let first: ApiResult<T> | null = null;
+    const send = async (): Promise<ApiResult<T>> => {
+      // The second try after a busy answer is not for someone who left meanwhile.
+      if (first !== null && !mounted.current) return first;
+      first = await action();
+      return first;
+    };
+    const result = await hold(() => withSilentRetry(send, wait));
     if (result.ok) {
       setPassword('');
       onDone(result.data);
       return;
     }
+    // Nobody is here to read it, and the focus belongs to another page now.
+    if (!mounted.current) return;
     const { failure } = result;
     if (isProblem(failure, 'reauth_required') && !afterReauth) {
       releaseFocus();

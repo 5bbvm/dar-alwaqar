@@ -5,6 +5,7 @@
 import { accountsAccessCases } from '../modules/accounts/access.cases.ts';
 import { auditAccessCases } from '../modules/audit/access.cases.ts';
 import { backupAccessCases } from '../modules/backup/access.cases.ts';
+import { directoryAccessCases } from '../modules/directory/access.cases.ts';
 import { enrollmentAccessCases } from '../modules/enrollment/access.cases.ts';
 import { healthAccessCases } from '../modules/health/access.cases.ts';
 import { mfaAccessCases } from '../modules/mfa/access.cases.ts';
@@ -46,6 +47,7 @@ export const PRODUCTION_ACCESS_CASES: readonly RouteAccessCases[] = [
   ...observabilityAccessCases,
   ...settingsAccessCases,
   ...enrollmentAccessCases,
+  ...directoryAccessCases,
 ];
 
 export const ALL_ACCESS_CASES: readonly RouteAccessCases[] = [

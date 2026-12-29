@@ -8,6 +8,7 @@ import {
 } from './modules/accounts/index.ts';
 import { auditModule, createAuditErasure, createDigestCheckJob } from './modules/audit/index.ts';
 import { backupModule, createFreshnessJob } from './modules/backup/index.ts';
+import { directoryModule } from './modules/directory/index.ts';
 import { enrollmentModule } from './modules/enrollment/index.ts';
 import {
   createErasureRequestsErasure,
@@ -64,6 +65,8 @@ export const MODULES: readonly ApiModule[] = [
   settingsModule,
   // Students, and later their parents and sections (T1.3a).
   enrollmentModule,
+  // The admins' lists and the person page: reads only, above the modules it reads (T1.3a).
+  directoryModule,
 ];
 
 /**

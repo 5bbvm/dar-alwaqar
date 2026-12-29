@@ -30,6 +30,15 @@ export const foldForSearch = (text: string): string =>
     // SQLite's lower() knows the ASCII letters only.
     .replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 
+/** What an admin typed, or pasted with invisible marks, as it is looked for in `people.search_key`. */
+export const toSearchKey = (text: string): string =>
+  foldForSearch(
+    text
+      .replace(/[\p{Cc}\p{Cf}]/gu, '')
+      .replace(/\p{Zs}+/gu, ' ')
+      .trim(),
+  );
+
 /**
  * A name in one form: NFC, single spaces, none at the ends. Refused with a character that is invisible
  * or changes the direction of text, so a name cannot hide or disguise itself.
@@ -69,6 +78,18 @@ export const EditablePersonSchema = z.object({
   version: z.number().int().min(1),
 });
 export type EditablePerson = z.infer<typeof EditablePersonSchema>;
+
+/** One page of a list, with the number of people in the whole list (T1.3a). */
+export const PAGE_SIZE = 50;
+export interface PeoplePage {
+  readonly total: number;
+  readonly people: readonly PersonName[];
+}
+export const PageRowSchema = z.object({
+  total: z.number(),
+  id: z.string().nullable(),
+  fullName: z.string().nullable(),
+});
 
 /** An active person's name, for the modules that list people (T0.7b). */
 export const PersonNameSchema = z.object({ id: z.string(), fullName: z.string() });

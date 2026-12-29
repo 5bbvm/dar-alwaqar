@@ -88,6 +88,7 @@ const ManagedRowSchema = z.object({
   loginCode: z.string(),
   status: z.enum(['active', 'disabled']),
   version: z.number(),
+  mustChange: z.number(),
   role: RoleSchema,
 });
 
@@ -96,7 +97,22 @@ export interface ManagedAccount {
   readonly loginCode: string;
   readonly status: AccountStatus;
   readonly version: number;
+  readonly awaitingFirstSignIn: boolean;
   readonly roles: readonly Role[];
+}
+
+const ListedRowSchema = z.object({
+  personId: z.string(),
+  status: z.enum(['active', 'disabled']),
+  mustChange: z.number(),
+});
+
+/** An account as a list shows it. */
+export interface ListedAccount {
+  readonly personId: string;
+  readonly status: AccountStatus;
+  /** Active, and still owing the change of a temporary password: nobody has settled in it yet. */
+  readonly awaitingFirstSignIn: boolean;
 }
 
 /** The outcome of charging an attempt against the throttle (see `chargeAttempt`). */
@@ -229,7 +245,8 @@ export function createAccountsRepository(db: Database) {
     /** An account whatever its status, with every role it holds; null when there is none. */
     async findManaged(personId: string): Promise<ManagedAccount | null> {
       const rows = await db.all(
-        sql`SELECT a.login_code AS loginCode, a.status AS status, a.version AS version, r.role AS role
+        sql`SELECT a.login_code AS loginCode, a.status AS status, a.version AS version,
+                   a.must_change_password AS mustChange, r.role AS role
             FROM accounts a JOIN account_roles r ON r.person_id = a.person_id
             WHERE a.person_id = ${personId}`,
         ManagedRowSchema,
@@ -240,9 +257,33 @@ export function createAccountsRepository(db: Database) {
         loginCode: first.loginCode,
         status: first.status,
         version: first.version,
+        awaitingFirstSignIn: first.status === 'active' && first.mustChange === 1,
         roles: rows.map((row) => row.role),
       };
     },
+
+    /** Everyone holding a role, with the state a list shows (T1.3a). */
+    async accountsWithRole(role: Role): Promise<ListedAccount[]> {
+      const rows = await db.all(
+        sql`SELECT a.person_id AS personId, a.status AS status, a.must_change_password AS mustChange
+            FROM account_roles r JOIN accounts a ON a.person_id = r.person_id
+            WHERE r.role = ${role}`,
+        ListedRowSchema,
+      );
+      return rows.map(({ personId, status, mustChange }) => ({
+        personId,
+        status,
+        awaitingFirstSignIn: status === 'active' && mustChange === 1,
+      }));
+    },
+
+    /** The roles each of these people holds. */
+    rolesOf: (ids: readonly string[]) =>
+      db.all(
+        sql`SELECT person_id AS personId, role FROM account_roles
+            WHERE person_id IN (SELECT value FROM json_each(${JSON.stringify(ids)})) ORDER BY role`,
+        z.object({ personId: z.string(), role: RoleSchema }),
+      ),
 
     /** The person's ID while their account exists and `onlyIf` holds, else NULL: an audit guard. */
     accountWhile: (personId: string, onlyIf: SqlStatement): SqlStatement =>

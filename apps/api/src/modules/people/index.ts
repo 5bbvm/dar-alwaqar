@@ -9,7 +9,13 @@ export type {
   PersonSummary,
   Tombstone,
 } from './model.ts';
-export { ERASURE_MODES, FULL_NAME_MAX_LENGTH, GENDERS, NewPersonSchema } from './model.ts';
+export {
+  ERASURE_MODES,
+  FULL_NAME_MAX_LENGTH,
+  GENDERS,
+  NewPersonSchema,
+  PAGE_SIZE,
+} from './model.ts';
 export {
   createPerson,
   findEditablePerson,
@@ -26,5 +32,6 @@ export {
   type ErasureService,
   isErasureAbort,
 } from './service/erasure.ts';
+export { findSameName, listPeople, studentIds } from './service/search.ts';
 export { createStudentsErasure, prepareStudent } from './service/students.ts';
 export { getPersonStatuses, listTombstones } from './service/tombstones.ts';

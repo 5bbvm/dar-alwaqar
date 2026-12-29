@@ -1,0 +1,84 @@
+// The directory's contract (T1.3a).
+
+import { ROLES } from '@dar-alwaqar/shared';
+import { z } from '@hono/zod-openapi';
+
+export const LISTS = ['students', 'parents', 'teachers', 'admins'] as const;
+/** The furthest a list is paged: far beyond the centre's size, and it keeps the number safe. */
+const MAX_OFFSET = 10_000;
+
+/**
+ * The text travels in the body, never in the address: a child's name must not reach a log of
+ * addresses.
+ */
+export const ListPeopleRequestSchema = z
+  .strictObject({
+    list: z.enum(LISTS),
+    search: z.string().max(200),
+    /** Only accounts that nobody has settled in yet. Students have no accounts, so it finds none. */
+    awaitingFirstSignIn: z.boolean(),
+    offset: z.number().int().min(0).max(MAX_OFFSET),
+  })
+  .openapi('ListPeopleRequest');
+export type ListPeopleRequest = z.infer<typeof ListPeopleRequestSchema>;
+
+export const PeopleListSchema = z
+  .object({
+    /** How many match, over every page. */
+    total: z.number().int(),
+    /** How many of the whole list are awaiting their first sign-in, whatever the search. */
+    awaitingFirstSignIn: z.number().int(),
+    people: z.array(
+      z.object({
+        personId: z.string(),
+        fullName: z.string(),
+        /** Null for a student: no account in the first release. */
+        account: z
+          .object({ status: z.enum(['active', 'disabled']), awaitingFirstSignIn: z.boolean() })
+          .nullable(),
+      }),
+    ),
+  })
+  .openapi('PeopleList');
+export type PeopleList = z.infer<typeof PeopleListSchema>;
+
+export const SameNameRequestSchema = z
+  .strictObject({ fullName: z.string().min(1).max(200) })
+  .openapi('SameNameRequest');
+
+export const SameNameSchema = z
+  .object({
+    people: z.array(
+      z.object({
+        personId: z.string(),
+        fullName: z.string(),
+        student: z.boolean(),
+        roles: z.array(z.enum(ROLES)),
+      }),
+    ),
+  })
+  .openapi('SameName');
+export type SameName = z.infer<typeof SameNameSchema>;
+
+export const PersonParamsSchema = z.object({ personId: z.string().regex(/^[0-9a-f]{32}$/) });
+
+export const PersonPageSchema = z
+  .object({
+    personId: z.string(),
+    fullName: z.string(),
+    gender: z.enum(['male', 'female']),
+    /** The version a correction is made from (D-120). */
+    version: z.number().int(),
+    student: z.boolean(),
+    account: z
+      .object({
+        /** Null for an admin's account. */
+        loginCode: z.string().nullable(),
+        status: z.enum(['active', 'disabled']),
+        awaitingFirstSignIn: z.boolean(),
+        roles: z.array(z.enum(ROLES)),
+      })
+      .nullable(),
+  })
+  .openapi('PersonPage');
+export type PersonPage = z.infer<typeof PersonPageSchema>;

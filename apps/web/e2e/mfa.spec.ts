@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
+import { peopleStrings } from '../src/roles/admin/people/strings.ts';
 import { mfaStrings } from '../src/roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../src/roles/admin/strings.ts';
 import { account } from './support/accounts.ts';
@@ -131,6 +132,33 @@ test.describe
       await audit(page, 'verify');
       await page.getByRole('button', { name: mfaStrings.passkeySignIn }).click();
       await expect(navigation(page)).toBeVisible();
+      await signOutThroughSheet(page);
+    });
+
+    test('2b. finds a parent by name, opens their page, and back keeps the list (T1.3a)', async () => {
+      const { page } = a;
+      await submitLogin(page, a.key, a.password);
+      await page.getByRole('button', { name: mfaStrings.passkeySignIn }).click();
+      await navigation(page).getByRole('link', { name: strings.tabs.people }).click();
+      await expect(page.getByText(peopleStrings.empty.students)).toBeVisible();
+      await page.getByRole('button', { name: peopleStrings.kinds.parents }).click();
+      const people = page.getByRole('main').getByRole('link');
+      await expect(people.first()).toBeVisible();
+      await audit(page, 'the parents');
+      const name = (await people.first().locator('bdi').textContent()) ?? '';
+      await page.getByLabel(peopleStrings.search).fill(name);
+      await expect(people).toHaveCount(1);
+      await people.click();
+      await expect(page).toHaveURL(/\/people\/[0-9a-f]{32}$/);
+      await expect(page.getByRole('heading', { level: 1, name })).toBeFocused();
+      await audit(page, 'a parent');
+      await page.setViewportSize({ width: 320, height: 640 });
+      expect(await scrollsSideways(page), 'a parent').toBe(false);
+      await page.goBack();
+      await expect(page.getByLabel(peopleStrings.search)).toHaveValue(name);
+      await expect(people).toHaveCount(1);
+      expect(await scrollsSideways(page), 'the parents').toBe(false);
+      await page.setViewportSize({ width: 1280, height: 800 });
       await signOutThroughSheet(page);
     });
 

@@ -39,10 +39,15 @@ export async function withRequestTrail<T>(page: Page, step: () => Promise<T>): P
     return await step();
   } catch (error) {
     process.stdout.write(`Request trail:\n${lines.join('\n')}\n`);
-    const alerts = await page
+    // A page that hangs must not hide the step's own error.
+    const limit = new Promise<string[]>((resolve) => {
+      setTimeout(() => resolve(['no answer in time']), OBSERVE_TIMEOUT_MS);
+    });
+    const read = page
       .getByRole('alert')
       .allTextContents()
       .catch(() => ['no answer from the page']);
+    const alerts = await Promise.race([read, limit]);
     process.stdout.write(`Alerts on the page: ${JSON.stringify(alerts)}\n`);
     throw error;
   } finally {

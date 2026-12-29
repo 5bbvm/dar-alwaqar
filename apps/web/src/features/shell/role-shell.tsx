@@ -146,6 +146,15 @@ export interface Destination {
   readonly icon: DestinationIcon;
   /** The page's content; in T0.7 an empty state line. */
   readonly empty: string;
+  /** The destination's page also answers every address below its path, such as one person's page. */
+  readonly nested?: boolean;
+}
+
+/** A destination's real page. */
+export interface ShellPage {
+  readonly content: ReactNode;
+  /** The page renders its own heading and focuses it; otherwise the shell shows the label. */
+  readonly ownTitle?: boolean;
 }
 
 export interface RoleShellProps extends RoleLayoutProps {
@@ -163,8 +172,8 @@ export interface RoleShellProps extends RoleLayoutProps {
    * T0.7b). The shell holds no role's code: the layout passes it in.
    */
   readonly inbox?: { readonly unseen: boolean; readonly content: ReactNode };
-  /** Content shown above a destination's empty state, by path (admin: the security settings). */
-  readonly pages?: Readonly<Record<string, ReactNode>>;
+  /** The destinations that have a page, by path; the others show their empty state. */
+  readonly pages?: Readonly<Record<string, ShellPage>>;
 }
 
 export const INBOX_PATH = '/inbox';
@@ -197,7 +206,12 @@ function initialOf(name: string | null): string | null {
   return first ?? null;
 }
 
-type Page = { readonly title: string; readonly body: ReactNode };
+/** The title is null when the page renders its own. */
+type Page = { readonly title: string | null; readonly body: ReactNode };
+
+const holds = (destination: Destination, path: string): boolean =>
+  destination.path === path ||
+  (destination.nested === true && path.startsWith(`${destination.path}/`));
 
 export function RoleShell({
   user,
@@ -228,7 +242,7 @@ export function RoleShell({
 
   const overflow = destinations.length > phoneTabs ? destinations.slice(phoneTabs) : [];
   const phone = overflow.length > 0 ? destinations.slice(0, phoneTabs) : destinations;
-  const current = destinations.find((destination) => destination.path === path);
+  const current = destinations.find((destination) => holds(destination, path));
   const known = current !== undefined || path === INBOX_PATH || path === MORE_PATH;
 
   // An unknown address inside the app is the role's home.
@@ -241,6 +255,8 @@ export function RoleShell({
     headingRef.current?.focus();
   }, [path]);
 
+  const shown = current ?? destinations[0];
+  const content = pages?.[shown?.path ?? '/'];
   const page: Page =
     path === INBOX_PATH
       ? {
@@ -269,14 +285,15 @@ export function RoleShell({
             ),
           }
         : {
-            title: (current ?? destinations[0])?.label ?? '',
+            title: content?.ownTitle === true ? null : (shown?.label ?? ''),
             body: (
               <>
                 {path === '/' ? <InstallCard install={install} /> : null}
-                {pages?.[(current ?? destinations[0])?.path ?? '/'] ?? null}
-                <EmptyState icon={DESTINATION_ICONS[(current ?? destinations[0])?.icon ?? 'home']}>
-                  {(current ?? destinations[0])?.empty}
-                </EmptyState>
+                {content?.content ?? (
+                  <EmptyState icon={DESTINATION_ICONS[shown?.icon ?? 'home']}>
+                    {shown?.empty}
+                  </EmptyState>
+                )}
               </>
             ),
           };
@@ -287,7 +304,7 @@ export function RoleShell({
   };
   const initial = initialOf(user.fullName);
   const roleLabel = strings.roles[user.activeRole];
-  const moreCurrent = path === MORE_PATH || overflow.some((d) => d.path === path);
+  const moreCurrent = path === MORE_PATH || overflow.some((d) => holds(d, path));
 
   return (
     <div className="flex min-h-dvh">
@@ -301,7 +318,7 @@ export function RoleShell({
             <Link
               key={destination.path}
               to={destination.path}
-              aria-current={destination.path === path ? 'page' : undefined}
+              aria-current={holds(destination, path) ? 'page' : undefined}
               className="flex min-h-11 items-center gap-3 rounded-card px-3 text-base text-ink-muted aria-[current=page]:bg-surface aria-[current=page]:font-semibold aria-[current=page]:text-primary"
             >
               <Icon icon={DESTINATION_ICONS[destination.icon]} />
@@ -380,7 +397,7 @@ export function RoleShell({
                   to={destination.path}
                   label={destination.label}
                   icon={DESTINATION_ICONS[destination.icon]}
-                  current={destination.path === path}
+                  current={holds(destination, path)}
                 />
               ))}
             </nav>
@@ -389,9 +406,11 @@ export function RoleShell({
         <main
           className={`mx-auto w-full flex-1 px-4 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-8 ${wide === 'rail' ? 'max-w-300' : 'max-w-160'}`}
         >
-          <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold outline-none">
-            {page.title}
-          </h1>
+          {page.title === null ? null : (
+            <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold outline-none">
+              {page.title}
+            </h1>
+          )}
           {page.body}
         </main>
         <nav
@@ -404,7 +423,7 @@ export function RoleShell({
               to={destination.path}
               label={destination.label}
               icon={DESTINATION_ICONS[destination.icon]}
-              current={destination.path === path}
+              current={holds(destination, path)}
             />
           ))}
           {overflow.length > 0 ? (

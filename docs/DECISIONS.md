@@ -1785,3 +1785,13 @@ The maintainer approved the tables, the rules, the tickets and the 55 screens wi
 - **An admin's login code** is never shown, not even on that person's page.
 
 **Revert:** the module is removed from the registry; nothing else uses it.
+
+## D-124: A role's own calls and pages (T1.3a; T2; applies D-062, D-100, D-117)
+
+- **`Api.request`** sends one call of the contract through the wrapper: same origin, uncached, the timeout, typed failures and the session signal. A role's screens name their paths in their own folder (`roles/admin/people/people-api.ts`), so an admin call no longer adds to every role's first load. The calls already in `client.ts` stay until they are next touched.
+- **Addresses below a destination** (`nested`): `/people/<id>` keeps the tab marked, and the page shows its own heading, which takes the focus. Any other unknown address still goes to the role's home.
+- **A real page replaces the empty state** of its destination.
+- **The admin has four destinations.** Exams, reports and announcements join when they are built (D-119).
+- **Lists** read page by page (`usePagedRead`): old rows stay while a search changes, never while the list does. The search, the list and the filter live in memory, never in an address or in storage.
+
+**Revert:** the calls move back into `client.ts`; the rest is the pages themselves.

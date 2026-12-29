@@ -1,0 +1,64 @@
+// Small parts the people pages share (T1.3a).
+import type { ReactNode } from 'react';
+import type { ShellMessage } from '../../../features/shell/types.ts';
+import { strings } from '../../../platform/i18n/strings.ts';
+import { Button } from '../../../ui/button.tsx';
+import { MessageAlert } from '../notices.tsx';
+import { peopleStrings } from './strings.ts';
+
+/** One choice of several: its state is announced, and shown by more than colour (WCAG 1.4.1). */
+export function Chip({
+  on,
+  onClick,
+  children,
+}: {
+  readonly on: boolean;
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className="min-h-11 min-w-11 rounded-full border border-line-strong bg-surface-raised px-4 text-sm aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-ink"
+    >
+      {children}
+    </button>
+  );
+}
+
+/** What needs attention about an account; nothing for one in ordinary use, or for no account. */
+export function AccountPill({
+  account,
+}: {
+  readonly account: { readonly status: string; readonly awaitingFirstSignIn: boolean } | null;
+}) {
+  if (account === null) return null;
+  const disabled = account.status === 'disabled';
+  if (!disabled && !account.awaitingFirstSignIn) return null;
+  return (
+    <span
+      className={`shrink-0 rounded-full border px-3 py-0.5 text-sm ${disabled ? 'border-danger text-danger' : 'border-line-strong text-ink-muted'}`}
+    >
+      {disabled ? peopleStrings.disabled : peopleStrings.awaiting}
+    </span>
+  );
+}
+
+export function LoadFailure({
+  message,
+  onRetry,
+}: {
+  readonly message: ShellMessage;
+  readonly onRetry: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <MessageAlert message={message} />
+      <Button variant="secondary" onClick={onRetry}>
+        {strings.errors.retry}
+      </Button>
+    </div>
+  );
+}

@@ -2,7 +2,14 @@
 // happens when a screen asks for it: no retry, no polling, no read on focus or reconnect. Nothing
 // outlives the screens that show it (gcTime 0), so no personal data stays in memory after sign-out.
 // A screen that keeps data longer must also clear it when the layout goes.
-import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type InfiniteData,
+  QueryClient,
+  QueryClientProvider,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { type ReactNode, useCallback, useState } from 'react';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import type { ApiFailure, ApiResult } from '../../platform/api/client.ts';
@@ -82,4 +89,63 @@ export function useRead<T>(
   }
   if (error !== null || data === undefined) return { state: { status: 'loading' }, reload };
   return { state: { status: 'ready', data }, reload };
+}
+
+export interface PagedRead<T> {
+  readonly state: Loaded<readonly T[]>;
+  /** The rows belong to an earlier search; the new one is on its way. */
+  readonly stale: boolean;
+  readonly more: boolean;
+  readonly loadingMore: boolean;
+  /** The next page failed; the pages already read stay on screen. */
+  readonly moreFailed: ShellMessage | null;
+  readonly loadMore: () => void;
+  readonly reload: () => void;
+}
+
+/**
+ * A list read page by page. While the search changes, the old rows stay, so nothing flickers; another
+ * `scope` (a different list) never shows the previous list's rows.
+ */
+export function usePagedRead<T>(
+  scope: string,
+  search: string,
+  read: (offset: number) => Promise<ApiResult<T>>,
+  /** The next page's offset, or undefined at the end. */
+  next: (pages: readonly T[]) => number | undefined,
+): PagedRead<T> {
+  const query = useInfiniteQuery<
+    T,
+    ReadError,
+    InfiniteData<T, number>,
+    readonly [string, string],
+    number
+  >({
+    queryKey: [scope, search],
+    queryFn: async ({ pageParam }) => {
+      const result = await read(pageParam);
+      if (!result.ok) throw new ReadError(result.failure);
+      return result.data;
+    },
+    initialPageParam: 0,
+    getNextPageParam: (_last, pages) => next(pages),
+    placeholderData: (previous, before) => (before?.queryKey[0] === scope ? previous : undefined),
+  });
+  const { data, error, isFetching, isPlaceholderData, isFetchingNextPage } = query;
+  const actions = {
+    stale: isPlaceholderData,
+    more: query.hasNextPage && !isPlaceholderData,
+    loadingMore: isFetchingNextPage,
+    loadMore: () => void query.fetchNextPage(),
+    reload: () => void query.refetch(),
+  };
+  const failed = error === null || isFetching ? null : failureMessage(error.failure);
+  if (data !== undefined) {
+    return { ...actions, state: { status: 'ready', data: data.pages }, moreFailed: failed };
+  }
+  return {
+    ...actions,
+    state: failed === null ? { status: 'loading' } : { status: 'failed', message: failed },
+    moreFailed: null,
+  };
 }

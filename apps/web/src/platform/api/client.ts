@@ -32,6 +32,8 @@ export type NoticesSeen = components['schemas']['SecurityNoticesSeen'];
 export type ErrorReport = components['schemas']['ErrorReport'];
 export type VitalsReport = components['schemas']['VitalsReport'];
 export type LatestBackup = components['schemas']['LatestBackup'];
+/** The contract's bodies, for the calls a role's own screens make through `request` (D-124). */
+export type Schemas = components['schemas'];
 
 export type ApiFailure =
   | {
@@ -89,7 +91,18 @@ export function toFailure(response: Response, body: unknown): ApiFailure {
   };
 }
 
+/** Sends one call of the contract; `init` holds the wrapper's cache and timeout settings. */
+export type SendRequest = (
+  client: ApiClient,
+  init: { readonly cache: 'no-store'; readonly signal: AbortSignal },
+) => Promise<RawResult>;
+
 export interface Api {
+  /**
+   * One call of a role's own screens, which name its path in the role's folder, so no other role
+   * downloads it (D-124). `T` is the 2xx body's schema.
+   */
+  readonly request: <T>(send: SendRequest) => Promise<ApiResult<T>>;
   readonly login: (code: string, password: string) => Promise<ApiResult<LoginResult>>;
   readonly logout: () => Promise<ApiResult<null>>;
   readonly me: () => Promise<ApiResult<CurrentUser>>;
@@ -184,6 +197,7 @@ export function createApi(
     call(send, read, false);
 
   return {
+    request: <T>(send: SendRequest) => call(() => send(client, init()), body<T>()),
     login: (code, password) =>
       call(
         () => client.POST('/api/auth/login', { ...init(), body: { code, password } }),

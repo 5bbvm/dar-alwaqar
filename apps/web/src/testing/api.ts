@@ -153,6 +153,8 @@ export function fakeCredentials() {
 export function fakeApi() {
   return {
     ...fakeStepApi(),
+    // A role's own calls: a test that needs one gives `createApi(...).request` over a fake fetch.
+    request: (async () => offline()) as Api['request'],
     login: vi.fn(async (_code: string, _password: string) => offline<LoginResult>()),
     logout: vi.fn(async () => offline<null>()),
     me: vi.fn(async () => offline<CurrentUser>()),

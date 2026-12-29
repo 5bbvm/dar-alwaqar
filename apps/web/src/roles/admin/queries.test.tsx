@@ -123,6 +123,27 @@ describe("the admin's reads (D-118)", () => {
     expect(shown()).toEqual(['two']);
   });
 
+  it('sends a new request for a reload during the first read, and drops the first answer', async () => {
+    vi.useFakeTimers();
+    const { read, answers } = manual();
+    render(
+      <AdminQueries>
+        <Reader read={read} />
+      </AdminQueries>,
+    );
+    await settle();
+    void reload();
+    await settle();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(shown()).toEqual(['loading']);
+    answers[0]?.(ok('before the change'));
+    await settle();
+    expect(shown()).toEqual(['loading']);
+    answers[1]?.(ok('after the change'));
+    await settle();
+    expect(shown()).toEqual(['after the change']);
+  });
+
   it('drops a slow answer that arrives after a newer one', async () => {
     vi.useFakeTimers();
     const { read, answers } = manual();

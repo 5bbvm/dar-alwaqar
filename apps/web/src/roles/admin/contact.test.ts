@@ -37,6 +37,17 @@ describe('the link', () => {
     expect(checkLink(' ')).toBeNull();
   });
 
+  it('is understood on a phone too old for `URL.canParse`', () => {
+    const { canParse } = URL;
+    Reflect.deleteProperty(URL, 'canParse');
+    try {
+      expect(checkLink('https://example.com/group')).toBe('https://example.com/group');
+      expect(checkLink('group')).toBeUndefined();
+    } finally {
+      URL.canParse = canParse;
+    }
+  });
+
   it.each([
     'example.com/group',
     'http://example.com/group',

@@ -108,9 +108,9 @@ export default function AccountSheet(props: AccountSheetProps) {
   }
 }
 
-/** The flow every change shares: what another admin changed meanwhile, or a refusal, is said in the sheet. */
 type Hold<T> = (work: () => Promise<ApiResult<T>>) => Promise<ApiResult<T>>;
 
+/** The flow every change shares: what another admin changed meanwhile, or a refusal, is said in the sheet. */
 function useChange<T>(
   api: Pick<Api, 'reauth'>,
   action: () => Promise<ApiResult<T>>,

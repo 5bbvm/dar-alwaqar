@@ -22,12 +22,21 @@ export function checkPhone(typed: string): string | null | undefined {
 
 const LINK_MAX_LENGTH = 200;
 
+/** Not `URL.canParse`, which older phones lack. */
+function parsed(text: string): URL | undefined {
+  try {
+    return new URL(text);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The link as it will be stored, null for none, or undefined when it is not a plain https address. */
 export function checkLink(typed: string): string | null | undefined {
   const text = withoutMarks(typed);
   if (text === '') return null;
-  if (!URL.canParse(text)) return undefined;
-  const url = new URL(text);
+  const url = parsed(text);
+  if (url === undefined) return undefined;
   const plain = url.protocol === 'https:' && url.username === '' && url.password === '';
   const namedHost = /\.[a-z][a-z0-9-]*$/.test(url.hostname);
   return plain && namedHost && url.href.length <= LINK_MAX_LENGTH ? url.href : undefined;

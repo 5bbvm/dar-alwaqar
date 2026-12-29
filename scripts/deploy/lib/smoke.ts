@@ -2,6 +2,7 @@
 // arrive with their exact values, and `index.html` is byte-identical to the build (nothing was injected
 // at the edge, so the CSP and Trusted Types still describe the page). Production's deploy
 // uses it directly, and staging's smoke suite (staging-suite.ts) builds on it.
+import { sha256 } from './artifact.ts';
 
 /** The API's own headers that must arrive on `/api/health` (platform/http/security-headers.ts). */
 export const API_HEADERS: Readonly<Record<string, string>> = {
@@ -73,6 +74,30 @@ export async function liveMode(
   return 'unknown';
 }
 
+const PAGE_TRIES = 7;
+const PAGE_PAUSE_MS = 10_000;
+export const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Right after a deploy, Cloudflare may still serve the version before it: a page with problems is asked for
+ * again, for a minute. The last answer is judged as strictly as ever, so a page that stays wrong still fails.
+ * `waited` counts the extra tries, for the log: the only sign of a page that is wrong some of the time.
+ */
+export async function settledPage(
+  check: () => Promise<readonly string[]>,
+  pause: (ms: number) => Promise<unknown>,
+): Promise<{ readonly problems: readonly string[]; readonly waited: number }> {
+  let problems = await check();
+  let waited = 0;
+  while (problems.length > 0 && waited < PAGE_TRIES - 1) {
+    await pause(PAGE_PAUSE_MS);
+    waited += 1;
+    problems = await check();
+  }
+  return { problems, waited };
+}
+
 /** The headers the `/*` rule of `apps/web/public/_headers` sets, lower-cased, in file order. */
 export function pageHeaders(headersFile: string): Record<string, string> {
   const result: Record<string, string> = {};
@@ -131,7 +156,45 @@ export function pageProblems(
 ): string[] {
   const problems = headerProblems('/', observed, expectedHeaders);
   if (expectedSha256 !== null && bodySha256 !== expectedSha256) {
-    problems.push('/: index.html differs from the build (something was injected at the edge)');
+    problems.push(
+      '/: index.html differs from the build (an older version is still served, or something was injected at the edge)',
+    );
   }
   return problems;
+}
+
+/**
+ * The whole check after a deploy or a rollback. The page goes first: until it is this build's own, the API's
+ * answers may still be the older version's, and would say nothing about the new one.
+ */
+export async function releaseProblems({
+  get,
+  pause,
+  serviceMode,
+  headers,
+  indexSha256,
+}: {
+  readonly get: (
+    path: string,
+  ) => Promise<{ readonly observed: Observed; readonly body: Uint8Array }>;
+  readonly pause: (ms: number) => Promise<unknown>;
+  readonly serviceMode: keyof typeof MODE_ANSWERS;
+  readonly headers: Readonly<Record<string, string>>;
+  /** Null after a rollback, whose older page has another hash. */
+  readonly indexSha256: string | null;
+}): Promise<{ readonly problems: readonly string[]; readonly waited: number }> {
+  const { problems, waited } = await settledPage(async () => {
+    const page = await get('/');
+    return pageProblems(page.observed, headers, sha256(page.body), indexSha256);
+  }, pause);
+  const health = await get('/api/health');
+  const guarded = await get(PROTECTED_PATH);
+  return {
+    problems: [
+      ...apiProblems(health.observed),
+      ...modeProblems(serviceMode, guarded.observed.status, guarded.body),
+      ...problems,
+    ],
+    waited,
+  };
 }

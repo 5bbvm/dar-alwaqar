@@ -61,6 +61,18 @@ describe('the staging data fixes', () => {
     expect(all('accounts')).toHaveLength(1);
   });
 
+  it('0007 checks the computed column and leaves nothing behind', () => {
+    const db = migrated();
+    const objects = () => db.prepare('SELECT name FROM sqlite_master ORDER BY name').all();
+    const before = objects();
+    db.exec(fix('0007_search_key_proof.sql'));
+    db.exec(fix('0007_search_key_proof.sql'));
+    expect(objects()).toEqual(before);
+    // Not vacuous: a column that folds one letter less is refused.
+    const weaker = fix('0007_search_key_proof.sql').replace('char(1577), char(1607)', "'x', 'y'");
+    expect(() => db.exec(weaker)).toThrow(/malformed JSON/);
+  });
+
   it('0006 fails at its first statement, and its second one would be seen', () => {
     const db = migrated();
     const retired = () => db.prepare('SELECT code FROM retired_login_codes').all();

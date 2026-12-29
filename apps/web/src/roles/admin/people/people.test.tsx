@@ -170,11 +170,29 @@ describe('the lists', () => {
       body?.offset === 0 ? page(first, { total: 52 }) : page([child(49), child(50)], { total: 52 }),
     );
     await screen.findByText('طالب 0');
+    button(peopleStrings.more).focus();
     await click(button(peopleStrings.more));
     expect(sent.at(-1)?.body?.offset).toBe(50);
     expect(names()).toHaveLength(51);
     expect(document.activeElement?.textContent).toBe('طالب 50');
     expect(main().queryByRole('button', { name: peopleStrings.more })).toBeNull();
+  });
+
+  it('leave the focus with someone who went on to search while more was loading', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    setup('/people', (body) =>
+      body?.offset === 0
+        ? page([child(1)], { total: 2 })
+        : new Promise((resolve) => (answer = resolve)),
+    );
+    await screen.findByText('طالب 1');
+    button(peopleStrings.more).focus();
+    await click(button(peopleStrings.more));
+    field().focus();
+    await act(async () => answer(Response.json(page([child(2)], { total: 2 }))));
+    await settle();
+    expect(names()).toEqual(['طالب 1', 'طالب 2']);
+    expect(document.activeElement).toBe(field());
   });
 
   it('keep what was read when the next page fails, and try it again', async () => {

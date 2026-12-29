@@ -87,21 +87,34 @@ export function PeopleListPage({
   const people = state.status === 'ready' ? rows(state.data) : null;
   const listRef = useRef<HTMLDivElement>(null);
   /** After «عرض المزيد», the focus moves to the first new row of that same list. */
-  const [continued, setContinued] = useState<{ list: string; from: number } | null>(null);
+  const [continued, setContinued] = useState<{
+    list: string;
+    from: number;
+    button: Element | null;
+  } | null>(null);
   const shownList = `${scope}:${search}`;
   const length = people?.length ?? 0;
   useEffect(() => {
     if (continued === null || (continued.list === shownList && length <= continued.from)) return;
     setContinued(null);
     if (continued.list !== shownList) return;
+    // Only for someone still waiting there: whoever moved on, to the search for example, stays.
+    const { activeElement, body } = document;
+    if (activeElement !== null && activeElement !== body && activeElement !== continued.button)
+      return;
     listRef.current?.querySelectorAll('a')[continued.from]?.focus();
   }, [continued, shownList, length]);
   const loadMore = (): void => {
-    setContinued({ list: shownList, from: length });
+    setContinued({ list: shownList, from: length, button: document.activeElement });
     list.loadMore();
   };
   // Rows kept from an earlier search say nothing about this one.
-  const nobody = people?.length !== 0 ? null : search !== '' || list.stale ? 'match' : kind;
+  const nobody =
+    people?.length !== 0 || (awaiting && waiting === 0)
+      ? null
+      : search !== '' || list.stale
+        ? 'match'
+        : kind;
 
   return (
     <>

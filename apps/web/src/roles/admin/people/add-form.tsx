@@ -316,7 +316,7 @@ export function AddForm({
         >
           <p>
             {peopleStrings.saveBody(
-              guardians.map((parent) => isolate(parent.fullName)),
+              guardians.map((parent) => isolate(parent.fullName)).join(peopleStrings.and),
               isolate(checkName(name).fullName),
             )}
           </p>

@@ -38,8 +38,10 @@ export const peopleStrings = {
   unlinkBody: (child: string) =>
     `يتوقف وصوله إلى كل بيانات ${child} فورًا، وتُحذف إشعارات ${child} لديه.`,
   saveTitle: (child: string) => `حفظ ${child}؟`,
-  saveBody: (parents: readonly string[], child: string) =>
-    `سيرى ${parents.join(' و')} كل ما يُسجَّل عن ${child}: حضوره وتقييمه وملاحظات المعلم.`,
+  /** Between two parents' names. */
+  and: ' و',
+  saveBody: (parents: string, child: string) =>
+    `سيرى ${parents} كل ما يُسجَّل عن ${child}: حضوره وتقييمه وملاحظات المعلم.`,
   addChild: 'إضافة ابن لولي الأمر هذا',
   childrenNamed: (names: string) => `الأبناء: ${names}`,
   parentUnavailable: 'لا يمكن ربط ولي الأمر هذا. حسابه معطّل، أو لم يعد لديه دور ولي أمر.',

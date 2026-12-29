@@ -2,7 +2,7 @@
 // chosen, what the question names before a child is shown to someone, and the refusals. Synthetic people only.
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createApi } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { RouterProvider } from '../../../platform/router/react.tsx';
@@ -15,6 +15,16 @@ import AdminLayout from '../layout.tsx';
 import { adminStrings } from '../strings.ts';
 import type { PeopleList, PersonPage, Relative } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
+
+// Loaded before the first test: a page still loading its code looks at rest, and a busy computer loads slowly.
+beforeAll(async () => {
+  await Promise.all([
+    import('./pages.tsx'),
+    import('./add.tsx'),
+    import('./account-sheets.tsx'),
+    import('./guardian-sheets.tsx'),
+  ]);
+});
 
 const id = (n: number) => String(n).repeat(32);
 const CHILD = 'أحمد';
@@ -255,7 +265,7 @@ describe('a new student', () => {
     expect(changes).toEqual([]);
     expect(
       dialog().getByText(
-        peopleStrings.saveBody([isolate('ولي أمر 2'), isolate('ولي أمر 3')], isolate(CHILD)),
+        peopleStrings.saveBody(`${isolate('ولي أمر 2')} و${isolate('ولي أمر 3')}`, isolate(CHILD)),
       ),
     ).toBeTruthy();
     await click(dialog().getByRole('button', { name: adminStrings.save }));

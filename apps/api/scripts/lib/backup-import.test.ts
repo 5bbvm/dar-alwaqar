@@ -11,7 +11,6 @@ import { encodeBackup, INCLUDED_TABLES } from '../../src/modules/backup/model/fo
 import { decryptAge } from '../../src/platform/crypto/age.ts';
 import type { SqlStatement } from '../../src/platform/db/sql.ts';
 import {
-  BACKUP_TABLES,
   BackupFileError,
   checkBackupFor,
   checkTarget,
@@ -21,6 +20,7 @@ import {
   matches,
   parseBackup,
   readTable,
+  tablesAt,
 } from './backup-import.ts';
 import { type MaintenanceDb, RemoteError, type Row } from './maintenance-db.ts';
 import { isBlocklistData } from './migrations.ts';
@@ -29,6 +29,9 @@ const MIGRATIONS = join(import.meta.dirname, '..', '..', 'migrations');
 const NAMES = readdirSync(MIGRATIONS)
   .filter((name) => name.endsWith('.sql') && !isBlocklistData(name))
   .sort();
+
+/** The migration that added columns to people and accounts (T1.3a). */
+const SHAPE = NAMES.indexOf('0010_people_accounts.sql');
 
 /** A migrated database with D1's migrations table, as wrangler leaves it. */
 function migrated(upTo = NAMES.length): DatabaseSync {
@@ -74,8 +77,8 @@ const hex = (n: number) => n.toString(16).padStart(32, '0');
 const NOW = 1_800_000_000_000;
 
 /** A source database with every included table filled, including Arabic text and quotes. */
-function source(people = 120): DatabaseSync {
-  const db = migrated();
+function source(people = 120, upTo = NAMES.length): DatabaseSync {
+  const db = migrated(upTo);
   const run = (text: string, ...values: (string | number | null)[]) =>
     db.prepare(text).run(...values);
   for (let i = 1; i <= people; i += 1) {
@@ -127,12 +130,16 @@ function source(people = 120): DatabaseSync {
     650,
     NOW,
   );
+  if (upTo <= NAMES.indexOf('0009_center_settings.sql')) return db;
   run(
     'INSERT INTO center_settings (id, contact_phone, group_link, version, updated_at) VALUES (1, ?, ?, 3, ?)',
     '+962000000000',
     'https://example.com/group',
     NOW,
   );
+  if (upTo <= SHAPE) return db;
+  run('UPDATE people SET version = 7 WHERE id = ?', hex(1));
+  run('UPDATE accounts SET version = 2, temporary_password_expires_at = ?', NOW);
   return db;
 }
 
@@ -147,10 +154,15 @@ function exportOf(db: DatabaseSync, environment = 'staging'): string {
     tables: INCLUDED_TABLES.filter(
       ({ name }) =>
         db.prepare('SELECT 1 FROM sqlite_master WHERE name = ?').get(name) !== undefined,
-    ).map((table) => ({
-      ...table,
-      rows: db.prepare(`SELECT ${table.columns.join(', ')} FROM ${table.name}`).all() as Row[],
-    })),
+    ).map((table) => {
+      const stored = db.prepare(`SELECT name FROM pragma_table_info('${table.name}')`).all();
+      const columns = table.columns.filter((name) => stored.some((row) => row['name'] === name));
+      return {
+        name: table.name,
+        columns,
+        rows: db.prepare(`SELECT ${columns.join(', ')} FROM ${table.name}`).all() as Row[],
+      };
+    }),
   }).text;
 }
 
@@ -163,7 +175,7 @@ const tableRows = (db: DatabaseSync, name: string) =>
 
 describe('the importer’s copy of the table list', () => {
   it('equals the backup module’s, in the same insert order and with the same columns', () => {
-    expect(BACKUP_TABLES.map(({ name, columns }) => ({ name, columns }))).toEqual(
+    expect(tablesAt(NAMES).map(({ name, columns }) => ({ name, columns }))).toEqual(
       INCLUDED_TABLES.map(({ name, columns }) => ({ name, columns: [...columns] })),
     );
   });
@@ -195,7 +207,7 @@ describe('a backup round trip', () => {
     const from = source(30);
     const to = migrated();
     await importBackup(asMaintenance(to), parseBackup(exportOf(from)));
-    for (const { name } of BACKUP_TABLES)
+    for (const { name } of tablesAt(NAMES))
       expect(tableRows(to, name)).toEqual(tableRows(from, name));
     // AUTOINCREMENT continues after the restored IDs, so a new entry never reuses one.
     to.prepare(
@@ -206,14 +218,41 @@ describe('a backup round trip', () => {
 
   it('imports a backup made before a table existed, into a database at the same migrations', async () => {
     const before = NAMES.indexOf('0009_center_settings.sql');
-    const old = source(12);
-    old.exec('DROP TABLE center_settings');
-    old.exec(`DELETE FROM d1_migrations WHERE id > ${before}`);
-    const backup = parseBackup(exportOf(old));
+    const backup = parseBackup(exportOf(source(12, before)));
     expect(backup.tables.map(({ name }) => name)).not.toContain('center_settings');
     const target = asMaintenance(migrated(before));
     await checkTarget(target, backup);
     expect((await importBackup(target, backup)).confirmed).toBe(true);
+  });
+
+  it('imports a backup made before columns were added, into a database at the same migrations', async () => {
+    const from = source(12, SHAPE);
+    const backup = parseBackup(exportOf(from));
+    const to = migrated(SHAPE);
+    await checkTarget(asMaintenance(to), backup);
+    expect((await importBackup(asMaintenance(to), backup)).confirmed).toBe(true);
+    for (const name of ['people', 'accounts'])
+      expect(tableRows(to, name)).toEqual(tableRows(from, name));
+    // The newer migrations then fill the new columns, as a restore does.
+    to.exec(readFileSync(join(MIGRATIONS, NAMES[SHAPE] ?? ''), 'utf8'));
+    expect(to.prepare('SELECT DISTINCT version FROM people').all()).toEqual([{ version: 1 }]);
+  });
+
+  it('leaves out a computed column that a backup of the time between holds', async () => {
+    const from = source(12);
+    const text = encodeBackup({
+      environment: 'staging',
+      takenAt: NOW,
+      migrations: NAMES,
+      tables: tablesAt(NAMES).map(({ name }) => {
+        const rows = from.prepare(`SELECT * FROM ${name}`).all() as Row[];
+        return { name, columns: Object.keys(rows[0] ?? {}), rows };
+      }),
+    }).text;
+    expect(text).toContain('search_key');
+    const to = migrated();
+    expect((await importBackup(asMaintenance(to), parseBackup(text))).confirmed).toBe(true);
+    expect(tableRows(to, 'people')).toEqual(tableRows(from, 'people'));
   });
 
   it('names a later table the file lacks, and imports the rest into a database that has it', async () => {
@@ -394,7 +433,7 @@ describe('the target checks', () => {
   it('reads tables a page at a time, including the composite key', async () => {
     const from = source(60);
     const db = asMaintenance(from);
-    for (const spec of BACKUP_TABLES) {
+    for (const spec of tablesAt(NAMES)) {
       expect(await readTable(db, spec, 7)).toEqual(await readTable(db, spec, 100_000));
     }
     expect(matches(await compareAll(db, parseBackup(exportOf(from))))).toBe(true);

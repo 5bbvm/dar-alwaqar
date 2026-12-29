@@ -68,6 +68,7 @@ export const strings = {
     badRequest: 'تعذّر قبول الطلب. يُرجى تحديث الصفحة والمحاولة مرة أخرى.',
     retry: 'إعادة المحاولة',
     // An admin without an MFA grant (T0.5b; wording T0.7b).
+    temporaryPasswordExpired: 'انتهت صلاحية كلمة المرور المؤقتة. يُرجى طلب ورقة جديدة من المركز.',
     mfaGrantRequired:
       'لا يمكن دخول حساب الإدارة هذا قبل إعداد التحقق بخطوتين. يُرجى التواصل مع حساب إدارة آخر أو مسؤول النظام.',
   },
@@ -189,6 +190,8 @@ export function problemMessage(code: ProblemCode): string {
       return strings.errors.forbidden;
     case 'mfa_grant_required':
       return strings.errors.mfaGrantRequired;
+    case 'temporary_password_expired':
+      return strings.errors.temporaryPasswordExpired;
     case 'password_change_required':
       return strings.passwordChange.intro;
     case 'reauth_required':

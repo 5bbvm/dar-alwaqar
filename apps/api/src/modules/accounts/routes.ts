@@ -188,9 +188,9 @@ export function registerAccountsRoutes(app: ApiApp, context: AccountsContext): v
       if (c.var.pending.hadCookie) {
         c.header('Set-Cookie', clearedPendingCookie(), { append: true });
       }
-      throw outcome.kind === 'refused'
-        ? new AppError(403, 'mfa_grant_required')
-        : new AppError(503, 'service_busy', { retryAfterSeconds: BUSY_RETRY_AFTER_SECONDS });
+      if (outcome.kind === 'refused') throw new AppError(403, 'mfa_grant_required');
+      if (outcome.kind === 'expired') throw new AppError(403, 'temporary_password_expired');
+      throw new AppError(503, 'service_busy', { retryAfterSeconds: BUSY_RETRY_AFTER_SECONDS });
     }
     const { pending } = outcome;
     c.header('Set-Cookie', pendingCookie(pending.token, pending.maxAgeSeconds), { append: true });

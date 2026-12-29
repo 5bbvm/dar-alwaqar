@@ -65,7 +65,11 @@ export function LoginScreen({
       setCodeError(strings.login.codeLength);
       setFormError(null);
       codeRef.current?.focus();
-    } else if (code === 'admin_login_unavailable' || code === 'mfa_grant_required') {
+    } else if (
+      code === 'admin_login_unavailable' ||
+      code === 'mfa_grant_required' ||
+      code === 'temporary_password_expired'
+    ) {
       setFormError({ kind: 'message', text: problemMessage(code) });
     } else {
       const error = genericFailure(failure);

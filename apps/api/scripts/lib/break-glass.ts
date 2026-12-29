@@ -109,7 +109,7 @@ export function buildBreakGlassStatements(input: BreakGlassInput): SqlStatement[
     // 4. The temporary password, which must be changed at the next sign-in. After a later change
     //    (the admin chose a new password) a replay leaves it, and 5–10 then stop on `rotated`.
     sql`UPDATE accounts SET password_hash = ${input.passwordHash}, must_change_password = 1,
-                            updated_at = ${input.now}
+                            temporary_password_expires_at = NULL, updated_at = ${input.now}
         WHERE person_id = ${p} AND ${fresh} AND ${audited} AND ${targetOk} AND ${untouched}`,
     // 5–7. The factors and both kinds of code, only once the password is this run's.
     sql`DELETE FROM mfa_passkeys WHERE person_id = ${p} AND ${after}`,

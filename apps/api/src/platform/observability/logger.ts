@@ -174,7 +174,14 @@ export type LogEvent =
 
 /** Why a login did not succeed. The response to the client is the same for the credential reasons. */
 export type LoginFailureReason =
-  'malformed' | 'ip_limited' | 'throttled' | 'busy' | 'unknown_account' | 'bad_password';
+  | 'malformed'
+  | 'ip_limited'
+  | 'throttled'
+  | 'busy'
+  | 'unknown_account'
+  | 'bad_password'
+  // The right password, but a temporary one that ran out (T1.3a).
+  | 'expired';
 
 /** Why a second-factor request did not succeed (T0.5b). */
 export type MfaFailureReason =

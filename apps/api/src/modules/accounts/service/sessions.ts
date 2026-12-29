@@ -22,6 +22,21 @@ export const lifetimesFor = (roles: readonly Role[]) =>
   roles.includes('admin') ? LIFETIMES.admin : LIFETIMES.standard;
 
 /**
+ * Whether the account still has a temporary password that ran out (T1.3a). Once the owner has chosen a
+ * password the date means nothing, so a stale one can never lock anybody out.
+ */
+export const temporaryPasswordExpired = (
+  account: {
+    readonly mustChangePassword: boolean;
+    readonly temporaryPasswordExpiresAt: number | null;
+  },
+  now: number,
+): boolean =>
+  account.mustChangePassword &&
+  account.temporaryPasswordExpiresAt !== null &&
+  now >= account.temporaryPasswordExpiresAt;
+
+/**
  * The `SessionResolver` the composition root hands to the platform's session middleware. A session
  * of an account that holds the admin role resolves only once its second factor was completed
  * (`mfa_at` set, T0.5b), whatever created it: that also covers an admin role granted after the
@@ -33,6 +48,8 @@ export function createSessionResolver(deps: Pick<AppDeps, 'db'>): SessionResolve
     async resolve(token, now) {
       const stored = await repo.findSession(await sha256Hex(token));
       if (stored === null || stored.accountStatus !== 'active') return null;
+      // A session a temporary password opened does not outlive it, so it cannot change it either.
+      if (temporaryPasswordExpired(stored, now)) return null;
       // The active role must still be held: a revoked role ends the session at once.
       if (!stored.roles.includes(stored.activeRole)) return null;
       const isAdmin = stored.roles.includes('admin');

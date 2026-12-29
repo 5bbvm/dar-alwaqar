@@ -1752,3 +1752,13 @@ The maintainer approved the tables, the rules, the tickets and the 55 screens wi
 - **New tables in a backup** keep format version 1. The importer knows from a backup's own migrations which tables it must hold, so a backup made before a table existed still imports. A backup taken between a migration and the deploy lacks the new table: the importer names it and asks for a separate typed confirmation. A file that lacks any table of the first export is refused.
 
 **Revert:** each point reverts alone; the version column stays.
+
+## D-121: People and accounts, the columns (T1.3a; applies D-119, amends D-073, D-103, D-108)
+
+- **A temporary password runs out.** `accounts.temporary_password_expires_at` counts only while the password change is owed, so a stale date never locks out a password its owner chose. A password change and the break-glass command clear it. Accounts made by the maintenance commands have none.
+- **Where it is enforced.** At sign-in, after the password was checked: 403 with the new code `temporary_password_expired`, so only someone who knows the password learns it. And at every request: a session such a password opened ends with it, so it cannot change the password either.
+- **The search key** is a computed column, never stored, so the name exists once and erasing it empties the key. The code folds what an admin types in the same way, and a test compares both over the whole Arabic block.
+- **Proof on D1 (as D-095):** the staging fix `0007` builds the same column on a table of its own, checks it and drops the table. It runs before this migration merges.
+- **Backups:** people are read column by column, without the computed one. The importer keeps one entry per shape of a table, so a backup made before the new columns still imports into a database at its own migrations. It ignores the computed column in a backup taken between the migration and the deploy.
+
+**Revert:** the columns stay, unused; the checks revert alone.

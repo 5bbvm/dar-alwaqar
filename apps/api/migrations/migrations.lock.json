@@ -36,6 +36,10 @@
     {
       "name": "0009_center_settings.sql",
       "sha256": "77ee3146219f416e4d926826ab56185f80083efa2a5439bfe454eec78399c86b"
+    },
+    {
+      "name": "0010_people_accounts.sql",
+      "sha256": "d01703744fe3a65e5cc18219798b2ba9ecdcaa2491e99989ed119610abf66296"
     }
   ]
 }

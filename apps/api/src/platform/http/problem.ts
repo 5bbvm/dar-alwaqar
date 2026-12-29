@@ -27,6 +27,7 @@ export const PROBLEM_TITLES: { readonly [K in ProblemCode]: string } = {
   mfa_grant_required: 'Multi-factor authentication must be granted first',
   service_unavailable: 'Service unavailable',
   stale_version: 'Changed by someone else',
+  temporary_password_expired: 'Temporary password expired',
 };
 
 export interface ProblemIssue {

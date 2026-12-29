@@ -304,8 +304,9 @@ describe('parseBackup refuses what the export could not have written', () => {
   it('accepts the file as written, and columns in another order', () => {
     expect(parseBackup(good).rowCount).toBeGreaterThan(0);
     const reordered = withHeader((h) => {
-      const tables = h['tables'] as { columns: string[] }[];
-      tables[3] = { ...tables[3], columns: ['code'] } as never;
+      const tables = h['tables'] as { name: string; columns: string[] }[];
+      const codes = tables.findIndex(({ name }) => name === 'retired_login_codes');
+      tables[codes] = { ...tables[codes], columns: ['code'] } as never;
     });
     expect(parseBackup(reordered).rowCount).toBe(parseBackup(good).rowCount);
   });

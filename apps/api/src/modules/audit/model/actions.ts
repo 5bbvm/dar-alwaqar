@@ -152,6 +152,17 @@ export const AUDIT_ACTIONS = {
     subjectType: 'person',
     details: details({ role: detail.enum(ROLES) }),
   },
+  /** The admins themselves (T1.3c, D-127): each one is a notice to every admin. */
+  'admin.added': {
+    notice: true,
+    subjectType: 'person',
+    details: details({ person: detail.enum(['new', 'existing']) }),
+  },
+  /** A new slip and a new enrolment code, for an admin who never finished enrolling. */
+  'admin.reissued': { notice: true, subjectType: 'person', details: details({}) },
+  'admin.removed': { notice: true, subjectType: 'person', details: details({}) },
+  'admin.disabled': { notice: true, subjectType: 'person', details: details({}) },
+  'admin.enabled': { notice: true, subjectType: 'person', details: details({}) },
   'admin.renamed': { notice: true, subjectType: 'person', details: details({}) },
   'admin.roles_changed': {
     notice: true,

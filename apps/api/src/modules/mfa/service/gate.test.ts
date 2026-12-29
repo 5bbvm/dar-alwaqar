@@ -7,6 +7,7 @@ import { sha256Hex } from '../../../platform/crypto/digest.ts';
 import { randomId } from '../../../platform/crypto/tokens.ts';
 import { sql } from '../../../platform/db/sql.ts';
 import { sharedDb } from '../../../testing/accounts-fixture.workerd.ts';
+import { NO_DB_DEPS } from '../../../testing/deps.ts';
 import { seedAccount, seedMfaState, seedPending } from '../../../testing/harness.ts';
 import type { GateState } from '../repository.ts';
 import { createSecondFactorGate, decideStep } from './gate.ts';
@@ -79,7 +80,7 @@ const count = async (query: ReturnType<typeof sql>): Promise<number> =>
   (await sharedDb.first(query, z.object({ n: z.number() })))?.n ?? -1;
 
 describe('the gate', () => {
-  const gate = createSecondFactorGate({ db: sharedDb });
+  const gate = createSecondFactorGate({ ...NO_DB_DEPS, db: sharedDb });
 
   it('opens nothing when the phase changed between the read and the commit', async () => {
     const personId = await admin();

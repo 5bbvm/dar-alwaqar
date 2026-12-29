@@ -77,6 +77,7 @@ const CodeRowSchema = z.object({
 });
 export type StoredCode = z.output<typeof CodeRowSchema>;
 
+const PersonOnly = z.object({ personId: z.string() });
 const PhaseOnly = z.object({ phase: PhaseSchema });
 const Present = z.object({ present: z.literal(1) });
 const DelaySchema = z.object({ delayUntil: z.number().int() });
@@ -246,6 +247,20 @@ export function createMfaRepository(db: Database) {
             WHERE s.person_id = ${personId}`,
         TotpVerifyStateSchema,
       ),
+
+    /** A condition: MFA is not active for the person, or was never set up. */
+    notActive: (personId: string): SqlStatement =>
+      sql`NOT EXISTS (SELECT 1 FROM mfa_state WHERE person_id = ${personId} AND phase = 'active')`,
+
+    activeAmong: async (ids: readonly string[]): Promise<string[]> =>
+      (
+        await db.all(
+          sql`SELECT person_id AS personId FROM mfa_state
+              WHERE phase = 'active'
+                AND person_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+          PersonOnly,
+        )
+      ).map((row) => row.personId),
 
     readPhase: async (personId: string): Promise<MfaPhase | null> =>
       (await db.first(sql`SELECT phase FROM mfa_state WHERE person_id = ${personId}`, PhaseOnly))

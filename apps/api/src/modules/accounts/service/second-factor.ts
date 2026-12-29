@@ -43,4 +43,19 @@ export interface SecondFactorGate {
   endPending(token: string): Promise<BatchStatement>;
   /** Ends every pending step of the person (password change). */
   revokeAllPending(personId: string): BatchStatement;
+  /** One enrolment code for a new admin, for the batch that makes them one (T1.3c). */
+  grantEnrolment(personId: string, now: number): Promise<EnrolmentGrant>;
+  /** Everything of the person's second factor goes, with the admin role (T1.3c). */
+  removeAll(personId: string): readonly BatchStatement[];
+  /** A condition: the person's second factor is not in use. */
+  notActive(personId: string): BatchStatement;
+  /** Which of these people's second factor is in use. */
+  activeAmong(personIds: readonly string[]): Promise<ReadonlySet<string>>;
+}
+
+export interface EnrolmentGrant {
+  /** Shown once, for a face-to-face handover. */
+  readonly enrolmentCode: string;
+  readonly expiresAt: number;
+  readonly statements: readonly BatchStatement[];
 }

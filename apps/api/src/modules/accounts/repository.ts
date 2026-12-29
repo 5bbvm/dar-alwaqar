@@ -313,6 +313,10 @@ export function createAccountsRepository(db: Database) {
     hasStatus: (personId: string, status: AccountStatus): SqlStatement =>
       sql`EXISTS (SELECT 1 FROM accounts WHERE person_id = ${personId} AND status = ${status})`,
 
+    /** Its owner chose the password: no temporary one is waiting for a change. */
+    choseOwnPassword: (personId: string): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM accounts WHERE person_id = ${personId} AND must_change_password = 0)`,
+
     hasVersion: (personId: string, version: number): SqlStatement =>
       sql`EXISTS (SELECT 1 FROM accounts WHERE person_id = ${personId} AND version = ${version})`,
 

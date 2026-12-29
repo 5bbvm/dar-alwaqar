@@ -141,6 +141,25 @@ export function noEntrySince(action: string, subjectId: string, since: number): 
       WHERE action = ${action} AND subject_id = ${subjectId} AND occurred_at > ${since})`;
 }
 
+/**
+ * A condition: `subject` (a column or a value) was added as an admin and has not finished enrolling since
+ * (T1.3c). Entries are never changed or removed, so this holds after a break-glass and after a restore, when
+ * the second-factor tables no longer tell a new admin from an enrolled one. Both count as finished here.
+ */
+export const adminSetupOpen = (subject: SqlStatement | string): SqlStatement =>
+  sql`EXISTS (SELECT 1 FROM audit_log added
+      WHERE added.subject_id = ${subject} AND added.action = 'admin.added'
+        AND NOT EXISTS (SELECT 1 FROM audit_log later
+          WHERE later.subject_id = ${subject} AND later.id > added.id
+            AND later.action IN ('mfa.enrolled', 'mfa.break_glass', 'mfa.cleared_after_restore')))`;
+
+export const findOpenSetups = (db: Database, ids: readonly string[]) =>
+  db.all(
+    sql`SELECT value AS personId FROM json_each(${JSON.stringify(ids)})
+        WHERE ${adminSetupOpen(sql`value`)}`,
+    z.object({ personId: z.string() }),
+  );
+
 const DigestRow = z.object({
   id: z.number().int(),
   occurredAt: z.number().int(),

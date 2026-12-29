@@ -18,6 +18,8 @@ export const LIFETIMES = {
 
 /** Sliding expiry writes at most once in this interval. */
 export const TOUCH_INTERVAL_MS = 5 * MINUTE;
+/** A temporary password opens the account for this long (T1.3a, Q6): a lost slip stops being a key. */
+export const TEMPORARY_PASSWORD_MS = 14 * DAY;
 /** The password must have been proven this recently before a sensitive action (D-040). */
 export const REAUTH_WINDOW_MS = 5 * MINUTE;
 
@@ -92,6 +94,61 @@ export const CurrentUserSchema = z
   })
   .openapi('CurrentUser');
 export type CurrentUser = z.infer<typeof CurrentUserSchema>;
+
+// ---- Managing people and accounts (T1.3a) ----
+
+/** The roles an admin gives here. The admin role has its own path (T1.3c); students have no accounts yet (D-119). */
+export const MANAGED_ROLES = ['teacher', 'parent'] as const;
+export type ManagedRole = (typeof MANAGED_ROLES)[number];
+
+const PersonIdSchema = z.string().regex(/^[0-9a-f]{32}$/);
+/** Checked by the people module's own schema in the service (one rule for every writer). */
+const PersonFields = {
+  fullName: z.string().min(1).max(200),
+  gender: z.enum(['male', 'female']),
+};
+
+export const CreateAccountRequestSchema = z
+  .strictObject({
+    /** Random, made by the browser: a repeated request is refused instead of creating a second person. */
+    personId: PersonIdSchema,
+    ...PersonFields,
+    roles: z
+      .array(z.enum(MANAGED_ROLES))
+      .min(1)
+      .max(MANAGED_ROLES.length)
+      .refine((roles) => new Set(roles).size === roles.length),
+  })
+  .openapi('CreateAccountRequest');
+export type CreateAccountRequest = z.infer<typeof CreateAccountRequestSchema>;
+
+/** What the printed slip needs. The password appears here once and is never stored. */
+export const AccountSlipSchema = z
+  .object({
+    personId: z.string(),
+    fullName: z.string(),
+    loginCode: z.string(),
+    temporaryPassword: z.string(),
+    expiresAt: z.number().int(),
+  })
+  .openapi('AccountSlip');
+export type AccountSlip = z.infer<typeof AccountSlipSchema>;
+
+export const AccountParamsSchema = z.object({ personId: PersonIdSchema });
+export const AccountRoleParamsSchema = z.object({
+  personId: PersonIdSchema,
+  role: z.enum(MANAGED_ROLES),
+});
+
+export const UpdatePersonRequestSchema = z
+  .strictObject({ ...PersonFields, version: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) })
+  .openapi('UpdatePersonRequest');
+export type UpdatePersonRequest = z.infer<typeof UpdatePersonRequestSchema>;
+
+export const PersonDetailsSchema = z
+  .object({ fullName: z.string(), gender: z.enum(['male', 'female']), version: z.number().int() })
+  .openapi('PersonDetails');
+export type PersonDetails = z.infer<typeof PersonDetailsSchema>;
 
 /**
  * The centre's active admins (T0.7b): the peer reset picks from them, and the security notices name

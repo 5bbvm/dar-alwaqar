@@ -23,6 +23,13 @@ const PUBLIC_ROUTES = [
  */
 const ALL_ROLES = 'admin,teacher,parent,student';
 const AUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
+  'POST /api/admin/accounts': 'admin none',
+  'POST /api/admin/accounts/{personId}/reset-password': 'admin policy',
+  'POST /api/admin/accounts/{personId}/disable': 'admin policy',
+  'POST /api/admin/accounts/{personId}/enable': 'admin policy',
+  'PUT /api/admin/accounts/{personId}/roles/{role}': 'admin policy',
+  'DELETE /api/admin/accounts/{personId}/roles/{role}': 'admin policy',
+  'PUT /api/admin/people/{personId}': 'admin policy',
   'GET /api/admin/admins': 'admin none',
   'GET /api/admin/backups/latest': 'admin none',
   'POST /api/admin/backups/download': 'admin none',

@@ -37,4 +37,82 @@ export const accountsAccessCases: readonly RouteAccessCases[] = [
   { route: 'POST /api/auth/role', cases: forEveryRole(200, { body: { role: '{role}' } }) },
   // T0.7b: admins only; the list holds no person from the request, so there is no other-user case.
   { route: 'GET /api/admin/admins', cases: [{ kind: 'allowed', role: 'admin', status: 200 }] },
+  // T1.3a: admins only. Another admin's password and status are out of reach (the foreign cases of the
+  // first three); anyone's roles and name are not, so there the stranger is someone already erased.
+  {
+    route: 'POST /api/admin/accounts',
+    cases: [
+      {
+        kind: 'allowed',
+        role: 'admin',
+        request: {
+          body: {
+            personId: '{fresh}',
+            fullName: 'Synthetic Parent',
+            gender: 'male',
+            roles: ['parent'],
+          },
+        },
+        status: 201,
+      },
+    ],
+  },
+  ...(['reset-password', 'disable', 'enable'] as const).map(
+    (action): RouteAccessCases => ({
+      route: `POST /api/admin/accounts/{personId}/${action}`,
+      cases: [
+        {
+          kind: 'own',
+          role: 'admin',
+          request: { path: `/api/admin/accounts/{other}/${action}` },
+          status: action === 'reset-password' ? 200 : 204,
+        },
+        {
+          kind: 'foreign',
+          role: 'admin',
+          request: { path: `/api/admin/accounts/{peer}/${action}` },
+        },
+      ],
+    }),
+  ),
+  ...(['PUT', 'DELETE'] as const).map(
+    (method): RouteAccessCases => ({
+      route: `${method} /api/admin/accounts/{personId}/roles/{role}`,
+      cases: [
+        {
+          kind: 'own',
+          role: 'admin',
+          request: { path: '/api/admin/accounts/{other}/roles/teacher' },
+          status: 204,
+        },
+        {
+          kind: 'foreign',
+          role: 'admin',
+          request: { path: '/api/admin/accounts/{erased}/roles/teacher' },
+        },
+      ],
+    }),
+  ),
+  {
+    route: 'PUT /api/admin/people/{personId}',
+    cases: [
+      {
+        kind: 'own',
+        role: 'admin',
+        request: {
+          path: '/api/admin/people/{other}',
+          body: { fullName: 'Synthetic Renamed', gender: 'female', version: 1 },
+        },
+        status: 200,
+      },
+      {
+        kind: 'foreign',
+        role: 'admin',
+        request: {
+          path: '/api/admin/people/{erased}',
+          body: { fullName: 'Synthetic Renamed', gender: 'female', version: 1 },
+        },
+      },
+    ],
+  },
 ];

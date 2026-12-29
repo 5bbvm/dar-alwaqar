@@ -27,6 +27,9 @@ export const PROBLEM_CODES = [
   'stale_version',
   // A temporary password nobody used in time (T1.3a): the center issues a new one.
   'temporary_password_expired',
+  // Managing accounts (T1.3a): a repeated request to create, and the role an account cannot lose.
+  'already_exists',
+  'last_role',
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];

@@ -17,6 +17,7 @@
 import { ROLES, type Role } from '@dar-alwaqar/shared';
 import { describe, expect, it } from 'vitest';
 import { randomId } from '../platform/crypto/tokens.ts';
+import { sql } from '../platform/db/sql.ts';
 import { clearedSessionCookie } from '../platform/http/auth.ts';
 import { declaredRoutes } from '../platform/http/define-route.ts';
 import { clearedPendingCookie } from '../platform/http/pending.ts';
@@ -30,6 +31,9 @@ import {
 } from './access-matrix.ts';
 import { type Fixture, PASSWORD } from './accounts-fixture.workerd.ts';
 import { type recordingDatabase, seedMfaState, seedPending, seedSession, send } from './harness.ts';
+
+/** In a foreign case, whom the request names: everyone here is a stranger to the caller's right. */
+const FOREIGN = /\{(?:other|peer|erased)\}/g;
 
 const MINUTE = 60_000;
 const TOUCH = /^UPDATE sessions SET last_seen_at/;
@@ -82,10 +86,17 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
     const resolve = async (request: CaseRequest | undefined, who: Caller | null) => {
       const other = await fixture.account({ roles: ['student'] });
       const peer = await fixture.account({ roles: ['admin'] });
+      const erased = randomId();
+      await fixture.db.run(
+        sql`INSERT INTO people (id, status, created_at, updated_at, erased_at)
+            VALUES (${erased}, 'anonymised', 1, 1, 1)`,
+      );
       const vars = {
         self: who?.personId ?? randomId(),
         other: other.personId,
         peer: peer.personId,
+        erased,
+        fresh: randomId(),
         missing: randomId(),
         role: who?.role ?? 'student',
         password: PASSWORD,
@@ -352,12 +363,12 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
           unchanged('a foreign resource');
           const missing = await call(
             {
-              path: (accessCase.request.path ?? routePath).replaceAll('{other}', '{missing}'),
+              path: (accessCase.request.path ?? routePath).replaceAll(FOREIGN, '{missing}'),
               ...(accessCase.request.body === undefined
                 ? {}
                 : {
                     body: JSON.parse(
-                      JSON.stringify(accessCase.request.body).replaceAll('{other}', '{missing}'),
+                      JSON.stringify(accessCase.request.body).replaceAll(FOREIGN, '{missing}'),
                     ) as unknown,
                   }),
             },

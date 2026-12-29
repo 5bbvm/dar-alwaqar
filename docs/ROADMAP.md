@@ -113,7 +113,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - An index on `audit_log (subject_id, action)` when the admin view needs it.
   - ~~**T0.8 blocker:** a way to re-apply erasures after a restore in production.~~ Built in T0.8d (D-107, `docs/operations/erasure.md`); proven only by the staging restore drill (T0.8c).
   - T0.8: the audit digest.
-  - The first caller of `grantRole`/`revokeRole` registers `account.role_granted` and `account.role_revoked`.
+  - ~~The first caller of `grantRole`/`revokeRole` registers `account.role_granted` and `account.role_revoked`.~~ Done in T1.3a (D-122).
   - Done in T0.5b: the admin expectations in the access matrix.
   - Two erasures of the same person in the same millisecond and mode would record two audit entries (no data survives, no transition is bypassed; no route can trigger it; since T0.8d, two overlapping runs of the request job could in theory). Fix it with the `anonymised → deleted` ticket, inside the audit module so `people` never reads `audit_log`.
   - The `(subject_id, action)` index above also serves the failure-pattern dedup query, which scans `audit_log` today (at most once per account per day).

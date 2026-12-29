@@ -3,6 +3,8 @@ import type { Database } from '../../platform/db/database.ts';
 import { isGuardAbort } from '../../platform/db/guard.ts';
 import { type SqlStatement, sql } from '../../platform/db/sql.ts';
 import {
+  type EditablePerson,
+  EditablePersonSchema,
   type Gender,
   type PersonName,
   PersonNameSchema,
@@ -20,8 +22,9 @@ export interface PersonRow {
   readonly now: number;
 }
 
-/** A condition another module's repository built, for the erasure's batch (D-107). */
-export type ErasureCondition = SqlStatement;
+/** A condition another module's repository built, for a batch here (D-107, D-120). */
+export type PersonCondition = SqlStatement;
+export type ErasureCondition = PersonCondition;
 
 /** Whether the erasure's batch was rolled back because its audit entry had no subject (R1). */
 export const isSubjectAbort = (error: unknown): boolean =>
@@ -29,12 +32,31 @@ export const isSubjectAbort = (error: unknown): boolean =>
 
 export function createPeopleRepository(db: Database) {
   return {
-    async insert(person: PersonRow): Promise<void> {
-      await db.run(
-        sql`INSERT INTO people (id, full_name, gender, status, created_at, updated_at)
-            VALUES (${person.id}, ${person.fullName}, ${person.gender}, 'active', ${person.now}, ${person.now})`,
+    insert: (person: PersonRow): SqlStatement =>
+      sql`INSERT INTO people (id, full_name, gender, status, created_at, updated_at)
+          VALUES (${person.id}, ${person.fullName}, ${person.gender}, 'active', ${person.now}, ${person.now})`,
+
+    /** A condition: nobody has, or ever had, this ID. */
+    neverExisted: (id: string): SqlStatement =>
+      sql`NOT EXISTS (SELECT 1 FROM people WHERE id = ${id})`,
+
+    findEditable(id: string): Promise<EditablePerson | null> {
+      return db.first(
+        sql`SELECT full_name AS fullName, gender, version FROM people
+            WHERE id = ${id} AND status = 'active'`,
+        EditablePersonSchema,
       );
     },
+
+    /** The person's ID while they are active, at this version and `onlyIf` holds; else NULL (D-120). */
+    idAtVersion: (id: string, version: number, onlyIf: SqlStatement): SqlStatement =>
+      sql`(SELECT id FROM people
+           WHERE id = ${id} AND status = 'active' AND version = ${version} AND ${onlyIf})`,
+
+    update: (person: PersonRow): SqlStatement =>
+      sql`UPDATE people SET full_name = ${person.fullName}, gender = ${person.gender},
+                            version = version + 1, updated_at = ${person.now}
+          WHERE id = ${person.id} AND status = 'active'`,
 
     commit: (statements: readonly SqlStatement[]): Promise<readonly number[]> =>
       db.commit(statements),

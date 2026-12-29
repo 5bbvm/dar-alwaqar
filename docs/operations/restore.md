@@ -27,12 +27,14 @@ The order is `erasure.md` § After a restore, steps 1 to 9. This runbook fills i
 **Before step 1, list what the restore will undo.** A restore brings back old passwords and accounts, and loses what was created since. While the database still answers, the account holder runs this in the dashboard's D1 console, with the restore point in epoch milliseconds, and keeps the result off the repository:
 
 ```sql
-SELECT occurred_at, action, subject_id FROM audit_log
-WHERE occurred_at > <restore point> AND action IN ('account.created', 'account.password_changed', 'settings.updated')
+SELECT occurred_at, action, subject_id, details FROM audit_log
+WHERE occurred_at > <restore point> AND action IN ('account.created', 'account.password_changed', 'account.password_reset', 'account.disabled', 'account.enabled',
+                     'account.role_granted', 'account.role_revoked', 'admin.roles_changed', 'admin.renamed', 'person.updated',
+                     'settings.updated')
 ORDER BY occurred_at;
 ```
 
-Add any role or account-status change the admins remember since then: those actions are not recorded yet. If the database is lost, ask the admins what they changed since the backup.
+The entry of a role change names the role; a corrected name or gender is not in the log, only that it changed, so ask the admin who changed it. If the database is lost, ask the admins what they changed since the backup.
 
 ### Step 3, by Time Travel
 

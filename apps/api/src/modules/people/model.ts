@@ -62,6 +62,14 @@ export const PersonSummarySchema = z.object({
 });
 export type PersonSummary = z.infer<typeof PersonSummarySchema>;
 
+/** What an admin edits (T1.3a), with the version the edit is made from (D-120). */
+export const EditablePersonSchema = z.object({
+  fullName: z.string(),
+  gender: z.enum(GENDERS),
+  version: z.number().int().min(1),
+});
+export type EditablePerson = z.infer<typeof EditablePersonSchema>;
+
 /** An active person's name, for the modules that list people (T0.7b). */
 export const PersonNameSchema = z.object({ id: z.string(), fullName: z.string() });
 export type PersonName = z.infer<typeof PersonNameSchema>;

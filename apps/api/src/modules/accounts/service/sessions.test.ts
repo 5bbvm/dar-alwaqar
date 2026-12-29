@@ -12,7 +12,8 @@ import {
   TEST_ACCOUNTS,
 } from '../../../testing/accounts-fixture.workerd.ts';
 import { seedAccount, seedSession, send, tokenFrom } from '../../../testing/harness.ts';
-import { createRoleStatements, createSessionResolver } from '../index.ts';
+import { createSessionResolver } from '../index.ts';
+import { createAccountsRepository } from '../repository.ts';
 
 const fx = createFixture();
 const MINUTE = 60_000;
@@ -64,7 +65,7 @@ describe('session resolution', () => {
     const account = await fx.account({ roles: ['student'] });
     const first = await fx.signIn(account);
     const second = await fx.signIn(account);
-    await fx.db.commit(createRoleStatements({ db: fx.db }).grant(account.personId, 'parent'));
+    await fx.db.commit(createAccountsRepository(fx.db).grantRole(account.personId, 'parent'));
     expect(await sessionsOf(fx.db, account.personId)).toEqual([]);
     expect((await me(first)).status).toBe(401);
     expect((await me(second)).status).toBe(401);
@@ -73,29 +74,19 @@ describe('session resolution', () => {
     expect(body.roles).toEqual(['parent', 'student']);
   });
 
-  it('ends every session when a role is revoked, and refuses to revoke the last role', async () => {
+  it('ends every session when a role is revoked', async () => {
     const account = await fx.account({ roles: ['student', 'parent'] });
     const token = await fx.signIn(account);
-    const roles = createRoleStatements({ db: fx.db });
-    await fx.db.commit(await roles.revoke(account.personId, 'parent'));
+    await fx.db.commit(createAccountsRepository(fx.db).revokeRole(account.personId, 'parent'));
     expect(await sessionsOf(fx.db, account.personId)).toEqual([]);
     expect((await me(token)).status).toBe(401);
-    // Only one role left: revoking it is refused, and nothing is written.
-    const again = await fx.signIn(account);
-    await expect(roles.revoke(account.personId, 'student')).rejects.toThrow('last role');
-    await expect(roles.revoke(account.personId, 'parent')).rejects.toThrow('does not hold');
-    expect((await me(again)).status).toBe(200);
   });
 
-  it('keeps the last role even when two revocations race (the statement guards the count)', async () => {
+  it('keeps the last role even without the guard of its batch (the statement counts too)', async () => {
     const account = await fx.account({ roles: ['student', 'parent'] });
-    const roles = createRoleStatements({ db: fx.db });
-    const [revokeParent, revokeStudent] = await Promise.all([
-      roles.revoke(account.personId, 'parent'),
-      roles.revoke(account.personId, 'student'),
-    ]);
-    await fx.db.commit(revokeParent);
-    await fx.db.commit(revokeStudent);
+    const { revokeRole } = createAccountsRepository(fx.db);
+    await fx.db.commit(revokeRole(account.personId, 'parent'));
+    await fx.db.commit(revokeRole(account.personId, 'student'));
     const left = await fx.db.all(
       sql`SELECT role FROM account_roles WHERE person_id = ${account.personId}`,
       z.object({ role: z.string() }),

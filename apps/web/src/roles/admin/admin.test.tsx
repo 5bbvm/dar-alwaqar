@@ -167,6 +167,15 @@ describe('describing a notice (design 4.6)', () => {
       adminStrings.serverErrors(10, 0),
     ],
     [
+      notice(1, {
+        action: 'settings.updated',
+        actorId: PEER,
+        details: { fields: ['contactPhone', 'groupLink'] },
+      }),
+      adminStrings.noticeTitles['settings.updated'],
+      `تغيّر: هاتف المركز، رابط المجموعة · من: ${isolate(PEER_NAME)}`,
+    ],
+    [
       notice(1, { action: 'service.alert', details: { kind: 'backup_missing' } }),
       adminStrings.alertTitles.backup_missing,
       adminStrings.alertDetails.backup_missing,

@@ -15,6 +15,8 @@ export class BackupFileError extends Error {
 
 interface TableSpec {
   readonly name: string;
+  /** The migration that created the table; an older backup does not hold it. Absent: since the first export. */
+  readonly since?: string;
   readonly columns: readonly string[];
   /** Positions of the primary key's columns in `columns`. */
   readonly key: readonly number[];
@@ -111,7 +113,23 @@ export const BACKUP_TABLES: readonly TableSpec[] = [
         ? sql`SELECT person_id, seen_audit_id, updated_at FROM audit_notice_marks ORDER BY person_id LIMIT ${limit}`
         : sql`SELECT person_id, seen_audit_id, updated_at FROM audit_notice_marks WHERE person_id > ${v(after, 0)} ORDER BY person_id LIMIT ${limit}`,
   },
+  {
+    name: 'center_settings',
+    since: '0009_center_settings.sql',
+    columns: ['id', 'contact_phone', 'group_link', 'version', 'updated_at'],
+    key: [0],
+    insert: (r) =>
+      sql`INSERT INTO center_settings (id, contact_phone, group_link, version, updated_at) SELECT ${v(r, 0)}, ${v(r, 1)}, ${v(r, 2)}, ${v(r, 3)}, ${v(r, 4)} WHERE NOT EXISTS (SELECT 1 FROM center_settings WHERE id = ${v(r, 0)})`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT id, contact_phone, group_link, version, updated_at FROM center_settings ORDER BY id LIMIT ${limit}`
+        : sql`SELECT id, contact_phone, group_link, version, updated_at FROM center_settings WHERE id > ${v(after, 0)} ORDER BY id LIMIT ${limit}`,
+  },
 ];
+
+/** The tables a database at these migrations has, and so a backup made from it. */
+export const tablesAt = (migrations: readonly string[]): readonly TableSpec[] =>
+  BACKUP_TABLES.filter(({ since }) => since === undefined || migrations.includes(since));
 
 /** Version 1 only: a new format needs a new importer version (format.ts). */
 const FORMAT = 1;
@@ -124,7 +142,7 @@ export interface Backup {
   readonly environment: string;
   readonly takenAt: number;
   readonly migrations: readonly string[];
-  /** Per table of BACKUP_TABLES, in its order, each row in the spec's column order. */
+  /** Per table of `tablesAt(migrations)`, in its order, each row in the spec's column order. */
   readonly tables: readonly { readonly name: string; readonly rows: readonly Value[][] }[];
   readonly rowCount: number;
 }
@@ -197,11 +215,12 @@ export function parseBackup(text: string): Backup {
   ) {
     throw new BackupFileError('The header lists no valid migrations.');
   }
-  if (!Array.isArray(tables) || tables.length !== BACKUP_TABLES.length) {
-    throw new BackupFileError('The header does not list the version 1 tables.');
+  const specs = tablesAt(migrations as string[]);
+  if (!Array.isArray(tables) || tables.length !== specs.length) {
+    throw new BackupFileError('The header does not list the tables of its migrations.');
   }
   // Per table: where each of the spec's columns sits in the file's lines, and how many rows follow.
-  const layout = BACKUP_TABLES.map((spec, index) => {
+  const layout = specs.map((spec, index) => {
     const table: unknown = tables[index];
     if (
       !isObject(table) ||
@@ -327,7 +346,7 @@ export async function compareAll(
   backup: Backup,
 ): Promise<readonly TableDifference[]> {
   const differences: TableDifference[] = [];
-  for (const [index, spec] of BACKUP_TABLES.entries()) {
+  for (const [index, spec] of tablesAt(backup.migrations).entries()) {
     differences.push(
       compareTable(spec, backup.tables[index]?.rows ?? [], await readTable(db, spec)),
     );
@@ -437,7 +456,7 @@ export async function importBackup(
   batchSize = 50,
 ): Promise<ImportResult> {
   let problem: string | undefined;
-  insert: for (const [index, spec] of BACKUP_TABLES.entries()) {
+  insert: for (const [index, spec] of tablesAt(backup.migrations).entries()) {
     const rows = backup.tables[index]?.rows ?? [];
     for (let start = 0; start < rows.length; start += batchSize) {
       try {

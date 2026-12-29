@@ -22,6 +22,7 @@ import {
 } from './modules/mfa/index.ts';
 import { createAlertJob, observabilityModule } from './modules/observability/index.ts';
 import { createErasureService } from './modules/people/index.ts';
+import { settingsModule } from './modules/settings/index.ts';
 import type { AppConfig } from './platform/config/schema.ts';
 import type { ErasureParticipant } from './platform/erasure/participant.ts';
 import { sessionContext } from './platform/http/auth.ts';
@@ -58,6 +59,8 @@ export const MODULES: readonly ApiModule[] = [
   backupModule,
   // The web app's error and Web Vitals reports (D-109).
   observabilityModule,
+  // The center's phone and group link (T1.1).
+  settingsModule,
 ];
 
 /**

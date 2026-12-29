@@ -127,6 +127,12 @@ function source(people = 120): DatabaseSync {
     650,
     NOW,
   );
+  run(
+    'INSERT INTO center_settings (id, contact_phone, group_link, version, updated_at) VALUES (1, ?, ?, 3, ?)',
+    '+962000000000',
+    'https://example.com/group',
+    NOW,
+  );
   return db;
 }
 
@@ -138,7 +144,10 @@ function exportOf(db: DatabaseSync, environment = 'staging'): string {
     migrations: (db.prepare('SELECT name FROM d1_migrations ORDER BY id').all() as Row[]).map(
       (row) => String(row['name']),
     ),
-    tables: INCLUDED_TABLES.map((table) => ({
+    tables: INCLUDED_TABLES.filter(
+      ({ name }) =>
+        db.prepare('SELECT 1 FROM sqlite_master WHERE name = ?').get(name) !== undefined,
+    ).map((table) => ({
       ...table,
       rows: db.prepare(`SELECT ${table.columns.join(', ')} FROM ${table.name}`).all() as Row[],
     })),
@@ -193,6 +202,24 @@ describe('a backup round trip', () => {
       "INSERT INTO audit_log (occurred_at, actor_id, action, subject_type, subject_id, request_id, details) VALUES (1, NULL, 'account.created', 'person', ?, ?, '{}')",
     ).run(hex(1), hex(99_999));
     expect(to.prepare('SELECT MAX(id) AS id FROM audit_log').get()?.['id']).toBe(701);
+  });
+
+  it('imports a backup made before a table existed, into a database at the same migrations', async () => {
+    const before = NAMES.indexOf('0009_center_settings.sql');
+    const old = source(12);
+    old.exec('DROP TABLE center_settings');
+    old.exec(`DELETE FROM d1_migrations WHERE id > ${before}`);
+    const backup = parseBackup(exportOf(old));
+    expect(backup.tables.map(({ name }) => name)).not.toContain('center_settings');
+    const target = asMaintenance(migrated(before));
+    await checkTarget(target, backup);
+    expect((await importBackup(target, backup)).confirmed).toBe(true);
+  });
+
+  it('refuses a file that lacks a table its migrations created', () => {
+    const from = source(12);
+    from.exec('DROP TABLE center_settings');
+    expect(() => parseBackup(exportOf(from))).toThrow('tables of its migrations');
   });
 
   it('refuses a wrong private key and a damaged file', async () => {
@@ -266,7 +293,7 @@ describe('parseBackup refuses what the export could not have written', () => {
       withHeader((h) => {
         (h['tables'] as unknown[]).pop();
       }),
-      'version 1 tables',
+      'tables of its migrations',
     ],
     [
       'tables out of order',

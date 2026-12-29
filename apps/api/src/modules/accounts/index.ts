@@ -22,6 +22,7 @@ export {
   endAllSessionsStatement,
   findSignInAccount,
   type IssuedSession,
+  liveAdmin,
   prepareSecondFactorSession,
   type SecondFactorSession,
   type SignInAccount,

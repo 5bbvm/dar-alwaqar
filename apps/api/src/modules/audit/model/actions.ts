@@ -54,9 +54,10 @@ export function isStructuredDetails(schema: z.ZodType): boolean {
 
 /**
  * What an entry is about. Validated by zod, not by a CHECK, so a new type needs no table rebuild.
- * `component` is a part of the system itself (T0.8e, D-109, maintainer's answer 13).
+ * `component` is a part of the system itself (T0.8e, D-109, maintainer's answer 13); `settings` is
+ * the center's settings (T1.1).
  */
-export const SUBJECT_TYPES = ['person', 'component'] as const;
+export const SUBJECT_TYPES = ['person', 'component', 'settings'] as const;
 export type SubjectType = (typeof SUBJECT_TYPES)[number];
 
 /**
@@ -73,6 +74,9 @@ export const COMPONENT_IDS = {
   alerting: 'bb64560761478dc8399ac2e6bb85aed3',
 } as const;
 export type Component = keyof typeof COMPONENT_IDS;
+
+/** The center's settings as an audit subject (T1.1): the same construction, over `settings:center`. */
+export const SETTINGS_SUBJECT_ID = '4a330e8c2000308716ab649c423b9596';
 
 /**
  * The failures that raise a notice on their first occurrence, at most once a day each (D-109,
@@ -182,6 +186,12 @@ export const AUDIT_ACTIONS = {
     details: details({ takenAt: detail.time(), bytes: detail.int(), sha256: detail.sha256() }),
   },
   'person.deleted': { subjectType: 'person', notice: false, details: erasureDetails },
+  /** An admin changed the center's phone or group link (T1.1): which of them, never the value. */
+  'settings.updated': {
+    subjectType: 'settings',
+    notice: true,
+    details: details({ fields: detail.enumList(['contactPhone', 'groupLink']) }),
+  },
   /**
    * Ten or more server errors in an hour (D-106 answer 5, D-109): about the `api` component, by the
    * system (actor null). The web app's errors are only a count in the details (answer 12).

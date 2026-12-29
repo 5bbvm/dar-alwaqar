@@ -69,10 +69,12 @@ describe('the action registry', () => {
       'service.alert',
       'service.errors',
       'session.role_switched',
+      'settings.updated',
     ]);
     // A component is the subject of the system's own notices only (D-109, answer 13).
+    const others: Record<string, string> = { service: 'component', settings: 'settings' };
     for (const [action, { subjectType }] of Object.entries(AUDIT_ACTIONS)) {
-      expect(subjectType, action).toBe(action.startsWith('service.') ? 'component' : 'person');
+      expect(subjectType, action).toBe(others[action.split('.')[0] ?? ''] ?? 'person');
     }
   });
 

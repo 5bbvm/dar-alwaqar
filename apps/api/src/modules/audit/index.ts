@@ -6,6 +6,7 @@ export {
   type AuditAction,
   type AuditEntryInput,
   COMPONENT_IDS,
+  SETTINGS_SUBJECT_ID,
 } from './model/actions.ts';
 export { auditModule } from './routes.ts';
 export { createDigestCheckJob } from './service/digest.ts';

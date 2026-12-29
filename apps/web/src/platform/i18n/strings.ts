@@ -204,6 +204,8 @@ export function problemMessage(code: ProblemCode): string {
       return strings.errors.badRequest;
     case 'password_rejected':
       return strings.passwordIssues.rejected;
+    // Its own message comes with the first screen that can meet it (T1.1).
+    case 'stale_version':
     case 'internal_error':
       return strings.errors.unexpected;
     default:

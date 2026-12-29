@@ -9,6 +9,8 @@ import {
   PROTECTED_PATH,
   pageProblems,
   problemCode,
+  settledPage,
+  sleep,
 } from './smoke.ts';
 import type { ServiceMode } from './target.ts';
 import { totpAt } from './totp.ts';
@@ -79,6 +81,7 @@ export interface SuiteOptions {
   readonly report: (line: string) => void;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
+  readonly pause?: (ms: number) => Promise<unknown>;
 }
 
 const observed = (answer: Answer): Observed => ({
@@ -90,6 +93,7 @@ export async function runStagingSuite(options: SuiteOptions): Promise<void> {
   const { origin, credentials, report } = options;
   const send = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
+  const pause = options.pause ?? sleep;
   const cookies = new Map<string, string>();
 
   /** One request to the origin itself. Redirects are never followed, so the token never leaves it. */
@@ -164,15 +168,28 @@ export async function runStagingSuite(options: SuiteOptions): Promise<void> {
       anonymous,
     });
 
-  failOn(apiProblems(observed(await request('health', '/api/health'))));
+  const checkHealth = async (): Promise<void> =>
+    failOn(apiProblems(observed(await request('health', '/api/health'))));
+  await checkHealth();
   report('ok: health and the API headers');
 
+  let older = false;
   for (const path of ['/', '/smoke/unknown/route']) {
-    const page = await request('page', path);
-    failOn(
-      pageProblems(observed(page), options.pageHeaders, sha256(page.body), options.indexSha256),
-    );
+    const { problems, waited } = await settledPage(async () => {
+      const page = await request('page', path);
+      return pageProblems(
+        observed(page),
+        options.pageHeaders,
+        sha256(page.body),
+        options.indexSha256,
+      );
+    }, pause);
+    if (waited > 0) report(`${path}: the page was wrong at first: ${waited} more tries`);
+    failOn(problems);
+    older ||= waited > 0;
   }
+  // The first answer may have been the older version's.
+  if (older) await checkHealth();
   report("ok: the page and the fallback are the build's own, with every security header");
 
   // D-101 item 9: recorded so that a change in the platform's answer is noticed.

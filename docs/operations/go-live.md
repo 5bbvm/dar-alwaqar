@@ -71,7 +71,7 @@ Cloudflare creates the DNS record and the certificate at the deploy. Its API ref
 
 1. `data.yml` → `production` → `migrate`. **[holder]** Approve it, and copy the bookmark into the operations log.
 2. `deploy.yml` → `production` → `deploy`. Before the approval, the implementer lists the guarded paths (D-112). There is no earlier production deploy, so the list covers them all as they stand. **[holder]** Approve it.
-3. The smoke check at the end must pass. It asks each address once, and the new DNS record and certificate may need a few minutes, so a first failure is likely. Wait until `https://app.<domain>/api/health` answers in a browser, then use "Re-run failed jobs". If it still fails, fix it with a new change, or **[holder]** remove the custom domain in the dashboard. **Do not use rollback:** there is no earlier version.
+3. The smoke check at the end must pass. It asks for a wrong page again for a minute, but fails at once when an address does not answer, and the new DNS record and certificate may need a few minutes, so a first failure is likely. Wait until `https://app.<domain>/api/health` answers in a browser, then use "Re-run failed jobs". If it still fails, fix it with a new change, or **[holder]** remove the custom domain in the dashboard. **Do not use rollback:** there is no earlier version.
 4. **[holder]** Confirm that `workers.dev` and the preview URLs are off for both production Workers.
 
 ## 8. The first admin and the watchers

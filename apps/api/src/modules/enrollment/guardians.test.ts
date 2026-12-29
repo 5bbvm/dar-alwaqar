@@ -206,6 +206,29 @@ describe('unlinking', () => {
     expect(await guardiansOf(child)).toEqual([]);
   });
 
+  it('removes a link left on an erased child, and then knows no such student', async () => {
+    const [who, child, guardian] = [await admin(), await student(), await parent()];
+    await erase(child, who.personId);
+    // As an older version of the app leaves it: one that does not know the links.
+    await fx.db.run(sql`INSERT INTO guardianships (student_id, guardian_id, created_at)
+                        VALUES (${child}, ${guardian}, 1)`);
+    expect((await link(who, child, guardian)).status).toBe(404);
+    expect((await unlink(who, child, guardian)).status).toBe(204);
+    expect(await guardiansOf(child)).toEqual([]);
+    expect((await unlink(who, child, guardian)).status).toBe(404);
+  });
+
+  it('is content when the same link was removed right before, and records it once', async () => {
+    const [who, child, guardian] = [await admin(), await student(), await parent()];
+    await link(who, child, guardian);
+    const app = racingApp(() => unlink(who, child, guardian));
+    expect((await unlink(who, child, guardian, app)).status).toBe(204);
+    expect((await entriesOf(child)).map(({ action }) => action)).toEqual([
+      'guardian.linked',
+      'guardian.unlinked',
+    ]);
+  });
+
   it('changes nothing for an admin signed out right before', async () => {
     const [who, child, guardian] = [await admin(), await student(), await parent()];
     await link(who, child, guardian);

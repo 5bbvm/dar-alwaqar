@@ -8,6 +8,7 @@ import { loadChunk } from '../../platform/pwa/chunk.ts';
 import { RouterProvider } from '../../platform/router/react.tsx';
 import { useAdmins, useNotices } from './admin-data.ts';
 import { Backups } from './backups.tsx';
+import { CenterSettings } from './center-settings.tsx';
 import { LazyPage } from './lazy-page.tsx';
 import { NoticesPanel } from './notices.tsx';
 import { AdminQueries } from './queries.tsx';
@@ -96,6 +97,7 @@ function AdminShell(props: RoleLayoutProps) {
           '/settings': {
             content: (
               <>
+                <CenterSettings api={api} />
                 <SecuritySettings
                   api={api}
                   admins={admins}

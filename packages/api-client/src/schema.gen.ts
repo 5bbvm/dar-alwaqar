@@ -2115,8 +2115,8 @@ export type components = {
             subjectId: string;
         };
         UpdateCenterSettingsRequest: {
-            contactPhone: string;
-            groupLink: string;
+            contactPhone: string | null;
+            groupLink: string | null;
             version: number;
         };
         UpdatePersonRequest: {

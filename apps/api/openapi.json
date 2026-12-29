@@ -2168,11 +2168,17 @@
         "properties": {
           "contactPhone": {
             "maxLength": 200,
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "groupLink": {
             "maxLength": 200,
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "version": {
             "maximum": 9007199254740991,

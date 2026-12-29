@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   AdminList,
+  Api,
   CurrentUser,
   LatestBackup,
   SecurityNotice,
@@ -54,7 +55,8 @@ const FAILURES = notice(2, {
 });
 
 function setup(path: string, prepare?: (api: ReturnType<typeof fakeApi>) => void) {
-  const api = fakeApi();
+  // The center's settings, on the same page, stay out of these tests: they are never answered.
+  const api = { ...fakeApi(), request: (() => new Promise(() => undefined)) as Api['request'] };
   api.admins.mockResolvedValue(ok(ADMINS));
   api.notices.mockResolvedValue(ok({ notices: [], more: false }));
   api.latestBackup.mockResolvedValue(ok(BACKUP));

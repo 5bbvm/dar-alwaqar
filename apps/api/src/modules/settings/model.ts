@@ -40,7 +40,9 @@ const parsed = (normalize: (text: string) => string | null) =>
       context.addIssue({ code: 'custom' });
       return z.NEVER;
     })
-    .openapi({ type: 'string', maxLength: LINK_MAX_LENGTH });
+    .nullable()
+    // A transform hides the type from the contract, the null included.
+    .openapi({ type: ['string', 'null'], maxLength: LINK_MAX_LENGTH });
 
 export const CenterSettingsSchema = z
   .object({
@@ -54,8 +56,8 @@ export type CenterSettings = z.infer<typeof CenterSettingsSchema>;
 
 export const UpdateSettingsRequestSchema = z
   .strictObject({
-    contactPhone: parsed(normalizePhone).nullable(),
-    groupLink: parsed(normalizeLink).nullable(),
+    contactPhone: parsed(normalizePhone),
+    groupLink: parsed(normalizeLink),
     version: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   })
   .openapi('UpdateCenterSettingsRequest');

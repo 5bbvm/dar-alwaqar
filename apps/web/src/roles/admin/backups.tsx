@@ -15,6 +15,7 @@ import { type Loaded, useRead } from './admin-data.ts';
 import type { DownloadEnd } from './download-sheet.tsx';
 import { LazySheet } from './lazy-sheet.tsx';
 import { MessageAlert } from './notices.tsx';
+import { adminStrings } from './strings.ts';
 
 const loadDownloadSheet = () => loadChunk(() => import('./download-sheet.tsx'));
 
@@ -39,7 +40,7 @@ export function Backups({
   const ended = (end: DownloadEnd): void => {
     setTarget(null);
     if (end === 'gone') {
-      setNotice({ text: strings.admin.backupGone });
+      setNotice({ text: adminStrings.backupGone });
       void reload();
     } else if (end === 'forbidden') {
       setNotice({ text: strings.errors.forbidden });
@@ -49,7 +50,7 @@ export function Backups({
   return (
     <section aria-labelledby="admin-backups" className="mt-8 flex flex-col gap-3">
       <h2 id="admin-backups" className="text-lg font-semibold">
-        {strings.admin.backupsTitle}
+        {adminStrings.backupsTitle}
       </h2>
       {notice === null ? null : <MessageAlert message={notice} />}
       <Latest
@@ -98,23 +99,23 @@ function Latest({
   const { latest, stale } = state.data;
   return (
     <>
-      {stale ? <InlineAlert tone="error">{strings.admin.backupStale}</InlineAlert> : null}
+      {stale ? <InlineAlert tone="error">{adminStrings.backupStale}</InlineAlert> : null}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-surface-raised p-3">
         {latest === null ? (
-          <p>{strings.admin.backupNone}</p>
+          <p>{adminStrings.backupNone}</p>
         ) : (
           <>
             <div className="flex min-w-0 flex-col gap-0.5">
-              <p className="text-sm text-ink-muted">{strings.admin.backupLatest}</p>
+              <p className="text-sm text-ink-muted">{adminStrings.backupLatest}</p>
               <p className="font-semibold">{formatDateTime(new Date(latest.takenAt))}</p>
               <p className="text-sm text-ink-muted">
-                {strings.admin.backupSize(megabytes(latest.sizeBytes))}
+                {adminStrings.backupSize(megabytes(latest.sizeBytes))}
               </p>
             </div>
             <Button variant="secondary" onClick={() => onDownload(latest.key)}>
               <span className="inline-flex items-center gap-2">
                 <Icon icon={Download} size={18} />
-                {strings.admin.backupDownload}
+                {adminStrings.backupDownload}
               </span>
             </Button>
           </>

@@ -4,19 +4,19 @@
 // download is a file made in the page, whose object URL is released right after.
 import { useEffect, useId, useRef, useState } from 'react';
 import { formatDate } from '../../../platform/i18n/format.ts';
-import { strings } from '../../../platform/i18n/strings.ts';
 import { Button } from '../../../ui/button.tsx';
 import { Icon } from '../../../ui/icon.tsx';
 import { Copy, Download, Printer } from '../../../ui/icons.ts';
 import { spelled } from './codes.ts';
 import { StepFrame } from './step-frame.tsx';
+import { mfaStrings } from './strings.ts';
 
 export const CODES_FILE_NAME = 'dar-alwaqar-recovery-codes.txt';
 
 /** The text file's content: a title, the date, the numbered codes; no name or login code. */
 export function codesFile(codes: readonly string[], now: Date): string {
   const lines = [
-    strings.mfa.codesFileTitle,
+    mfaStrings.codesFileTitle,
     formatDate(now),
     '',
     ...codes.map((code, index) => `${index + 1}. ${code}`),
@@ -53,12 +53,12 @@ export function RecoveryCodes({
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(codes.join('\n'));
-      setNote(strings.mfa.codesCopied);
+      setNote(mfaStrings.codesCopied);
     } catch {
       // Clipboard refused: select the codes so they can be copied by hand (as the key, 4.3).
       const list = listRef.current;
       if (list !== null) window.getSelection()?.selectAllChildren(list);
-      setNote(strings.mfa.copyCodesFailed);
+      setNote(mfaStrings.copyCodesFailed);
     }
   };
 
@@ -75,8 +75,8 @@ export function RecoveryCodes({
   };
 
   return (
-    <StepFrame title={strings.mfa.codesTitle} intro={strings.mfa.codesLead}>
-      <p className="print:hidden">{strings.mfa.codesBody}</p>
+    <StepFrame title={mfaStrings.codesTitle} intro={mfaStrings.codesLead}>
+      <p className="print:hidden">{mfaStrings.codesBody}</p>
       <ol ref={listRef} className="grid gap-2 lg:grid-cols-2">
         {codes.map((code, index) => (
           <li
@@ -101,19 +101,19 @@ export function RecoveryCodes({
         <Button variant="secondary" className="flex-1 px-2" onClick={() => void copy()}>
           <span className="inline-flex items-center gap-1">
             <Icon icon={Copy} size={18} />
-            {strings.mfa.copyCodes}
+            {mfaStrings.copyCodes}
           </span>
         </Button>
         <Button variant="secondary" className="flex-1 px-2" onClick={download}>
           <span className="inline-flex items-center gap-1">
             <Icon icon={Download} size={18} />
-            {strings.mfa.downloadCodes}
+            {mfaStrings.downloadCodes}
           </span>
         </Button>
         <Button variant="secondary" className="flex-1 px-2" onClick={() => window.print()}>
           <span className="inline-flex items-center gap-1">
             <Icon icon={Printer} size={18} />
-            {strings.mfa.printCodes}
+            {mfaStrings.printCodes}
           </span>
         </Button>
       </div>
@@ -129,10 +129,10 @@ export function RecoveryCodes({
           onChange={(event) => setSaved(event.target.checked)}
           className="size-5 shrink-0 accent-primary"
         />
-        {strings.mfa.savedCodes}
+        {mfaStrings.savedCodes}
       </label>
       <Button block disabled={!saved} onClick={onContinue} className="print:hidden">
-        {strings.mfa.continue}
+        {mfaStrings.continue}
       </Button>
     </StepFrame>
   );

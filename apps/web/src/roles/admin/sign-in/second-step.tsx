@@ -11,7 +11,6 @@ import {
   type Wait,
   withSilentRetry,
 } from '../../../features/auth/request-flow.ts';
-import { strings } from '../../../platform/i18n/strings.ts';
 import { Button } from '../../../ui/button.tsx';
 import { Icon } from '../../../ui/icon.tsx';
 import { KeyRound, LifeBuoy } from '../../../ui/icons.ts';
@@ -21,6 +20,7 @@ import { APP_CODE_LENGTH, isAppCode, normaliseAppCode } from './codes.ts';
 import type { Factor, StepApi, StepEvents } from './step-flow.ts';
 import { isDeadStep, useUnmountSignal } from './step-flow.ts';
 import { StepFooter, StepFrame } from './step-frame.tsx';
+import { mfaStrings } from './strings.ts';
 import { type CredentialsApi, getPasskey } from './webauthn/ceremony.ts';
 
 export interface SecondStepProps extends Pick<StepEvents, 'onSignedIn' | 'onCancel'> {
@@ -84,8 +84,8 @@ export function SecondStep({
         kind: 'message',
         text:
           ceremony.reason === 'cancelled'
-            ? strings.mfa.passkeyCancelled
-            : strings.mfa.passkeyUnusable,
+            ? mfaStrings.passkeyCancelled
+            : mfaStrings.passkeyUnusable,
       });
       return;
     }
@@ -101,7 +101,7 @@ export function SecondStep({
       return;
     }
     if (failure.kind === 'problem' && failure.code === 'invalid_credentials') {
-      setPasskeyError({ kind: 'message', text: strings.mfa.passkeyRejected });
+      setPasskeyError({ kind: 'message', text: mfaStrings.passkeyRejected });
       return;
     }
     const error = genericFailure(failure);
@@ -116,7 +116,7 @@ export function SecondStep({
     setCode(normalised);
     codeWait.reset();
     if (!isAppCode(normalised)) {
-      setCodeError({ kind: 'message', text: strings.mfa.appCodeWrong });
+      setCodeError({ kind: 'message', text: mfaStrings.appCodeWrong });
       codeRef.current?.focus();
       return;
     }
@@ -135,7 +135,7 @@ export function SecondStep({
     }
     if (failure.kind === 'problem' && failure.code === 'invalid_credentials') {
       setCode('');
-      setCodeError({ kind: 'message', text: strings.mfa.appCodeWrong });
+      setCodeError({ kind: 'message', text: mfaStrings.appCodeWrong });
       codeRef.current?.focus();
       return;
     }
@@ -148,20 +148,20 @@ export function SecondStep({
   const passkeyUsable = offersPasskey && credentials !== undefined;
 
   return (
-    <StepFrame title={strings.mfa.verifyTitle} intro={strings.mfa.verifyIntro}>
+    <StepFrame title={mfaStrings.verifyTitle} intro={mfaStrings.verifyIntro}>
       {offersPasskey ? (
         passkeyUsable ? (
           <div className="flex flex-col gap-2">
             <Button
               block
               busy={busy === 'passkey'}
-              busyLabel={strings.mfa.confirming}
+              busyLabel={mfaStrings.confirming}
               disabled={passkeyWait.remaining > 0}
               onClick={() => void signInWithPasskey()}
             >
               <span className="inline-flex items-center gap-2">
                 <Icon icon={KeyRound} />
-                {strings.mfa.passkeySignIn}
+                {mfaStrings.passkeySignIn}
               </span>
             </Button>
             <FormMessage
@@ -171,7 +171,7 @@ export function SecondStep({
             />
           </div>
         ) : (
-          <InlineAlert tone="info">{strings.mfa.passkeyUnsupported}</InlineAlert>
+          <InlineAlert tone="info">{mfaStrings.passkeyUnsupported}</InlineAlert>
         )
       ) : null}
 
@@ -180,14 +180,14 @@ export function SecondStep({
           aria-hidden="true"
           className="flex items-center gap-3 text-sm text-ink-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line"
         >
-          {strings.mfa.or}
+          {mfaStrings.or}
         </div>
       ) : null}
 
       {offersTotp ? (
         <form method="post" noValidate onSubmit={submitCode} className="flex flex-col gap-4">
           <TextField
-            label={strings.mfa.appCode}
+            label={mfaStrings.appCode}
             name="one-time-code"
             value={code}
             onChange={(event) => setCode(normaliseAppCode(event.target.value))}
@@ -195,25 +195,25 @@ export function SecondStep({
             autoComplete="one-time-code"
             maxLength={APP_CODE_LENGTH + 4}
             dir="ltr"
-            placeholder={strings.mfa.appCodePlaceholder}
+            placeholder={mfaStrings.appCodePlaceholder}
             inputClassName="tracking-[0.3em]"
             readOnly={busy === 'totp' || codesWaiting}
-            help={strings.mfa.appCodeHelp}
+            help={mfaStrings.appCodeHelp}
             inputRef={codeRef}
           />
           <FormMessage error={codeError} remaining={codeWait.remaining} over={codeWait.over} />
           {codesWaiting && passkeyUsable ? (
-            <InlineAlert tone="info">{strings.mfa.passkeyNow}</InlineAlert>
+            <InlineAlert tone="info">{mfaStrings.passkeyNow}</InlineAlert>
           ) : null}
           <Button
             type="submit"
             block
             variant={passkeyUsable ? 'secondary' : 'primary'}
             busy={busy === 'totp'}
-            busyLabel={strings.mfa.confirming}
+            busyLabel={mfaStrings.confirming}
             disabled={!isAppCode(code) || codesWaiting}
           >
-            {strings.mfa.confirm}
+            {mfaStrings.confirm}
           </Button>
         </form>
       ) : null}
@@ -222,17 +222,17 @@ export function SecondStep({
         <Button variant="quiet" disabled={codesWaiting} onClick={onUseCode}>
           <span className="inline-flex items-center gap-2">
             <Icon icon={LifeBuoy} />
-            {strings.mfa.useRecoveryCode}
+            {mfaStrings.useRecoveryCode}
           </span>
         </Button>
       ) : null}
 
       <StepFooter>
         <Button variant="quiet" onClick={onCancel}>
-          {strings.mfa.cancel}
+          {mfaStrings.cancel}
         </Button>
       </StepFooter>
-      <p className="text-sm text-ink-muted">{strings.mfa.lostAccess}</p>
+      <p className="text-sm text-ink-muted">{mfaStrings.lostAccess}</p>
     </StepFrame>
   );
 }

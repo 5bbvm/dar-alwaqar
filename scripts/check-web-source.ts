@@ -1,4 +1,5 @@
-// The web app's source rules (D-091, D-100): no emoji in the UI and no physical left/right styling.
+// The web app's source rules (D-091, D-100, D-117): no emoji in the UI, no physical left/right
+// styling, and no Arabic text in code outside a catalogue.
 // Scans every tracked or new (not ignored) file of the web app's UI surface.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

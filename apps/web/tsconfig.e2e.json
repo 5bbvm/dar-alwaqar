@@ -10,5 +10,10 @@
     "outDir": ".tsbuild/e2e",
     "moduleDetection": "auto"
   },
-  "include": ["e2e", "playwright.config.ts", "src/platform/i18n/strings.ts"]
+  "include": [
+    "e2e",
+    "playwright.config.ts",
+    "src/platform/i18n/strings.ts",
+    "src/roles/**/strings.ts"
+  ]
 }

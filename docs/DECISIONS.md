@@ -938,7 +938,7 @@ The design approved with conditions in D-091, as implemented in phases 1 to 6 (d
 - **Bundle:** 163.0 KB gzip after T0.5b; D-078's measured + 25% is 203.75 KB, held at the 200 KB ceiling, so the cap stays 200 KB.
 - **Revert:** replacing the verifier with a library needs a new entry (D-091 chose our own).
 
-## D-100: The web app's structure and toolchain (T0.7; T2, recorded before first use, final with the T0.7 merge, D-102)
+## D-100: The web app's structure and toolchain (T0.7; T2, recorded before first use, final with the T0.7 merge, D-102) (amended by D-117)
 
 D-062 left `apps/web` to the import rules until T0.7 recorded its structure. This is that record, and `pnpm architecture` enforces it (`scripts/lib/architecture-web.ts`).
 
@@ -1677,3 +1677,15 @@ Checking a password takes tens of milliseconds, and the account can change meanw
 **Refused:** launching with one admin, launching without push, and skipping the week with one section.
 
 **Revert:** any point reverts alone. Restoring Queues means one more resource per environment.
+
+## D-117: One string catalogue per part that loads on its own (T2; amends D-100)
+
+**Why.** Every string sat in the entry, so a parent downloaded the admin's wording too. The admin screens of Phase 1 alone would have broken the parents' 100 KB budget.
+
+- **The rule:** `platform/i18n/strings.ts` holds what every role loads. A part of the app that loads on its own keeps its wording in its own `strings.ts`: `roles/admin/strings.ts` and `roles/admin/sign-in/strings.ts` today.
+- **Still one kind of place:** the web source rules (`pnpm hygiene`) refuse Arabic text in code outside a `strings.ts`. Comments may quote it; tests may use it.
+- **Still one rule set:** `testing/catalogues.node.test.ts` holds every catalogue to Western digits and no Latin text but product names. It fails if a `strings.ts` in the source is missing from its list.
+- **The end-to-end tests** may read the shared catalogue and those under `roles/`, and no other source file.
+- **Measured (gzip):** the entry goes from 89.0 to 86.0 KB, each other role from 93.3 to 90.3 KB, the admin from 97.3 to 96.0 KB.
+
+**Revert:** move the texts back into the shared catalogue.

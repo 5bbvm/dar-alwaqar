@@ -2,7 +2,7 @@
 // recognised, and where an enrolment came from, which decides the dead-step notice (design §4).
 import { useCallback, useEffect, useRef } from 'react';
 import type { ApiFailure } from '../../../platform/api/client.ts';
-import { strings } from '../../../platform/i18n/strings.ts';
+import { mfaStrings } from './strings.ts';
 
 export type { StepApi, StepEvents } from '../../../features/auth/sign-in-step.ts';
 
@@ -25,7 +25,7 @@ export const isDeadStep = (failure: ApiFailure): boolean =>
 
 /** The notice for a dead step (design §4, S-DEAD and S-DEAD-E). */
 export const deadNotice = (origin: StepOrigin): string =>
-  origin === 'code-recovering' ? strings.mfa.deadEnrolment : strings.mfa.dead;
+  origin === 'code-recovering' ? mfaStrings.deadEnrolment : mfaStrings.dead;
 
 /** A verify step that offers only a code is in phase `recovering` (design 4.1 C). */
 export const isRecovering = (factors: readonly Factor[]): boolean =>

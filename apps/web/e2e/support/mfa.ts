@@ -4,6 +4,7 @@
 import { randomInt } from 'node:crypto';
 import { type BrowserContext, expect, type Page } from '@playwright/test';
 import { strings } from '../../src/platform/i18n/strings.ts';
+import { mfaStrings } from '../../src/roles/admin/sign-in/strings.ts';
 import { type AccountKey, account } from './accounts.ts';
 import { navigation } from './shell.ts';
 import { nextTotp } from './totp.ts';
@@ -35,7 +36,7 @@ export async function submitLogin(page: Page, key: AccountKey, password?: string
 
 /** Reads the TOTP secret from the manual-key disclosure (shown in groups of four). */
 export async function readSecret(page: Page): Promise<string> {
-  const toggle = page.getByRole('button', { name: strings.mfa.manualToggle });
+  const toggle = page.getByRole('button', { name: mfaStrings.manualToggle });
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   const secret = (
     (await page.locator('p[dir="ltr"] > span[aria-hidden="true"]').textContent()) ?? ''
@@ -46,14 +47,14 @@ export async function readSecret(page: Page): Promise<string> {
 
 /** On the enrolment screen: registers a passkey, then the app; returns the app's secret. */
 export async function enrolBoth(page: Page): Promise<string> {
-  await expect(page.getByRole('heading', { name: strings.mfa.enrolTitle })).toBeVisible();
-  await page.getByRole('button', { name: strings.mfa.passkeyCreate }).click();
-  await expect(page.getByText(strings.mfa.passkeyCreated)).toBeVisible();
-  await expect(page.getByRole('img', { name: strings.mfa.qrLabel })).toBeVisible();
+  await expect(page.getByRole('heading', { name: mfaStrings.enrolTitle })).toBeVisible();
+  await page.getByRole('button', { name: mfaStrings.passkeyCreate }).click();
+  await expect(page.getByText(mfaStrings.passkeyCreated)).toBeVisible();
+  await expect(page.getByRole('img', { name: mfaStrings.qrLabel })).toBeVisible();
   const secret = await readSecret(page);
-  await page.getByLabel(strings.mfa.appConfirmField).fill(await nextTotp(secret));
-  await page.getByRole('button', { name: strings.mfa.confirm, exact: true }).click();
-  await expect(page.getByRole('heading', { name: strings.mfa.codesTitle })).toBeVisible();
+  await page.getByLabel(mfaStrings.appConfirmField).fill(await nextTotp(secret));
+  await page.getByRole('button', { name: mfaStrings.confirm, exact: true }).click();
+  await expect(page.getByRole('heading', { name: mfaStrings.codesTitle })).toBeVisible();
   return secret;
 }
 
@@ -69,8 +70,8 @@ export async function readCodes(page: Page): Promise<string[]> {
 
 /** Ticks «حفظت الرموز» and goes on: only now does the session reach the app. */
 export async function leaveCodes(page: Page): Promise<void> {
-  await page.getByLabel(strings.mfa.savedCodes).check();
-  await page.getByRole('button', { name: strings.mfa.continue, exact: true }).click();
+  await page.getByLabel(mfaStrings.savedCodes).check();
+  await page.getByRole('button', { name: mfaStrings.continue, exact: true }).click();
 }
 
 /** A synthetic password of letters only (no digit runs), new for each run. */

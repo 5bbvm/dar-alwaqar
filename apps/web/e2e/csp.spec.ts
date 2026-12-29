@@ -3,6 +3,8 @@
 // the service worker's registration. A clean context: nothing is injected into the page.
 import { expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
+import { mfaStrings } from '../src/roles/admin/sign-in/strings.ts';
+import { adminStrings } from '../src/roles/admin/strings.ts';
 import { type AccountKey, account, signIn } from './support/accounts.ts';
 import {
   changePassword,
@@ -91,23 +93,23 @@ test('an admin’s second factor, notices and reset sheet run without a violatio
 
   await page.getByRole('link', { name: strings.shell.notifications }).click();
   await expect(
-    page.getByText(strings.admin.noticeTitles['mfa.enrolled'], { exact: true }),
+    page.getByText(adminStrings.noticeTitles['mfa.enrolled'], { exact: true }),
   ).toBeVisible();
   await page.goto('/settings');
   // The reset sheet is its own lazy chunk; it is opened and closed, and resets nobody.
   const sheet = page.waitForResponse((response) =>
     /\/assets\/reset-sheet-[\w-]+\.js$/.test(response.url()),
   );
-  await page.getByRole('button', { name: strings.admin.reset }).first().click();
+  await page.getByRole('button', { name: adminStrings.reset }).first().click();
   expect((await sheet).status()).toBe(200);
-  const confirm = page.getByRole('dialog', { name: strings.admin.reset });
+  const confirm = page.getByRole('dialog', { name: adminStrings.reset });
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: strings.shell.cancel, exact: true }).click();
   await expect(confirm).toHaveCount(0);
 
   await signOutThroughSheet(page);
   await submitLogin(page, 'mfaC', password);
-  await page.getByRole('button', { name: strings.mfa.passkeySignIn }).click();
+  await page.getByRole('button', { name: mfaStrings.passkeySignIn }).click();
   await expect(shell(page)).toBeVisible();
   expect(violations).toEqual([]);
 });

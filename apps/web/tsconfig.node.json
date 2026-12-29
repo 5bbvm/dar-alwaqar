@@ -8,5 +8,11 @@
     "outDir": ".tsbuild/node",
     "moduleDetection": "auto"
   },
-  "include": ["scripts", "src/**/*.node.test.ts", "vite.config.ts", "vite.sw.config.ts"]
+  "include": [
+    "src/**/strings.ts",
+    "scripts",
+    "src/**/*.node.test.ts",
+    "vite.config.ts",
+    "vite.sw.config.ts"
+  ]
 }

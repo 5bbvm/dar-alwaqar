@@ -12,9 +12,9 @@ import {
   withSilentRetry,
 } from '../../features/auth/request-flow.ts';
 import type { Api, ApiFailure, ApiResult } from '../../platform/api/client.ts';
-import { strings } from '../../platform/i18n/strings.ts';
 import { Button } from '../../ui/button.tsx';
 import { PasswordField } from '../../ui/password-field.tsx';
+import { adminStrings } from './strings.ts';
 
 const isProblem = (failure: ApiFailure, code: string): boolean =>
   failure.kind === 'problem' && failure.code === code;
@@ -105,7 +105,7 @@ export function useReauthFlow<T>({
       await act(true);
     } else if (isProblem(result.failure, 'invalid_credentials')) {
       setPassword('');
-      setError({ kind: 'message', text: strings.admin.wrongPassword });
+      setError({ kind: 'message', text: adminStrings.wrongPassword });
       passwordRef.current?.focus();
     } else {
       fail(result.failure);
@@ -136,7 +136,7 @@ export function PasswordStep({ flow }: { readonly flow: ReauthFlow }) {
   return (
     <form method="post" noValidate onSubmit={flow.reauth} className="flex flex-col gap-4">
       <PasswordField
-        label={strings.admin.currentPassword}
+        label={adminStrings.currentPassword}
         name="current-password"
         autoComplete="current-password"
         value={flow.password}
@@ -149,10 +149,10 @@ export function PasswordStep({ flow }: { readonly flow: ReauthFlow }) {
         type="submit"
         block
         busy={flow.busy}
-        busyLabel={strings.admin.continue}
+        busyLabel={adminStrings.continue}
         disabled={flow.password === '' || flow.waiting}
       >
-        {strings.admin.continue}
+        {adminStrings.continue}
       </Button>
     </form>
   );

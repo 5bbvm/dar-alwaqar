@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { strings } from '../../../platform/i18n/strings.ts';
 import { problem } from '../../../testing/api.ts';
 import { deadNotice, isDeadStep, isRecovering } from './step-flow.ts';
+import { mfaStrings } from './strings.ts';
 
 const failure = (status: number, code: string) => {
   const result = problem(status, code);
@@ -19,9 +19,9 @@ describe('the step flow', () => {
   });
 
   it('warns about a spent enrolment code only when one may have been spent', () => {
-    expect(deadNotice('code-recovering')).toBe(strings.mfa.deadEnrolment);
-    expect(deadNotice('login')).toBe(strings.mfa.dead);
-    expect(deadNotice('code-active')).toBe(strings.mfa.dead);
+    expect(deadNotice('code-recovering')).toBe(mfaStrings.deadEnrolment);
+    expect(deadNotice('login')).toBe(mfaStrings.dead);
+    expect(deadNotice('code-active')).toBe(mfaStrings.dead);
   });
 
   it('recognises phase recovering by a code-only offer', () => {

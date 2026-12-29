@@ -17,6 +17,7 @@ import {
   TOTP,
 } from '../../../testing/api.ts';
 import SignInStep from './entry.tsx';
+import { mfaStrings } from './strings.ts';
 
 const VERIFY: PendingStep = { stage: 'verify', factors: ['passkey', 'totp', 'code'] };
 const ENROL: PendingStep = { stage: 'enroll', factors: ['totp', 'passkey'] };
@@ -73,34 +74,34 @@ const alertText = () => screen.getAllByRole('alert').map((node) => node.textCont
 describe('the verify screen (design 4.1)', () => {
   it('offers the passkey first, then the app code, then a recovery code, and focuses the title', () => {
     setup(VERIFY);
-    expect(document.activeElement?.textContent).toBe(strings.mfa.verifyTitle);
+    expect(document.activeElement?.textContent).toBe(mfaStrings.verifyTitle);
     const buttons = screen.getAllByRole('button').map((node) => node.textContent);
-    expect(buttons.indexOf(strings.mfa.passkeySignIn)).toBeLessThan(
-      buttons.indexOf(strings.mfa.confirm),
+    expect(buttons.indexOf(mfaStrings.passkeySignIn)).toBeLessThan(
+      buttons.indexOf(mfaStrings.confirm),
     );
-    expect(buttons).toContain(strings.mfa.useRecoveryCode);
-    expect(screen.getByLabelText(strings.mfa.appCode).getAttribute('autocomplete')).toBe(
+    expect(buttons).toContain(mfaStrings.useRecoveryCode);
+    expect(screen.getByLabelText(mfaStrings.appCode).getAttribute('autocomplete')).toBe(
       'one-time-code',
     );
   });
 
   it('shows only what the server offers', () => {
     setup({ stage: 'verify', factors: ['totp'] });
-    expect(screen.queryByRole('button', { name: strings.mfa.passkeySignIn })).toBeNull();
-    expect(screen.queryByRole('button', { name: strings.mfa.useRecoveryCode })).toBeNull();
-    expect(screen.getByLabelText(strings.mfa.appCode)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: mfaStrings.passkeySignIn })).toBeNull();
+    expect(screen.queryByRole('button', { name: mfaStrings.useRecoveryCode })).toBeNull();
+    expect(screen.getByLabelText(mfaStrings.appCode)).toBeTruthy();
   });
 
   it('signs in with a passkey, asking fresh options each time', async () => {
     const { api, credentials, onSignedIn } = setup(VERIFY);
     api.mfaPasskeyOptions.mockResolvedValue(ok(REQUEST_OPTIONS));
     credentials.get.mockRejectedValueOnce(ceremonyError('NotAllowedError'));
-    await click(strings.mfa.passkeySignIn);
-    expect(alertText()).toContain(strings.mfa.passkeyCancelled);
+    await click(mfaStrings.passkeySignIn);
+    expect(alertText()).toContain(mfaStrings.passkeyCancelled);
     expect(api.mfaPasskey).not.toHaveBeenCalled();
 
     api.mfaPasskey.mockResolvedValueOnce(ok(ADMIN));
-    await click(strings.mfa.passkeySignIn);
+    await click(mfaStrings.passkeySignIn);
     expect(api.mfaPasskeyOptions).toHaveBeenCalledTimes(2);
     expect(api.mfaPasskey.mock.calls[0]?.[0]).toMatchObject({ id: 'AQID', type: 'public-key' });
     expect(onSignedIn).toHaveBeenCalledWith(ADMIN);
@@ -110,56 +111,56 @@ describe('the verify screen (design 4.1)', () => {
     const { api, credentials } = setup(VERIFY);
     api.mfaPasskeyOptions.mockResolvedValue(ok(REQUEST_OPTIONS));
     api.mfaPasskey.mockResolvedValueOnce(problem(401, 'invalid_credentials'));
-    await click(strings.mfa.passkeySignIn);
-    expect(alertText()).toContain(strings.mfa.passkeyRejected);
+    await click(mfaStrings.passkeySignIn);
+    expect(alertText()).toContain(mfaStrings.passkeyRejected);
     credentials.get.mockRejectedValueOnce(ceremonyError('SecurityError'));
-    await click(strings.mfa.passkeySignIn);
-    expect(alertText()).toContain(strings.mfa.passkeyUnusable);
+    await click(mfaStrings.passkeySignIn);
+    expect(alertText()).toContain(mfaStrings.passkeyUnusable);
   });
 
   it('reads the app code in any digit script, and clears a wrong one', async () => {
     const { api, onSignedIn } = setup(VERIFY);
     api.mfaTotp.mockResolvedValueOnce(problem(401, 'invalid_credentials'));
-    await submit(strings.mfa.appCode, '١٢٣٤٥٦', strings.mfa.confirm);
+    await submit(mfaStrings.appCode, '١٢٣٤٥٦', mfaStrings.confirm);
     expect(api.mfaTotp).toHaveBeenCalledWith('123456');
-    expect(alertText()).toContain(strings.mfa.appCodeWrong);
-    expect((screen.getByLabelText(strings.mfa.appCode) as HTMLInputElement).value).toBe('');
+    expect(alertText()).toContain(mfaStrings.appCodeWrong);
+    expect((screen.getByLabelText(mfaStrings.appCode) as HTMLInputElement).value).toBe('');
 
     api.mfaTotp.mockResolvedValueOnce(ok(ADMIN));
-    await submit(strings.mfa.appCode, '654321', strings.mfa.confirm);
+    await submit(mfaStrings.appCode, '654321', mfaStrings.confirm);
     expect(onSignedIn).toHaveBeenCalledWith(ADMIN);
   });
 
   it('enables «تأكيد» at six digits only, and refuses a short code sent with Enter', async () => {
     const { api } = setup(VERIFY);
-    type(strings.mfa.appCode, '12345');
-    const confirm = screen.getByRole('button', { name: strings.mfa.confirm });
+    type(mfaStrings.appCode, '12345');
+    const confirm = screen.getByRole('button', { name: mfaStrings.confirm });
     expect(confirm.getAttribute('aria-disabled')).toBe('true');
     await act(async () => {
       fireEvent.submit(
-        screen.getByLabelText(strings.mfa.appCode).closest('form') as HTMLFormElement,
+        screen.getByLabelText(mfaStrings.appCode).closest('form') as HTMLFormElement,
       );
     });
     expect(api.mfaTotp).not.toHaveBeenCalled();
-    expect(alertText()).toContain(strings.mfa.appCodeWrong);
+    expect(alertText()).toContain(mfaStrings.appCodeWrong);
   });
 
   it('keeps the passkey usable while the codes wait out a throttle (Q1)', async () => {
     const { api } = setup(VERIFY);
     api.mfaTotp.mockResolvedValueOnce(problem(429, 'too_many_attempts', 3600));
-    await submit(strings.mfa.appCode, '123456', strings.mfa.confirm);
+    await submit(mfaStrings.appCode, '123456', mfaStrings.confirm);
     expect(screen.getByText('1:00:00')).toBeTruthy();
-    expect(screen.getByText(strings.mfa.passkeyNow)).toBeTruthy();
+    expect(screen.getByText(mfaStrings.passkeyNow)).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: strings.mfa.confirm }).getAttribute('aria-disabled'),
+      screen.getByRole('button', { name: mfaStrings.confirm }).getAttribute('aria-disabled'),
     ).toBe('true');
     expect(
       screen
-        .getByRole('button', { name: strings.mfa.useRecoveryCode })
+        .getByRole('button', { name: mfaStrings.useRecoveryCode })
         .getAttribute('aria-disabled'),
     ).toBe('true');
     expect(
-      screen.getByRole('button', { name: strings.mfa.passkeySignIn }).getAttribute('aria-disabled'),
+      screen.getByRole('button', { name: mfaStrings.passkeySignIn }).getAttribute('aria-disabled'),
     ).toBeNull();
   });
 
@@ -169,36 +170,36 @@ describe('the verify screen (design 4.1)', () => {
   ])('returns to the login form when the step is dead (%i)', async (status, code) => {
     const { api, onEnded } = setup(VERIFY);
     api.mfaTotp.mockResolvedValueOnce(problem(status, code));
-    await submit(strings.mfa.appCode, '123456', strings.mfa.confirm);
-    expect(onEnded).toHaveBeenCalledWith(strings.mfa.dead);
+    await submit(mfaStrings.appCode, '123456', mfaStrings.confirm);
+    expect(onEnded).toHaveBeenCalledWith(mfaStrings.dead);
   });
 
   it('shows the generic messages for other failures', async () => {
     setup(VERIFY);
-    await submit(strings.mfa.appCode, '123456', strings.mfa.confirm);
+    await submit(mfaStrings.appCode, '123456', mfaStrings.confirm);
     expect(alertText()).toContain(strings.errors.offline);
   });
 
   it('falls back to the app code where passkeys are not supported', () => {
     setup(VERIFY, { passkeys: false });
-    expect(screen.getByText(strings.mfa.passkeyUnsupported)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: strings.mfa.passkeySignIn })).toBeNull();
+    expect(screen.getByText(mfaStrings.passkeyUnsupported)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: mfaStrings.passkeySignIn })).toBeNull();
     // A recovery code would end both factors into an enrolment this browser cannot finish.
-    expect(screen.queryByRole('button', { name: strings.mfa.useRecoveryCode })).toBeNull();
+    expect(screen.queryByRole('button', { name: mfaStrings.useRecoveryCode })).toBeNull();
   });
 
   it('never spends an enrolment code where passkeys are not supported (phase recovering)', () => {
     const { api } = setup(RECOVERING, { passkeys: false });
-    expect(screen.getByRole('heading', { name: strings.mfa.enrolmentTitle })).toBeTruthy();
-    expect(screen.getByText(strings.mfa.enrolNoPasskeys)).toBeTruthy();
-    expect(screen.queryByLabelText(strings.mfa.enrolmentField)).toBeNull();
-    expect(screen.getByRole('button', { name: strings.mfa.cancel })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: mfaStrings.enrolmentTitle })).toBeTruthy();
+    expect(screen.getByText(mfaStrings.enrolNoPasskeys)).toBeTruthy();
+    expect(screen.queryByLabelText(mfaStrings.enrolmentField)).toBeNull();
+    expect(screen.getByRole('button', { name: mfaStrings.cancel })).toBeTruthy();
     expect(api.mfaCode).not.toHaveBeenCalled();
   });
 
   it('ends the step on «إلغاء»', async () => {
     const { onCancel } = setup(VERIFY);
-    await click(strings.mfa.cancel);
+    await click(mfaStrings.cancel);
     expect(onCancel).toHaveBeenCalledOnce();
   });
 });
@@ -206,93 +207,91 @@ describe('the verify screen (design 4.1)', () => {
 describe('the code screen (design 4.2)', () => {
   it('in phase active, takes a recovery code and can go back', async () => {
     const { api } = setup(VERIFY);
-    await click(strings.mfa.useRecoveryCode);
-    expect(document.activeElement?.textContent).toBe(strings.mfa.recoveryTitle);
-    expect(screen.getByText(strings.mfa.recoveryWarning)).toBeTruthy();
-    type(strings.mfa.recoveryField, 'abc');
+    await click(mfaStrings.useRecoveryCode);
+    expect(document.activeElement?.textContent).toBe(mfaStrings.recoveryTitle);
+    expect(screen.getByText(mfaStrings.recoveryWarning)).toBeTruthy();
+    type(mfaStrings.recoveryField, 'abc');
     expect(
-      screen.getByRole('button', { name: strings.mfa.continue }).getAttribute('aria-disabled'),
+      screen.getByRole('button', { name: mfaStrings.continue }).getAttribute('aria-disabled'),
     ).toBe('true');
     await act(async () => {
       fireEvent.submit(
-        screen.getByLabelText(strings.mfa.recoveryField).closest('form') as HTMLFormElement,
+        screen.getByLabelText(mfaStrings.recoveryField).closest('form') as HTMLFormElement,
       );
     });
     expect(api.mfaCode).not.toHaveBeenCalled();
-    expect(screen.getByText(strings.mfa.codeLength)).toBeTruthy();
+    expect(screen.getByText(mfaStrings.codeLength)).toBeTruthy();
     // 26 characters once normalised (spaces and hyphens dropped) enable it.
-    type(strings.mfa.recoveryField, `${CODE.slice(0, 10)} - ${CODE.slice(10)}`);
+    type(mfaStrings.recoveryField, `${CODE.slice(0, 10)} - ${CODE.slice(10)}`);
     expect(
-      screen.getByRole('button', { name: strings.mfa.continue }).getAttribute('aria-disabled'),
+      screen.getByRole('button', { name: mfaStrings.continue }).getAttribute('aria-disabled'),
     ).toBeNull();
-    await click(strings.mfa.back);
-    expect(screen.getByRole('button', { name: strings.mfa.passkeySignIn })).toBeTruthy();
+    await click(mfaStrings.back);
+    expect(screen.getByRole('button', { name: mfaStrings.passkeySignIn })).toBeTruthy();
   });
 
   it('sends the code normalised, keeps a wrong one for correction, and opens enrolment', async () => {
     const { api } = setup(VERIFY);
-    await click(strings.mfa.useRecoveryCode);
+    await click(mfaStrings.useRecoveryCode);
     api.mfaCode.mockResolvedValueOnce(problem(401, 'invalid_credentials'));
     const typed = `${CODE.slice(0, 13).toLowerCase()}-${CODE.slice(13)}`;
-    await submit(strings.mfa.recoveryField, typed, strings.mfa.continue);
+    await submit(mfaStrings.recoveryField, typed, mfaStrings.continue);
     expect(api.mfaCode).toHaveBeenCalledWith(CODE);
-    expect(alertText()).toContain(strings.mfa.codeWrong);
-    expect((screen.getByLabelText(strings.mfa.recoveryField) as HTMLInputElement).value).toBe(
-      typed,
-    );
+    expect(alertText()).toContain(mfaStrings.codeWrong);
+    expect((screen.getByLabelText(mfaStrings.recoveryField) as HTMLInputElement).value).toBe(typed);
 
     api.mfaCode.mockResolvedValueOnce(ok({ stage: 'enroll', factors: ['totp', 'passkey'] }));
-    await click(strings.mfa.continue);
-    expect(screen.getByRole('heading', { name: strings.mfa.enrolTitle })).toBeTruthy();
-    expect(screen.getByText(strings.mfa.enrolIntroAfterCode)).toBeTruthy();
+    await click(mfaStrings.continue);
+    expect(screen.getByRole('heading', { name: mfaStrings.enrolTitle })).toBeTruthy();
+    expect(screen.getByText(mfaStrings.enrolIntroAfterCode)).toBeTruthy();
   });
 
   it('in phase recovering, opens at once with the enrolment wording and no way back', () => {
     setup(RECOVERING);
-    expect(document.activeElement?.textContent).toBe(strings.mfa.enrolmentTitle);
-    expect(screen.getByText(strings.mfa.enrolmentWarning)).toBeTruthy();
-    expect(screen.getByLabelText(strings.mfa.enrolmentField)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: strings.mfa.back })).toBeNull();
+    expect(document.activeElement?.textContent).toBe(mfaStrings.enrolmentTitle);
+    expect(screen.getByText(mfaStrings.enrolmentWarning)).toBeTruthy();
+    expect(screen.getByLabelText(mfaStrings.enrolmentField)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: mfaStrings.back })).toBeNull();
   });
 
   it('after an enrolment code, asks before «إلغاء» and warns when the step dies', async () => {
     const { api, onCancel, onEnded } = setup(RECOVERING);
     api.mfaCode.mockResolvedValueOnce(ok({ stage: 'enroll', factors: ['totp', 'passkey'] }));
-    await submit(strings.mfa.enrolmentField, CODE, strings.mfa.continue);
-    await click(strings.mfa.cancel);
+    await submit(mfaStrings.enrolmentField, CODE, mfaStrings.continue);
+    await click(mfaStrings.cancel);
     expect(onCancel).not.toHaveBeenCalled();
-    expect(screen.getByText(strings.mfa.cancelEnrolPrompt)).toBeTruthy();
-    await click(strings.mfa.keepEnrolling);
-    expect(screen.queryByText(strings.mfa.cancelEnrolPrompt)).toBeNull();
-    await click(strings.mfa.cancel);
-    await click(strings.mfa.cancelEnrol);
+    expect(screen.getByText(mfaStrings.cancelEnrolPrompt)).toBeTruthy();
+    await click(mfaStrings.keepEnrolling);
+    expect(screen.queryByText(mfaStrings.cancelEnrolPrompt)).toBeNull();
+    await click(mfaStrings.cancel);
+    await click(mfaStrings.cancelEnrol);
     expect(onCancel).toHaveBeenCalledOnce();
 
     api.enrolPasskeyOptions.mockResolvedValueOnce(problem(401, 'unauthenticated'));
-    await click(strings.mfa.passkeyCreate);
-    expect(onEnded).toHaveBeenCalledWith(strings.mfa.deadEnrolment);
+    await click(mfaStrings.passkeyCreate);
+    expect(onEnded).toHaveBeenCalledWith(mfaStrings.deadEnrolment);
   });
 
   it('throttles the code form with a countdown', async () => {
     const { api } = setup(RECOVERING);
     api.mfaCode.mockResolvedValueOnce(problem(429, 'too_many_attempts', 90));
-    await submit(strings.mfa.enrolmentField, CODE, strings.mfa.continue);
+    await submit(mfaStrings.enrolmentField, CODE, mfaStrings.continue);
     expect(screen.getByText('1:30')).toBeTruthy();
   });
 
   it('keeps one codes throttle across the code and verify screens (design 4.1 B4)', async () => {
     const { api } = setup(VERIFY);
-    await click(strings.mfa.useRecoveryCode);
+    await click(mfaStrings.useRecoveryCode);
     api.mfaCode.mockResolvedValueOnce(problem(429, 'too_many_attempts', 90));
-    await submit(strings.mfa.recoveryField, CODE, strings.mfa.continue);
+    await submit(mfaStrings.recoveryField, CODE, mfaStrings.continue);
     expect(screen.getByText('1:30')).toBeTruthy();
-    await click(strings.mfa.back);
+    await click(mfaStrings.back);
     // Back on the verify screen, the app code still waits, and says why.
     expect(screen.getByText('1:30')).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: strings.mfa.confirm }).getAttribute('aria-disabled'),
+      screen.getByRole('button', { name: mfaStrings.confirm }).getAttribute('aria-disabled'),
     ).toBe('true');
-    await submit(strings.mfa.appCode, '123456', strings.mfa.confirm);
+    await submit(mfaStrings.appCode, '123456', mfaStrings.confirm);
     expect(api.mfaTotp).not.toHaveBeenCalled();
   });
 });
@@ -300,30 +299,30 @@ describe('the code screen (design 4.2)', () => {
 describe('enrolment (design 4.3)', () => {
   it('registers a passkey, then the app, then shows the codes; the session waits for «متابعة»', async () => {
     const { api, credentials, onSignedIn } = setup(ENROL, { strict: true });
-    expect(screen.getByRole('list', { name: strings.mfa.stepsLabel })).toBeTruthy();
+    expect(screen.getByRole('list', { name: mfaStrings.stepsLabel })).toBeTruthy();
     api.enrolPasskeyOptions.mockResolvedValue(ok(CREATION_OPTIONS));
     api.enrolPasskey.mockResolvedValueOnce(ok({ stage: 'enroll', remaining: ['totp'] }));
     api.enrolTotp.mockResolvedValue(ok(TOTP));
-    await click(strings.mfa.passkeyCreate);
+    await click(mfaStrings.passkeyCreate);
     expect(credentials.create).toHaveBeenCalledOnce();
     expect(api.enrolPasskey.mock.calls[0]?.[0]).toMatchObject({ clientExtensionResults: {} });
-    expect(screen.getByRole('status').textContent).toBe(strings.mfa.passkeyCreated);
+    expect(screen.getByRole('status').textContent).toBe(mfaStrings.passkeyCreated);
 
     // The secret is asked for once, also under StrictMode's double effect.
-    await screen.findByRole('img', { name: strings.mfa.qrLabel });
+    await screen.findByRole('img', { name: mfaStrings.qrLabel });
     expect(api.enrolTotp).toHaveBeenCalledOnce();
-    expect(screen.queryByRole('link', { name: strings.mfa.openInApp })).toBeNull();
+    expect(screen.queryByRole('link', { name: mfaStrings.openInApp })).toBeNull();
 
     api.enrolTotpConfirm.mockResolvedValueOnce(
       ok({ stage: 'complete', user: ADMIN, recoveryCodes: [...RECOVERY_CODES] }),
     );
-    await submit(strings.mfa.appConfirmField, '123456', strings.mfa.confirm);
+    await submit(mfaStrings.appConfirmField, '123456', mfaStrings.confirm);
     expect(api.enrolTotpConfirm).toHaveBeenCalledWith('123456');
-    expect(screen.getByRole('heading', { name: strings.mfa.codesTitle })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: mfaStrings.codesTitle })).toBeTruthy();
     expect(onSignedIn).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByLabelText(strings.mfa.savedCodes));
-    await click(strings.mfa.continue);
+    fireEvent.click(screen.getByLabelText(mfaStrings.savedCodes));
+    await click(mfaStrings.continue);
     expect(onSignedIn).toHaveBeenCalledWith(ADMIN);
   });
 
@@ -332,10 +331,10 @@ describe('enrolment (design 4.3)', () => {
     api.enrolPasskeyOptions.mockResolvedValue(ok(CREATION_OPTIONS));
     api.enrolTotp.mockResolvedValue(ok(TOTP));
     credentials.create.mockRejectedValueOnce(ceremonyError('InvalidStateError'));
-    await click(strings.mfa.passkeyCreate);
+    await click(mfaStrings.passkeyCreate);
     expect(api.enrolPasskey).not.toHaveBeenCalled();
-    expect(screen.getByText(strings.mfa.passkeyRegisteredHere)).toBeTruthy();
-    await screen.findByRole('img', { name: strings.mfa.qrLabel });
+    expect(screen.getByText(mfaStrings.passkeyRegisteredHere)).toBeTruthy();
+    await screen.findByRole('img', { name: mfaStrings.qrLabel });
   });
 
   it('returns to the passkey step if the app confirmation says one is still owed', async () => {
@@ -343,10 +342,10 @@ describe('enrolment (design 4.3)', () => {
       { stage: 'enroll', factors: ['totp'] },
       { prepare: (fake) => fake.enrolTotp.mockResolvedValue(ok(TOTP)) },
     );
-    await screen.findByRole('img', { name: strings.mfa.qrLabel });
+    await screen.findByRole('img', { name: mfaStrings.qrLabel });
     api.enrolTotpConfirm.mockResolvedValueOnce(ok({ stage: 'enroll', remaining: ['passkey'] }));
-    await submit(strings.mfa.appConfirmField, '123456', strings.mfa.confirm);
-    expect(screen.getByRole('button', { name: strings.mfa.passkeyCreate })).toBeTruthy();
+    await submit(mfaStrings.appConfirmField, '123456', mfaStrings.confirm);
+    expect(screen.getByRole('button', { name: mfaStrings.passkeyCreate })).toBeTruthy();
   });
 
   it('believes a registered-here answer once: refuted, it is an error and never a new secret', async () => {
@@ -354,14 +353,14 @@ describe('enrolment (design 4.3)', () => {
     api.enrolPasskeyOptions.mockResolvedValue(ok(CREATION_OPTIONS));
     api.enrolTotp.mockResolvedValue(ok(TOTP));
     credentials.create.mockRejectedValue(ceremonyError('InvalidStateError'));
-    await click(strings.mfa.passkeyCreate);
-    await screen.findByRole('img', { name: strings.mfa.qrLabel });
+    await click(mfaStrings.passkeyCreate);
+    await screen.findByRole('img', { name: mfaStrings.qrLabel });
     // The app is confirmed, but the server still owes the passkey: the claim was wrong.
     api.enrolTotpConfirm.mockResolvedValueOnce(ok({ stage: 'enroll', remaining: ['passkey'] }));
-    await submit(strings.mfa.appConfirmField, '123456', strings.mfa.confirm);
-    await click(strings.mfa.passkeyCreate);
-    expect(alertText()).toContain(strings.mfa.passkeyCreateFailed);
-    expect(screen.getByRole('button', { name: strings.mfa.passkeyCreate })).toBeTruthy();
+    await submit(mfaStrings.appConfirmField, '123456', mfaStrings.confirm);
+    await click(mfaStrings.passkeyCreate);
+    expect(alertText()).toContain(mfaStrings.passkeyCreateFailed);
+    expect(screen.getByRole('button', { name: mfaStrings.passkeyCreate })).toBeTruthy();
     expect(api.enrolTotp).toHaveBeenCalledOnce();
   });
 
@@ -369,9 +368,9 @@ describe('enrolment (design 4.3)', () => {
     const { api, credentials } = setup({ stage: 'enroll', factors: ['passkey'] });
     api.enrolPasskeyOptions.mockResolvedValue(ok(CREATION_OPTIONS));
     credentials.create.mockRejectedValueOnce(ceremonyError('InvalidStateError'));
-    await click(strings.mfa.passkeyCreate);
-    expect(alertText()).toContain(strings.mfa.passkeyCreateFailed);
-    expect(screen.queryByRole('img', { name: strings.mfa.qrLabel })).toBeNull();
+    await click(mfaStrings.passkeyCreate);
+    expect(alertText()).toContain(mfaStrings.passkeyCreateFailed);
+    expect(screen.queryByRole('img', { name: mfaStrings.qrLabel })).toBeNull();
     expect(api.enrolTotp).not.toHaveBeenCalled();
   });
 
@@ -379,7 +378,7 @@ describe('enrolment (design 4.3)', () => {
     const { api, credentials, unmount } = setup(ENROL);
     api.enrolPasskeyOptions.mockResolvedValue(ok(CREATION_OPTIONS));
     credentials.create.mockImplementationOnce(() => new Promise(() => undefined));
-    await click(strings.mfa.passkeyCreate);
+    await click(mfaStrings.passkeyCreate);
     const signal = credentials.create.mock.calls[0]?.[0]?.signal;
     expect(signal?.aborted).toBe(false);
     unmount();
@@ -407,14 +406,14 @@ describe('enrolment (design 4.3)', () => {
     api.enrolTotpConfirm.mockResolvedValueOnce(
       ok({ stage: 'complete', user: ADMIN, recoveryCodes: [...RECOVERY_CODES] }),
     );
-    await submit(strings.mfa.enrolmentField, CODE, strings.mfa.continue);
+    await submit(mfaStrings.enrolmentField, CODE, mfaStrings.continue);
     expect(exposed()).toEqual([]);
-    await click(strings.mfa.passkeyCreate);
-    await screen.findByRole('img', { name: strings.mfa.qrLabel });
-    await click(strings.mfa.manualToggle);
+    await click(mfaStrings.passkeyCreate);
+    await screen.findByRole('img', { name: mfaStrings.qrLabel });
+    await click(mfaStrings.manualToggle);
     expect(exposed()).toEqual([]);
-    await submit(strings.mfa.appConfirmField, '123456', strings.mfa.confirm);
-    expect(screen.getByRole('heading', { name: strings.mfa.codesTitle })).toBeTruthy();
+    await submit(mfaStrings.appConfirmField, '123456', mfaStrings.confirm);
+    expect(screen.getByRole('heading', { name: mfaStrings.codesTitle })).toBeTruthy();
     expect(exposed()).toEqual([]);
   });
 
@@ -422,23 +421,23 @@ describe('enrolment (design 4.3)', () => {
     const { api, credentials } = setup(ENROL);
     api.enrolPasskeyOptions.mockResolvedValue(ok(CREATION_OPTIONS));
     credentials.create.mockRejectedValueOnce(ceremonyError('NotAllowedError'));
-    await click(strings.mfa.passkeyCreate);
-    expect(alertText()).toContain(strings.mfa.passkeyCreateCancelled);
+    await click(mfaStrings.passkeyCreate);
+    expect(alertText()).toContain(mfaStrings.passkeyCreateCancelled);
     api.enrolPasskey.mockResolvedValueOnce(problem(401, 'invalid_credentials'));
-    await click(strings.mfa.passkeyCreate);
-    expect(alertText()).toContain(strings.mfa.passkeyCreateFailed);
+    await click(mfaStrings.passkeyCreate);
+    expect(alertText()).toContain(mfaStrings.passkeyCreateFailed);
   });
 
   it('blocks enrolment where passkeys are not supported', () => {
     const { api } = setup(ENROL, { passkeys: false });
-    expect(screen.getByText(strings.mfa.enrolNoPasskeys)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: strings.mfa.passkeyCreate })).toBeNull();
+    expect(screen.getByText(mfaStrings.enrolNoPasskeys)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: mfaStrings.passkeyCreate })).toBeNull();
     expect(api.enrolTotp).not.toHaveBeenCalled();
   });
 
   it('cancels a first enrolment without asking', async () => {
     const { onCancel } = setup(ENROL);
-    await click(strings.mfa.cancel);
+    await click(mfaStrings.cancel);
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
@@ -455,17 +454,17 @@ describe('enrolment (design 4.3)', () => {
       { stage: 'enroll', factors: ['totp'] },
       { touch: true, prepare: (fake) => fake.enrolTotp.mockResolvedValue(ok(TOTP)) },
     );
-    const link = await screen.findByRole('link', { name: strings.mfa.openInApp });
+    const link = await screen.findByRole('link', { name: mfaStrings.openInApp });
     expect(link.getAttribute('href')).toBe(TOTP.uri);
-    const toggle = screen.getByRole('button', { name: strings.mfa.manualToggle });
+    const toggle = screen.getByRole('button', { name: mfaStrings.manualToggle });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(toggle);
     expect(screen.getByText('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP')).toBeTruthy();
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    await click(strings.mfa.copyKey);
+    await click(mfaStrings.copyKey);
     expect(writeText).toHaveBeenCalledWith(TOTP.secret);
-    expect(screen.getByText(strings.mfa.keyCopied)).toBeTruthy();
+    expect(screen.getByText(mfaStrings.keyCopied)).toBeTruthy();
   });
 
   it('clears a wrong confirmation code and keeps the secret', async () => {
@@ -473,13 +472,13 @@ describe('enrolment (design 4.3)', () => {
       { stage: 'enroll', factors: ['totp'] },
       { prepare: (fake) => fake.enrolTotp.mockResolvedValue(ok(TOTP)) },
     );
-    await screen.findByRole('img', { name: strings.mfa.qrLabel });
+    await screen.findByRole('img', { name: mfaStrings.qrLabel });
     api.enrolTotpConfirm.mockResolvedValueOnce(problem(401, 'invalid_credentials'));
-    await submit(strings.mfa.appConfirmField, '123456', strings.mfa.confirm);
-    expect(alertText()).toContain(strings.mfa.appConfirmWrong);
+    await submit(mfaStrings.appConfirmField, '123456', mfaStrings.confirm);
+    expect(alertText()).toContain(mfaStrings.appConfirmWrong);
     expect(api.enrolTotp).toHaveBeenCalledOnce();
     await waitFor(() =>
-      expect((screen.getByLabelText(strings.mfa.appConfirmField) as HTMLInputElement).value).toBe(
+      expect((screen.getByLabelText(mfaStrings.appConfirmField) as HTMLInputElement).value).toBe(
         '',
       ),
     );

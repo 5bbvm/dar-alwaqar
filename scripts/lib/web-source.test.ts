@@ -16,12 +16,46 @@ describe('checkWebSource: emoji (D-091)', () => {
   });
 
   it('accepts Arabic text, punctuation and digits', () => {
-    expect(rules('apps/web/src/ui/x.tsx', "const a = 'دار الوقار «دخول»… 0–9 ×';")).toEqual([]);
+    expect(rules('apps/web/src/x/strings.ts', "const a = 'دار الوقار «دخول»… 0–9 ×';")).toEqual([]);
   });
 
   it('checks the manifest and index.html too', () => {
     const emoji = String.fromCodePoint(0x1f54c);
     expect(rules('apps/web/index.html', `<title>${emoji}</title>`)).toHaveLength(1);
+  });
+});
+
+describe('checkWebSource: Arabic text (D-117)', () => {
+  const RULE = '1: put the text in a strings.ts catalogue (D-117)';
+
+  it.each([
+    "const a = 'دخول';",
+    '<p>دخول</p>',
+    "f('دخول'); // the button",
+    "/* x */ 'دخول'",
+    '{/* c */} دخول',
+    "const a = 'a // دخول';",
+    "const a = '/* دخول */';",
+    " */ const a = 'دخول';",
+    String.raw`const a = '\u0627\u0644';`,
+    String.raw`const a = '\u{627}';`,
+  ])('rejects %s', (source) => {
+    expect(rules('apps/web/src/roles/admin/x.tsx', source)).toEqual([RULE]);
+  });
+
+  it('accepts the escapes of Arabic digits, which format.ts converts', () => {
+    const source = String.raw`value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, west)`;
+    expect(rules('apps/web/src/platform/i18n/format.ts', source)).toEqual([]);
+  });
+
+  it.each([
+    '// Shows «دخول»',
+    ' * «دخول» stays on one line',
+    '{/* «دخول» */}',
+    'const a = 1; // «دخول»',
+    'const a = 1; /* «دخول» */',
+  ])('accepts a comment: %s', (source) => {
+    expect(rules('apps/web/src/roles/admin/x.tsx', source)).toEqual([]);
   });
 });
 

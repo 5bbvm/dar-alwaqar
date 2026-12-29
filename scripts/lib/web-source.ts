@@ -1,7 +1,10 @@
 // Source rules for the web app (D-091, D-100), checked by `pnpm hygiene`:
 // - no emoji anywhere in the UI: every icon is an SVG from the one icon set (D-091);
 // - no physical left/right styling: RTL is the native direction, so only logical properties and
-//   utilities are used (T0.7 design §3).
+//   utilities are used (T0.7 design §3);
+// - no Arabic text in code outside a catalogue (strings.ts), so all wording is checked and reviewed
+//   in one kind of place (D-117). Known limit: a line of JSX text or of a template that itself
+//   starts with "//" or "*" reads as a comment.
 
 export interface SourceFinding {
   readonly file: string;
@@ -45,6 +48,17 @@ const PHYSICAL_CSS =
 const PHYSICAL_STYLE =
   /\b(?:margin|padding|border|scrollMargin|scrollPadding)(?:Left|Right)\b|\bborder(?:Top|Bottom)(?:Left|Right)\w*|(?:^|[{,])\s*(?:left|right)\s*:|\b(?:textAlign|float|cssFloat|transformOrigin|backgroundPosition|objectPosition)\s*:\s*['"`][^'"`]*\b(?:left|right)\b/;
 
+/** Arabic script in code, or an escape that writes a letter (the digit escapes are format.ts's). */
+const ARABIC = /\p{Script=Arabic}|\\u\{?0*6[2-5][0-9a-f]/iu;
+/** A line that is wholly a comment: a block comment that ends on it may be followed by code. */
+const COMMENT_LINE = /^\s*(?:\/\/|\*(?!\/)|\/\*(?!.*\*\/))/;
+/** Quoted strings are kept, so a "//" or a "/*" inside one never hides the text around it. */
+const STRING_OR_COMMENT =
+  /('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)|\/\*.*?\*\/|(?:^|\s)\/\/.*$|^(?!.*\/\*).*?\*\//g;
+const withoutComments = (text: string): string =>
+  text.replace(STRING_OR_COMMENT, (_match, quoted: string | undefined) => quoted ?? '');
+const CATALOGUE = /\/strings\.ts$/;
+
 const CSS_COMMENT = /\/\*.*?\*\//g;
 
 export function checkWebSource(file: string, source: string): SourceFinding[] {
@@ -67,6 +81,14 @@ export function checkWebSource(file: string, source: string): SourceFinding[] {
       if (/@apply\b/.test(code) && PHYSICAL_UTILITY.test(code)) {
         add(line, 'use a logical utility (ms/me/ps/pe/start/end) (D-100)', text);
       }
+    }
+    if (
+      isCode &&
+      !CATALOGUE.test(file) &&
+      !COMMENT_LINE.test(text) &&
+      ARABIC.test(withoutComments(text))
+    ) {
+      add(line, 'put the text in a strings.ts catalogue (D-117)', text);
     }
     if (isCode && PHYSICAL_UTILITY.test(text)) {
       add(line, 'use a logical utility (ms/me/ps/pe/start/end) (D-100)', text);

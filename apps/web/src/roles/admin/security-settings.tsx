@@ -14,6 +14,7 @@ import type { Loaded } from './admin-data.ts';
 import { LazySheet } from './lazy-sheet.tsx';
 import { MessageAlert } from './notices.tsx';
 import type { ResetEnd } from './reset-sheet.tsx';
+import { adminStrings } from './strings.ts';
 
 const loadResetSheet = () => loadChunk(() => import('./reset-sheet.tsx'));
 
@@ -38,7 +39,7 @@ export function SecuritySettings({
   const ended = (end: ResetEnd): void => {
     setTarget(null);
     if (end === 'gone') {
-      setNotice({ text: strings.admin.resetGone });
+      setNotice({ text: adminStrings.resetGone });
       void reloadAdmins();
     } else if (end === 'forbidden') {
       setNotice({ text: strings.errors.forbidden });
@@ -48,7 +49,7 @@ export function SecuritySettings({
   return (
     <section aria-labelledby="admin-security" className="mt-4 flex flex-col gap-3">
       <h2 id="admin-security" className="text-lg font-semibold">
-        {strings.admin.securityTitle}
+        {adminStrings.securityTitle}
       </h2>
       {notice === null ? null : <MessageAlert message={notice} />}
       <AdminRows
@@ -104,12 +105,12 @@ function AdminRows({
             key={admin.personId}
             className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-surface-raised p-3"
           >
-            <bdi className="font-semibold">{admin.self ? strings.admin.you : admin.fullName}</bdi>
+            <bdi className="font-semibold">{admin.self ? adminStrings.you : admin.fullName}</bdi>
             {admin.self ? null : (
               <Button variant="secondary" onClick={() => onReset(admin.personId, admin.fullName)}>
                 <span className="inline-flex items-center gap-2">
                   <Icon icon={RotateCcw} size={18} />
-                  {strings.admin.reset}
+                  {adminStrings.reset}
                 </span>
               </Button>
             )}
@@ -117,7 +118,7 @@ function AdminRows({
         ))}
       </ul>
       {others.length === 0 ? (
-        <InlineAlert tone="info">{strings.admin.noOtherAdmins}</InlineAlert>
+        <InlineAlert tone="info">{adminStrings.noOtherAdmins}</InlineAlert>
       ) : null}
     </>
   );

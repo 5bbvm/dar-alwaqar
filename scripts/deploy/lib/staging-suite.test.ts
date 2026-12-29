@@ -203,7 +203,18 @@ describe('runStagingSuite', () => {
     });
     expect(await run()).toBe('passed');
     expect(pauses).toEqual([10_000, 10_000]);
-    expect(output).toContain('waited for the new version: 2 more tries of /');
+    expect(output).toContain('/: the page was wrong at first: 2 more tries');
+  });
+
+  it('asks health again after waiting, for the first answer may be the older version’s', async () => {
+    let old = true;
+    const { run } = staging((call) => {
+      if (call.path === '/api/health' && !old) return new Response('{}', { status: 500 });
+      if (call.path !== '/' || !old) return undefined;
+      old = false;
+      return new Response('older', { headers: PAGE_HEADERS });
+    });
+    expect(await run()).toContain('/api/health answered 500, not 200');
   });
 
   it('fails when the page is still another one after a minute, and goes no further', async () => {

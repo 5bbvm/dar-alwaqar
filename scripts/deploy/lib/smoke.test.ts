@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { sha256 } from './artifact.ts';
 import {
   API_HEADERS,
   apiProblems,
@@ -9,6 +10,7 @@ import {
   pageHeaders,
   pageProblems,
   problemCode,
+  releaseProblems,
 } from './smoke.ts';
 
 const HEADERS_FILE = readFileSync('apps/web/public/_headers', 'utf8');
@@ -108,5 +110,54 @@ describe('liveMode', () => {
     expect(await asked(null, broken, closed)).toBe('closed');
     expect(await asked(null, null, null, closed)).toBe('unknown');
     expect(await asked(broken, broken, broken)).toBe('unknown');
+  });
+});
+
+describe('releaseProblems', () => {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  /** A release whose first `older` pages are the version before it; from then on the API is the new one. */
+  const release = (
+    older: number,
+    newHealth = 200,
+    indexSha256: string | null = sha256(encode('new')),
+  ) => {
+    let left = older;
+    const pauses: number[] = [];
+    const get = async (path: string) => {
+      if (path === '/') {
+        const body = encode(left > 0 ? 'old' : 'new');
+        left -= 1;
+        return { observed: { status: 200, headers: { 'x-page': 'yes' } }, body };
+      }
+      const status = path === '/api/health' ? (left >= 0 ? 200 : newHealth) : 401;
+      const headers = { ...API_HEADERS, 'content-security-policy': "default-src 'none'" };
+      return { observed: { status, headers }, body: encode('{"code":"unauthenticated"}') };
+    };
+    const pause = async (ms: number) => void pauses.push(ms);
+    const headers = { 'x-page': 'yes' };
+    const run = () => releaseProblems({ get, pause, serviceMode: 'open', headers, indexSha256 });
+    return { pauses, run };
+  };
+
+  it('passes at once when the new version answers', async () => {
+    const { pauses, run } = release(0);
+    expect(await run()).toEqual({ problems: [], waited: 0 });
+    expect(pauses).toEqual([]);
+  });
+
+  it('waits for the new version, then judges its API, never the older one’s', async () => {
+    expect(await release(3).run()).toEqual({ problems: [], waited: 3 });
+    const { problems } = await release(3, 500).run();
+    expect(problems).toEqual(['/api/health answered 500, not 200']);
+  });
+
+  it('fails when the older page stays, after a minute', async () => {
+    const { pauses, run } = release(99);
+    expect((await run()).problems.join()).toContain('index.html differs from the build');
+    expect(pauses.reduce((sum, ms) => sum + ms, 0)).toBe(60_000);
+  });
+
+  it('does not wait for another page after a rollback', async () => {
+    expect(await release(99, 200, null).run()).toEqual({ problems: [], waited: 0 });
   });
 });

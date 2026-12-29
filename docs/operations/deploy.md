@@ -29,7 +29,7 @@ It runs after `check` on every push to `main`:
 Staging is reachable (`workers_dev: true`), so the blocklist count and both Access checks are enforced. The checks ask for the page and for one API route, without credentials.
 
 3. `staging-smoke` then checks the live app through Access as the synthetic CI admin. It holds no Cloudflare token and installs no package. It checks:
-   - the security headers, and that `index.html` and the fallback page are byte-identical to the build. Cloudflare may still serve the version before the deploy, so a wrong page is asked for again for up to a minute, and the log says so;
+   - the security headers, and that `index.html` and the fallback page are byte-identical to the build. Cloudflare may still serve the version before the deploy, so a wrong page is asked for again for up to a minute, and then the API too. A page that is wrong only some of the time can pass: "wrong at first" in the log is the sign;
    - sign-in with the password and the app code, the cookies' attributes, and sign-out;
    - that resetting someone who is not an admin is refused with "not found", which proves the API recognises the remote database's own error text (D-095).
 

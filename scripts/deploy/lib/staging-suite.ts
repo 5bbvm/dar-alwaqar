@@ -168,9 +168,12 @@ export async function runStagingSuite(options: SuiteOptions): Promise<void> {
       anonymous,
     });
 
-  failOn(apiProblems(observed(await request('health', '/api/health'))));
+  const checkHealth = async (): Promise<void> =>
+    failOn(apiProblems(observed(await request('health', '/api/health'))));
+  await checkHealth();
   report('ok: health and the API headers');
 
+  let older = false;
   for (const path of ['/', '/smoke/unknown/route']) {
     const { problems, waited } = await settledPage(async () => {
       const page = await request('page', path);
@@ -181,9 +184,12 @@ export async function runStagingSuite(options: SuiteOptions): Promise<void> {
         options.indexSha256,
       );
     }, pause);
-    if (waited > 0) report(`waited for the new version: ${waited} more tries of ${path}`);
+    if (waited > 0) report(`${path}: the page was wrong at first: ${waited} more tries`);
     failOn(problems);
+    older ||= waited > 0;
   }
+  // The first answer may have been the older version's.
+  if (older) await checkHealth();
   report("ok: the page and the fallback are the build's own, with every security header");
 
   // D-101 item 9: recorded so that a change in the platform's answer is noticed.

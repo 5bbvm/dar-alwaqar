@@ -8,6 +8,11 @@ export type PersonPage = Schemas['PersonPage'];
 /** A child's parent, or a parent's child. */
 export type Relative = PersonPage['guardians'][number];
 
+/** A parent chosen for a child. The children tell two parents of one name apart. */
+export interface ChosenParent extends Relative {
+  readonly children: readonly string[];
+}
+
 export type SamePerson = Schemas['SameName']['people'][number];
 export type NewPersonKind = 'student' | 'parent' | 'teacher';
 
@@ -16,9 +21,12 @@ export interface NewPerson {
   readonly kind: NewPersonKind;
   readonly personId: string;
   /** A new student's parents, known before the form opens. */
-  readonly guardians: readonly Relative[];
+  readonly guardians: readonly ChosenParent[];
 }
-export const newPerson = (kind: NewPersonKind, guardians: readonly Relative[] = []): NewPerson => ({
+export const newPerson = (
+  kind: NewPersonKind,
+  guardians: readonly ChosenParent[] = [],
+): NewPerson => ({
   kind,
   guardians,
   personId: crypto.randomUUID().replaceAll('-', ''),

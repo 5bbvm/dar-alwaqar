@@ -1,6 +1,6 @@
 // The lists of students, parents, teachers and admins, with the search (screens 17 and 18). What a row
 // says about sections and notifications joins it with the tickets that bring them.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Link } from '../../../platform/router/react.tsx';
@@ -12,7 +12,14 @@ import { TextField } from '../../../ui/text-field.tsx';
 import { PageTitle } from '../page-title.tsx';
 import { usePagedRead } from '../queries.tsx';
 import { ADD_PATH } from '../slip-guard.tsx';
-import { type ListedPerson, nextOffset, rows, SEARCH_MAX_LENGTH, useDelayed } from './paging.ts';
+import {
+  type ListedPerson,
+  nextOffset,
+  rows,
+  SEARCH_MAX_LENGTH,
+  useContinued,
+  useDelayed,
+} from './paging.ts';
 import { AccountPill, Children, Chip, LoadFailure } from './parts.tsx';
 import { listPeople, type PeopleKind, type PeopleList } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
@@ -71,34 +78,12 @@ export function PeopleListPage({
   }, [awaiting, waiting, onView, view]);
 
   const people = state.status === 'ready' ? rows(state.data) : null;
-  const listRef = useRef<HTMLDivElement>(null);
-  /** After «عرض المزيد», the focus moves to the first new row of that same list. */
-  const [continued, setContinued] = useState<{
-    list: string;
-    from: number;
-    button: Element | null;
-  } | null>(null);
-  const shownList = `${scope}:${search}`;
-  const length = people?.length ?? 0;
-  useEffect(() => {
-    if (continued === null || (continued.list === shownList && length <= continued.from)) return;
-    setContinued(null);
-    if (continued.list !== shownList) return;
-    // Only for someone still waiting there: whoever moved on, to the search for example, stays.
-    const { activeElement, body } = document;
-    if (activeElement !== null && activeElement !== body && activeElement !== continued.button)
-      return;
-    listRef.current?.querySelectorAll('a')[continued.from]?.focus();
-  }, [continued, shownList, length]);
-  const loadMore = (): void => {
-    const { activeElement } = document;
-    setContinued({
-      list: shownList,
-      from: length,
-      button: activeElement instanceof HTMLButtonElement ? activeElement : null,
-    });
-    list.loadMore();
-  };
+  const { ref: listRef, loadMore } = useContinued(
+    `${scope}:${search}`,
+    people?.length ?? 0,
+    'a',
+    list.loadMore,
+  );
   // Rows kept from an earlier search say nothing about this one.
   const nobody =
     people?.length !== 0 || (awaiting && waiting === 0)

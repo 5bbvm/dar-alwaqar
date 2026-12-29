@@ -1,7 +1,7 @@
 // What an admin changes about one person (T1.3a, screens 27, 38, 39 and 46): the name, the roles, a new
 // password, and whether the account may sign in. Each asks first, with what it does, and asks for the
 // admin's own password when the server wants it. Loaded when the first of them opens.
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api, ApiResult } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
@@ -160,6 +160,7 @@ export function ConfirmSheet<T>({
   api,
   title,
   body,
+  children,
   submit,
   variant = 'primary',
   cancelLabel = strings.shell.cancel,
@@ -171,6 +172,8 @@ export function ConfirmSheet<T>({
   readonly api: Pick<Api, 'reauth'>;
   readonly title: string;
   readonly body?: string;
+  /** Shown under the text, and still there while the password is typed. */
+  readonly children?: ReactNode;
   readonly submit: string;
   readonly variant?: ButtonVariant;
   readonly cancelLabel?: string;
@@ -183,6 +186,7 @@ export function ConfirmSheet<T>({
   return (
     <Sheet title={title} onClose={cancel} busy={flow.busy}>
       {body === undefined ? null : <p>{body}</p>}
+      {children}
       {flow.step === 'reauth' ? (
         <PasswordStep
           flow={flow}

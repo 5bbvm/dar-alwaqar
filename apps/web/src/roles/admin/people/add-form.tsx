@@ -18,7 +18,7 @@ import type { SlipStore } from '../slips.ts';
 import { adminStrings } from '../strings.ts';
 import { checkName } from './full-name.ts';
 import { ParentPicker } from './parent-picker.tsx';
-import { Chip } from './parts.tsx';
+import { Chip, ParentName } from './parts.tsx';
 import {
   createAccount,
   createStudent,
@@ -84,6 +84,12 @@ export function AddForm({
     if (activeElement !== null && activeElement !== body) return;
     (askedRef.current ?? saveRef.current?.querySelector('button'))?.focus();
   }, [same, exists]);
+
+  // With the last parent allowed, the button that opened the choice is gone, and the focus with it.
+  const full = guardians.length === MAX_GUARDIANS;
+  useEffect(() => {
+    if (full && !picking) guardiansRef.current?.querySelector('h2')?.focus();
+  }, [full, picking]);
 
   const refuse = (failure: ApiFailure): void => {
     if (failure.kind === 'problem' && failure.code === 'already_exists') setExists(true);
@@ -223,7 +229,7 @@ export function AddForm({
                     key={parent.personId}
                     className="flex items-center justify-between gap-2 rounded-card border border-line bg-surface-raised px-3 py-1"
                   >
-                    <bdi className="min-w-0 font-semibold wrap-anywhere">{parent.fullName}</bdi>
+                    <ParentName parent={parent} />
                     <Button
                       variant="quiet"
                       className="shrink-0"
@@ -240,7 +246,7 @@ export function AddForm({
                 ))}
               </ul>
             )}
-            {guardians.length === MAX_GUARDIANS ? null : (
+            {full ? null : (
               <Button block variant="secondary" disabled={busy} onClick={() => setPicking(true)}>
                 {guardians.length === 0 ? peopleStrings.linkParent : peopleStrings.anotherParent}
               </Button>
@@ -277,7 +283,11 @@ export function AddForm({
             className="flex flex-col items-start gap-2 outline-none"
           >
             <InlineAlert tone="error">
-              {kind === 'student' ? peopleStrings.studentExists : peopleStrings.accountExists}
+              {kind !== 'student'
+                ? peopleStrings.accountExists
+                : guardians.length === 0
+                  ? peopleStrings.studentExists
+                  : peopleStrings.studentExistsParents}
             </InlineAlert>
             <Button variant="secondary" onClick={open(personId)}>
               {peopleStrings.openFile}
@@ -320,6 +330,13 @@ export function AddForm({
               isolate(checkName(name).fullName),
             )}
           </p>
+          <ul className="flex flex-col gap-2">
+            {guardians.map((parent) => (
+              <li key={parent.personId}>
+                <ParentName parent={parent} />
+              </li>
+            ))}
+          </ul>
           <Button
             block
             busy={busy}

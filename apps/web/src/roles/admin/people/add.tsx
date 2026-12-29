@@ -97,7 +97,7 @@ export default function AddFlow({
         slips={made}
         onPrinted={slips.markPrinted}
         onAdd={() => setChoosing(true)}
-        onAddChild={(parent) => onPerson(newPerson('student', [parent]))}
+        onAddChild={(parent) => onPerson(newPerson('student', [{ ...parent, children: [] }]))}
       />
       {choosing ? (
         <KindSheet

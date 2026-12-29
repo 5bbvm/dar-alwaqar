@@ -1,6 +1,6 @@
 // A student's parents in the admin's layout, over the real API wrapper and a fake network (T1.3b): who is
 // chosen, what the question names before a child is shown to someone, and the refusals. Synthetic people only.
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApi } from '../../../platform/api/client.ts';
@@ -56,7 +56,13 @@ async function setup(
   person: PersonPage,
   path = `/people/${person.personId}`,
   answer: (call: string) => Response | undefined = () => undefined,
-  parents: readonly unknown[] = [listed(2, { children: ['زيد'] }), listed(3)],
+  parents:
+    | readonly unknown[]
+    | ((body: Record<string, unknown>) => Response | Promise<Response>) = [
+    listed(2, { children: ['زيد'] }),
+    listed(3),
+  ],
+  same: readonly unknown[] = [],
 ) {
   let guardians = person.guardians;
   const changes: { call: string; body: Record<string, unknown> }[] = [];
@@ -68,10 +74,11 @@ async function setup(
     const call = `${asked.method} ${pathname}`;
     if (pathname.endsWith('/search')) {
       searches.push(body);
-      const people = body['list'] === 'parents' ? parents : [];
+      if (typeof parents === 'function' && body['list'] === 'parents') return parents(body);
+      const people = typeof parents !== 'function' && body['list'] === 'parents' ? parents : [];
       return Response.json({ total: people.length, awaitingFirstSignIn: 0, people });
     }
-    if (pathname.endsWith('/same-name')) return Response.json({ people: [] });
+    if (pathname.endsWith('/same-name')) return Response.json({ people: same });
     if (asked.method === 'GET') return Response.json({ ...person, guardians });
     changes.push({ call, body });
     const special = answer(call);
@@ -134,6 +141,14 @@ const pick = async (n: number) =>
   click(dialog().getByRole('button', { name: new RegExp(`ولي أمر ${n}`) }));
 const LINK_2 = `PUT /api/admin/students/${id(1)}/guardians/${id(2)}`;
 
+const pageOf = (people: readonly unknown[], total = people.length) =>
+  Response.json({ total, awaitingFirstSignIn: 0, people });
+/** Two parents of one name, told apart by their children. */
+const TWINS = [
+  listed(2, { fullName: 'محمد أحمد', children: ['زيد'] }),
+  listed(3, { fullName: 'محمد أحمد', children: ['ليلى'] }),
+];
+
 describe('a student’s page', () => {
   it('links a parent after a question that names both and says what the parent will see', async () => {
     const { changes } = await setup(student());
@@ -151,6 +166,63 @@ describe('a student’s page', () => {
     expect(screen.getByRole('link', { name: 'ولي أمر 2' }).getAttribute('href')).toBe(
       `/people/${id(2)}`,
     );
+  });
+
+  it('shows in the question which of two parents of one name was chosen', async () => {
+    const { changes } = await setup(student(), undefined, undefined, TWINS);
+    await click(button(peopleStrings.linkParent));
+    await click(dialog().getByRole('button', { name: /ليلى/ }));
+    expect(dialog().getByText(isolate('ليلى'))).toBeTruthy();
+    expect(dialog().queryByText(isolate('زيد'))).toBeNull();
+    await click(dialog().getByRole('button', { name: peopleStrings.linkConfirm }));
+    expect(changes.map(({ call }) => call)).toEqual([
+      `PUT /api/admin/students/${id(1)}/guardians/${id(3)}`,
+    ]);
+  });
+
+  it('lets nobody choose a row of an earlier search', async () => {
+    const { changes } = await setup(student(), undefined, undefined, (body) =>
+      body['search'] === '' ? pageOf([listed(2)]) : new Promise<Response>(() => undefined),
+    );
+    await click(button(peopleStrings.linkParent));
+    fireEvent.change(dialog().getByLabelText(peopleStrings.search), { target: { value: 'سعيد' } });
+    const row = () => dialog().getByRole<HTMLButtonElement>('button', { name: /ولي أمر 2/ });
+    await waitFor(() => expect(row().disabled).toBe(true));
+    fireEvent.click(row());
+    await settle();
+    expect(dialog().queryByText(peopleStrings.linkTitle)).toBeNull();
+    expect(changes).toEqual([]);
+  });
+
+  it('says that nobody else is left when every parent is linked, not that there are none', async () => {
+    await setup(student([relative(2)]), undefined, undefined, [listed(2)]);
+    await click(button(peopleStrings.linkParent));
+    expect(dialog().getByRole('status').textContent).toBe(peopleStrings.noOtherParent);
+  });
+
+  it('says so when there are no parents at all', async () => {
+    await setup(student(), undefined, undefined, []);
+    await click(button(peopleStrings.linkParent));
+    expect(dialog().getByRole('status').textContent).toBe(peopleStrings.empty.parents);
+  });
+
+  it('moves the focus to the first new parent that can be chosen after showing more', async () => {
+    await setup(student(), undefined, undefined, (body) =>
+      body['offset'] === 0
+        ? pageOf([listed(2)], 4)
+        : pageOf(
+            [
+              listed(3, { account: { status: 'disabled', awaitingFirstSignIn: false } }),
+              listed(4),
+              listed(5),
+            ],
+            4,
+          ),
+    );
+    await click(button(peopleStrings.linkParent));
+    await click(dialog().getByRole('button', { name: peopleStrings.more }));
+    expect(dialog().queryByRole('button', { name: peopleStrings.more })).toBeNull();
+    expect(document.activeElement?.textContent).toContain('ولي أمر 4');
   });
 
   it('does not offer the parents already linked, nor a disabled account', async () => {
@@ -234,6 +306,23 @@ describe('a parent’s page', () => {
     expect(changes).toEqual([]);
   });
 
+  it('offers to add a child beside a new slip', async () => {
+    await setup(parent, undefined, (call) =>
+      call.endsWith('/reset-password')
+        ? Response.json({
+            personId: parent.personId,
+            fullName: CHILD,
+            loginCode: '48217360',
+            temporaryPassword: 'abcd-efgh-jkmn',
+            expiresAt: 0,
+          })
+        : undefined,
+    );
+    await click(button(peopleStrings.newPassword));
+    await click(dialog().getByRole('button', { name: peopleStrings.resetConfirm }));
+    expect(button(peopleStrings.addChild)).toBeTruthy();
+  });
+
   it('says so when a child was linked meanwhile', async () => {
     await setup({ ...parent, children: [] }, undefined, () => problem(409, 'role_in_use'));
     await click(button(adminStrings.roleNames.parent));
@@ -273,6 +362,80 @@ describe('a new student', () => {
       { call: 'POST /api/admin/students', body: { fullName: CHILD, guardianIds: [id(2), id(3)] } },
     ]);
     expect(history.path()).toBe('/people');
+  });
+
+  it('asks about the parents also after the question about a person of the same name', async () => {
+    const twin = {
+      personId: id(8),
+      fullName: CHILD,
+      student: false,
+      children: ['زيد', 'ليلى'],
+      roles: ['parent'],
+    };
+    const { changes } = await setup(student(), '/people', undefined, undefined, [twin]);
+    await openForm();
+    await fill();
+    await click(button(peopleStrings.linkParent));
+    await pick(2);
+    await click(button(peopleStrings.saveStudent));
+    // The children say who that person is.
+    expect(screen.getByRole('alert').textContent).toContain(
+      peopleStrings.childrenNamed(`${isolate('زيد')}، ${isolate('ليلى')}`),
+    );
+    await click(button(peopleStrings.anotherPerson));
+    expect(changes).toEqual([]);
+    expect(dialog().getByText(peopleStrings.saveTitle(isolate(CHILD)))).toBeTruthy();
+    await click(dialog().getByRole('button', { name: adminStrings.save }));
+    expect(changes).toMatchObject([{ body: { guardianIds: [id(2)] } }]);
+  });
+
+  it('shows in the form and in the question which of two parents of one name was chosen', async () => {
+    await setup(student(), '/people', undefined, TWINS);
+    await openForm();
+    await fill();
+    await click(button(peopleStrings.linkParent));
+    await click(dialog().getByRole('button', { name: /ليلى/ }));
+    expect(screen.getByText(isolate('ليلى'))).toBeTruthy();
+    await click(button(peopleStrings.saveStudent));
+    expect(dialog().getByText(isolate('ليلى'))).toBeTruthy();
+    expect(dialog().queryByText(isolate('زيد'))).toBeNull();
+  });
+
+  it('takes four parents at most, and keeps the focus when the button goes', async () => {
+    await setup(
+      student(),
+      '/people',
+      undefined,
+      [2, 3, 4, 5, 6].map((n) => listed(n)),
+    );
+    await openForm();
+    for (const n of [2, 3, 4, 5]) {
+      await click(button(n === 2 ? peopleStrings.linkParent : peopleStrings.anotherParent));
+      await pick(n);
+    }
+    expect(screen.queryByRole('button', { name: peopleStrings.anotherParent })).toBeNull();
+    expect(document.activeElement?.textContent).toBe(peopleStrings.guardian);
+  });
+
+  it('says to check the parents when an earlier try had arrived', async () => {
+    await setup(student(), '/people', () => problem(409, 'already_exists'));
+    await openForm();
+    await fill();
+    await click(button(peopleStrings.linkParent));
+    await pick(2);
+    await click(button(peopleStrings.saveStudent));
+    await click(dialog().getByRole('button', { name: adminStrings.save }));
+    expect(screen.getByText(peopleStrings.studentExistsParents)).toBeTruthy();
+  });
+
+  it('is not offered beside a teacher’s slip', async () => {
+    await setup(student(), '/people');
+    await click(button(peopleStrings.add));
+    await click(button(new RegExp(`^${peopleStrings.kind.teacher}`)));
+    await fill();
+    await click(button(peopleStrings.createAccount));
+    expect(button(peopleStrings.print)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: peopleStrings.addChild })).toBeNull();
   });
 
   it('goes without a removed parent, and without a question when none is left', async () => {

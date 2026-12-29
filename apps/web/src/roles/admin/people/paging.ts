@@ -1,5 +1,5 @@
 // Reading a list of people page by page while a name is typed: the lists and the choice of a parent.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PeopleList } from './people-api.ts';
 
 /** Typing sends one search, once it pauses. */
@@ -30,4 +30,38 @@ export function useDelayed(value: string): string {
     return () => clearTimeout(timer);
   }, [value]);
   return delayed;
+}
+
+/**
+ * Loads the next page and moves the focus to its first row that takes it, because the button goes with the
+ * last page. `selector` finds every row's control, in order; `list` names the list and the search shown.
+ */
+export function useContinued(list: string, length: number, selector: string, read: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [continued, setContinued] = useState<{
+    list: string;
+    from: number;
+    button: Element | null;
+  } | null>(null);
+  useEffect(() => {
+    if (continued === null || (continued.list === list && length <= continued.from)) return;
+    setContinued(null);
+    if (continued.list !== list) return;
+    // Only for someone still waiting there: whoever moved on, to the search for example, stays.
+    const { activeElement, body } = document;
+    if (activeElement !== null && activeElement !== body && activeElement !== continued.button)
+      return;
+    const controls = [...(ref.current?.querySelectorAll<HTMLElement>(selector) ?? [])];
+    controls.find((one, index) => index >= continued.from && !one.matches(':disabled'))?.focus();
+  }, [continued, list, length, selector]);
+  const loadMore = (): void => {
+    const { activeElement } = document;
+    setContinued({
+      list,
+      from: length,
+      button: activeElement instanceof HTMLButtonElement ? activeElement : null,
+    });
+    read();
+  };
+  return { ref, loadMore };
 }

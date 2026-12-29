@@ -5,6 +5,7 @@ import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Button } from '../../../ui/button.tsx';
 import { MessageAlert } from '../notices.tsx';
+import type { ChosenParent } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
 
 /** A login code in two groups, as people read it out and type it. */
@@ -74,6 +75,16 @@ export function LoadFailure({
         {strings.errors.retry}
       </Button>
     </div>
+  );
+}
+
+/** A parent as chosen: the name, and the children that tell two parents of one name apart. */
+export function ParentName({ parent }: { readonly parent: ChosenParent }) {
+  return (
+    <span className="block min-w-0">
+      <bdi className="block font-semibold wrap-anywhere">{parent.fullName}</bdi>
+      <Children names={parent.children} />
+    </span>
   );
 }
 

@@ -8,6 +8,7 @@ import { mfaStrings } from '../../src/roles/admin/sign-in/strings.ts';
 import { type AccountKey, account } from './accounts.ts';
 import { navigation } from './shell.ts';
 import { nextTotp } from './totp.ts';
+import { withRequestTrail } from './trail.ts';
 
 /** A platform authenticator with user verification, as a phone or laptop has (RP ID localhost). */
 export async function withAuthenticator(context: BrowserContext, page: Page): Promise<void> {
@@ -86,9 +87,11 @@ export async function changePassword(page: Page, current: string): Promise<strin
   const password = newPassword();
   await page.getByLabel(strings.passwordChange.newPassword, { exact: true }).fill(password);
   await page.getByLabel(strings.passwordChange.confirm, { exact: true }).fill(password);
-  await page.getByRole('button', { name: strings.passwordChange.submit }).click();
   const reauth = page.getByLabel(strings.passwordChange.reauthField, { exact: true });
-  await expect(navigation(page).or(reauth)).toBeVisible();
+  await withRequestTrail(page, async () => {
+    await page.getByRole('button', { name: strings.passwordChange.submit }).click();
+    await expect(navigation(page).or(reauth)).toBeVisible();
+  });
   if (await reauth.isVisible()) {
     await reauth.fill(current);
     await page.getByRole('button', { name: strings.passwordChange.reauthSubmit }).click();

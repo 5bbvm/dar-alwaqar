@@ -1,6 +1,6 @@
-// What the browser did during a handover to a new version, printed only when the test fails. The
-// handover has failed rarely, and only in CI, so a failure must explain itself.
-import type { BrowserContext, Page } from '@playwright/test';
+// What the browser did during a step that has failed rarely, and only in CI, printed only when the
+// test fails, so a failure explains itself. Paths and statuses only, never a body.
+import type { BrowserContext, Page, Request, Response } from '@playwright/test';
 
 /** Asking for the workers' state never takes longer, so the test's own error and clean-up stand. */
 const OBSERVE_TIMEOUT_MS = 3000;
@@ -18,6 +18,38 @@ async function observe(context: BrowserContext): Promise<string> {
     const state = (worker?: ServiceWorker | null) => worker?.state ?? 'none';
     return `active ${state(found?.active)}, waiting ${state(found?.waiting)}`;
   });
+}
+
+/** Runs one step; when it fails, prints the API calls and code files of it, and the page's alerts. */
+export async function withRequestTrail<T>(page: Page, step: () => Promise<T>): Promise<T> {
+  const start = Date.now();
+  const lines: string[] = [];
+  const note = (request: Request, text: string) => {
+    const address = path(request.url());
+    if (!/^\/(api|assets)\//.test(address)) return;
+    lines.push(`  ${Date.now() - start} ms: ${request.method()} ${address} ${text}`);
+  };
+  const sent = (request: Request) => note(request, 'sent');
+  const answered = (response: Response) => note(response.request(), String(response.status()));
+  const failed = (request: Request) => note(request, request.failure()?.errorText ?? 'failed');
+  page.on('request', sent);
+  page.on('response', answered);
+  page.on('requestfailed', failed);
+  try {
+    return await step();
+  } catch (error) {
+    process.stdout.write(`Request trail:\n${lines.join('\n')}\n`);
+    const alerts = await page
+      .getByRole('alert')
+      .allTextContents()
+      .catch(() => ['no answer from the page']);
+    process.stdout.write(`Alerts on the page: ${JSON.stringify(alerts)}\n`);
+    throw error;
+  } finally {
+    page.off('request', sent);
+    page.off('response', answered);
+    page.off('requestfailed', failed);
+  }
 }
 
 /** Records navigations and worker changes from now on; the result prints them and never rejects. */

@@ -65,6 +65,8 @@ export const E2E_ACCOUNTS: readonly SeedAccount[] = [
   account('mfaB', 12, ['admin'], true, true),
   // The CSP run's admin (csp.spec.ts runs before mfa.spec.ts and must not enrol mfaA or mfaB).
   account('mfaC', 13, ['admin'], true, true),
+  // The admin who adds people (people-add.spec.ts), with a second role to switch to.
+  account('mfaD', 14, ['admin', 'teacher'], true, true),
 ];
 
 export interface SeedRow {

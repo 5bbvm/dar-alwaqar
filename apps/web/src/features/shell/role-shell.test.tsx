@@ -46,6 +46,7 @@ function setup(
         onSwitchRole={onSwitchRole}
         onLoaded={onLoaded}
         onChunkFailure={() => false}
+        holdUpdates={() => () => undefined}
         install={install}
       />
     </RouterProvider>,

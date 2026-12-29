@@ -37,8 +37,10 @@ export function AccountSheet({
   const signOut = async () => {
     setBusy(true);
     setMessage(null);
-    setMessage(await onSignOut());
+    const failed = await onSignOut();
+    setMessage(failed);
     setBusy(false);
+    if (failed === null) onClose();
   };
 
   return (
@@ -94,7 +96,7 @@ export function RoleSheet({
   onClose,
 }: {
   readonly user: CurrentUser;
-  readonly onSwitchRole: (role: Role) => Promise<ShellMessage>;
+  readonly onSwitchRole: (role: Role) => Promise<ShellMessage | null>;
   readonly onClose: () => void;
 }) {
   const [pending, setPending] = useState<Role | null>(null);
@@ -104,8 +106,10 @@ export function RoleSheet({
   const choose = async (role: Role) => {
     setPending(role);
     setMessage(null);
-    setMessage(await onSwitchRole(role));
+    const failed = await onSwitchRole(role);
+    setMessage(failed);
     setPending(null);
+    if (failed === null) onClose();
   };
 
   return (

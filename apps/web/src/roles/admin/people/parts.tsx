@@ -6,6 +6,9 @@ import { Button } from '../../../ui/button.tsx';
 import { MessageAlert } from '../notices.tsx';
 import { peopleStrings } from './strings.ts';
 
+/** A login code in two groups, as people read it out and type it. */
+export const groupedCode = (code: string): string => code.replace(/(.{4})(?=.)/g, '$1 ');
+
 /** One choice of several: its state is announced, and shown by more than colour (WCAG 1.4.1). */
 export function Chip({
   on,

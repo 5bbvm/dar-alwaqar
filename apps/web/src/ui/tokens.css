@@ -75,6 +75,13 @@
     scroll-padding-block: 4.5rem 5.5rem;
   }
 
+  /* A page that prints its own sheets (login slips) prints nothing else: no shell, toast or dialog. */
+  @media print {
+    body[data-print="sheets"] > :not([data-print-sheets]) {
+      display: none;
+    }
+  }
+
   :focus-visible {
     outline: 3px solid var(--color-focus);
     outline-offset: 2px;

@@ -29,11 +29,11 @@ describe('E2E_ACCOUNTS', () => {
     );
   });
 
-  it('grants first enrolment to three admins only, each with a password change owed (T0.7b)', () => {
+  it('grants first enrolment to admins only, each with a password change owed (T0.7b)', () => {
     const granted = E2E_ACCOUNTS.filter((seed) => seed.mfaGrant);
-    expect(granted.map((seed) => seed.key)).toEqual(['mfaA', 'mfaB', 'mfaC']);
+    expect(granted.map((seed) => seed.key)).toEqual(['mfaA', 'mfaB', 'mfaC', 'mfaD']);
     for (const seed of granted) {
-      expect(seed.roles).toEqual(['admin']);
+      expect(seed.roles).toContain('admin');
       expect(seed.mustChangePassword).toBe(true);
     }
     // The plain admin keeps no grant: its login is the mfa_grant_required case.

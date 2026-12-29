@@ -1795,3 +1795,18 @@ The maintainer approved the tables, the rules, the tickets and the 55 screens wi
 - **Lists** read page by page (`usePagedRead`): old rows stay while a search changes, never while the list does. The search, the list and the filter live in memory, never in an address or in storage.
 
 **Revert:** the calls move back into `client.ts`; the rest is the pages themselves.
+
+## D-125: Login slips in the browser (T1.3a; T2; applies D-117, D-124)
+
+A temporary password reaches the browser once and the server keeps only its hash, so a slip lost before printing costs a new password.
+
+- **Where slips live:** a store in the admin's shell (`roles/admin/slips.ts`), in memory only: never in the query cache, an address or storage. They go when the admin leaves, signs out or the session ends.
+- **One address, `/people/new`,** for the choice, the form and the slips, so no step inside is a navigation and the address names nobody. Opened alone, it asks whom to add.
+- **Every way out asks first** (`slip-guard.tsx`), from the moment the request is sent: links and redirects, Back, sign-out, the role switch, and the browser's own question for a closed tab. While the answer is on its way, links and Back wait for it.
+- **A new version of the app waits** (`PwaUpdates.hold`), and so does the reload after a failed download.
+- **Printing** takes every slip not yet printed, then all of them again. Only the browser's `afterprint` marks a slip. That event also comes after a cancelled print, so the slips stay available until the admin leaves.
+- **A repeated request** keeps the form's own ID, so a lost answer never makes a second person; the form then offers that person's file.
+
+**Limit:** closing the browser by force, or a crash, still loses an unprinted slip. A new password is the way back.
+
+**Revert:** the adding screens go with their folder; `hold` and the null answer of a session action are unused without them.

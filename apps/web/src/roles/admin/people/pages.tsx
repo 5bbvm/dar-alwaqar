@@ -1,30 +1,120 @@
-// The people pages behind one address prefix (T1.3a): the lists, and one person. The list's choices live
-// here, in memory only, so going back from a person finds them again; they are never in the address.
-import { useEffect, useState } from 'react';
+// The people pages behind one address prefix (T1.3a): the lists, one person, and adding people. The list's
+// choices live here, in memory only, so going back from a person finds them again; they are never in the
+// address, nor is who is being added.
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
+import { strings } from '../../../platform/i18n/strings.ts';
+import { loadChunk } from '../../../platform/pwa/chunk.ts';
 import { usePath, useRouter } from '../../../platform/router/react.tsx';
+import { useToast } from '../../../ui/toast.tsx';
+import { LazyPage } from '../lazy-page.tsx';
+import { LazySheet } from '../lazy-sheet.tsx';
+import { ADD_PATH, PEOPLE_PATH } from '../slip-guard.tsx';
+import { type SlipStore, unprinted } from '../slips.ts';
 import { type ListView, PeopleListPage } from './list-page.tsx';
+import type { NewPerson } from './people-api.ts';
 import { PersonPage } from './person-page.tsx';
+import { peopleStrings } from './strings.ts';
 
-export const PEOPLE_PATH = '/people';
 const PERSON_PATH = /^\/people\/([0-9a-f]{32})$/;
 
-export default function PeoplePages({ api }: { readonly api: Pick<Api, 'request'> }) {
+const loadAdd = () => loadChunk(() => import('./add.tsx'));
+const loadKinds = () => loadAdd().then((module) => ({ default: module.KindSheet }));
+
+export default function PeoplePages({
+  api,
+  slips,
+  onChunkFailure,
+}: {
+  readonly api: Pick<Api, 'request'>;
+  readonly slips: SlipStore;
+  readonly onChunkFailure: () => boolean;
+}) {
   const path = usePath();
   const history = useRouter();
+  const toast = useToast();
+  const state = useSyncExternalStore(slips.subscribe, slips.get);
   const [view, setView] = useState<ListView>({ kind: 'students', search: '', awaiting: false });
+  const [choosing, setChoosing] = useState(false);
+  const [person, setPerson] = useState<NewPerson | null>(null);
   const personId = PERSON_PATH.exec(path)?.[1];
-  const known = personId !== undefined || path === PEOPLE_PATH;
+  const adding = path === ADD_PATH;
+  const known = personId !== undefined || adding || path === PEOPLE_PATH;
   useEffect(() => {
     if (!known) history.replace(PEOPLE_PATH);
   }, [known, history]);
-  return (
-    <div className="mx-auto flex w-full max-w-205 flex-col gap-4">
-      {personId === undefined ? (
-        <PeopleListPage api={api} view={view} onView={setView} />
-      ) : (
+  // Leaving the form ends it: the next one is another person.
+  useEffect(() => {
+    if (!adding) setPerson(null);
+  }, [adding]);
+
+  if (personId !== undefined) {
+    return (
+      <Column>
         <PersonPage key={personId} api={api} personId={personId} />
-      )}
-    </div>
+      </Column>
+    );
+  }
+  if (adding && (person !== null || state.slips.length > 0)) {
+    return (
+      <Column>
+        <LazyPage
+          title={strings.tabs.people}
+          load={loadAdd}
+          pageProps={{
+            api,
+            slips,
+            person,
+            onPerson: setPerson,
+            onStudentSaved: () => {
+              toast(peopleStrings.studentSaved);
+              setPerson(null);
+              if (unprinted(slips.get()) > 0) return;
+              setView({ kind: 'students', search: '', awaiting: false });
+              history.replace(PEOPLE_PATH);
+            },
+          }}
+          onChunkFailure={onChunkFailure}
+        />
+      </Column>
+    );
+  }
+  // The address of the flow without anyone chosen (a reload, or a new version of the app) asks again.
+  const close = (): void => {
+    setChoosing(false);
+    if (adding) history.replace(PEOPLE_PATH);
+  };
+  return (
+    <Column>
+      <PeopleListPage
+        api={api}
+        view={view}
+        onView={setView}
+        onAdd={() => setChoosing(true)}
+        unprinted={unprinted(state)}
+      />
+      {choosing || adding ? (
+        <LazySheet
+          load={loadKinds}
+          sheetProps={{
+            onChoose: (next: NewPerson) => {
+              setChoosing(false);
+              setPerson(next);
+              history.push(ADD_PATH);
+            },
+            onClose: close,
+          }}
+          onChunkFailure={onChunkFailure}
+          onFailed={() => {
+            close();
+            toast(strings.errorScreen.title);
+          }}
+        />
+      ) : null}
+    </Column>
   );
+}
+
+function Column({ children }: { readonly children: ReactNode }) {
+  return <div className="mx-auto flex w-full max-w-205 flex-col gap-4">{children}</div>;
 }

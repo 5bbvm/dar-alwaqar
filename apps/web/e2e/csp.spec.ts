@@ -98,12 +98,22 @@ test('an admin’s second factor, notices and reset sheet run without a violatio
   ).toBeVisible();
   // The people pages are their own lazy chunk, and a reload lands on the same person.
   await page.goto('/people');
-  await page.getByRole('button', { name: peopleStrings.kinds.teachers }).click();
+  await page.getByRole('button', { name: peopleStrings.kinds.parents }).click();
   await page.getByRole('main').getByRole('link').first().click();
   await expect(page.getByText(strings.login.code, { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByText(strings.login.code, { exact: true })).toBeVisible();
-  await page.goto('/settings');
+  // Adding someone: the choice, the form and the slip, whose printed sheets sit beside the app.
+  await page.goto('/people');
+  await page.getByRole('button', { name: peopleStrings.add, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: peopleStrings.kind.parent }).click();
+  await page.getByLabel(peopleStrings.fullName).fill('ولي أمر للسياسة');
+  await page.getByRole('button', { name: peopleStrings.genders.male, exact: true }).click();
+  await page.getByRole('button', { name: peopleStrings.createAccount, exact: true }).click();
+  await expect(page.getByText(peopleStrings.shownOnce)).toBeVisible();
+  await shell(page).getByRole('link', { name: strings.tabs.settings }).click();
+  await page.getByRole('button', { name: peopleStrings.leave, exact: true }).click();
+  await expect(page).toHaveURL(/\/settings$/);
   // The reset sheet is its own lazy chunk; it is opened and closed, and resets nobody.
   const sheet = page.waitForResponse((response) =>
     /\/assets\/reset-sheet-[\w-]+\.js$/.test(response.url()),

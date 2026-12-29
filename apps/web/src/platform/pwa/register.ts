@@ -45,6 +45,11 @@ export interface PwaUpdates {
    * nothing then loads while the old worker hands over (D-101 item 10).
    */
   readonly applyIfPending: (path?: string, replace?: boolean) => boolean;
+  /**
+   * Keeps this document until the returned release is called: a page holding something that exists
+   * nowhere else (a login slip not yet printed, T1.3a). The update waits for a later navigation.
+   */
+  readonly hold: () => () => void;
   /** Removes the role code cached on this device (shared-phone hygiene); never rejects. */
   readonly forgetRoleChunks: () => Promise<void>;
 }
@@ -80,6 +85,7 @@ export function startPwa(host: PwaHost): PwaUpdates {
   /** The new version already controls this page: another tab applied it, or it took over late. */
   let changed = false;
   let left = false;
+  const holds = new Set<symbol>();
   /** Where the navigation that applies the update goes; undefined reloads the current address. */
   let target: string | undefined;
   let replacing = false;
@@ -143,7 +149,7 @@ export function startPwa(host: PwaHost): PwaUpdates {
       return () => listeners.delete(listener);
     },
     applyIfPending: (path, replace = false) => {
-      if (!pending || container === undefined) return false;
+      if (!pending || container === undefined || holds.size > 0) return false;
       if (path !== undefined && !isAppPath(path)) return false;
       if (left) return true;
       // A later navigation while the handover runs: its target wins.
@@ -162,6 +168,11 @@ export function startPwa(host: PwaHost): PwaUpdates {
       // never waits on that for long.
       setTimeout(leave, APPLY_TIMEOUT_MS);
       return true;
+    },
+    hold: () => {
+      const mine = Symbol('hold');
+      holds.add(mine);
+      return () => void holds.delete(mine);
     },
     forgetRoleChunks: async () => {
       const caches = host.caches;

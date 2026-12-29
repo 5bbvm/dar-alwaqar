@@ -11,6 +11,7 @@ import { Skeleton } from '../../../ui/skeleton.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import { PageTitle } from '../page-title.tsx';
 import { usePagedRead } from '../queries.tsx';
+import { ADD_PATH } from '../slip-guard.tsx';
 import { AccountPill, Chip, LoadFailure } from './parts.tsx';
 import { listPeople, type PeopleKind, type PeopleList } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
@@ -57,10 +58,15 @@ export function PeopleListPage({
   api,
   view,
   onView,
+  onAdd,
+  unprinted,
 }: {
   readonly api: Pick<Api, 'request'>;
   readonly view: ListView;
   readonly onView: (view: ListView) => void;
+  readonly onAdd: () => void;
+  /** Login slips of this visit still waiting for the printer. */
+  readonly unprinted: number;
 }) {
   const { kind, awaiting } = view;
   const search = useDelayed(view.search.trim());
@@ -105,7 +111,12 @@ export function PeopleListPage({
     listRef.current?.querySelectorAll('a')[continued.from]?.focus();
   }, [continued, shownList, length]);
   const loadMore = (): void => {
-    setContinued({ list: shownList, from: length, button: document.activeElement });
+    const { activeElement } = document;
+    setContinued({
+      list: shownList,
+      from: length,
+      button: activeElement instanceof HTMLButtonElement ? activeElement : null,
+    });
     list.loadMore();
   };
   // Rows kept from an earlier search say nothing about this one.
@@ -118,7 +129,18 @@ export function PeopleListPage({
 
   return (
     <>
-      <PageTitle>{strings.tabs.people}</PageTitle>
+      <div className="flex items-center justify-between gap-2">
+        <PageTitle>{strings.tabs.people}</PageTitle>
+        <Button onClick={onAdd}>{peopleStrings.add}</Button>
+      </div>
+      {unprinted === 0 ? null : (
+        <Link
+          to={ADD_PATH}
+          className="flex min-h-11 items-center rounded-card border border-line-strong bg-surface-raised px-3 font-semibold text-primary"
+        >
+          {peopleStrings.unprinted(unprinted)}
+        </Link>
+      )}
       <TextField
         label={peopleStrings.search}
         placeholder={peopleStrings.searchPlaceholder}

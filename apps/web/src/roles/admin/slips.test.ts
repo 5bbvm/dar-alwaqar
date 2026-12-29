@@ -1,0 +1,60 @@
+// The slip store (T1.3a, D-125): a password that arrived is never lost to a busy or failed request.
+import { describe, expect, it } from 'vitest';
+import type { ApiResult, Schemas } from '../../platform/api/client.ts';
+import { atRisk, createSlipStore, unprinted } from './slips.ts';
+
+type Answer = ApiResult<Schemas['AccountSlip']>;
+const answer = (n: number, temporaryPassword = `aaaa-bbbb-000${n}`): Answer => ({
+  ok: true,
+  data: {
+    personId: String(n).repeat(32),
+    fullName: `ولي أمر ${n}`,
+    loginCode: '48217360',
+    temporaryPassword,
+    expiresAt: 0,
+  },
+});
+
+describe('the slip store', () => {
+  it('is at risk from the request on, and until the slip is printed', async () => {
+    const store = createSlipStore();
+    let arrive: (value: Answer) => void = () => undefined;
+    expect(atRisk(store.get())).toBe(false);
+    const sent = store.receive(() => new Promise((resolve) => (arrive = resolve)));
+    expect(atRisk(store.get())).toBe(true);
+    const settled = store.settled().then(() => unprinted(store.get()));
+    arrive(answer(1));
+    await sent;
+    // Whoever waited for the request sees its slip, never the moment before it.
+    expect(await settled).toBe(1);
+    expect(store.get().sending).toBe(false);
+    store.markPrinted(['1'.repeat(32)]);
+    expect(atRisk(store.get())).toBe(false);
+    expect(store.get().slips).toHaveLength(1);
+  });
+
+  it('is free again after a refusal or a broken request', async () => {
+    const store = createSlipStore();
+    await store.receive(async () => ({ ok: false, failure: { kind: 'network' } }));
+    expect(store.get()).toEqual({ slips: [], sending: false });
+    await expect(store.receive(() => Promise.reject(new Error('broken')))).rejects.toThrow(
+      'broken',
+    );
+    expect(atRisk(store.get())).toBe(false);
+    await store.settled();
+  });
+
+  it('keeps one slip per person, the newest, and forgets all when cleared', async () => {
+    const store = createSlipStore();
+    await store.receive(async () => answer(1));
+    store.markPrinted(['1'.repeat(32)]);
+    await store.receive(async () => answer(2));
+    await store.receive(async () => answer(1, 'cccc-dddd-eeee'));
+    expect(store.get().slips.map((slip) => [slip.temporaryPassword, slip.printed])).toEqual([
+      ['aaaa-bbbb-0002', false],
+      ['cccc-dddd-eeee', false],
+    ]);
+    store.clear();
+    expect(store.get().slips).toEqual([]);
+  });
+});

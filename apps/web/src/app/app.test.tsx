@@ -136,6 +136,7 @@ function setup({
       pwaListeners.add(listener);
       return () => pwaListeners.delete(listener);
     },
+    hold: () => () => undefined,
     applyIfPending: vi.fn(),
     forgetRoleChunks: vi.fn(async () => undefined),
     /** Test only: a new version became ready. */

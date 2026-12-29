@@ -7,15 +7,15 @@ import { Skeleton } from '../../../ui/skeleton.tsx';
 import { PageTitle } from '../page-title.tsx';
 import { useRead } from '../queries.tsx';
 import { adminStrings } from '../strings.ts';
-import { AccountPill, LoadFailure } from './parts.tsx';
+import { AccountPill, groupedCode, LoadFailure } from './parts.tsx';
 import { type PersonPage as Person, readPerson } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
 
-/** In two groups, as the slip prints it; read out digit by digit. */
+/** Read out digit by digit. */
 function LoginCode({ code }: { readonly code: string }) {
   return (
     <p dir="ltr" className="text-end text-lg font-semibold">
-      <span aria-hidden="true">{code.replace(/(.{4})(?=.)/g, '$1 ')}</span>
+      <span aria-hidden="true">{groupedCode(code)}</span>
       <span className="sr-only">{[...code].join(' ')}</span>
     </p>
   );

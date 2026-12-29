@@ -18,7 +18,8 @@ export type AccountKey =
   | 'isolation'
   | 'mfaA'
   | 'mfaB'
-  | 'mfaC';
+  | 'mfaC'
+  | 'mfaD';
 
 export interface Credential {
   readonly loginCode: string;

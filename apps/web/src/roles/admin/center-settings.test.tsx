@@ -101,6 +101,7 @@ it('never saves over another admin’s change, and shows it when asked', async (
   expect(document.activeElement).toBe(
     screen.getByRole('button', { name: adminStrings.showCurrent }),
   );
+  expect([phone().readOnly, link().readOnly]).toEqual([true, true]);
   await press(adminStrings.showCurrent);
   expect(phone().value).toBe(PHONE);
   expect(link().value).toBe(LINK);
@@ -108,6 +109,19 @@ it('never saves over another admin’s change, and shows it when asked', async (
   type(phone(), '+96265550199');
   await press(adminStrings.save);
   expect(server.stored).toEqual({ contactPhone: '+96265550199', groupLink: LINK, version: 3 });
+});
+
+it.each([
+  ['phone', { contactPhone: '+96265550199', groupLink: LINK }],
+  ['link', { contactPhone: PHONE, groupLink: 'https://example.com/other' }],
+])('does not take another admin’s %s for its own save', async (_field, theirs) => {
+  const { server } = await setup(EMPTY);
+  server.stored = { ...theirs, version: 1 };
+  type(phone(), PHONE);
+  type(link(), LINK);
+  await press(adminStrings.save);
+  expect(screen.getByRole('alert').textContent).toBe(adminStrings.stale);
+  expect(server.stored).toEqual({ ...theirs, version: 1 });
 });
 
 it('knows its own save when the first answer was lost', async () => {
@@ -125,6 +139,22 @@ it('knows its own save when the first answer was lost', async () => {
   await press(adminStrings.save);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByText(adminStrings.saved)).toBeTruthy();
+});
+
+it('saves what was added after a save whose answer was lost, and blames nobody', async () => {
+  let lost = false;
+  const context = await setup(EMPTY, (method) => {
+    if (method === 'GET' || lost) return undefined;
+    lost = true;
+    context.server.stored = { contactPhone: PHONE, groupLink: null, version: 1 };
+    throw new TypeError('Failed to fetch');
+  });
+  type(phone(), PHONE);
+  await press(adminStrings.save);
+  type(link(), LINK);
+  await press(adminStrings.save);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(context.server.stored).toEqual({ contactPhone: PHONE, groupLink: LINK, version: 2 });
 });
 
 it('says why it could not load, and reads again', async () => {

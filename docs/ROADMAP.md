@@ -180,7 +180,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
 - **Goal:** one string catalogue per part (D-117) and the admin's data layer (D-118).
 - **Acceptance:** no screen changes; the other roles download less than before.
 
-### ☐ T1.1 Center settings
+### ◐ T1.1 Center settings
 
 - **Goal:** admins view and edit the center settings.
 - **Acceptance:** changes are validated and audited.

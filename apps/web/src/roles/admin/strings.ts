@@ -9,6 +9,8 @@ export const adminStrings = {
   markAllSeen: 'تعليم الكل كمقروء',
   noticeAccount: (name: string) => `الحساب: ${name}`,
   noticeBy: (name: string) => `بواسطة: ${name}`,
+  settingsFields: { contactPhone: 'هاتف المركز', groupLink: 'رابط المجموعة' },
+  settingsChanged: (fields: string, name: string) => `تغيّر: ${fields} · من: ${name}`,
   noticeTitles: {
     'account.failure_pattern': 'محاولات دخول خاطئة متكررة',
     'mfa.failure_pattern': 'محاولات تحقق خاطئة متكررة',
@@ -20,6 +22,7 @@ export const adminStrings = {
     'mfa.cleared_after_restore': 'إلغاء التحقق بخطوتين بعد استعادة البيانات',
     'backup.downloaded': 'بدء تنزيل نسخة احتياطية',
     'service.errors': 'أخطاء متكررة في النظام',
+    'settings.updated': 'تغيير إعدادات المركز',
   },
   /** The system's own notices (T0.8e, D-109): a title and what to do, per kind. */
   alertTitles: {

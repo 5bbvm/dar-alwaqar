@@ -97,6 +97,7 @@ describe('the security notices', () => {
       'mfa.reset_by_peer',
       'service.alert',
       'service.errors',
+      'settings.updated',
     ]);
   });
 

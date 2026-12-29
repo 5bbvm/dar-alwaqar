@@ -13,7 +13,11 @@ export interface BackupTable {
   readonly columns: readonly string[];
 }
 
-/** The tables a backup holds, parents before children, so a restore can insert in this order. */
+/**
+ * The tables a backup holds, parents before children, so a restore can insert in this order. A new table
+ * goes at its place and keeps the format's version: the header names the file's own tables, and the
+ * importer knows from its migrations which ones to expect.
+ */
 export const INCLUDED_TABLES = [
   {
     name: 'people',
@@ -47,6 +51,10 @@ export const INCLUDED_TABLES = [
     ],
   },
   { name: 'audit_notice_marks', columns: ['person_id', 'seen_audit_id', 'updated_at'] },
+  {
+    name: 'center_settings',
+    columns: ['id', 'contact_phone', 'group_link', 'version', 'updated_at'],
+  },
 ] as const satisfies readonly BackupTable[];
 
 export type IncludedTable = (typeof INCLUDED_TABLES)[number]['name'];

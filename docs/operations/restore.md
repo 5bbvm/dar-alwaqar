@@ -28,7 +28,7 @@ The order is `erasure.md` § After a restore, steps 1 to 9. This runbook fills i
 
 ```sql
 SELECT occurred_at, action, subject_id FROM audit_log
-WHERE occurred_at > <restore point> AND action IN ('account.created', 'account.password_changed')
+WHERE occurred_at > <restore point> AND action IN ('account.created', 'account.password_changed', 'settings.updated')
 ORDER BY occurred_at;
 ```
 
@@ -55,6 +55,7 @@ An import needs a database that holds nothing but rows of that backup. In practi
    - It asks for the environment's **age private key** first (hidden), from the password manager, and decrypts in memory. Nothing decrypted is written to disk.
    - It refuses a file whose SHA-256 is not the recorded one before asking for the key. Then it shows the backup's time and each table's row count.
    - Then the account ID and the D1 token (hidden), the environment's name, and `IMPORT <rows>`.
+   - A backup taken between a migration and the deploy that follows it lacks the new tables. The importer names them and asks for `WITHOUT <tables>` first. Prefer another restore point if they held anything.
    - It must end with "Every row of the backup is in the database, and nothing else". Otherwise run the same command again: it completes the import. It refuses a database at other migrations or holding rows the backup does not.
 5. Copy its operations-log line, then continue with step 4 of `erasure.md`, which applies the newer migrations.
 
@@ -70,7 +71,7 @@ Admins then sign in with their password only to be refused. After opening (step 
 
 ### Before step 9: repeat what the restore undid
 
-From the list made before step 1, admins repeat each change after opening, before telling anyone the service is back: change the passwords that were changed again (or force a change at next sign-in), disable the accounts that were disabled, remove the roles that were removed, and create again the accounts that were lost. If the list is longer than ten changes, stop and ask first.
+From the list made before step 1, admins repeat each change after opening, before telling anyone the service is back: change the passwords that were changed again (or force a change at next sign-in), disable the accounts that were disabled, remove the roles that were removed, create again the accounts that were lost, and check the center's phone and group link. If the list is longer than ten changes, stop and ask first.
 
 ## Drills (staging only, once each, D-104 answer 14)
 

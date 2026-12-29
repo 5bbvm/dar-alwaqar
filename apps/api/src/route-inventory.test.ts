@@ -29,6 +29,8 @@ const AUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
   'GET /api/admin/notices': 'admin none',
   'POST /api/admin/notices/seen': 'admin none',
   'POST /api/admin/mfa/reset': 'admin policy',
+  'GET /api/admin/settings': 'admin none',
+  'PUT /api/admin/settings': 'admin none',
   'GET /api/auth/me': `${ALL_ROLES} none`,
   'POST /api/auth/password': `${ALL_ROLES} none`,
   'POST /api/auth/reauth': `${ALL_ROLES} none`,

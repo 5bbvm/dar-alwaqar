@@ -283,6 +283,84 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The center's phone and group link */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The settings; version 0 when none were saved yet */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CenterSettings"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /** Save the settings, from the version last read; every admin is notified */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateCenterSettingsRequest"];
+                };
+            };
+            responses: {
+                /** @description The settings as saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CenterSettings"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -1109,6 +1187,11 @@ export type components = {
         BackupDownloadRequest: {
             key: string;
         };
+        CenterSettings: {
+            contactPhone: string | null;
+            groupLink: string | null;
+            version: number;
+        };
         ChangePasswordRequest: {
             newPassword: string;
         };
@@ -1387,6 +1470,16 @@ export type components = {
                 subjectId: string;
             } | {
                 /** @enum {string} */
+                action: "settings.updated";
+                actorId: string | null;
+                details: {
+                    fields: ("contactPhone" | "groupLink")[];
+                };
+                id: number;
+                occurredAt: number;
+                subjectId: string;
+            } | {
+                /** @enum {string} */
                 action: "service.errors";
                 actorId: string | null;
                 details: {
@@ -1426,12 +1519,17 @@ export type components = {
         };
         UnreadableSecurityNotice: {
             /** @enum {string} */
-            action: "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.break_glass" | "mfa.cleared_after_restore" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern" | "backup.downloaded" | "service.errors" | "service.alert";
+            action: "account.failure_pattern" | "mfa.login_totp" | "mfa.reset_by_peer" | "mfa.break_glass" | "mfa.cleared_after_restore" | "mfa.enrolled" | "mfa.recovery_used" | "mfa.failure_pattern" | "backup.downloaded" | "settings.updated" | "service.errors" | "service.alert";
             actorId: string | null;
             details: null;
             id: number;
             occurredAt: number;
             subjectId: string;
+        };
+        UpdateCenterSettingsRequest: {
+            contactPhone: string;
+            groupLink: string;
+            version: number;
         };
         VitalsReport: {
             /** @enum {string} */

@@ -7,6 +7,7 @@ This document defines the core entities, their relationships and the rules that 
 - **User:** a person who can log in. A user holds one or more roles: admin, teacher, parent, student. Accounts are issued by the center and identified by a center-issued login code.
 - **Student:** a child enrolled at the center. May or may not have their own user account. Linked to one or more parents (guardians).
 - **Section (شعبة):** the only unit of organization below the center. Has a weekly schedule and one or more teachers.
+- **Center settings:** the center's own phone and group link, one record. Both may be empty. Every change notifies all admins.
 - **Enrollment:** a student's membership in a section over a date range.
 - **Session:** a meeting of one section on one date.
 - **Attendance:** one status per student per session: present, late, absent or excused.

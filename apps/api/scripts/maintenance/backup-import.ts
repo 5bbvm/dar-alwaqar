@@ -136,6 +136,17 @@ async function run(): Promise<void> {
       ? 'The database holds none of these rows yet.\n'
       : `The database already holds ${present} of these ${backup.rowCount} rows: this completes an earlier import.\n`,
   );
+  if (backup.absentTables.length > 0) {
+    const names = backup.absentTables.join(' ');
+    say(
+      `This backup does not hold: ${names}. It was taken after a migration and before the deploy that backs these tables up. Whatever they held is not in it; an older backup or Time Travel may be the better restore point.\n`,
+    );
+    if ((await ask(`Type "WITHOUT ${names}" to go on without them: `)) !== `WITHOUT ${names}`) {
+      say('Not confirmed; nothing was imported.\n');
+      process.exitCode = 1;
+      return;
+    }
+  }
   const typed = await ask(`Type "IMPORT ${backup.rowCount}" to import into ${environment}: `);
   if (typed !== `IMPORT ${backup.rowCount}`) {
     say('Not confirmed; nothing was imported.\n');

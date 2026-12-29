@@ -46,6 +46,32 @@
         ],
         "type": "object"
       },
+      "CenterSettings": {
+        "properties": {
+          "contactPhone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groupLink": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contactPhone",
+          "groupLink",
+          "version"
+        ],
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "newPassword": {
@@ -1395,6 +1421,61 @@
                   "properties": {
                     "action": {
                       "enum": [
+                        "settings.updated"
+                      ],
+                      "type": "string"
+                    },
+                    "actorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "details": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "fields": {
+                          "items": {
+                            "enum": [
+                              "contactPhone",
+                              "groupLink"
+                            ],
+                            "type": "string"
+                          },
+                          "maxItems": 16,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "fields"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    "occurredAt": {
+                      "type": "integer"
+                    },
+                    "subjectId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "occurredAt",
+                    "actorId",
+                    "subjectId",
+                    "details"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
                         "service.errors"
                       ],
                       "type": "string"
@@ -1590,6 +1671,7 @@
               "mfa.recovery_used",
               "mfa.failure_pattern",
               "backup.downloaded",
+              "settings.updated",
               "service.errors",
               "service.alert"
             ],
@@ -1622,6 +1704,30 @@
           "actorId",
           "subjectId",
           "details"
+        ],
+        "type": "object"
+      },
+      "UpdateCenterSettingsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "contactPhone": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "groupLink": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "version": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contactPhone",
+          "groupLink",
+          "version"
         ],
         "type": "object"
       },
@@ -1868,6 +1974,68 @@
           }
         },
         "summary": "Mark the notices seen up to an ID (clamped to what could have been served)"
+      }
+    },
+    "/api/admin/settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CenterSettings"
+                }
+              }
+            },
+            "description": "The settings; version 0 when none were saved yet"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "The center's phone and group link"
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCenterSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CenterSettings"
+                }
+              }
+            },
+            "description": "The settings as saved"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Save the settings, from the version last read; every admin is notified"
       }
     },
     "/api/auth/login": {

@@ -7,7 +7,12 @@ import { sha256Hex } from '../../platform/crypto/digest.ts';
 import { sql } from '../../platform/db/sql.ts';
 import { createFixture } from '../../testing/accounts-fixture.workerd.ts';
 import { jobScope } from '../../testing/job-scope.ts';
-import { ALERT_KINDS, COMPONENT_IDS, SYSTEM_NOTICE_DEDUP_MS } from './model/actions.ts';
+import {
+  ALERT_KINDS,
+  COMPONENT_IDS,
+  SETTINGS_SUBJECT_ID,
+  SYSTEM_NOTICE_DEDUP_MS,
+} from './model/actions.ts';
 import { systemNotice } from './service/notices.ts';
 
 const fx = createFixture();
@@ -37,6 +42,10 @@ describe('the component IDs', () => {
     for (const [name, id] of Object.entries(COMPONENT_IDS)) {
       expect(id, name).toBe((await sha256Hex(`component:${name}`)).slice(0, 32));
     }
+  });
+
+  it('and so is the settings’ own ID, over "settings:center"', async () => {
+    expect(SETTINGS_SUBJECT_ID).toBe((await sha256Hex('settings:center')).slice(0, 32));
   });
 
   it('give every alert kind a component of its own', () => {

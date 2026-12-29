@@ -144,5 +144,6 @@ export function tableOwner(table: string): string | null {
     return 'modules/accounts/repository.ts';
   }
   if (['audit_log', 'audit_notice_marks'].includes(table)) return 'modules/audit/repository.ts';
+  if (table === 'center_settings') return 'modules/settings/repository.ts';
   return null;
 }

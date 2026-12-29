@@ -12,6 +12,7 @@ import {
   Download,
   LifeBuoy,
   RotateCcw,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
@@ -46,11 +47,12 @@ const ICONS: Record<SecurityNotice['action'], IconGlyph> = {
   'backup.downloaded': Download,
   'service.errors': TriangleAlert,
   'service.alert': TriangleAlert,
+  'settings.updated': Settings,
 };
 
-/** A notice about the system itself (D-109): it names no account. */
+/** A notice about the system (D-109) or the center's settings (T1.1): it names no account. */
 export const isSystemNotice = (action: SecurityNotice['action']): boolean =>
-  action === 'service.errors' || action === 'service.alert';
+  action === 'service.errors' || action === 'service.alert' || action === 'settings.updated';
 
 /** The title and the detail line of a notice, from its action and details (design 4.6). */
 export function describeNotice(
@@ -88,6 +90,14 @@ export function describeNotice(
       return {
         title: adminStrings.alertTitles[notice.details.kind],
         detail: adminStrings.alertDetails[notice.details.kind],
+      };
+    case 'settings.updated':
+      return {
+        title: titles[notice.action],
+        detail: adminStrings.settingsChanged(
+          notice.details.fields.map((field) => adminStrings.settingsFields[field]).join('، '),
+          isolate(name(notice.actorId)),
+        ),
       };
     case 'mfa.reset_by_peer':
       return {

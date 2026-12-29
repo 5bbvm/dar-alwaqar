@@ -23,6 +23,8 @@ export const PROBLEM_CODES = [
   'mfa_grant_required',
   // The service is closed, after a restore (T0.8d, D-107).
   'service_unavailable',
+  // Someone else saved the same data first (T1.1): read it again, then decide.
+  'stale_version',
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];

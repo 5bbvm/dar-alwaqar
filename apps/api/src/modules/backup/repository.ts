@@ -12,6 +12,7 @@ const READS: Readonly<Record<IncludedTable, SqlStatement>> = {
   retired_login_codes: sql`SELECT * FROM retired_login_codes ORDER BY code`,
   audit_log: sql`SELECT * FROM audit_log ORDER BY id`,
   audit_notice_marks: sql`SELECT * FROM audit_notice_marks ORDER BY person_id`,
+  center_settings: sql`SELECT * FROM center_settings ORDER BY id`,
 };
 
 export interface Snapshot {

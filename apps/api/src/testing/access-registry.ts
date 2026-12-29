@@ -8,6 +8,7 @@ import { backupAccessCases } from '../modules/backup/access.cases.ts';
 import { healthAccessCases } from '../modules/health/access.cases.ts';
 import { mfaAccessCases } from '../modules/mfa/access.cases.ts';
 import { observabilityAccessCases } from '../modules/observability/access.cases.ts';
+import { settingsAccessCases } from '../modules/settings/access.cases.ts';
 import type { RouteAccessCases } from './access-matrix.ts';
 
 /** The reference endpoint of the matrix: teacher and student, policy `test-records.self`. */
@@ -42,6 +43,7 @@ export const PRODUCTION_ACCESS_CASES: readonly RouteAccessCases[] = [
   ...auditAccessCases,
   ...backupAccessCases,
   ...observabilityAccessCases,
+  ...settingsAccessCases,
 ];
 
 export const ALL_ACCESS_CASES: readonly RouteAccessCases[] = [

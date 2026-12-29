@@ -105,6 +105,17 @@ function sessionValues(row: SessionRow): SqlStatement {
   return sql`${row.idHash}, ${row.personId}, ${row.activeRole}, ${row.createdAt}, ${row.lastSeenAt}, ${row.idleExpiresAt}, ${row.absoluteExpiresAt}, ${row.reauthAt}, ${row.mfaAt}`;
 }
 
+/**
+ * A condition that holds while the caller is an active admin and the session they act with still
+ * exists: part of every admin's write, so one revoked a moment earlier changes nothing.
+ */
+const liveAdmin = (callerId: string, callerSessionKey: string): SqlStatement =>
+  sql`(EXISTS (SELECT 1 FROM accounts c
+               JOIN account_roles cr ON cr.person_id = c.person_id AND cr.role = 'admin'
+               WHERE c.person_id = ${callerId} AND c.status = 'active')
+       AND EXISTS (SELECT 1 FROM sessions s
+                   WHERE s.id_hash = ${callerSessionKey} AND s.person_id = ${callerId}))`;
+
 export function createAccountsRepository(db: Database) {
   const accountWhere = async (where: SqlStatement): Promise<StoredAccount | null> => {
     const rows = await db.all(
@@ -299,11 +310,9 @@ export function createAccountsRepository(db: Database) {
             WHERE a.person_id = ${targetId} AND a.person_id <> ${callerId} AND a.status = 'active'
               AND EXISTS (SELECT 1 FROM account_roles r
                           WHERE r.person_id = a.person_id AND r.role = 'admin')
-              AND EXISTS (SELECT 1 FROM accounts c
-                          JOIN account_roles cr ON cr.person_id = c.person_id AND cr.role = 'admin'
-                          WHERE c.person_id = ${callerId} AND c.status = 'active')
-              AND EXISTS (SELECT 1 FROM sessions s
-                          WHERE s.id_hash = ${callerSessionKey} AND s.person_id = ${callerId}))`,
+              AND ${liveAdmin(callerId, callerSessionKey)})`,
+
+    liveAdmin,
 
     /** Ends every session of the person (an MFA recovery, T0.5b). */
     endAllSessions: (personId: string): SqlStatement =>

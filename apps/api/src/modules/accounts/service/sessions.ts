@@ -280,6 +280,17 @@ export function activeAdminPeerSubject(
   );
 }
 
+/**
+ * The condition every admin's write carries (Phase 1): the caller is still an active admin, and the
+ * session they act with still exists.
+ */
+export function liveAdmin(
+  deps: Pick<AppDeps, 'db'>,
+  caller: { readonly personId: string; readonly sessionKey: string },
+): BatchStatement {
+  return createAccountsRepository(deps.db).liveAdmin(caller.personId, caller.sessionKey);
+}
+
 /** Ends every session of the person, for the mfa module's recovery batch (T0.5b). */
 export function endAllSessionsStatement(
   deps: Pick<AppDeps, 'db'>,

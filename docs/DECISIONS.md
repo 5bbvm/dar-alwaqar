@@ -1413,7 +1413,7 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 
 **Revert:** the jobs, the ledger and the commands are additions. Removing the ledger brings back D-104's blocker, so no restore could reopen the service. Migration 0008 is forward-only; an unused table is harmless.
 
-## D-108: Nightly backups in a second Worker, and their download (T0.8c part 1; applies D-104 answer 11, amends D-062 and D-087) (amended by D-119)
+## D-108: Nightly backups in a second Worker, and their download (T0.8c part 1; applies D-104 answer 11, amends D-062 and D-087) (amended by D-119 and D-120)
 
 T0.8c is split. This part covers the export and the weekly download. The importer, the sign-in reset after a restore, the restore runbook and the drills wait for the maintainer's answers and come as part 2. **Until part 2, a backup can be decrypted and read with the `age` tool, but no tool restores it.**
 
@@ -1741,3 +1741,14 @@ The maintainer approved the tables, the rules, the tickets and the 55 screens wi
 **Not in the package:** the privacy notice, the consent and the retention periods. They wait for the data-protection gate.
 
 **Revert:** each point reverts with its ticket. Until real data exists, a table can still change, through a new migration and the usual T3 approval.
+
+## D-120: Patterns for the admin's writes (T1.1; T2; applies D-119, amends D-108)
+
+- **A version on editable data.** The request names the version it was made from. An older one answers 409 with the new code `stale_version`, and nothing is written.
+- **The conditions live in the write.** The audit entry's subject is a subselect that yields the ID only while the version is unchanged and the caller is still an active admin with the same live session (`liveAdmin`, from the accounts module). Otherwise it is NULL and the whole batch rolls back, as in the peer reset (D-096). A caller revoked meanwhile gets 401.
+- **Saving what is already stored** writes nothing and notifies nobody.
+- **The settings are an audit subject** with one fixed ID, like the system's components (D-109). The entry `settings.updated` names the changed fields, never their values.
+- **The settings row** is created by the first save, not by the migration, so a restore never meets a row it did not bring. The approved plan said "exactly one row"; this is "at most one", and the API answers the same.
+- **New tables in a backup** keep format version 1. The importer knows from a backup's own migrations which tables it must hold, so a backup made before a table existed still imports. A backup taken between a migration and the deploy lacks the new table: the importer names it and asks for a separate typed confirmation. A file that lacks any table of the first export is refused.
+
+**Revert:** each point reverts alone; the version column stays.

@@ -2,7 +2,7 @@
 // happens when a screen asks for it: no retry, no polling, no read on focus or reconnect. Nothing
 // outlives the screens that show it (gcTime 0), so no personal data stays in memory after sign-out.
 // A screen that keeps data longer must also clear it when the layout goes.
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useState } from 'react';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import type { ApiFailure, ApiResult } from '../../platform/api/client.ts';
@@ -53,8 +53,8 @@ export function AdminQueries({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * One read, shared by every screen that uses the same key, and re-runnable. A reload replaces a
- * running one, so a slow first answer never overwrites a fresh one. While it reloads, what was read
+ * One read, shared by every screen that uses the same key, and re-runnable. A reload always sends a
+ * new request and drops a running one, so an answer from before a change never overwrites a fresh one. While it reloads, what was read
  * stays on screen; after a failure, the skeleton shows again.
  */
 export function useRead<T>(
@@ -71,9 +71,12 @@ export function useRead<T>(
     },
     enabled,
   });
+  const client = useQueryClient();
   const reload = useCallback(async (): Promise<void> => {
+    // Alone, `refetch` joins a first read that is still running instead of replacing it.
+    await client.cancelQueries({ queryKey: [key], exact: true });
     await refetch();
-  }, [refetch]);
+  }, [client, key, refetch]);
   if (error !== null && !isFetching) {
     return { state: { status: 'failed', message: failureMessage(error.failure) }, reload };
   }

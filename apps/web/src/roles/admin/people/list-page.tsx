@@ -1,6 +1,6 @@
 // The lists of students, parents, teachers and admins, with the search (screens 17 and 18). What a row
 // says about sections, children and notifications joins it with the tickets that bring them.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Link } from '../../../platform/router/react.tsx';
@@ -64,18 +64,44 @@ export function PeopleListPage({
 }) {
   const { kind, awaiting } = view;
   const search = useDelayed(view.search.trim());
+  const scope = `people:${kind}:${awaiting ? 'awaiting' : 'all'}`;
   const list = usePagedRead<PeopleList>(
-    `people:${kind}:${awaiting ? 'awaiting' : 'all'}`,
+    scope,
     search,
     (offset) => listPeople(api, { list: kind, search, awaitingFirstSignIn: awaiting, offset }),
     nextOffset,
   );
   const { state } = list;
   const waiting = state.status === 'ready' ? (state.data.at(-1)?.awaitingFirstSignIn ?? 0) : null;
+  // The last count stays while the same list loads again, so its button keeps its place and the focus.
+  const [counted, setCounted] = useState({ kind, count: 0 });
+  useEffect(() => {
+    if (waiting !== null) setCounted({ kind, count: waiting });
+  }, [kind, waiting]);
+  const count = waiting ?? (counted.kind === kind ? counted.count : 0);
   // The last one settled in meanwhile: the filter has nothing left to show, so it goes.
   useEffect(() => {
     if (awaiting && waiting === 0) onView({ ...view, awaiting: false });
   }, [awaiting, waiting, onView, view]);
+
+  const people = state.status === 'ready' ? rows(state.data) : null;
+  const listRef = useRef<HTMLDivElement>(null);
+  /** After «عرض المزيد», the focus moves to the first new row of that same list. */
+  const [continued, setContinued] = useState<{ list: string; from: number } | null>(null);
+  const shownList = `${scope}:${search}`;
+  const length = people?.length ?? 0;
+  useEffect(() => {
+    if (continued === null || (continued.list === shownList && length <= continued.from)) return;
+    setContinued(null);
+    if (continued.list !== shownList) return;
+    listRef.current?.querySelectorAll('a')[continued.from]?.focus();
+  }, [continued, shownList, length]);
+  const loadMore = (): void => {
+    setContinued({ list: shownList, from: length });
+    list.loadMore();
+  };
+  // Rows kept from an earlier search say nothing about this one.
+  const nobody = people?.length !== 0 ? null : search !== '' || list.stale ? 'match' : kind;
 
   return (
     <>
@@ -101,10 +127,10 @@ export function PeopleListPage({
           </Chip>
         ))}
       </fieldset>
-      {awaiting || (waiting !== null && waiting > 0) ? (
+      {awaiting || count > 0 ? (
         <div>
           <Chip on={awaiting} onClick={() => onView({ ...view, awaiting: !awaiting })}>
-            {waiting === null ? peopleStrings.awaiting : peopleStrings.awaitingCount(waiting)}
+            {peopleStrings.awaitingCount(count)}
           </Chip>
         </div>
       ) : null}
@@ -112,14 +138,21 @@ export function PeopleListPage({
       {state.status === 'failed' ? (
         <LoadFailure message={state.message} onRetry={list.reload} />
       ) : null}
-      {state.status === 'ready' ? (
-        <div aria-busy={list.stale || undefined} className="flex flex-col gap-3">
-          <Rows people={rows(state.data)} empty={search === '' ? kind : null} />
+      {/* Always in the page, so a screen reader announces the text when it appears. */}
+      <div role="status">
+        {nobody === null ? null : (
+          <EmptyState icon={Users}>
+            {nobody === 'match' || nobody === 'admins'
+              ? peopleStrings.noMatch
+              : peopleStrings.empty[nobody]}
+          </EmptyState>
+        )}
+      </div>
+      {people !== null && people.length > 0 ? (
+        <div ref={listRef} aria-busy={list.stale || undefined} className="flex flex-col gap-3">
+          <Rows people={people} />
           {list.moreFailed === null ? null : (
-            <LoadFailure
-              message={list.moreFailed}
-              onRetry={list.more ? list.loadMore : list.reload}
-            />
+            <LoadFailure message={list.moreFailed} onRetry={list.more ? loadMore : list.reload} />
           )}
           {list.more && list.moreFailed === null ? (
             <Button
@@ -127,7 +160,7 @@ export function PeopleListPage({
               variant="secondary"
               busy={list.loadingMore}
               busyLabel={strings.shell.loading}
-              onClick={list.loadMore}
+              onClick={loadMore}
             >
               {peopleStrings.more}
             </Button>
@@ -138,25 +171,7 @@ export function PeopleListPage({
   );
 }
 
-function Rows({
-  people,
-  empty,
-}: {
-  readonly people: readonly Person[];
-  /** The list that has nobody, or null when a search found nobody. The admins' has its reader. */
-  readonly empty: PeopleKind | null;
-}) {
-  if (people.length === 0) {
-    return (
-      <div role="status">
-        <EmptyState icon={Users}>
-          {empty === null || empty === 'admins'
-            ? peopleStrings.noMatch
-            : peopleStrings.empty[empty]}
-        </EmptyState>
-      </div>
-    );
-  }
+function Rows({ people }: { readonly people: readonly Person[] }) {
   return (
     <ul className="flex flex-col gap-2">
       {people.map(({ personId, fullName, account }) => (

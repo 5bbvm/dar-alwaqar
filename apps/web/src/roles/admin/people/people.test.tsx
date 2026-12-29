@@ -173,6 +173,7 @@ describe('the lists', () => {
     await click(button(peopleStrings.more));
     expect(sent.at(-1)?.body?.offset).toBe(50);
     expect(names()).toHaveLength(51);
+    expect(document.activeElement?.textContent).toBe('طالب 50');
     expect(main().queryByRole('button', { name: peopleStrings.more })).toBeNull();
   });
 
@@ -190,6 +191,45 @@ describe('the lists', () => {
     await click(button(strings.errors.retry));
     expect(names()).toEqual(['طالب 1', 'طالب 2']);
     expect(main().queryByRole('alert')).toBeNull();
+  });
+
+  it('never call a list empty because a search was', async () => {
+    let hold = false;
+    let answer: (response: Response) => void = () => undefined;
+    setup('/people', (body) => {
+      if (body?.search !== '') return page([]);
+      return hold ? new Promise((resolve) => (answer = resolve)) : page([child(1)]);
+    });
+    await screen.findByText('طالب 1');
+    await search('لا أحد');
+    expect(main().getByText(peopleStrings.noMatch)).toBeTruthy();
+    hold = true;
+    await search('');
+    expect(main().queryByText(peopleStrings.empty.students)).toBeNull();
+    await act(async () => answer(Response.json(page([child(1)]))));
+    await screen.findByText('طالب 1');
+    expect(main().getByRole('status').textContent).toBe('');
+  });
+
+  it('keep the focus on the filter while the list loads again', async () => {
+    let hold = false;
+    setup('/people', (body) =>
+      body?.list === 'students'
+        ? page([])
+        : hold
+          ? new Promise(() => undefined)
+          : page([adult(1)], { awaitingFirstSignIn: 1 }),
+    );
+    await screen.findByText(peopleStrings.empty.students);
+    await click(button(peopleStrings.kinds.parents));
+    const filter = button(peopleStrings.awaitingCount(1));
+    await click(filter);
+    filter.focus();
+    hold = true;
+    await click(filter);
+    expect(document.activeElement).toBe(filter);
+    expect(filter.isConnected).toBe(true);
+    expect(filter.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('say why a list failed to load, and read it again', async () => {
@@ -290,7 +330,7 @@ describe('one person', () => {
   });
 });
 
-it('has no axe violation on a list or a person', async () => {
+it('has no axe violation on a list (the e2e run audits a person too)', async () => {
   const options = {
     runOnly: { type: 'tag' as const, values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
     rules: { 'color-contrast': { enabled: false } },

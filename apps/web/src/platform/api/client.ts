@@ -92,17 +92,17 @@ export function toFailure(response: Response, body: unknown): ApiFailure {
 }
 
 /** Sends one call of the contract; `init` holds the wrapper's cache and timeout settings. */
-export type SendRequest = (
+export type SendRequest<T> = (
   client: ApiClient,
   init: { readonly cache: 'no-store'; readonly signal: AbortSignal },
-) => Promise<RawResult>;
+) => Promise<{ data?: T | undefined; error?: unknown; response: Response }>;
 
 export interface Api {
   /**
    * One call of a role's own screens, which name its path in the role's folder, so no other role
-   * downloads it (D-124). `T` is the 2xx body's schema.
+   * downloads it (D-124). `T` is the 2xx body, which must match the path's.
    */
-  readonly request: <T>(send: SendRequest) => Promise<ApiResult<T>>;
+  readonly request: <T>(send: SendRequest<T>) => Promise<ApiResult<T>>;
   readonly login: (code: string, password: string) => Promise<ApiResult<LoginResult>>;
   readonly logout: () => Promise<ApiResult<null>>;
   readonly me: () => Promise<ApiResult<CurrentUser>>;
@@ -197,7 +197,7 @@ export function createApi(
     call(send, read, false);
 
   return {
-    request: <T>(send: SendRequest) => call(() => send(client, init()), body<T>()),
+    request: <T>(send: SendRequest<T>) => call(() => send(client, init()), body<T>()),
     login: (code, password) =>
       call(
         () => client.POST('/api/auth/login', { ...init(), body: { code, password } }),

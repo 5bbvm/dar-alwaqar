@@ -235,6 +235,22 @@ describe('promoting an account', () => {
   });
 });
 
+it.each(['promote', 'reissue'] as const)(
+  'does nothing (%s) for an admin signed out right before',
+  async (action) => {
+    const who = await admin();
+    const personId =
+      action === 'reissue'
+        ? (await add(who)).personId
+        : (await fx.account({ roles: ['teacher'] })).personId;
+    const before = { account: await accountOf(personId), roles: await rolesOf(personId) };
+    const app = racingApp(() => signOut(who));
+    const response = await act(who, `/${personId}/${action}`, undefined, app);
+    expect((await answer(response)).status).toBe(401);
+    expect({ account: await accountOf(personId), roles: await rolesOf(personId) }).toEqual(before);
+  },
+);
+
 describe('a new slip and code', () => {
   it('replace the old ones after the enrolment step lapsed', async () => {
     const who = await admin();
@@ -286,8 +302,14 @@ describe('a new slip and code', () => {
     expect((await peerReset(who, restored)).status).toBe(200);
     await refused(who, restored);
 
-    // Never finished, then reset by the operator: from there on only the operator hands out a password.
+    // Never finished, then reset by the operator or after a restore: from there on only the operator hands
+    // out a password.
     const { personId } = await add(who);
+    const { personId: cleared } = await add(who);
+    await fx.db.run(sql`INSERT INTO audit_log
+        (occurred_at, actor_id, action, subject_type, subject_id, request_id, details)
+        VALUES (1, NULL, 'mfa.cleared_after_restore', 'person', ${cleared}, ${randomId()}, '{"origin":"data-fix"}')`);
+    await refused(who, cleared);
     await fx.db.run(sql`INSERT INTO audit_log
         (occurred_at, actor_id, action, subject_type, subject_id, request_id, details)
         VALUES (1, NULL, 'mfa.break_glass', 'person', ${personId}, ${randomId()}, '{"origin":"maintenance"}')`);

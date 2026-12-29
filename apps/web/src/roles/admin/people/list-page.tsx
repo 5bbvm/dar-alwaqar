@@ -13,8 +13,7 @@ import { PageTitle } from '../page-title.tsx';
 import { usePagedRead } from '../queries.tsx';
 import { ADD_PATH } from '../slip-guard.tsx';
 import { type ListedPerson, nextOffset, rows, SEARCH_MAX_LENGTH, useDelayed } from './paging.ts';
-import { Children } from './parent-picker.tsx';
-import { AccountPill, Chip, LoadFailure } from './parts.tsx';
+import { AccountPill, Children, Chip, LoadFailure } from './parts.tsx';
 import { listPeople, type PeopleKind, type PeopleList } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
 

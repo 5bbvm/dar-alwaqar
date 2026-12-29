@@ -357,6 +357,7 @@ test.describe
       await audit('a student with a parent');
 
       await main.getByRole('button', { name: parent }).click();
+      await expect(dialog().getByText(parent)).toBeVisible();
       await audit('the question before unlinking');
       await dialog().getByRole('button', { name: peopleStrings.unlink, exact: true }).click();
       await expect(dialog()).toHaveCount(0);
@@ -367,6 +368,7 @@ test.describe
       await expect(dialog().getByRole('button', { name: parent })).toBeVisible();
       await audit('the choice of a parent');
       await dialog().getByRole('button', { name: parent }).click();
+      await expect(dialog().getByText(child)).toBeVisible();
       await audit('the question before linking');
       await dialog().getByRole('button', { name: peopleStrings.linkConfirm, exact: true }).click();
       await expect(main.getByRole('link', { name: parent })).toBeVisible();

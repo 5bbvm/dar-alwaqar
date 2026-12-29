@@ -2,7 +2,6 @@
 // children, which tells two parents of one name apart: a wrong choice would show a child to a stranger.
 import { useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
-import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Button } from '../../../ui/button.tsx';
 import { Sheet } from '../../../ui/sheet.tsx';
@@ -10,7 +9,7 @@ import { Skeleton } from '../../../ui/skeleton.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import { usePagedRead } from '../queries.tsx';
 import { nextOffset, rows, SEARCH_MAX_LENGTH, useDelayed } from './paging.ts';
-import { AccountPill, LoadFailure } from './parts.tsx';
+import { AccountPill, Children, LoadFailure } from './parts.tsx';
 import { listPeople, type PeopleList, type Relative } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
 
@@ -103,15 +102,5 @@ export function ParentPicker({
         {strings.shell.cancel}
       </Button>
     </Sheet>
-  );
-}
-
-/** A parent's children under the name, each in its own direction. */
-export function Children({ names }: { readonly names: readonly string[] }) {
-  if (names.length === 0) return null;
-  return (
-    <span className="block text-sm text-ink-muted wrap-anywhere">
-      {names.map(isolate).join('، ')}
-    </span>
   );
 }

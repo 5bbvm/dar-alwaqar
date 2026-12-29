@@ -22,6 +22,10 @@ const ROLE_OF = {
   admins: 'admin',
 } as const satisfies Record<Exclude<ListPeopleRequest['list'], 'students'>, Role>;
 
+async function namesOf(deps: Deps, ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  return new Map((await getPersonNames(deps, ids)).map(({ id, fullName }) => [id, fullName]));
+}
+
 /** The names of each of these people's children, in the order they were linked. */
 async function childrenOf(
   deps: Deps,
@@ -29,13 +33,10 @@ async function childrenOf(
   links: readonly Link[],
 ): Promise<(personId: string) => string[]> {
   const own = links.filter(({ guardianId }) => ids.includes(guardianId));
-  const names =
-    own.length === 0
-      ? new Map<string, string>()
-      : await getPersonNames(
-          deps,
-          own.map(({ studentId }) => studentId),
-        );
+  const names = await namesOf(
+    deps,
+    own.map(({ studentId }) => studentId),
+  );
   return (personId) =>
     own
       .filter(({ guardianId }) => guardianId === personId)
@@ -126,8 +127,7 @@ export async function personPage(deps: Deps, personId: string): Promise<PersonPa
   // Someone erased has the same answer as someone who never was.
   if (person === null) throw new AppError(404, 'not_found');
   const relatives = links.flatMap(({ studentId, guardianId }) => [studentId, guardianId]);
-  const names =
-    links.length === 0 ? new Map<string, string>() : await getPersonNames(deps, relatives);
+  const names = await namesOf(deps, relatives);
   const named = (ids: readonly string[]) =>
     ids.flatMap((id) => {
       const fullName = names.get(id);

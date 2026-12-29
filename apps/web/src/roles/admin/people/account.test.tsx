@@ -48,6 +48,8 @@ const parent: PersonPage = {
   gender: 'female',
   version: 3,
   student: false,
+  guardians: [],
+  children: [],
   account: {
     loginCode: '48217360',
     status: 'active',

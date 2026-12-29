@@ -1,14 +1,16 @@
 // Who is whose parent (T1.3b, D-126). A link shows a child's whole record to someone, so its conditions are
 // in the batch that writes it: the child was not erased, the parent has an active account with the parent
 // role, and the caller is still an admin with a live session.
-import type { ErasureParticipant } from '../../platform/erasure/participant.ts';
-import type { Principal } from '../../platform/http/principal.ts';
-import { AppError } from '../../platform/http/problem.ts';
-import type { AppDeps, RequestScope } from '../../platform/http/types.ts';
-import { activeWithRole, liveAdmin, type RoleUse } from '../accounts/index.ts';
-import { auditEntry } from '../audit/index.ts';
-import { activeStudent } from '../people/index.ts';
-import { type BatchStatement, createEnrollmentRepository, type Link } from './repository.ts';
+import type { ErasureParticipant } from '../../../platform/erasure/participant.ts';
+import type { Principal } from '../../../platform/http/principal.ts';
+import { AppError } from '../../../platform/http/problem.ts';
+import type { AppDeps, RequestScope } from '../../../platform/http/types.ts';
+import { activeWithRole, liveAdmin, type RoleUse } from '../../accounts/index.ts';
+import { auditEntry } from '../../audit/index.ts';
+import { activeStudent } from '../../people/index.ts';
+import { type BatchStatement, createEnrollmentRepository, type Link } from '../repository.ts';
+
+export type { Link };
 
 type Deps = Pick<AppDeps, 'db'>;
 type Scope = Pick<RequestScope, 'trace'>;

@@ -4,7 +4,6 @@
 // batches need from accounts: the session a completed factor opens and the end of every session
 // (T0.5b). Accounts still writes every one of its rows.
 
-export { REAUTH_WINDOW_MS } from './model.ts';
 export { createAccountsModule } from './routes.ts';
 export { activeAdminRemains, listActiveAdminIds } from './service/admin-remains.ts';
 export { createAccountsCleanup } from './service/cleanup.ts';

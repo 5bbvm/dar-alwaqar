@@ -1,15 +1,15 @@
 // Creating a student (T1.3a, D-119): the person, the student, the links to their parents (T1.3b) and the
 // audit entries in one batch. No account and
 // no password: in the first release a student does not sign in (D-116).
-import type { Principal } from '../../platform/http/principal.ts';
-import { AppError } from '../../platform/http/problem.ts';
-import type { AppDeps, RequestScope } from '../../platform/http/types.ts';
-import { liveAdmin } from '../accounts/index.ts';
-import { auditEntry } from '../audit/index.ts';
-import { getPersonSummary, NewPersonSchema, prepareStudent } from '../people/index.ts';
+import type { Principal } from '../../../platform/http/principal.ts';
+import { AppError } from '../../../platform/http/problem.ts';
+import type { AppDeps, RequestScope } from '../../../platform/http/types.ts';
+import { liveAdmin } from '../../accounts/index.ts';
+import { auditEntry } from '../../audit/index.ts';
+import { getPersonSummary, NewPersonSchema, prepareStudent } from '../../people/index.ts';
+import type { CreateStudentRequest, Student } from '../model.ts';
+import { createEnrollmentRepository } from '../repository.ts';
 import { linkable, linkStatements } from './guardians.ts';
-import type { CreateStudentRequest, Student } from './model.ts';
-import { createEnrollmentRepository } from './repository.ts';
 
 /**
  * The browser chose the ID, so a repeated request finds the child and is refused: before the batch, and

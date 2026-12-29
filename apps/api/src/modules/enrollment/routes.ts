@@ -4,10 +4,9 @@ import { requirePrincipal } from '../../platform/http/auth.ts';
 import { defineRoute } from '../../platform/http/define-route.ts';
 import { ownershipPolicy } from '../../platform/http/ownership.ts';
 import type { ApiApp, ApiModule, AppDeps } from '../../platform/http/types.ts';
-import { REAUTH_WINDOW_MS } from '../accounts/index.ts';
-import { setGuardian } from './guardians.ts';
 import { CreateStudentRequestSchema, GuardianParamsSchema, StudentSchema } from './model.ts';
-import { createStudent } from './service.ts';
+import { createStudent } from './service/create.ts';
+import { setGuardian } from './service/guardians.ts';
 
 export const createStudentRoute = defineRoute({
   method: 'post',
@@ -28,11 +27,14 @@ export const createStudentRoute = defineRoute({
   },
 });
 
+/** The re-authentication a link needs (D-040, five minutes): the same window as an account's changes. */
+const LINK_REAUTH_MS = 5 * 60_000;
+
 /** A link shows the child's whole record to someone, and so asks for the password again (D-119). */
 const guardianAccess = {
   roles: ['admin'],
   ownership: ownershipPolicy('students.active'),
-  reauthWithinMs: REAUTH_WINDOW_MS,
+  reauthWithinMs: LINK_REAUTH_MS,
 } as const;
 
 export const linkGuardianRoute = defineRoute({

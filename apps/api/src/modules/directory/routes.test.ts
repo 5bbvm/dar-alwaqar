@@ -124,6 +124,7 @@ describe('the lists', () => {
       '\u0639\u0645\u0631',
       '\u200F \u0639\u0645\u0631\u200E ',
     ],
+    ['a line break between two words', 'Synthetic Pasted', 'Synthetic\r\n\tPasted'],
     ['a part of the name', '\u0639\u0628\u062F \u0627\u0644\u0644\u0647', '\u0627\u0644\u0644'],
   ])('find a name typed with %s', async (_label, stored, typed) => {
     const id = await student(stored);
@@ -239,6 +240,19 @@ describe('the person page', () => {
     });
     const child = await student('Synthetic Child');
     expect(await page(child)).toMatchObject({ student: true, account: null });
+  });
+
+  it('shows a disabled account as disabled, and not as awaiting a first sign-in', async () => {
+    const off = await fx.account({
+      roles: ['teacher'],
+      mustChangePassword: true,
+      status: 'disabled',
+    });
+    expect((await page(off.personId)).account).toMatchObject({
+      status: 'disabled',
+      awaitingFirstSignIn: false,
+      loginCode: off.loginCode,
+    });
   });
 
   it("never shows an admin's login code", async () => {

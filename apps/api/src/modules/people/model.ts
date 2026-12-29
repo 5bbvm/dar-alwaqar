@@ -34,8 +34,10 @@ export const foldForSearch = (text: string): string =>
 export const toSearchKey = (text: string): string =>
   foldForSearch(
     text
+      // First, so a tab or a line break between two words stays a space.
+      .replace(/\s+/gu, ' ')
       .replace(/[\p{Cc}\p{Cf}]/gu, '')
-      .replace(/\p{Zs}+/gu, ' ')
+      .replace(/ +/g, ' ')
       .trim(),
   );
 

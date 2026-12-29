@@ -14,14 +14,19 @@ export interface Slip extends Pick<Schemas['AccountSlip'], 'personId' | 'fullNam
   readonly parent: boolean;
 }
 
+/** An admin's setup code without a slip (a reset, a promotion), and whose it is. */
+export interface SetupCode extends PeerReset {
+  readonly fullName: string;
+}
+
 export interface SlipState {
   /** Who is being added now; null shows the slips. */
   readonly person: NewPerson | null;
   readonly slips: readonly Slip[];
   /** Someone is being created, from the first question to the last answer: leaving now would lose them. */
   readonly sending: boolean;
-  /** An admin's setup code without a slip (a reset, a promotion): on screen, above every page, until «تم». */
-  readonly code: PeerReset | null;
+  /** The first is on screen, above every page, until «تم»; one that arrives meanwhile waits behind it. */
+  readonly codes: readonly SetupCode[];
 }
 
 type AnySlip = Schemas['AccountSlip'] | Schemas['AdminSlip'];
@@ -38,7 +43,11 @@ export interface SlipStore {
     parent?: boolean,
   ) => Promise<ApiResult<AnySlip>>;
   /** Sends a request that answers with a setup code, and keeps the code in the same way. */
-  readonly reveal: (send: () => Promise<ApiResult<PeerReset>>) => Promise<ApiResult<PeerReset>>;
+  readonly reveal: (
+    fullName: string,
+    send: () => Promise<ApiResult<PeerReset>>,
+  ) => Promise<ApiResult<PeerReset>>;
+  /** The code on screen was read. */
   readonly forgetCode: () => void;
   readonly markPrinted: (personIds: readonly string[]) => void;
   readonly clear: () => void;
@@ -48,14 +57,14 @@ export interface SlipStore {
   readonly settled: () => Promise<void>;
 }
 
-const EMPTY: SlipState = { person: null, slips: [], sending: false, code: null };
+const EMPTY: SlipState = { person: null, slips: [], sending: false, codes: [] };
 
 export const unprinted = (state: SlipState): number =>
   state.slips.filter((slip) => !slip.printed).length;
 
 /** Whether leaving now could lose a password nobody has on paper, or a code nobody has read. */
 export const atRisk = (state: SlipState): boolean =>
-  state.sending || state.code !== null || unprinted(state) > 0;
+  state.sending || state.codes.length > 0 || unprinted(state) > 0;
 
 export function createSlipStore(): SlipStore {
   let state = EMPTY;
@@ -114,13 +123,13 @@ export function createSlipStore(): SlipStore {
         }
         return result;
       }),
-    reveal: (send) =>
+    reveal: (fullName, send) =>
       hold(async () => {
         const result = await send();
-        if (result.ok) set({ ...state, code: result.data });
+        if (result.ok) set({ ...state, codes: [...state.codes, { fullName, ...result.data }] });
         return result;
       }),
-    forgetCode: () => set({ ...state, code: null }),
+    forgetCode: () => set({ ...state, codes: state.codes.slice(1) }),
     markPrinted: (personIds) =>
       set({
         ...state,

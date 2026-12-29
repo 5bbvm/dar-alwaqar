@@ -529,6 +529,8 @@ describe('an existing account', () => {
     arrive(Response.json({ enrolmentCode: SETUP, enrolmentCodeExpiresAt: 0 }));
     await settle();
     expect(dialog().getByText(SETUP)).toBeTruthy();
+    // Over another page, only the name says whose it is.
+    expect(dialog().getByText(TEACHER)).toBeTruthy();
   });
 
   it('names the children in the question, which tells two people of one name apart', async () => {

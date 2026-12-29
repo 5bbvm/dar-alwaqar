@@ -47,7 +47,7 @@ export function useSlipGuard(
       const now = slips.get();
       if (to === ADD_PATH || !atRisk(now)) outer[holding.current ? 'replace' : method](to);
       // While someone is being created the page waits for the answer; the busy button says so.
-      else if (!now.sending && now.code === null) setLeaving({ to });
+      else if (!now.sending && now.codes.length === 0) setLeaving({ to });
     };
     return { ...outer, push: change('push'), replace: change('replace') };
   }, [outer, slips, holding]);
@@ -62,7 +62,7 @@ export function useSlipGuard(
     const release = holdBack(window, () => {
       const now = slips.get();
       if (!atRisk(now)) outer.replace(PEOPLE_PATH);
-      else if (!now.sending && now.code === null) setLeaving({ to: PEOPLE_PATH });
+      else if (!now.sending && now.codes.length === 0) setLeaving({ to: PEOPLE_PATH });
     });
     holding.current = true;
     return () => {
@@ -72,7 +72,7 @@ export function useSlipGuard(
   }, [held, slips, outer, holding]);
 
   // On any other page only the code holds Back, and its entry goes with it.
-  const codeAlone = state.code !== null && !held;
+  const codeAlone = state.codes.length > 0 && !held;
   useEffect(() => {
     if (!codeAlone) return;
     const release = holdBack(window);
@@ -102,7 +102,7 @@ export function useSlipGuard(
     await slips.settled();
     if (!atRisk(slips.get())) return act();
     // The code came meanwhile: it is on screen, and nobody has read it yet.
-    if (slips.get().code !== null) return null;
+    if (slips.get().codes.length > 0) return null;
     setTimeout(() => setLeaving({ act }), 0);
     return null;
   };
@@ -131,11 +131,14 @@ export function useSlipGuard(
   };
 
   let sheet: ReactNode = null;
-  if (state.code !== null) {
+  const [code] = state.codes;
+  if (code !== undefined) {
     sheet = (
       <LazySheet
+        // The next code is a sheet of its own, so its title is announced.
+        key={code.enrolmentCode}
         load={loadCodeSheet}
-        sheetProps={{ code: state.code, onDone: slips.forgetCode }}
+        sheetProps={{ code, onDone: slips.forgetCode }}
         onChunkFailure={() => false}
         // Nobody can read it any more, and it must not hold the app; the list offers a new one.
         onFailed={slips.forgetCode}

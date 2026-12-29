@@ -36,7 +36,7 @@ describe('the slip store', () => {
   it('is free again after a refusal or a broken request', async () => {
     const store = createSlipStore();
     await store.receive(async () => ({ ok: false, failure: { kind: 'network' } }));
-    expect(store.get()).toEqual({ person: null, slips: [], sending: false, code: null });
+    expect(store.get()).toEqual({ person: null, slips: [], sending: false, codes: [] });
     await expect(store.receive(() => Promise.reject(new Error('broken')))).rejects.toThrow(
       'broken',
     );
@@ -61,10 +61,16 @@ describe('the slip store', () => {
   it('keeps a setup code until it was read, whatever page the admin goes to', async () => {
     const store = createSlipStore();
     const data = { enrolmentCode: 'ABCDE', expiresAt: 0 };
-    await store.reveal(async () => ({ ok: true, data }));
+    await store.reveal('عضو إدارة 1', async () => ({ ok: true, data }));
     store.departed();
     store.clear();
-    expect(store.get().code).toEqual(data);
+    expect(store.get().codes).toEqual([{ fullName: 'عضو إدارة 1', ...data }]);
+    expect(atRisk(store.get())).toBe(true);
+    // Another one that comes meanwhile waits, and never takes the place of the first.
+    await store.reveal('عضو إدارة 2', async () => ({ ok: true, data }));
+    expect(store.get().codes[0]?.fullName).toBe('عضو إدارة 1');
+    store.forgetCode();
+    expect(store.get().codes.map((code) => code.fullName)).toEqual(['عضو إدارة 2']);
     expect(atRisk(store.get())).toBe(true);
     store.forgetCode();
     expect(atRisk(store.get())).toBe(false);

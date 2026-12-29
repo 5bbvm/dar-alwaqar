@@ -83,7 +83,9 @@ describe('tableWrites and tableOwner (S6)', () => {
     expect(tableOwner('mfa_codes')).toBe('modules/mfa/repository.ts');
     expect(tableOwner('account_roles')).toBe('modules/accounts/repository.ts');
     expect(tableOwner('audit_log')).toBe('modules/audit/repository.ts');
-    expect(tableOwner('people')).toBeNull();
+    expect(tableOwner('people')).toBe('modules/people/repository.ts');
+    expect(tableOwner('students')).toBe('modules/people/repository.ts');
+    expect(tableOwner('retired_login_codes')).toBeNull();
   });
 
   it('sees through OR clauses, schema prefixes and quotes, and ignores an upsert’s DO UPDATE', () => {

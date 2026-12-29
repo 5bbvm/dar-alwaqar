@@ -43,8 +43,8 @@ export function linkStatements(
 }
 
 /**
- * Links or unlinks an existing student and a parent. Repeating it changes nothing. A parent whose account
- * is disabled, or who lost the role, can still be unlinked.
+ * Links or unlinks an existing student and a parent. Repeating it changes nothing. A link that exists can
+ * always be removed, whatever became of the parent's account or of the child.
  */
 export async function setGuardian(
   deps: Deps,
@@ -60,7 +60,7 @@ export async function setGuardian(
   const parent = linkable(deps, link.guardianId);
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
     const state = await repo.linkState(link, student);
-    if (!state.student) throw new AppError(404, 'not_found');
+    if (!state.student && (wanted || !state.linked)) throw new AppError(404, 'not_found');
     if (state.linked === wanted) return;
     const onlyIf = repo.all(
       wanted ? [student, parent, repo.notLinked(link), live] : [repo.linked(link), live],

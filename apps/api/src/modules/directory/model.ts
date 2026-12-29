@@ -34,7 +34,7 @@ export const PeopleListSchema = z
       z.object({
         personId: z.string(),
         fullName: z.string(),
-        /** A parent's children, by name; empty in the other lists. */
+        /** A parent's children, in the order they were linked; empty in the other lists. */
         children: z.array(z.string()),
         /** Null for a student: no account in the first release. */
         account: z

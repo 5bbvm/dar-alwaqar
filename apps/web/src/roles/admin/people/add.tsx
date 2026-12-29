@@ -93,7 +93,12 @@ export default function AddFlow({
   }
   return (
     <>
-      <SlipsPage slips={made} onPrinted={slips.markPrinted} onAdd={() => setChoosing(true)} />
+      <SlipsPage
+        slips={made}
+        onPrinted={slips.markPrinted}
+        onAdd={() => setChoosing(true)}
+        onAddChild={(parent) => onPerson(newPerson('student', [parent]))}
+      />
       {choosing ? (
         <KindSheet
           onChoose={(next) => {

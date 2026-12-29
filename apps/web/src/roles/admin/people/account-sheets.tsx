@@ -42,7 +42,7 @@ export interface AccountSheetProps {
 }
 
 /** An isolate cuts the joined «لـ» from a name, so a name in Arabic letters goes without one. */
-const joined = (name: string): string =>
+export const joined = (name: string): string =>
   /^\p{Script=Arabic}[\p{Script=Arabic}\p{M}\p{Nd}\p{Zs}]*$/u.test(name)
     ? name
     : `ـ${isolate(name)}`;
@@ -61,7 +61,12 @@ export default function AccountSheet(props: AccountSheetProps) {
           title={peopleStrings.resetTitle(joined(person.fullName))}
           body={peopleStrings.resetBody}
           submit={peopleStrings.resetConfirm}
-          action={() => slips.receive(() => resetPassword(api, personId))}
+          action={() =>
+            slips.receive(
+              () => resetPassword(api, personId),
+              person.account?.roles.includes('parent') === true,
+            )
+          }
           hold={slips.hold}
           done="slip"
           onEnd={onEnd}
@@ -138,6 +143,8 @@ function useChange<T>(
     onEnd: () => onEnd('outdated'),
     refused: (code) => {
       if (code === 'last_role') return peopleStrings.lastRole;
+      if (code === 'role_in_use') return peopleStrings.linkedRole;
+      if (code === 'guardian_unavailable') return peopleStrings.parentUnavailable;
       if (code === 'validation_failed') return peopleStrings.nameInvalid;
       if (code !== 'stale_version') return undefined;
       releaseFocus();
@@ -149,7 +156,7 @@ function useChange<T>(
   return { flow, stale, cancel };
 }
 
-function ConfirmSheet<T>({
+export function ConfirmSheet<T>({
   api,
   title,
   body,

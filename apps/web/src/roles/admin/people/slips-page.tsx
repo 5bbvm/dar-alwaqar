@@ -11,16 +11,19 @@ import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { PageTitle } from '../page-title.tsx';
 import type { Slip } from '../slips.ts';
 import { CodeDigits } from './parts.tsx';
+import type { Relative } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
 
 export function SlipsPage({
   slips,
   onPrinted,
   onAdd,
+  onAddChild,
 }: {
   readonly slips: readonly Slip[];
   readonly onPrinted: (personIds: readonly string[]) => void;
   readonly onAdd: () => void;
+  readonly onAddChild: (parent: Relative) => void;
 }) {
   const waiting = slips.filter((slip) => !slip.printed);
   const sheets = waiting.length > 0 ? waiting : slips;
@@ -51,6 +54,15 @@ export function SlipsPage({
           {peopleStrings.print}
         </span>
       </Button>
+      {last.parent ? (
+        <Button
+          block
+          variant="secondary"
+          onClick={() => onAddChild({ personId: last.personId, fullName: last.fullName })}
+        >
+          {peopleStrings.addChild}
+        </Button>
+      ) : null}
       <Button block variant="secondary" onClick={onAdd}>
         {peopleStrings.add}
       </Button>

@@ -8,6 +8,8 @@ export interface Slip extends Pick<Schemas['AccountSlip'], 'personId' | 'fullNam
   readonly loginCode: string;
   readonly temporaryPassword: string;
   readonly printed: boolean;
+  /** A child can be added for them. */
+  readonly parent: boolean;
 }
 
 export interface SlipState {
@@ -27,6 +29,7 @@ export interface SlipStore {
   /** Sends a request that answers with a slip, and keeps the slip before anything else sees the answer. */
   readonly receive: (
     send: () => Promise<ApiResult<Schemas['AccountSlip']>>,
+    parent?: boolean,
   ) => Promise<ApiResult<Schemas['AccountSlip']>>;
   readonly markPrinted: (personIds: readonly string[]) => void;
   readonly clear: () => void;
@@ -80,14 +83,14 @@ export function createSlipStore(): SlipStore {
     },
     choose: (person) => set({ ...state, person }),
     hold,
-    receive: (send) =>
+    receive: (send, parent = false) =>
       hold(async () => {
         const result = await send();
         if (result.ok) {
           const { personId, fullName, loginCode, temporaryPassword } = result.data;
           // A newer password for the same person replaces the slip that no longer works.
           const others = state.slips.filter((slip) => slip.personId !== personId);
-          const slip = { personId, fullName, loginCode, temporaryPassword, printed: false };
+          const slip = { personId, fullName, loginCode, temporaryPassword, printed: false, parent };
           set({ ...state, slips: [...others, slip] });
         }
         return result;

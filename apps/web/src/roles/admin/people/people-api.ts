@@ -5,6 +5,9 @@ export type PeopleKind = Schemas['ListPeopleRequest']['list'];
 export type PeopleList = Schemas['PeopleList'];
 export type PersonPage = Schemas['PersonPage'];
 
+/** A child's parent, or a parent's child. */
+export type Relative = PersonPage['guardians'][number];
+
 export type SamePerson = Schemas['SameName']['people'][number];
 export type NewPersonKind = 'student' | 'parent' | 'teacher';
 
@@ -12,9 +15,12 @@ export type NewPersonKind = 'student' | 'parent' | 'teacher';
 export interface NewPerson {
   readonly kind: NewPersonKind;
   readonly personId: string;
+  /** A new student's parents, known before the form opens. */
+  readonly guardians: readonly Relative[];
 }
-export const newPerson = (kind: NewPersonKind): NewPerson => ({
+export const newPerson = (kind: NewPersonKind, guardians: readonly Relative[] = []): NewPerson => ({
   kind,
+  guardians,
   personId: crypto.randomUUID().replaceAll('-', ''),
 });
 
@@ -78,6 +84,23 @@ export const setRole = (
     grant
       ? client.PUT('/api/admin/accounts/{personId}/roles/{role}', { ...init, params })
       : client.DELETE('/api/admin/accounts/{personId}/roles/{role}', { ...init, params }),
+  );
+};
+
+export const setGuardian = (
+  api: Requests,
+  studentId: string,
+  guardianId: string,
+  linked: boolean,
+): Promise<ApiResult<null>> => {
+  const params = { path: { studentId, guardianId } };
+  return api.request<null>((client, init) =>
+    linked
+      ? client.PUT('/api/admin/students/{studentId}/guardians/{guardianId}', { ...init, params })
+      : client.DELETE('/api/admin/students/{studentId}/guardians/{guardianId}', {
+          ...init,
+          params,
+        }),
   );
 };
 

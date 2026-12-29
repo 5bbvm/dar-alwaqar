@@ -327,4 +327,48 @@ test.describe
       await expect(phone).toHaveValue('+96265550100');
       await expect(link).toHaveValue('https://example.com/group');
     });
+
+    test('11. a parent is linked to a new child, unlinked, and linked again', async () => {
+      const parent = 'ولي أمر تجريبي 7';
+      const child = 'طالب تجريبي 7';
+      const main = page.getByRole('main');
+      await people().click();
+      await create('parent', parent);
+      await press(peopleStrings.addChild);
+      await page.getByLabel(peopleStrings.fullName).fill(child);
+      await press(peopleStrings.genders.male);
+      await expect(main.getByText(parent)).toBeVisible();
+      await audit('a new student with a parent');
+      await press(peopleStrings.saveStudent);
+      await expect(dialog().getByText(parent)).toBeVisible();
+      await audit('the question before saving');
+      await dialog().getByRole('button', { name: adminStrings.save, exact: true }).click();
+      // The parent's slip is still unprinted, so the admin is back at it.
+      await expect(passwordShown()).toBeVisible();
+      await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+
+      await people().click();
+      await press(peopleStrings.kinds.parents);
+      await expect(main.getByRole('link', { name: parent })).toContainText(child);
+      await main.getByRole('link', { name: parent }).click();
+      await expect(page.getByRole('heading', { level: 1, name: parent })).toBeVisible();
+      await main.getByRole('link', { name: child }).click();
+      await expect(page.getByRole('heading', { level: 1, name: child })).toBeVisible();
+      await audit('a student with a parent');
+
+      await main.getByRole('button', { name: parent }).click();
+      await audit('the question before unlinking');
+      await dialog().getByRole('button', { name: peopleStrings.unlink, exact: true }).click();
+      await expect(dialog()).toHaveCount(0);
+      await expect(main.getByRole('link', { name: parent })).toHaveCount(0);
+
+      await press(peopleStrings.linkParent);
+      await dialog().getByLabel(peopleStrings.search).fill(parent);
+      await expect(dialog().getByRole('button', { name: parent })).toBeVisible();
+      await audit('the choice of a parent');
+      await dialog().getByRole('button', { name: parent }).click();
+      await audit('the question before linking');
+      await dialog().getByRole('button', { name: peopleStrings.linkConfirm, exact: true }).click();
+      await expect(main.getByRole('link', { name: parent })).toBeVisible();
+    });
   });

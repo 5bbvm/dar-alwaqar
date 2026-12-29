@@ -26,4 +26,5 @@ export {
   type ErasureService,
   isErasureAbort,
 } from './service/erasure.ts';
+export { createStudentsErasure, prepareStudent } from './service/students.ts';
 export { getPersonStatuses, listTombstones } from './service/tombstones.ts';

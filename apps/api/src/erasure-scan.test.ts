@@ -131,6 +131,10 @@ describe.each([
       gender: null,
       erased_at: expect.any(Number),
     });
+    // That the person was a student is kept with the tombstone, and removed by a hard delete (T1.3a).
+    expect(
+      await count(sql`SELECT count(*) AS n FROM students WHERE person_id = ${planted.subjectId}`),
+    ).toBe(mode === 'anonymise' ? 1 : 0);
     // Nobody else is touched.
     expect((await personRow(planted.actorId))?.status).toBe('active');
     expect((await personRow(planted.otherId))?.status).toBe('active');
@@ -199,7 +203,7 @@ describe.each([
         action: mode === 'anonymise' ? 'person.anonymised' : 'person.deleted',
         actor_id: planted.actorId,
         subject_id: planted.subjectId,
-        details: '{"participants":["accounts","audit","mfa","erasure"]}',
+        details: '{"participants":["accounts","audit","mfa","erasure","students"]}',
       },
     ]);
     // The audit table holds IDs only: no name, code or hash ever reached it.

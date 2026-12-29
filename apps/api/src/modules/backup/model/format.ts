@@ -47,6 +47,7 @@ export const INCLUDED_TABLES = [
       'version',
     ],
   },
+  { name: 'students', columns: ['person_id', 'created_at'] },
   { name: 'account_roles', columns: ['person_id', 'role'] },
   { name: 'retired_login_codes', columns: ['code'] },
   {

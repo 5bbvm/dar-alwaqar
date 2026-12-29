@@ -11,6 +11,7 @@ import { INCLUDED_TABLES, type IncludedTable, type Row } from './model/format.ts
 const READS: Readonly<Record<IncludedTable, SqlStatement>> = {
   people: sql`SELECT id, full_name, gender, status, created_at, updated_at, erased_at, version FROM people ORDER BY id`,
   accounts: sql`SELECT * FROM accounts ORDER BY person_id`,
+  students: sql`SELECT * FROM students ORDER BY person_id`,
   account_roles: sql`SELECT * FROM account_roles ORDER BY person_id, role`,
   retired_login_codes: sql`SELECT * FROM retired_login_codes ORDER BY code`,
   audit_log: sql`SELECT * FROM audit_log ORDER BY id`,

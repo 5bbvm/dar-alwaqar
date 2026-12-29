@@ -127,6 +127,7 @@ export const AUDIT_ACTIONS = {
     subjectType: 'person',
     details: details({ fields: detail.enumList(['fullName', 'gender']) }),
   },
+  'student.created': { notice: false, subjectType: 'person', details: details({}) },
   'account.password_reset': { notice: false, subjectType: 'person', details: details({}) },
   'account.disabled': { notice: false, subjectType: 'person', details: details({}) },
   'account.enabled': { notice: false, subjectType: 'person', details: details({}) },

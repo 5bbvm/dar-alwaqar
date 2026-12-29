@@ -674,6 +674,55 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a student, without an account */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateStudentRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Student"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -1522,6 +1571,12 @@ export type components = {
             personId: string;
             roles: ("teacher" | "parent")[];
         };
+        CreateStudentRequest: {
+            fullName: string;
+            /** @enum {string} */
+            gender: "male" | "female";
+            personId: string;
+        };
         CurrentUser: {
             /** @enum {string} */
             activeRole: "admin" | "teacher" | "parent" | "student";
@@ -1862,6 +1917,10 @@ export type components = {
         };
         SecurityNoticesSeenRequest: {
             upToId: number;
+        };
+        Student: {
+            fullName: string;
+            personId: string;
         };
         SwitchRoleRequest: {
             /** @enum {string} */

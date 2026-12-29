@@ -140,6 +140,8 @@ function source(people = 120, upTo = NAMES.length): DatabaseSync {
   if (upTo <= SHAPE) return db;
   run('UPDATE people SET version = 7 WHERE id = ?', hex(1));
   run('UPDATE accounts SET version = 2, temporary_password_expires_at = ?', NOW);
+  if (upTo <= NAMES.indexOf('0011_students.sql')) return db;
+  run('INSERT INTO students (person_id, created_at) VALUES (?, ?)', hex(3), NOW);
   return db;
 }
 
@@ -302,8 +304,9 @@ describe('parseBackup refuses what the export could not have written', () => {
   it('accepts the file as written, and columns in another order', () => {
     expect(parseBackup(good).rowCount).toBeGreaterThan(0);
     const reordered = withHeader((h) => {
-      const tables = h['tables'] as { columns: string[] }[];
-      tables[3] = { ...tables[3], columns: ['code'] } as never;
+      const tables = h['tables'] as { name: string; columns: string[] }[];
+      const codes = tables.findIndex(({ name }) => name === 'retired_login_codes');
+      tables[codes] = { ...tables[codes], columns: ['code'] } as never;
     });
     expect(parseBackup(reordered).rowCount).toBe(parseBackup(good).rowCount);
   });

@@ -152,6 +152,33 @@
         ],
         "type": "object"
       },
+      "CreateStudentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "fullName": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "gender": {
+            "enum": [
+              "male",
+              "female"
+            ],
+            "type": "string"
+          },
+          "personId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "personId",
+          "fullName",
+          "gender"
+        ],
+        "type": "object"
+      },
       "CurrentUser": {
         "properties": {
           "activeRole": {
@@ -1817,6 +1844,21 @@
         ],
         "type": "object"
       },
+      "Student": {
+        "properties": {
+          "fullName": {
+            "type": "string"
+          },
+          "personId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "personId",
+          "fullName"
+        ],
+        "type": "object"
+      },
       "SwitchRoleRequest": {
         "properties": {
           "role": {
@@ -2526,6 +2568,43 @@
           }
         },
         "summary": "Save the settings, from the version last read; every admin is notified"
+      }
+    },
+    "/api/admin/students": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStudentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Student"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Create a student, without an account"
       }
     },
     "/api/auth/login": {

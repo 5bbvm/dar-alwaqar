@@ -30,6 +30,7 @@ The order is `erasure.md` § After a restore, steps 1 to 9. This runbook fills i
 SELECT occurred_at, action, subject_id, details FROM audit_log
 WHERE occurred_at > <restore point> AND action IN ('account.created', 'account.password_changed', 'account.password_reset', 'account.disabled', 'account.enabled',
                      'account.role_granted', 'account.role_revoked', 'admin.roles_changed', 'admin.renamed', 'person.updated',
+                     'student.created',
                      'settings.updated')
 ORDER BY occurred_at;
 ```

@@ -178,7 +178,10 @@ export async function logout(
   scope.logger.info({ event: 'auth.logged_out', personId });
 }
 
-/** The active account a person signs in with, without its secrets; null when there is none. */
+/**
+ * The active account a person signs in with, without its secrets; null when there is none, or when its
+ * temporary password ran out: a second-factor step ends with it too.
+ */
 export interface SignInAccount {
   readonly personId: string;
   readonly roles: readonly Role[];
@@ -188,9 +191,10 @@ export interface SignInAccount {
 export async function findSignInAccount(
   deps: Pick<AppDeps, 'db'>,
   personId: string,
+  now: number,
 ): Promise<SignInAccount | null> {
   const account = await createAccountsRepository(deps.db).findByPersonId(personId);
-  return account === null
+  return account === null || temporaryPasswordExpired(account, now)
     ? null
     : {
         personId: account.personId,

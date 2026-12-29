@@ -22,6 +22,7 @@ export const FULL_NAME_MAX_LENGTH = 200;
  */
 export const foldForSearch = (text: string): string =>
   text
+    .normalize('NFC')
     .replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627')
     .replaceAll('\u0649', '\u064A')
     .replaceAll('\u0629', '\u0647')

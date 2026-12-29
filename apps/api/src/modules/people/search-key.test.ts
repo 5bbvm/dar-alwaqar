@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { sql } from '../../platform/db/sql.ts';
 import { sharedDb } from '../../testing/accounts-fixture.workerd.ts';
 import { foldForSearch } from './model.ts';
-import { createPerson } from './service/create.ts';
+import { createPerson, getPersonSummary } from './service/create.ts';
 
 const Key = z.object({ key: z.string().nullable() });
 const keyOf = async (id: string) =>
@@ -22,7 +22,16 @@ describe('the search key', () => {
     ['accented Latin letters', 'ÀÉÎõÜ'],
   ])('is folded the same way in the database and in the code: %s', async (_name, text) => {
     const id = await createPerson({ db: sharedDb }, { fullName: `x${text}x`, gender: 'male' });
-    expect(await keyOf(id)).toBe(foldForSearch(`x${text}x`));
+    // Compared with the name as stored, which is in one form (NFC, single spaces).
+    const stored = (await getPersonSummary({ db: sharedDb }, id))?.fullName ?? '';
+    expect(await keyOf(id)).toBe(foldForSearch(stored));
+  });
+
+  it('is one for the two ways Unicode writes a hamza', async () => {
+    const [composed, separate] = ['\u0631\u0624\u0649', '\u0631\u0648\u0654\u0649'];
+    const id = await createPerson({ db: sharedDb }, { fullName: separate, gender: 'female' });
+    expect(await keyOf(id)).toBe(foldForSearch(composed));
+    expect(foldForSearch(separate)).toBe(foldForSearch(composed));
   });
 
   it('finds the common spellings of one name', () => {

@@ -416,6 +416,27 @@ describe('enrolment, every path', () => {
     expect(await mfaStateOf(fx.db, account.personId)).toMatchObject({ phase: 'active' });
   });
 
+  it('ends the step when the temporary password runs out, and activates nothing (T1.3a)', async () => {
+    const account = await fx.account({ roles: ['admin'] });
+    await seedMfaState(fx.db, account.personId, 'recovering');
+    const pendingToken = await seedPending(fx.db, {
+      personId: account.personId,
+      purpose: 'enroll',
+      expiresAt: Date.now() + 900_000,
+    });
+    await enrolTotp(fx, pendingToken);
+    await fx.db.run(
+      sql`UPDATE accounts SET must_change_password = 1, temporary_password_expires_at = ${Date.now() - 1}
+          WHERE person_id = ${account.personId}`,
+    );
+    const refused = await send(fx.app, '/api/auth/mfa/enroll/passkey/options', {
+      body: {},
+      pendingToken,
+    });
+    expect(refused.status).toBe(401);
+    expect(await mfaStateOf(fx.db, account.personId)).toMatchObject({ phase: 'recovering' });
+  });
+
   it('stores the passkey record and logs no secret (L3-7.1-s27)', async () => {
     const before = fx.lines.length;
     const account = await bootstrappedAdmin(fx);

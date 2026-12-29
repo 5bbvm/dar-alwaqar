@@ -12,7 +12,8 @@ Only the Cloudflare account holder, from a machine with this repository, its dep
 
 1. **Check the admin's identity face to face.** Never act on a phone call, a message or an email, whoever it claims to be from.
 2. Have the admin's login code ready. It is the only thing you type about them; no name, phone number or other detail is needed.
-3. Note that the admin will need to be present afterwards to receive the temporary password in person.
+3. Check out the commit that is deployed on that environment, and install its dependencies. The command expects that commit's database columns; from any other commit it may stop with an error, having changed nothing.
+4. Note that the admin will need to be present afterwards to receive the temporary password in person.
 
 ## Running it
 

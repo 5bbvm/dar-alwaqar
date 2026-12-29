@@ -1,7 +1,8 @@
 // Keeps an admin from losing a login slip that was not printed (T1.3a, screen 23, D-125): every way out of the
 // page asks first. Links and redirects go through a guarded history, Back through `holdBack`, sign-out and
 // the role switch through wrapped actions, and closing the tab through the browser's own question. A new
-// version of the app, and the reload after a failed download, wait too.
+// version of the app, and the reload after a failed download, wait too. An admin's setup code is shown from
+// here, above every page, and nothing leaves before it was read (T1.3c).
 import type { Role } from '@dar-alwaqar/shared';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { RoleLayoutProps, ShellMessage } from '../../features/shell/types.ts';
@@ -22,6 +23,8 @@ type Leaving = { readonly to: string } | { readonly act: () => SessionActionResu
 type Guarded = Pick<RoleLayoutProps, 'onSignOut' | 'onSwitchRole' | 'onChunkFailure'>;
 type Given = Guarded & Pick<RoleLayoutProps, 'holdUpdates'>;
 
+/** Here before a code is asked for (members/section.tsx). */
+const loadCodeSheet = () => loadChunk(() => import('./setup-code-sheet.tsx'));
 /** The sheet comes with the adding screens, which are already here whenever a slip is. */
 const loadLeaveSheet = () =>
   loadChunk(() => import('./people/add.tsx')).then((module) => ({ default: module.LeaveSheet }));
@@ -44,7 +47,7 @@ export function useSlipGuard(
       const now = slips.get();
       if (to === ADD_PATH || !atRisk(now)) outer[holding.current ? 'replace' : method](to);
       // While someone is being created the page waits for the answer; the busy button says so.
-      else if (!now.sending) setLeaving({ to });
+      else if (!now.sending && now.code === null) setLeaving({ to });
     };
     return { ...outer, push: change('push'), replace: change('replace') };
   }, [outer, slips, holding]);
@@ -59,7 +62,7 @@ export function useSlipGuard(
     const release = holdBack(window, () => {
       const now = slips.get();
       if (!atRisk(now)) outer.replace(PEOPLE_PATH);
-      else if (!now.sending) setLeaving({ to: PEOPLE_PATH });
+      else if (!now.sending && now.code === null) setLeaving({ to: PEOPLE_PATH });
     });
     holding.current = true;
     return () => {
@@ -67,6 +70,14 @@ export function useSlipGuard(
       release({ keepEntry: true });
     };
   }, [held, slips, outer, holding]);
+
+  // On any other page only the code holds Back, and its entry goes with it.
+  const codeAlone = state.code !== null && !held;
+  useEffect(() => {
+    if (!codeAlone) return;
+    const release = holdBack(window);
+    return () => release();
+  }, [codeAlone]);
 
   useEffect(() => {
     if (path !== ADD_PATH) slips.departed();
@@ -90,6 +101,8 @@ export function useSlipGuard(
   const guard = async (act: () => SessionActionResult): SessionActionResult => {
     await slips.settled();
     if (!atRisk(slips.get())) return act();
+    // The code came meanwhile: it is on screen, and nobody has read it yet.
+    if (slips.get().code !== null) return null;
     setTimeout(() => setLeaving({ act }), 0);
     return null;
   };
@@ -117,19 +130,33 @@ export function useSlipGuard(
     outer.push(ADD_PATH);
   };
 
+  let sheet: ReactNode = null;
+  if (state.code !== null) {
+    sheet = (
+      <LazySheet
+        load={loadCodeSheet}
+        sheetProps={{ code: state.code, onDone: slips.forgetCode }}
+        onChunkFailure={() => false}
+        // Nobody can read it any more, and it must not hold the app; the list offers a new one.
+        onFailed={slips.forgetCode}
+      />
+    );
+  } else if (leaving !== null) {
+    sheet = (
+      <LazySheet
+        load={loadLeaveSheet}
+        sheetProps={{ count: unprinted(state), onLeave: leave, onStay: stay }}
+        onChunkFailure={() => false}
+        onFailed={() => setLeaving(null)}
+      />
+    );
+  }
+
   return {
     history,
     onSignOut: () => guard(onSignOut),
     onSwitchRole: (role: Role) => guard(() => onSwitchRole(role)),
     onChunkFailure: () => (atRisk(slips.get()) ? false : onChunkFailure()),
-    sheet:
-      leaving === null ? null : (
-        <LazySheet
-          load={loadLeaveSheet}
-          sheetProps={{ count: unprinted(state), onLeave: leave, onStay: stay }}
-          onChunkFailure={() => false}
-          onFailed={() => setLeaving(null)}
-        />
-      ),
+    sheet,
   };
 }

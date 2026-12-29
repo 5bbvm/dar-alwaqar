@@ -34,7 +34,9 @@ export default function MemberSheet({
   const name = isolate(fullName);
   switch (action) {
     case 'reset':
-      return <ResetSheet api={api} personId={personId} name={fullName} onEnd={onEnd} />;
+      return (
+        <ResetSheet api={api} slips={slips} personId={personId} name={fullName} onEnd={onEnd} />
+      );
     case 'reissue':
       return (
         <ConfirmSheet

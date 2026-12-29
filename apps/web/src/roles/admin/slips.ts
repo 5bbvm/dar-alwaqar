@@ -1,7 +1,7 @@
 // The login slips of this visit (T1.3a, D-125). A temporary password reaches the browser once, so the slips
 // live in the admin's shell, where no page change loses them, and in memory only: never in the query cache,
 // the address or storage. Signing out, or a session that ends, removes them with the shell.
-import type { ApiResult, Schemas } from '../../platform/api/client.ts';
+import type { ApiResult, PeerReset, Schemas } from '../../platform/api/client.ts';
 import type { NewPerson } from './people/people-api.ts';
 
 export interface Slip extends Pick<Schemas['AccountSlip'], 'personId' | 'fullName'> {
@@ -20,6 +20,8 @@ export interface SlipState {
   readonly slips: readonly Slip[];
   /** Someone is being created, from the first question to the last answer: leaving now would lose them. */
   readonly sending: boolean;
+  /** An admin's setup code without a slip (a reset, a promotion): on screen, above every page, until «تم». */
+  readonly code: PeerReset | null;
 }
 
 type AnySlip = Schemas['AccountSlip'] | Schemas['AdminSlip'];
@@ -35,6 +37,9 @@ export interface SlipStore {
     send: () => Promise<ApiResult<AnySlip>>,
     parent?: boolean,
   ) => Promise<ApiResult<AnySlip>>;
+  /** Sends a request that answers with a setup code, and keeps the code in the same way. */
+  readonly reveal: (send: () => Promise<ApiResult<PeerReset>>) => Promise<ApiResult<PeerReset>>;
+  readonly forgetCode: () => void;
   readonly markPrinted: (personIds: readonly string[]) => void;
   readonly clear: () => void;
   /** The admin is on another page: the form ends, and passwords already on paper go. */
@@ -43,13 +48,14 @@ export interface SlipStore {
   readonly settled: () => Promise<void>;
 }
 
-const EMPTY: SlipState = { person: null, slips: [], sending: false };
+const EMPTY: SlipState = { person: null, slips: [], sending: false, code: null };
 
 export const unprinted = (state: SlipState): number =>
   state.slips.filter((slip) => !slip.printed).length;
 
-/** Whether leaving now could lose a password nobody has on paper. */
-export const atRisk = (state: SlipState): boolean => state.sending || unprinted(state) > 0;
+/** Whether leaving now could lose a password nobody has on paper, or a code nobody has read. */
+export const atRisk = (state: SlipState): boolean =>
+  state.sending || state.code !== null || unprinted(state) > 0;
 
 export function createSlipStore(): SlipStore {
   let state = EMPTY;
@@ -108,6 +114,13 @@ export function createSlipStore(): SlipStore {
         }
         return result;
       }),
+    reveal: (send) =>
+      hold(async () => {
+        const result = await send();
+        if (result.ok) set({ ...state, code: result.data });
+        return result;
+      }),
+    forgetCode: () => set({ ...state, code: null }),
     markPrinted: (personIds) =>
       set({
         ...state,

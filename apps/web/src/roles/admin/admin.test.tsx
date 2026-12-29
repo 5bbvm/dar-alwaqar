@@ -522,9 +522,11 @@ describe('admin account security (design 4.7)', () => {
   });
 
   it("focuses the title of the code's sheet, never «تم», and holds it through a back gesture", async () => {
-    const { api } = await openReset();
+    const { api, memberReads } = await openReset();
     api.peerReset.mockResolvedValueOnce(ok(RESULT));
     await click(button(adminStrings.resetConfirm));
+    // The list no longer says that two-step verification is on.
+    expect(memberReads).toHaveBeenCalledTimes(2);
     const dialog = screen.getByRole('dialog', { name: adminStrings.resultTitle });
     await waitFor(() => expect(document.activeElement?.textContent).toBe(adminStrings.resultTitle));
     expect(document.activeElement).not.toBe(within(dialog).getByRole('button'));

@@ -20,13 +20,14 @@ import type { MemberEnd } from './member-sheet.tsx';
 import { type Member, useMembers } from './members-api.ts';
 
 /**
- * A slip is shown once, by the adding screens: they are here before one is asked for, so a failed download can
- * never leave it without a page.
+ * A slip or a code is shown once, by the adding screens or the code's sheet: they are here before one is asked
+ * for, so a failed download can never leave it without a page.
  */
 const withSlips = async <T,>(load: () => Promise<T>): Promise<T> => {
   await Promise.all([
     loadChunk(() => import('../people/pages.tsx')),
     loadChunk(() => import('../people/add.tsx')),
+    loadChunk(() => import('../setup-code-sheet.tsx')),
   ]);
   return loadChunk(load);
 };

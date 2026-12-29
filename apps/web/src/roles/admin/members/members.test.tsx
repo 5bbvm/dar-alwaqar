@@ -1,6 +1,6 @@
 // The admins on the settings page, over the real API wrapper and a fake network (T1.3c): who is offered what,
 // what each question says before it is sent, and that nothing shown once is lost. Synthetic people only.
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApi } from '../../../platform/api/client.ts';
@@ -71,13 +71,16 @@ async function setup({
   members = [ME, member()],
   same = [],
   people = [],
+  check,
   answer = () => undefined,
 }: {
   readonly path?: string;
   readonly members?: readonly Member[];
   readonly same?: readonly unknown[];
   readonly people?: readonly unknown[];
-  readonly answer?: (call: string) => Response | undefined;
+  /** The answer about the name, when it is not there at once. */
+  readonly check?: () => Promise<Response>;
+  readonly answer?: (call: string) => Response | Promise<Response> | undefined;
 } = {}) {
   const changes: { call: string; body: Record<string, unknown> }[] = [];
   let reads = 0;
@@ -93,7 +96,13 @@ async function setup({
     if (call === 'GET /settings') {
       return Response.json({ contactPhone: null, groupLink: null, version: 1 });
     }
-    if (call === 'POST /people/same-name') return Response.json({ people: same });
+    if (call === 'POST /people/same-name') {
+      return (await check?.()) ?? Response.json({ people: same });
+    }
+    if (call === 'POST /accounts') {
+      const { enrolmentCode, ...rest } = slip(body['personId'], body['fullName']);
+      return Response.json(rest, { status: 201 });
+    }
     if (call === 'POST /people/search') {
       const rows = body['list'] === 'teachers' ? people : [];
       return Response.json({ total: rows.length, awaitingFirstSignIn: 0, people: rows });
@@ -158,6 +167,12 @@ async function setup({
   return { changes, history, api, reads: () => reads };
 }
 
+/** What a browser does on Back while an entry is held: happy-dom does not go back by itself. */
+const goBack = async () => {
+  window.history.replaceState(null, '', window.location.pathname);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  await settle();
+};
 const dialog = () => within(screen.getByRole('dialog'));
 const click = async (element: Element) => {
   (element as HTMLElement).focus();
@@ -370,6 +385,46 @@ describe('adding a new person', () => {
     expect(reads()).toBe(2);
   });
 
+  it('reads the list again after a lost answer, for the person may be there', async () => {
+    const { reads } = await setup({ answer: () => problem(500, 'internal') });
+    await click(button(adminStrings.addMember));
+    await fillNew();
+    await press(memberStrings.add);
+    await press(strings.shell.cancel);
+    expect(reads()).toBe(2);
+  });
+
+  it('sends nothing once the admin has left the form, and keeps the form until then', async () => {
+    let arrive: (answer: Response) => void = () => undefined;
+    const { changes, history } = await setup({
+      check: () => new Promise<Response>((resolve) => (arrive = resolve)),
+    });
+    await click(button(adminStrings.addMember));
+    await fillNew();
+    await press(memberStrings.add);
+    const other = dialog().getByRole<HTMLButtonElement>('button', {
+      name: memberStrings.ways.existing,
+    });
+    expect(other.disabled).toBe(true);
+    await act(async () => history.replace('/people'));
+    arrive(Response.json({ people: [] }));
+    await settle();
+    expect(changes).toEqual([]);
+    expect(history.path()).toBe('/people');
+  });
+
+  it('does not open again by itself on the way back from another page', async () => {
+    const { history } = await setup({ path: '/people' });
+    await click(button(peopleStrings.add));
+    await press(new RegExp(`^${adminStrings.roleNames.admin}`));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    for (const path of [`/people/${id(5)}`, '/people']) {
+      await act(async () => history.replace(path));
+      await settle();
+    }
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('is offered with the other kinds of people', async () => {
     const { changes, history } = await setup({ path: '/people' });
     await click(button(peopleStrings.add));
@@ -414,16 +469,101 @@ describe('an existing account', () => {
       dialog().getByText(`${memberStrings.warning} ${memberStrings.sessionsEnd}`),
     ).toBeTruthy();
     expect(changes).toEqual([]);
+    const before = reads();
     await press(memberStrings.add);
     expect(changes.map(({ call }) => call)).toEqual([`POST /admins/${id(5)}/promote`]);
     expect(dialog().getByText(SETUP)).toBeTruthy();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     await settle();
     expect(dialog().getByText(SETUP)).toBeTruthy();
-    const before = reads();
+    await goBack();
+    expect(dialog().getByText(SETUP)).toBeTruthy();
     await press(adminStrings.done);
     expect(screen.queryByText(SETUP)).toBeNull();
     expect(reads()).toBe(before + 1);
+  });
+
+  it.each([
+    ['printed', true],
+    ['not printed', false],
+  ])('keeps the code on screen through Back over a slip that is %s', async (_label, printed) => {
+    const { history } = await setup({ path: '/people', people });
+    await click(button(peopleStrings.add));
+    await press(new RegExp(`^${adminStrings.roleNames.teacher}`));
+    fireEvent.change(screen.getByLabelText(peopleStrings.fullName), { target: { value: NAME } });
+    await click(button(peopleStrings.genders.female));
+    await click(button(peopleStrings.createAccount));
+    if (printed) fireEvent(window, new Event('afterprint'));
+    await click(button(peopleStrings.add));
+    await press(new RegExp(`^${adminStrings.roleNames.admin}`));
+    await press(memberStrings.ways.existing);
+    await press(new RegExp(TEACHER));
+    await press(memberStrings.add);
+    await goBack();
+    // Neither gone, nor covered by the question about the slips.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(dialog().getByText(SETUP)).toBeTruthy();
+    expect(history.path()).toBe('/people/new');
+    await press(adminStrings.done);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText(SETUP)).toBeNull();
+    // The slip is as it was: Back leaves it, or asks first.
+    await goBack();
+    if (printed) expect(history.path()).toBe('/people');
+    else expect(screen.getByRole('dialog', { name: peopleStrings.leaveTitle })).toBeTruthy();
+  });
+
+  it('shows the code even when the admin went to another page before it came', async () => {
+    let arrive: (answer: Response) => void = () => undefined;
+    const { history } = await setup({
+      people,
+      answer: () => new Promise<Response>((resolve) => (arrive = resolve)),
+    });
+    await click(button(adminStrings.addMember));
+    await press(memberStrings.ways.existing);
+    await press(new RegExp(TEACHER));
+    await press(memberStrings.add);
+    await act(async () => history.replace('/people'));
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    arrive(Response.json({ enrolmentCode: SETUP, enrolmentCodeExpiresAt: 0 }));
+    await settle();
+    expect(dialog().getByText(SETUP)).toBeTruthy();
+  });
+
+  it('names the children in the question, which tells two people of one name apart', async () => {
+    await setup({ people: [{ ...listed(5, TEACHER), children: ['طالب 1'] }] });
+    await click(button(adminStrings.addMember));
+    await press(memberStrings.ways.existing);
+    await press(new RegExp(TEACHER));
+    expect(dialog().getByText(isolate('طالب 1'))).toBeTruthy();
+  });
+
+  it.each([
+    ['is an admin by now', [ME, member({ personId: id(5) })], memberStrings.alreadyAdmin],
+    ['was changed by someone else', [ME], adminStrings.stale],
+  ])('after a refusal, says when the account %s', async (_label, now, text) => {
+    const members = [ME];
+    await setup({
+      people,
+      members,
+      answer: () => {
+        members.splice(0, members.length, ...now);
+        return problem(409, 'stale_version');
+      },
+    });
+    await click(button(adminStrings.addMember));
+    await press(memberStrings.ways.existing);
+    await press(new RegExp(TEACHER));
+    await press(memberStrings.add);
+    expect(dialog().getByText(text)).toBeTruthy();
+  });
+
+  it('says that no other account is left when all are admins', async () => {
+    await setup({ people: people.slice(0, 1) });
+    await click(button(adminStrings.addMember));
+    await press(memberStrings.ways.existing);
+    expect(dialog().getByText(memberStrings.noOtherAccount)).toBeTruthy();
   });
 });
 

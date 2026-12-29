@@ -52,7 +52,9 @@ export default function PeoplePages({
   const state = useSyncExternalStore(slips.subscribe, slips.get);
   const [view, setView] = useState<ListView>(ALL_STUDENTS);
   const [choosing, setChoosing] = useState(false);
-  const [addingAdmin, setAddingAdmin] = useState(false);
+  /** The page the admin's sheet was opened on: it never follows the admin to another one. */
+  const [addingAt, setAddingAt] = useState<string | null>(null);
+  if (addingAt !== null && addingAt !== path) setAddingAt(null);
   const { person } = state;
   const personId = PERSON_PATH.exec(path)?.[1];
   const adding = path === ADD_PATH;
@@ -76,31 +78,34 @@ export default function PeoplePages({
       </Column>
     );
   }
-  const adminSheet = addingAdmin ? (
-    <LazySheet
-      load={loadAddMember}
-      sheetProps={{
-        api,
-        slips,
-        onEnd: (end: AccountEnd) => {
-          setAddingAdmin(false);
-          if (end === 'closed') return;
-          onAdminsChanged();
-          // The new admin is in the list there, also when the answer to an earlier try was lost.
-          history.push(end === 'slip' ? ADD_PATH : MEMBERS_PATH);
-        },
-        onOpenFile: (id: string) => {
-          setAddingAdmin(false);
-          history.push(`${PEOPLE_PATH}/${id}`);
-        },
-      }}
-      onChunkFailure={onChunkFailure}
-      onFailed={() => {
-        setAddingAdmin(false);
-        toast(strings.errorScreen.title);
-      }}
-    />
-  ) : null;
+  const adminSheet =
+    addingAt === path ? (
+      <LazySheet
+        load={loadAddMember}
+        sheetProps={{
+          api,
+          slips,
+          onEnd: (end: AccountEnd) => {
+            setAddingAt(null);
+            if (end === 'closed') return;
+            onAdminsChanged();
+            // The code is on screen over this page.
+            if (end === 'code') return;
+            // The new admin is in the list there, also when the answer to an earlier try was lost.
+            history.push(end === 'slip' ? ADD_PATH : MEMBERS_PATH);
+          },
+          onOpenFile: (id: string) => {
+            setAddingAt(null);
+            history.push(`${PEOPLE_PATH}/${id}`);
+          },
+        }}
+        onChunkFailure={onChunkFailure}
+        onFailed={() => {
+          setAddingAt(null);
+          toast(strings.errorScreen.title);
+        }}
+      />
+    ) : null;
   if (adding && (person !== null || state.slips.length > 0)) {
     return (
       <Column>
@@ -112,7 +117,7 @@ export default function PeoplePages({
             slips,
             person,
             onPerson: slips.choose,
-            onAdmin: () => setAddingAdmin(true),
+            onAdmin: () => setAddingAt(ADD_PATH),
             onDone: () => history.push(MEMBERS_PATH),
             onStudentSaved: () => {
               toast(peopleStrings.studentSaved);
@@ -153,7 +158,7 @@ export default function PeoplePages({
             },
             onAdmin: () => {
               close();
-              setAddingAdmin(true);
+              setAddingAt(PEOPLE_PATH);
             },
             onClose: close,
           }}

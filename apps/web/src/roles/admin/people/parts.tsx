@@ -24,10 +24,12 @@ export function CodeDigits({ code }: { readonly code: string }) {
 /** One choice of several: its state is announced, and shown by more than colour (WCAG 1.4.1). */
 export function Chip({
   on,
+  disabled = false,
   onClick,
   children,
 }: {
   readonly on: boolean;
+  readonly disabled?: boolean;
   readonly onClick: () => void;
   readonly children: ReactNode;
 }) {
@@ -35,6 +37,7 @@ export function Chip({
     <button
       type="button"
       aria-pressed={on}
+      disabled={disabled}
       onClick={onClick}
       className="min-h-11 min-w-11 rounded-full border border-line-strong bg-surface-raised px-4 text-sm aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-ink"
     >

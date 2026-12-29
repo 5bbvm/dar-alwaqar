@@ -2,7 +2,7 @@
 // added sees and changes everything, so the sheet says so, and the server asks for the admin's password.
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { ShellMessage } from '../../../features/shell/types.ts';
-import type { Api, Schemas } from '../../../platform/api/client.ts';
+import type { Api } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Button } from '../../../ui/button.tsx';
@@ -13,7 +13,7 @@ import { TextField } from '../../../ui/text-field.tsx';
 import { MessageAlert } from '../notices.tsx';
 import { type AccountEnd, ConfirmSheet } from '../people/account-sheets.tsx';
 import { checkName } from '../people/full-name.ts';
-import { Chip, LoadFailure } from '../people/parts.tsx';
+import { Chip, LoadFailure, ParentName } from '../people/parts.tsx';
 import {
   type ChosenParent,
   newPersonId,
@@ -25,7 +25,6 @@ import { PersonChoice } from '../people/person-picker.tsx';
 import { peopleStrings } from '../people/strings.ts';
 import { failureMessage } from '../queries.tsx';
 import { FlowMessage, PasswordStep, releaseFocus, useReauthFlow } from '../reauth-flow.tsx';
-import { ResultSheet } from '../reset-sheet.tsx';
 import type { SlipStore } from '../slips.ts';
 import { adminStrings } from '../strings.ts';
 import { addAdmin, promoteAdmin, useMembers } from './members-api.ts';
@@ -45,11 +44,11 @@ export default function AddMemberSheet(props: AddProps) {
   const { api, onEnd } = props;
   const [way, setWay] = useState<Way>('new');
   const [chosen, setChosen] = useState<ChosenParent | null>(null);
-  if (chosen !== null) return <Promote api={api} person={chosen} onEnd={onEnd} />;
-  const ways = (
+  if (chosen !== null) return <Promote {...props} person={chosen} />;
+  const ways = (busy: boolean) => (
     <div className="flex flex-wrap gap-2">
       {WAYS.map((option) => (
-        <Chip key={option} on={way === option} onClick={() => setWay(option)}>
+        <Chip key={option} on={way === option} disabled={busy} onClick={() => setWay(option)}>
           {memberStrings.ways[option]}
         </Chip>
       ))}
@@ -58,7 +57,7 @@ export default function AddMemberSheet(props: AddProps) {
   if (way === 'new') return <NewAdmin {...props} ways={ways} />;
   return (
     <Sheet title={memberStrings.addTitle} onClose={() => onEnd('closed')}>
-      {ways}
+      {ways(false)}
       <Existing api={api} onChoose={setChosen} />
       <Button block variant="secondary" onClick={() => onEnd('closed')}>
         {strings.shell.cancel}
@@ -73,7 +72,7 @@ function NewAdmin({
   ways,
   onEnd,
   onOpenFile,
-}: AddProps & { readonly ways: ReactNode }) {
+}: AddProps & { readonly ways: (busy: boolean) => ReactNode }) {
   // Once per sheet, so a repeated request never makes a second person.
   const [personId] = useState(newPersonId);
   const [name, setName] = useState('');
@@ -83,8 +82,13 @@ function NewAdmin({
   const [same, setSame] = useState<readonly SamePerson[]>([]);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<ShellMessage | null>(null);
-  /** An earlier try did arrive, although its answer did not: the list shows them now. */
-  const arrived = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const nameRef = useRef<HTMLInputElement>(null);
   const genderRef = useRef<HTMLFieldSetElement>(null);
   const questionRef = useRef<HTMLDivElement>(null);
@@ -103,9 +107,7 @@ function NewAdmin({
     onEnd: () => onEnd('outdated'),
     refused: (code) => {
       if (code === 'validation_failed') return peopleStrings.nameInvalid;
-      if (code !== 'already_exists') return undefined;
-      arrived.current = true;
-      return memberStrings.exists;
+      return code === 'already_exists' ? memberStrings.exists : undefined;
     },
   });
   const busy = checking || flow.busy;
@@ -121,6 +123,8 @@ function NewAdmin({
     if (gender === null) return genderRef.current?.querySelector('button')?.focus();
     setChecking(true);
     const found = await samePeople(api, fullName);
+    // Whoever left the form meanwhile no longer wants this person added.
+    if (!mounted.current) return;
     setChecking(false);
     if (!found.ok) return setMessage(failureMessage(found.failure));
     const others = found.data.people.filter((one) => one.personId !== personId);
@@ -129,7 +133,7 @@ function NewAdmin({
     releaseFocus();
     setSame(others);
   };
-  const close = (): void => onEnd(arrived.current ? 'outdated' : 'closed');
+  const close = (): void => onEnd(flow.failed() ? 'outdated' : 'closed');
 
   return (
     <Sheet title={memberStrings.addTitle} onClose={close} busy={busy}>
@@ -143,7 +147,7 @@ function NewAdmin({
         </>
       ) : (
         <>
-          {ways}
+          {ways(busy)}
           <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
             <TextField
               label={peopleStrings.fullName}
@@ -234,7 +238,7 @@ function Existing({
         api={api}
         list={list}
         taken={state.data.admins.map(({ personId }) => personId)}
-        nobodyLeft={peopleStrings.noMatch}
+        nobodyLeft={memberStrings.noOtherAccount}
         // Whoever printed the slip could still sign in as someone who never chose a password (D-127).
         ready={(account) => account.status === 'active' && !account.awaitingFirstSignIn}
         onChoose={onChoose}
@@ -245,37 +249,24 @@ function Existing({
 
 function Promote({
   api,
+  slips,
   person,
   onEnd,
-}: {
-  readonly api: Pick<Api, 'request' | 'reauth'>;
-  readonly person: ChosenParent;
-  readonly onEnd: (end: AccountEnd) => void;
-}) {
-  const [code, setCode] = useState<Schemas['AdminSetupCode'] | null>(null);
-  if (code !== null) {
-    return (
-      <ResultSheet
-        result={{ enrolmentCode: code.enrolmentCode, expiresAt: code.enrolmentCodeExpiresAt }}
-        onDone={() => onEnd('saved')}
-      />
-    );
-  }
+}: Omit<AddProps, 'onOpenFile'> & { readonly person: ChosenParent }) {
   return (
     <ConfirmSheet
       api={api}
       title={memberStrings.promoteTitle(isolate(person.fullName))}
       body={`${memberStrings.warning} ${memberStrings.sessionsEnd}`}
       submit={memberStrings.add}
-      action={async () => {
-        const result = await promoteAdmin(api, person.personId);
-        if (result.ok) setCode(result.data);
-        return result;
-      }}
-      // The code takes the question's place; the sheet ends once it was read.
-      onEnd={(end) => {
-        if (end !== 'saved') onEnd(end);
-      }}
-    />
+      action={() => slips.reveal(() => promoteAdmin(api, person.personId))}
+      hold={slips.hold}
+      done="code"
+      exists={memberStrings.alreadyAdmin}
+      onEnd={onEnd}
+    >
+      {/* The children tell two people of one name apart. */}
+      {person.children.length === 0 ? null : <ParentName parent={person} />}
+    </ConfirmSheet>
   );
 }

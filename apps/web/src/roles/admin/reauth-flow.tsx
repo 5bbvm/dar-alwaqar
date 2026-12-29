@@ -37,6 +37,8 @@ export interface ReauthFlow {
   readonly over: boolean;
   readonly password: string;
   readonly setPassword: (value: string) => void;
+  /** Whether a try failed that may have been carried out all the same, or that shows the page is out of date. */
+  readonly failed: () => boolean;
   readonly passwordRef: RefObject<HTMLInputElement | null>;
   readonly confirm: () => Promise<void>;
   readonly reauth: (event: FormEvent<HTMLFormElement>) => Promise<void>;
@@ -68,6 +70,7 @@ export function useReauthFlow<T>({
   const [password, setPassword] = useState('');
   const countdown = useCountdown();
   const passwordRef = useRef<HTMLInputElement>(null);
+  const failed = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -102,9 +105,10 @@ export function useReauthFlow<T>({
       onDone(result.data);
       return;
     }
+    const { failure } = result;
+    if (!isProblem(failure, 'reauth_required')) failed.current = true;
     // Nobody is here to read it, and the focus belongs to another page now.
     if (!mounted.current) return;
-    const { failure } = result;
     if (isProblem(failure, 'reauth_required') && !afterReauth) {
       releaseFocus();
       setStep('reauth');
@@ -162,6 +166,7 @@ export function useReauthFlow<T>({
     over: countdown.over,
     password,
     setPassword,
+    failed: () => failed.current,
     passwordRef,
     confirm,
     reauth,

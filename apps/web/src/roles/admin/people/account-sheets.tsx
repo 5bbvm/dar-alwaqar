@@ -28,10 +28,10 @@ export type AccountAction =
   | { readonly kind: 'grant' | 'revoke'; readonly role: ManagedRole };
 
 /**
- * How a sheet ended: nothing happened, the change is saved, a new slip waits, or what the page shows is no
- * longer true.
+ * How a sheet ended: nothing happened, the change is saved, a new slip waits, a setup code is on screen, or
+ * what the page shows is no longer true.
  */
-export type AccountEnd = 'closed' | 'saved' | 'slip' | 'outdated';
+export type AccountEnd = 'closed' | 'saved' | 'slip' | 'code' | 'outdated';
 
 export interface AccountSheetProps {
   readonly api: Pick<Api, 'request' | 'reauth'>;
@@ -124,21 +124,12 @@ function useChange<T>(
   onDone: () => void,
   onEnd: (end: AccountEnd) => void,
   hold?: Hold<T>,
+  exists?: string,
 ) {
   const [stale, setStale] = useState(false);
-  /** A failed try may have been carried out all the same, or shown that the page is out of date. */
-  const failed = useRef(false);
   const flow = useReauthFlow({
     api,
-    action: async () => {
-      const result = await action();
-      const asksPassword =
-        !result.ok &&
-        result.failure.kind === 'problem' &&
-        result.failure.code === 'reauth_required';
-      if (!result.ok && !asksPassword) failed.current = true;
-      return result;
-    },
+    action,
     hold,
     onDone,
     // Gone, or an admin's by now: the page reads again and says so.
@@ -148,13 +139,14 @@ function useChange<T>(
       if (code === 'role_in_use') return peopleStrings.linkedRole;
       if (code === 'guardian_unavailable') return peopleStrings.parentUnavailable;
       if (code === 'validation_failed') return peopleStrings.nameInvalid;
+      if (code === 'already_exists') return exists;
       if (code !== 'stale_version') return undefined;
       releaseFocus();
       setStale(true);
       return adminStrings.stale;
     },
   });
-  const cancel = (): void => onEnd(failed.current ? 'outdated' : 'closed');
+  const cancel = (): void => onEnd(flow.failed() ? 'outdated' : 'closed');
   return { flow, stale, cancel };
 }
 
@@ -169,6 +161,7 @@ export function ConfirmSheet<T>({
   action,
   hold,
   done = 'saved',
+  exists,
   onEnd,
 }: {
   readonly api: Pick<Api, 'reauth'>;
@@ -182,9 +175,11 @@ export function ConfirmSheet<T>({
   readonly action: () => Promise<ApiResult<T>>;
   readonly hold?: Hold<T>;
   readonly done?: AccountEnd;
+  /** Said when what is asked for is already so. */
+  readonly exists?: string;
   readonly onEnd: (end: AccountEnd) => void;
 }) {
-  const { flow, stale, cancel } = useChange(api, action, () => onEnd(done), onEnd, hold);
+  const { flow, stale, cancel } = useChange(api, action, () => onEnd(done), onEnd, hold, exists);
   return (
     <Sheet title={title} onClose={cancel} busy={flow.busy}>
       {body === undefined ? null : <p>{body}</p>}

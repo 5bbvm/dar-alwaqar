@@ -36,7 +36,7 @@ describe('the slip store', () => {
   it('is free again after a refusal or a broken request', async () => {
     const store = createSlipStore();
     await store.receive(async () => ({ ok: false, failure: { kind: 'network' } }));
-    expect(store.get()).toEqual({ person: null, slips: [], sending: false });
+    expect(store.get()).toEqual({ person: null, slips: [], sending: false, code: null });
     await expect(store.receive(() => Promise.reject(new Error('broken')))).rejects.toThrow(
       'broken',
     );
@@ -56,6 +56,18 @@ describe('the slip store', () => {
     ]);
     store.clear();
     expect(store.get().slips).toEqual([]);
+  });
+
+  it('keeps a setup code until it was read, whatever page the admin goes to', async () => {
+    const store = createSlipStore();
+    const data = { enrolmentCode: 'ABCDE', expiresAt: 0 };
+    await store.reveal(async () => ({ ok: true, data }));
+    store.departed();
+    store.clear();
+    expect(store.get().code).toEqual(data);
+    expect(atRisk(store.get())).toBe(true);
+    store.forgetCode();
+    expect(atRisk(store.get())).toBe(false);
   });
 
   it('stays held until the outer work ends, not only the request inside it', async () => {

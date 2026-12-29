@@ -447,8 +447,9 @@ test.describe
       await signInAs(other, code, first);
       const own = await changePassword(other, first);
 
-      await settings().click();
-      await press(adminStrings.addMember);
+      // From the page of the printed slip, which Back leaves without a question.
+      await press(peopleStrings.add);
+      await dialog().getByRole('button', { name: adminStrings.roleNames.admin }).click();
       await press(memberStrings.ways.existing);
       await dialog().getByLabel(peopleStrings.search).fill(name);
       await expect(dialog().getByRole('button', { name })).toBeVisible();
@@ -457,8 +458,20 @@ test.describe
       await expect(dialog().getByText(memberStrings.sessionsEnd)).toBeVisible();
       await audit('the question before making someone an admin');
       await press(memberStrings.add);
-      await expect(page.getByRole('dialog', { name: adminStrings.resultTitle })).toBeVisible();
+      const shown = page.getByRole('dialog', { name: adminStrings.resultTitle });
+      await expect(shown).toBeVisible();
+      // Twice: the code is held again each time, and only «تم» ends it.
+      for (let time = 0; time < 2; time += 1) {
+        await page.goBack();
+        await expect(shown).toBeVisible();
+        await expect(page).toHaveURL(ADD_URL);
+      }
       await press(adminStrings.done);
+      await expect(dialog()).toHaveCount(0);
+      await expect(page).toHaveURL(ADD_URL);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/people$/);
+      await settings().click();
       await expect(row(name)).toContainText(adminStrings.secondFactorMissing);
       // The password alone opens nothing now.
       await signInAs(other, code, own);

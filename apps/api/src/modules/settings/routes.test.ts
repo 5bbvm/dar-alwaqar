@@ -53,7 +53,7 @@ describe("the center's settings", () => {
     const { personId, token } = await admin();
     const before = (await entries()).length;
     const response = await save(token, {
-      contactPhone: '+962 (0) 0000-0000',
+      contactPhone: '+962 (00) 000-0000',
       groupLink: 'HTTPS://Example.com/group',
       version: 0,
     });
@@ -102,6 +102,7 @@ describe("the center's settings", () => {
     ['a link over 200 characters', { groupLink: `https://example.com/${'a'.repeat(181)}` }],
     ['a link that grows over 200', { groupLink: `https://example.com/${'م'.repeat(60)}` }],
     ['a local phone', { contactPhone: '0600000000' }],
+    ['a phone with the domestic zero', { contactPhone: '+962 (0)0 000 0000' }],
     ['a phone with letters', { contactPhone: '+96200000000x' }],
     ['a phone that is too short', { contactPhone: '+9620000' }],
     ['a phone that is too long', { contactPhone: '+9620000000000000' }],

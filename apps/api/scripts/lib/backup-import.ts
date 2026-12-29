@@ -145,6 +145,11 @@ export interface Backup {
   /** Per table of `tablesAt(migrations)`, in its order, each row in the spec's column order. */
   readonly tables: readonly { readonly name: string; readonly rows: readonly Value[][] }[];
   readonly rowCount: number;
+  /**
+   * Tables its migrations created that the file does not hold: the backup ran after a migration and
+   * before the jobs Worker that knows the table was deployed. They are empty in `tables`.
+   */
+  readonly absentTables: readonly string[];
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -216,11 +221,18 @@ export function parseBackup(text: string): Backup {
     throw new BackupFileError('The header lists no valid migrations.');
   }
   const specs = tablesAt(migrations as string[]);
-  if (!Array.isArray(tables) || tables.length !== specs.length) {
+  if (!Array.isArray(tables)) throw new BackupFileError('The header lists no tables.');
+  const listed = new Set(tables.map((table: unknown) => (isObject(table) ? table['name'] : null)));
+  // A table added since the first export may be absent, and the operator confirms that separately.
+  const absentTables = specs
+    .filter(({ name, since }) => since !== undefined && !listed.has(name))
+    .map(({ name }) => name);
+  const held = specs.filter(({ name }) => !absentTables.includes(name));
+  if (tables.length !== held.length) {
     throw new BackupFileError('The header does not list the tables of its migrations.');
   }
   // Per table: where each of the spec's columns sits in the file's lines, and how many rows follow.
-  const layout = specs.map((spec, index) => {
+  const layout = held.map((spec, index) => {
     const table: unknown = tables[index];
     if (
       !isObject(table) ||
@@ -282,8 +294,11 @@ export function parseBackup(text: string): Backup {
     environment,
     takenAt,
     migrations: [...(migrations as string[])],
-    tables: parsed,
+    tables: specs.map(
+      ({ name }) => parsed.find((table) => table.name === name) ?? { name, rows: [] },
+    ),
     rowCount,
+    absentTables,
   };
 }
 

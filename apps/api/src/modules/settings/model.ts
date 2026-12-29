@@ -6,8 +6,13 @@ import { z } from '@hono/zod-openapi';
 export const PHONE_PATTERN = /^\+[1-9][0-9]{7,14}$/;
 export const LINK_MAX_LENGTH = 200;
 
-/** The phone without the spaces, hyphens and brackets people type, or null when it is not one. */
+/**
+ * The phone without the spaces, hyphens and brackets people type, or null when it is not one. A
+ * bracketed zero is the prefix for calls inside the country, never dialled after the country code: it
+ * is refused, not guessed at.
+ */
 export function normalizePhone(text: string): string | null {
+  if (/\(\s*0\s*\)/.test(text)) return null;
   const phone = text.replaceAll(/[\s()-]/g, '');
   return PHONE_PATTERN.test(phone) ? phone : null;
 }

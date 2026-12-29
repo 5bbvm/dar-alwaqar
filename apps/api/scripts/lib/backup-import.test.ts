@@ -216,10 +216,23 @@ describe('a backup round trip', () => {
     expect((await importBackup(target, backup)).confirmed).toBe(true);
   });
 
-  it('refuses a file that lacks a table its migrations created', () => {
+  it('names a later table the file lacks, and imports the rest into a database that has it', async () => {
     const from = source(12);
     from.exec('DROP TABLE center_settings');
-    expect(() => parseBackup(exportOf(from))).toThrow('tables of its migrations');
+    const backup = parseBackup(exportOf(from));
+    expect(backup.absentTables).toEqual(['center_settings']);
+    const to = migrated();
+    const target = asMaintenance(to);
+    await checkTarget(target, backup);
+    expect((await importBackup(target, backup)).confirmed).toBe(true);
+    expect(tableRows(to, 'center_settings')).toEqual([]);
+    // Rows the backup does not hold are still foreign.
+    to.exec('INSERT INTO center_settings VALUES (1, NULL, NULL, 1, 1)');
+    await expect(checkTarget(target, backup)).rejects.toThrow('center_settings');
+  });
+
+  it('finds no table absent from a whole backup', () => {
+    expect(parseBackup(exportOf(source(12))).absentTables).toEqual([]);
   });
 
   it('refuses a wrong private key and a damaged file', async () => {
@@ -291,7 +304,7 @@ describe('parseBackup refuses what the export could not have written', () => {
     [
       'a missing table',
       withHeader((h) => {
-        (h['tables'] as unknown[]).pop();
+        (h['tables'] as unknown[]).splice(3, 1);
       }),
       'tables of its migrations',
     ],

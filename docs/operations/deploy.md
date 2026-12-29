@@ -65,7 +65,7 @@ Staging holds synthetic data only (D-067), so this exposes the app, not people.
 ## A production deploy
 
 1. Check that `ci` passed on `main` for the commit you want to ship. Its staging deploy is part of `ci`.
-2. If the release has migrations, run `data.yml` → `production` → `migrate` first (below). The deploy refuses while a migration is pending, and also when the database has a migration the code does not know.
+2. If the release has migrations, run `data.yml` → `production` → `migrate` first (below), and finish the deploy before the next 03:00 backup: until then a backup lacks the new tables. The deploy refuses while a migration is pending, and also when the database has a migration the code does not know.
 3. Actions → `deploy` → Run workflow on `main`. Choose action `deploy`, and type `production`.
 4. `verify` checks the inputs, and that `ci` succeeded on a push to `main` for this exact commit.
 5. Approve the `deploy-production` job when GitHub asks.

@@ -111,6 +111,10 @@ test('an admin’s second factor, notices and reset sheet run without a violatio
   await page.getByRole('button', { name: peopleStrings.genders.male, exact: true }).click();
   await page.getByRole('button', { name: peopleStrings.createAccount, exact: true }).click();
   await expect(page.getByText(peopleStrings.shownOnce)).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('[data-print-sheets] section')).toBeVisible();
+  await expect(page.locator('main')).toBeHidden();
+  await page.emulateMedia({ media: null });
   await shell(page).getByRole('link', { name: strings.tabs.settings }).click();
   await page.getByRole('button', { name: peopleStrings.leave, exact: true }).click();
   await expect(page).toHaveURL(/\/settings$/);

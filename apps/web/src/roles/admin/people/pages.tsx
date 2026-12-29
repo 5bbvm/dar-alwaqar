@@ -36,17 +36,13 @@ export default function PeoplePages({
   const state = useSyncExternalStore(slips.subscribe, slips.get);
   const [view, setView] = useState<ListView>({ kind: 'students', search: '', awaiting: false });
   const [choosing, setChoosing] = useState(false);
-  const [person, setPerson] = useState<NewPerson | null>(null);
+  const { person } = state;
   const personId = PERSON_PATH.exec(path)?.[1];
   const adding = path === ADD_PATH;
   const known = personId !== undefined || adding || path === PEOPLE_PATH;
   useEffect(() => {
     if (!known) history.replace(PEOPLE_PATH);
   }, [known, history]);
-  // Leaving the form ends it: the next one is another person.
-  useEffect(() => {
-    if (!adding) setPerson(null);
-  }, [adding]);
 
   if (personId !== undefined) {
     return (
@@ -65,10 +61,10 @@ export default function PeoplePages({
             api,
             slips,
             person,
-            onPerson: setPerson,
+            onPerson: slips.choose,
             onStudentSaved: () => {
               toast(peopleStrings.studentSaved);
-              setPerson(null);
+              slips.choose(null);
               if (unprinted(slips.get()) > 0) return;
               setView({ kind: 'students', search: '', awaiting: false });
               history.replace(PEOPLE_PATH);
@@ -99,7 +95,7 @@ export default function PeoplePages({
           sheetProps={{
             onChoose: (next: NewPerson) => {
               setChoosing(false);
-              setPerson(next);
+              slips.choose(next);
               history.push(ADD_PATH);
             },
             onClose: close,

@@ -10,7 +10,7 @@ import { Printer } from '../../../ui/icons.ts';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { PageTitle } from '../page-title.tsx';
 import type { Slip } from '../slips.ts';
-import { groupedCode } from './parts.tsx';
+import { CodeDigits } from './parts.tsx';
 import { peopleStrings } from './strings.ts';
 
 export function SlipsPage({
@@ -85,7 +85,9 @@ function Credentials({
       <div>
         <dt className="text-sm text-ink-muted">{strings.login.code}</dt>
         <dd className="text-2xl font-semibold">
-          <bdi dir="ltr">{groupedCode(slip.loginCode)}</bdi>
+          <bdi dir="ltr">
+            <CodeDigits code={slip.loginCode} />
+          </bdi>
         </dd>
       </div>
       <div>

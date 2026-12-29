@@ -1,6 +1,6 @@
 // The form for a new student, parent or teacher (T1.3a, screens 20 and 22). Before creating, it asks whether
 // someone with the same name is the same person, so nobody gets a second file by accident.
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { sleep, withSilentRetry } from '../../../features/auth/request-flow.ts';
 import type { ShellMessage } from '../../../features/shell/types.ts';
 import type { Api, ApiFailure } from '../../../platform/api/client.ts';
@@ -61,6 +61,16 @@ export function AddForm({
   const [message, setMessage] = useState<ShellMessage | null>(null);
   /** An earlier try did arrive, although its answer did not. */
   const [exists, setExists] = useState(false);
+  const askedRef = useRef<HTMLDivElement>(null);
+  const saveRef = useRef<HTMLDivElement>(null);
+  // A question takes the place of the pressed button, and the button that of an answered question. The focus
+  // goes along, but only when it was lost: someone still typing in the name keeps it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when what is shown changes
+  useEffect(() => {
+    const { activeElement, body } = document;
+    if (activeElement !== null && activeElement !== body) return;
+    (askedRef.current ?? saveRef.current?.querySelector('button'))?.focus();
+  }, [same, exists]);
 
   const refuse = (failure: ApiFailure): void => {
     if (failure.kind === 'problem' && failure.code === 'already_exists') setExists(true);
@@ -86,25 +96,40 @@ export function AddForm({
     if (gender === null) return genderRef.current?.querySelector('button')?.focus();
     setBusy(true);
     try {
-      if (!anotherPerson) {
-        const found = await samePeople(api, fullName);
-        if (!found.ok) return refuse(found.failure);
-        // An earlier try of this very form is answered by the server, not asked about here.
-        const others = found.data.people.filter((one) => one.personId !== personId);
-        if (others.length > 0) return setSame(others);
-      }
-      const body = { personId, fullName, gender };
-      const result =
-        kind === 'student'
-          ? await createStudent(api, body)
-          : await slips.receive(() =>
-              withSilentRetry(() => createAccount(api, { ...body, roles: [kind] }), sleep),
-            );
-      if (result.ok) onSaved(kind);
-      else refuse(result.failure);
+      // Held from the first question on, so nobody is created after the admin left.
+      const saved = await slips.hold(() => send({ personId, fullName, gender }, anotherPerson));
+      if (saved) onSaved(kind);
     } finally {
       setBusy(false);
     }
+  };
+
+  /** Whether the person was created; what stopped it is on screen otherwise. */
+  const send = async (
+    body: { personId: string; fullName: string; gender: (typeof GENDERS)[number] },
+    anotherPerson: boolean,
+  ): Promise<boolean> => {
+    if (!anotherPerson) {
+      const found = await samePeople(api, body.fullName);
+      if (!found.ok) {
+        refuse(found.failure);
+        return false;
+      }
+      // An earlier try of this very form is answered by the server, not asked about here.
+      const others = found.data.people.filter((one) => one.personId !== personId);
+      if (others.length > 0) {
+        setSame(others);
+        return false;
+      }
+    }
+    const result =
+      kind === 'student'
+        ? await createStudent(api, body)
+        : await slips.receive(() =>
+            withSilentRetry(() => createAccount(api, { ...body, roles: [kind] }), sleep),
+          );
+    if (!result.ok) refuse(result.failure);
+    return result.ok;
   };
 
   const open = (id: string) => () => history.push(`/people/${id}`);
@@ -160,7 +185,12 @@ export function AddForm({
           ) : null}
         </fieldset>
         {same.length === 0 ? null : (
-          <div role="alert" className="flex flex-col gap-3">
+          <div
+            ref={askedRef}
+            role="alert"
+            tabIndex={-1}
+            className="flex flex-col gap-3 outline-none"
+          >
             {same.map((one) => (
               <div
                 key={one.personId}
@@ -178,7 +208,11 @@ export function AddForm({
           </div>
         )}
         {exists ? (
-          <div className="flex flex-col items-start gap-2">
+          <div
+            ref={askedRef}
+            tabIndex={-1}
+            className="flex flex-col items-start gap-2 outline-none"
+          >
             <InlineAlert tone="error">
               {kind === 'student' ? peopleStrings.studentExists : peopleStrings.accountExists}
             </InlineAlert>
@@ -192,9 +226,11 @@ export function AddForm({
           <p className="text-sm text-ink-muted">{peopleStrings.noNumbers}</p>
         )}
         {exists || same.length > 0 ? null : (
-          <Button block type="submit" busy={busy} busyLabel={strings.shell.loading}>
-            {kind === 'student' ? peopleStrings.saveStudent : peopleStrings.createAccount}
-          </Button>
+          <div ref={saveRef}>
+            <Button block type="submit" busy={busy} busyLabel={strings.shell.loading}>
+              {kind === 'student' ? peopleStrings.saveStudent : peopleStrings.createAccount}
+            </Button>
+          </div>
         )}
       </form>
     </>

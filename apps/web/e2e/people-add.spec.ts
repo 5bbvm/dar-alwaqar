@@ -91,6 +91,11 @@ test.describe
 
     test('2. prints every waiting slip and nothing else, then lets the admin go', async () => {
       await create('teacher', 'معلم تجريبي 1');
+      // From the form of a next person too, the way back leads to the slips.
+      await openForm('parent');
+      await page.goBack();
+      await press(peopleStrings.backToSlips);
+      await expect(passwordShown()).toBeVisible();
       await page.emulateMedia({ media: 'print' });
       const sheets = page.locator('[data-print-sheets] section');
       await expect(sheets).toHaveCount(2);
@@ -113,8 +118,9 @@ test.describe
 
     test('3. a confirmed leave lands on its target and stays there', async () => {
       await people().click();
-      // The slips printed earlier in this visit are still here to print again.
       await create('parent', 'ولي أمر تجريبي 2');
+      // The two printed before the admin left went with that visit.
+      await expect(page.locator('[data-print-sheets] section')).toHaveCount(1);
       await settings().click();
       await press(peopleStrings.leave);
       await expect(page).toHaveURL(/\/settings$/);
@@ -142,7 +148,7 @@ test.describe
     test('5. the printed code and password open the account', async ({ browser }) => {
       await create('parent', 'ولي أمر تجريبي 3');
       const password = (await passwordShown().textContent()) ?? '';
-      const code = (await page.getByRole('main').locator('dd').first().textContent()) ?? '';
+      const code = (await page.getByRole('main').locator('dd [aria-hidden]').textContent()) ?? '';
       const parent = await browser.newPage();
       await parent.goto('/login');
       await parent.getByLabel(strings.login.code).fill(code);

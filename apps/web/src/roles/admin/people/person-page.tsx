@@ -7,19 +7,9 @@ import { Skeleton } from '../../../ui/skeleton.tsx';
 import { PageTitle } from '../page-title.tsx';
 import { useRead } from '../queries.tsx';
 import { adminStrings } from '../strings.ts';
-import { AccountPill, groupedCode, LoadFailure } from './parts.tsx';
+import { AccountPill, CodeDigits, LoadFailure } from './parts.tsx';
 import { type PersonPage as Person, readPerson } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
-
-/** Read out digit by digit. */
-function LoginCode({ code }: { readonly code: string }) {
-  return (
-    <p dir="ltr" className="text-end text-lg font-semibold">
-      <span aria-hidden="true">{groupedCode(code)}</span>
-      <span className="sr-only">{[...code].join(' ')}</span>
-    </p>
-  );
-}
 
 export function PersonPage({
   api,
@@ -50,7 +40,9 @@ export function PersonPage({
           {account.loginCode === null ? null : (
             <div className="flex-1 rounded-card border border-line bg-surface-raised p-3">
               <p className="text-sm text-ink-muted">{strings.login.code}</p>
-              <LoginCode code={account.loginCode} />
+              <p dir="ltr" className="text-end text-lg font-semibold">
+                <CodeDigits code={account.loginCode} />
+              </p>
             </div>
           )}
           <AccountPill account={account} />

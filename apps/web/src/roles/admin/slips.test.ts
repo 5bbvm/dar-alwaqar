@@ -36,7 +36,7 @@ describe('the slip store', () => {
   it('is free again after a refusal or a broken request', async () => {
     const store = createSlipStore();
     await store.receive(async () => ({ ok: false, failure: { kind: 'network' } }));
-    expect(store.get()).toEqual({ slips: [], sending: false });
+    expect(store.get()).toEqual({ person: null, slips: [], sending: false });
     await expect(store.receive(() => Promise.reject(new Error('broken')))).rejects.toThrow(
       'broken',
     );
@@ -56,5 +56,30 @@ describe('the slip store', () => {
     ]);
     store.clear();
     expect(store.get().slips).toEqual([]);
+  });
+
+  it('stays held until the outer work ends, not only the request inside it', async () => {
+    const store = createSlipStore();
+    let end: () => void = () => undefined;
+    const work = store.hold(async () => {
+      await store.receive(async () => answer(1));
+      await new Promise<void>((resolve) => (end = resolve));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(store.get()).toMatchObject({ sending: true, slips: [{ printed: false }] });
+    end();
+    await work;
+    expect(store.get().sending).toBe(false);
+  });
+
+  it('ends the form and drops what is on paper when the admin goes, never an unprinted slip', async () => {
+    const store = createSlipStore();
+    await store.receive(async () => answer(1));
+    store.markPrinted(['1'.repeat(32)]);
+    await store.receive(async () => answer(2));
+    store.choose({ kind: 'parent', personId: '3'.repeat(32) });
+    store.left();
+    expect(store.get().person).toBeNull();
+    expect(store.get().slips.map((slip) => slip.personId)).toEqual(['2'.repeat(32)]);
   });
 });

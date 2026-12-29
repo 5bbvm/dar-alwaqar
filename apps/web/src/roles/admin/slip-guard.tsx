@@ -41,7 +41,7 @@ export function useSlipGuard(
     const change = (method: 'push' | 'replace') => (to: string) => {
       const now = slips.get();
       if (to === ADD_PATH || !atRisk(now)) outer[method](to);
-      // While a password is on its way the page waits for it, a few seconds at most.
+      // While someone is being created the page waits for the answer; the busy button says so.
       else if (!now.sending) setLeaving({ to });
     };
     return { ...outer, push: change('push'), replace: change('replace') };
@@ -59,6 +59,10 @@ export function useSlipGuard(
     return () =>
       release({ keepEntry: atRisk(slips.get()) || window.location.pathname !== ADD_PATH });
   }, [held, slips]);
+
+  useEffect(() => {
+    if (path !== ADD_PATH) slips.left();
+  }, [path, slips]);
 
   useEffect(() => (risky ? holdUpdates() : undefined), [risky, holdUpdates]);
 
@@ -100,6 +104,8 @@ export function useSlipGuard(
 
   const stay = (): void => {
     setLeaving(null);
+    // Back to the slips, also from the form of a next person.
+    slips.choose(null);
     outer.push(ADD_PATH);
   };
 

@@ -127,6 +127,31 @@ async function openForm(kind: 'student' | 'parent' | 'teacher') {
   await click(button(peopleStrings.add));
   await click(button(new RegExp(`^${peopleStrings.kind[kind]}`)));
 }
+/** Holds the answer to one path until `arrive` is called. */
+function slow(path: RegExp) {
+  let arrive: () => void = () => undefined;
+  const network: Network = async (to, body) => {
+    if (path.test(to)) await new Promise<void>((resolve) => (arrive = resolve));
+    return willing(to, body);
+  };
+  return {
+    network,
+    arrive: async () => {
+      await act(async () => arrive());
+      await settle();
+    },
+  };
+}
+const press = async (name: string) => {
+  const pressed = button(name);
+  pressed.focus();
+  await click(pressed);
+};
+async function signOut() {
+  await click(button(strings.shell.account));
+  await click(button(strings.shell.signOut));
+  await click(button(strings.shell.signOut));
+}
 async function create(name = NAME) {
   await openForm('parent');
   type(name);
@@ -191,7 +216,12 @@ describe('the form', () => {
           })
         : willing(path, body),
     );
-    await create();
+    await openForm('parent');
+    type(NAME);
+    await click(button(peopleStrings.genders.male));
+    await press(peopleStrings.createAccount);
+    // The pressed button is gone; the focus is on the question, not lost.
+    expect(document.activeElement).toBe(screen.getByRole('alert'));
     expect(screen.getByRole('alert').textContent).toContain('، ولي أمر.');
     expect(creations()).toEqual([]);
     type('ولي أمر 2');
@@ -230,6 +260,83 @@ describe('the form', () => {
     await click(button(peopleStrings.openFile));
     expect(history.path()).toBe(`/people/${ids[0]}`);
   });
+
+  it('keeps the focus when an answered question brings back the button, then a message', async () => {
+    setup((path, body) => {
+      if (path === '/api/admin/accounts') return problem(409, 'already_exists');
+      return path.endsWith('/same-name')
+        ? Response.json({
+            people: [
+              { personId: OTHER, fullName: body['fullName'], student: false, roles: ['parent'] },
+            ],
+          })
+        : nobody();
+    });
+    await create();
+    await press(peopleStrings.anotherPerson);
+    const message = screen.getByText(peopleStrings.accountExists);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.contains(message)).toBe(true);
+  });
+
+  it('does not ask whether the person it just tried to make is someone else', async () => {
+    let made = '';
+    const { creations } = setup((path, body) => {
+      if (path === '/api/admin/accounts') {
+        if (made !== '') return problem(409, 'already_exists');
+        made = String(body['personId']);
+        throw new TypeError('Failed to fetch');
+      }
+      return path.endsWith('/same-name') && made !== ''
+        ? Response.json({
+            people: [{ personId: made, fullName: NAME, student: false, roles: ['parent'] }],
+          })
+        : willing(path, body);
+    });
+    await create();
+    await click(button(peopleStrings.createAccount));
+    expect(creations()).toHaveLength(2);
+    expect(screen.getByText(peopleStrings.accountExists)).toBeTruthy();
+  });
+
+  it('sends the account once more when the server was busy', async () => {
+    let tries = 0;
+    const { creations } = setup((path, body) => {
+      if (path !== '/api/admin/accounts') return willing(path, body);
+      tries += 1;
+      if (tries > 1) return slip(body);
+      const busy = problem(503, 'service_busy');
+      busy.headers.set('retry-after', '0');
+      return busy;
+    });
+    await create();
+    expect(creations()).toHaveLength(2);
+    expect(password()).toBeTruthy();
+  });
+
+  it.each(['parent', 'student'] as const)(
+    'holds a link and a sign-out while it asks about the name of a %s',
+    async (kind) => {
+      const { network, arrive } = slow(/same-name$/);
+      const { history, onSignOut, creations } = setup(network);
+      await openForm(kind);
+      type(NAME);
+      await click(button(peopleStrings.genders.male));
+      await click(
+        button(kind === 'student' ? peopleStrings.saveStudent : peopleStrings.createAccount),
+      );
+      await click(tab());
+      expect(history.path()).toBe(ADD_PATH);
+      await signOut();
+      expect(onSignOut).not.toHaveBeenCalled();
+      expect(creations()).toEqual([]);
+      await arrive();
+      expect(creations()).toHaveLength(1);
+      // A student has nothing to print, so the sign-out goes on; a slip is asked about first.
+      expect(onSignOut).toHaveBeenCalledTimes(kind === 'student' ? 1 : 0);
+      if (kind === 'parent') expect(screen.getByText(peopleStrings.leaveBody(1))).toBeTruthy();
+    },
+  );
 
   it('says when the server refuses the name', async () => {
     setup((path, body) =>
@@ -280,28 +387,66 @@ describe('a slip not yet printed', () => {
     expect(release).toHaveBeenCalledTimes(holdUpdates.mock.calls.length);
   });
 
+  it('is what «back to the slips» shows, also from the form of the next person', async () => {
+    const { history } = setup();
+    await create();
+    await click(button(peopleStrings.add));
+    await click(button(new RegExp(`^${peopleStrings.kind.teacher}`)));
+    expect(password()).toBeNull();
+    await click(tab());
+    await click(button(peopleStrings.backToSlips));
+    expect(history.path()).toBe(ADD_PATH);
+    expect(password()).toBeTruthy();
+    expect(screen.queryByLabelText(peopleStrings.fullName)).toBeNull();
+  });
+
+  it('waits behind the list’s link when the page was left without a question', async () => {
+    const { history } = setup();
+    await create();
+    // As a long-press on Back does, past the held entry.
+    await act(async () => history.push('/people'));
+    await settle();
+    expect(password()).toBeNull();
+    await click(screen.getByRole('link', { name: peopleStrings.unprinted(1) }));
+    expect(password()).toBeTruthy();
+  });
+
+  it('does not come back on screen once it is on paper and the admin has left', async () => {
+    const { history } = setup();
+    await create();
+    await act(async () => void window.dispatchEvent(new Event('afterprint')));
+    await click(tab());
+    expect(history.path()).toBe('/settings');
+    await act(async () => history.push(ADD_PATH));
+    await settle();
+    expect(document.body.textContent).not.toContain(PASSWORD);
+  });
+
+  it('holds a sign-out pressed while the account is being created', async () => {
+    const { network, arrive } = slow(/accounts$/);
+    const { onSignOut } = setup(network);
+    await create();
+    await signOut();
+    await arrive();
+    expect(onSignOut).not.toHaveBeenCalled();
+    expect(screen.getByText(peopleStrings.leaveBody(1))).toBeTruthy();
+  });
+
   it('is not lost by leaving while the account is being created', async () => {
-    let arrive: () => void = () => undefined;
-    const { history } = setup((path, body) =>
-      path === '/api/admin/accounts'
-        ? new Promise((resolve) => (arrive = () => resolve(slip(body))))
-        : willing(path, body),
-    );
+    const { network, arrive } = slow(/accounts$/);
+    const { history } = setup(network);
     await create();
     expect(asks()).toBe(true);
     await click(tab());
     expect(history.path()).toBe(ADD_PATH);
-    await act(async () => arrive());
-    await settle();
+    await arrive();
     expect(password()).toBeTruthy();
   });
 
   it('holds a sign-out, and stays when that sign-out fails', async () => {
     const { onSignOut } = setup();
     await create();
-    await click(button(strings.shell.account));
-    await click(button(strings.shell.signOut));
-    await click(button(strings.shell.signOut));
+    await signOut();
     expect(onSignOut).not.toHaveBeenCalled();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     await click(button(peopleStrings.leave));

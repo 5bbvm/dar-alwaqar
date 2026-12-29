@@ -1800,9 +1800,9 @@ The maintainer approved the tables, the rules, the tickets and the 55 screens wi
 
 A temporary password reaches the browser once and the server keeps only its hash, so a slip lost before printing costs a new password.
 
-- **Where slips live:** a store in the admin's shell (`roles/admin/slips.ts`), in memory only: never in the query cache, an address or storage. They go when the admin leaves, signs out or the session ends.
+- **Where slips live:** a store in the admin's shell (`roles/admin/slips.ts`), in memory only: never in the query cache, an address or storage. A printed one goes as soon as the admin opens another page, so no password comes back on screen; an unprinted one waits behind the list's link. All go when the admin leaves without printing, signs out or the session ends.
 - **One address, `/people/new`,** for the choice, the form and the slips, so no step inside is a navigation and the address names nobody. Opened alone, it asks whom to add.
-- **Every way out asks first** (`slip-guard.tsx`), from the moment the request is sent: links and redirects, Back, sign-out, the role switch, and the browser's own question for a closed tab. While the answer is on its way, links and Back wait for it.
+- **Every way out asks first** (`slip-guard.tsx`), from the same-name question on, so nobody is created after the admin left: links and redirects, Back, sign-out, the role switch, and the browser's own question for a closed tab. While the answer is on its way, links and Back wait for it.
 - **A new version of the app waits** (`PwaUpdates.hold`), and so does the reload after a failed download.
 - **Printing** takes every slip not yet printed, then all of them again. Only the browser's `afterprint` marks a slip. That event also comes after a cancelled print, so the slips stay available until the admin leaves.
 - **A repeated request** keeps the form's own ID, so a lost answer never makes a second person; the form then offers that person's file.

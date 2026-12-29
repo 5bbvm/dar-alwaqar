@@ -118,12 +118,13 @@ test('an admin’s second factor, notices and reset sheet run without a violatio
   await shell(page).getByRole('link', { name: strings.tabs.settings }).click();
   await page.getByRole('button', { name: peopleStrings.leave, exact: true }).click();
   await expect(page).toHaveURL(/\/settings$/);
-  // The reset sheet is its own lazy chunk; it is opened and closed, and resets nobody.
+  // The sheet that manages an admin is its own lazy chunk; it is opened and closed, and resets nobody.
   const sheet = page.waitForResponse((response) =>
-    /\/assets\/reset-sheet-[\w-]+\.js$/.test(response.url()),
+    /\/assets\/member-sheet-[\w-]+\.js$/.test(response.url()),
   );
-  await page.getByRole('button', { name: adminStrings.reset }).first().click();
+  await page.getByRole('button', { name: adminStrings.manage }).first().click();
   expect((await sheet).status()).toBe(200);
+  await page.getByRole('button', { name: adminStrings.reset, exact: true }).click();
   const confirm = page.getByRole('dialog', { name: adminStrings.reset });
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: strings.shell.cancel, exact: true }).click();

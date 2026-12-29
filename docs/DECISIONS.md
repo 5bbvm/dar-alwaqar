@@ -1808,6 +1808,7 @@ A temporary password reaches the browser once and the server keeps only its hash
 - **A repeated request** keeps the form's own ID, so a lost answer never makes a second person; the form then offers that person's file.
 
 - **A reset** (T1.3a) brings a slip too, from the person's page: it goes through the same store, then opens `/people/new`. The adding screens are loaded before the reset can be sent, so a failed download never leaves a new password without a page to show it.
+- **An admin's setup code without a slip** (T1.3c: a promotion, a peer reset) lives in the same store from the request on. The guard shows it above every page, with the person's name, until «تم», so neither Back nor another page can close it unread. A second code waits behind the first.
 
 **Limit:** closing the browser by force, or a crash, still loses an unprinted slip; so does leaving after a cancelled print, which counts as printed. A new password is the way back.
 

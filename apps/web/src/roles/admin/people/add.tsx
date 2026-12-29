@@ -6,10 +6,11 @@ import type { Api } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Button } from '../../../ui/button.tsx';
 import { Icon } from '../../../ui/icon.tsx';
-import { BookOpen, User, Users } from '../../../ui/icons.ts';
+import { BookOpen, ShieldCheck, User, Users } from '../../../ui/icons.ts';
 import { Sheet } from '../../../ui/sheet.tsx';
 import { MessageAlert } from '../notices.tsx';
 import type { SlipStore } from '../slips.ts';
+import { adminStrings } from '../strings.ts';
 import { AddForm } from './add-form.tsx';
 import { type NewPerson, type NewPersonKind, newPerson } from './people-api.ts';
 import { SlipsPage } from './slips-page.tsx';
@@ -19,13 +20,17 @@ const KINDS = [
   { kind: 'student', icon: User },
   { kind: 'parent', icon: Users },
   { kind: 'teacher', icon: BookOpen },
+  { kind: 'admin', icon: ShieldCheck },
 ] as const;
 
 export function KindSheet({
   onChoose,
+  onAdmin,
   onClose,
 }: {
   readonly onChoose: (person: NewPerson) => void;
+  /** An admin is added by a sheet of its own (T1.3c). */
+  readonly onAdmin: () => void;
   readonly onClose: () => void;
 }) {
   return (
@@ -35,16 +40,18 @@ export function KindSheet({
           <li key={kind}>
             <button
               type="button"
-              onClick={() => onChoose(newPerson(kind))}
+              onClick={() => (kind === 'admin' ? onAdmin() : onChoose(newPerson(kind)))}
               className="flex min-h-14 w-full items-center gap-3 rounded-card border border-line bg-surface-raised px-3 py-2 text-start"
             >
               <span className="text-primary">
                 <Icon icon={icon} />
               </span>
               <span>
-                <span className="block font-semibold">{peopleStrings.kind[kind]}</span>
+                <span className="block font-semibold">{adminStrings.roleNames[kind]}</span>
                 {kind === 'student' ? null : (
-                  <span className="block text-sm text-ink-muted">{peopleStrings.kindHint}</span>
+                  <span className="block text-sm text-ink-muted">
+                    {kind === 'admin' ? peopleStrings.adminHint : peopleStrings.kindHint}
+                  </span>
                 )}
               </span>
             </button>
@@ -64,6 +71,8 @@ export default function AddFlow({
   person,
   onPerson,
   onStudentSaved,
+  onAdmin,
+  onDone,
 }: {
   readonly api: Pick<Api, 'request'>;
   readonly slips: SlipStore;
@@ -71,6 +80,8 @@ export default function AddFlow({
   readonly person: NewPerson | null;
   readonly onPerson: (person: NewPerson | null) => void;
   readonly onStudentSaved: () => void;
+  readonly onAdmin: () => void;
+  readonly onDone: () => void;
 }) {
   const { slips: made } = useSyncExternalStore(slips.subscribe, slips.get);
   const [choosing, setChoosing] = useState(false);
@@ -98,12 +109,17 @@ export default function AddFlow({
         onPrinted={slips.markPrinted}
         onAdd={() => setChoosing(true)}
         onAddChild={(parent) => onPerson(newPerson('student', [{ ...parent, children: [] }]))}
+        onDone={onDone}
       />
       {choosing ? (
         <KindSheet
           onChoose={(next) => {
             setChoosing(false);
             onPerson(next);
+          }}
+          onAdmin={() => {
+            setChoosing(false);
+            onAdmin();
           }}
           onClose={() => setChoosing(false)}
         />

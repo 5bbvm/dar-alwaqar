@@ -23,13 +23,16 @@ export interface NewPerson {
   /** A new student's parents, known before the form opens. */
   readonly guardians: readonly ChosenParent[];
 }
+/** Made by the browser, 32 hex characters. */
+export const newPersonId = (): string => crypto.randomUUID().replaceAll('-', '');
+
 export const newPerson = (
   kind: NewPersonKind,
   guardians: readonly ChosenParent[] = [],
 ): NewPerson => ({
   kind,
   guardians,
-  personId: crypto.randomUUID().replaceAll('-', ''),
+  personId: newPersonId(),
 });
 
 type Requests = Pick<Api, 'request'>;

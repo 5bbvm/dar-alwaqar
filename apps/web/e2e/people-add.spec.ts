@@ -4,6 +4,7 @@
 // bypassed, so csp.spec.ts makes a slip under it.
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
+import { memberStrings } from '../src/roles/admin/members/strings.ts';
 import { peopleStrings } from '../src/roles/admin/people/strings.ts';
 import { mfaStrings } from '../src/roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../src/roles/admin/strings.ts';
@@ -372,5 +373,118 @@ test.describe
       await audit('the question before linking');
       await dialog().getByRole('button', { name: peopleStrings.linkConfirm, exact: true }).click();
       await expect(main.getByRole('link', { name: parent })).toBeVisible();
+    });
+
+    /** Types a login code and a password on another device. */
+    const signInAs = async (other: Page, code: string, password: string) => {
+      await other.goto('/login');
+      await other.getByLabel(strings.login.code).fill(code);
+      await other.getByLabel(strings.login.password, { exact: true }).fill(password);
+      await other.getByRole('button', { name: strings.login.submit, exact: true }).click();
+    };
+    const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+    const manage = (name: string) =>
+      row(name).getByRole('button', { name: adminStrings.manage }).click();
+
+    test('12. a new admin goes from the slip and the setup code to the app', async ({
+      browser,
+    }) => {
+      const name = 'عضو إدارة تجريبي 1';
+      await settings().click();
+      await audit('the settings with the admins');
+      await press(adminStrings.addMember);
+      await expect(dialog().getByText(memberStrings.warning)).toBeVisible();
+      await audit('a new admin');
+      await dialog().getByLabel(peopleStrings.fullName).fill(name);
+      await press(peopleStrings.genders.female);
+      await press(memberStrings.add);
+      await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+      await audit('the slip of an admin');
+      const main = page.getByRole('main');
+      const code = (await main.locator('dd [aria-hidden]').textContent()) ?? '';
+      const [password = '', setup = ''] = await main.locator('dd.font-mono').allTextContents();
+      await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+      await press(adminStrings.done);
+      await expect(page).toHaveURL(/\/settings$/);
+      await expect(row(name)).toContainText(adminStrings.secondFactorMissing);
+      await manage(name);
+      await expect(dialog().getByRole('button', { name: memberStrings.reissue })).toBeVisible();
+      await audit('what can be done about an admin');
+      await page.keyboard.press('Escape');
+
+      const device = await browser.newContext({ bypassCSP: true });
+      const other = await device.newPage();
+      await withAuthenticator(device, other);
+      await signInAs(other, code, password);
+      await expect(other.getByRole('heading', { name: mfaStrings.enrolmentTitle })).toBeVisible();
+      await other.getByLabel(mfaStrings.enrolmentField).fill(setup);
+      await other.getByRole('button', { name: mfaStrings.continue, exact: true }).click();
+      await enrolBoth(other);
+      await leaveCodes(other);
+      await changePassword(other, password);
+      await expect(navigation(other)).toBeVisible();
+
+      await page.reload();
+      await expect(row(name)).toContainText(adminStrings.secondFactorOn);
+      await manage(name);
+      await press(peopleStrings.disable);
+      await audit('the question before disabling an admin');
+      await press(peopleStrings.disable);
+      await expect(row(name)).toContainText(adminStrings.memberDisabled);
+      await other.reload();
+      await expect(loginHeading(other)).toBeVisible();
+      await device.close();
+    });
+
+    test('13. a teacher becomes an admin with a code, and stops being one', async ({ browser }) => {
+      const name = 'معلم تجريبي 9';
+      await people().click();
+      await create('teacher', name);
+      const code = (await page.getByRole('main').locator('dd [aria-hidden]').textContent()) ?? '';
+      const first = (await passwordShown().textContent()) ?? '';
+      await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+      const other = await browser.newPage();
+      await signInAs(other, code, first);
+      const own = await changePassword(other, first);
+
+      // From the page of the printed slip, which Back leaves without a question.
+      await press(peopleStrings.add);
+      await dialog().getByRole('button', { name: adminStrings.roleNames.admin }).click();
+      await press(memberStrings.ways.existing);
+      await dialog().getByLabel(peopleStrings.search).fill(name);
+      await expect(dialog().getByRole('button', { name })).toBeVisible();
+      await audit('the choice of an account');
+      await dialog().getByRole('button', { name }).click();
+      await expect(dialog().getByText(memberStrings.sessionsEnd)).toBeVisible();
+      await audit('the question before making someone an admin');
+      await press(memberStrings.add);
+      const shown = page.getByRole('dialog', { name: adminStrings.resultTitle });
+      await expect(shown).toBeVisible();
+      // Twice: the code is held again each time, and only «تم» ends it.
+      for (let time = 0; time < 2; time += 1) {
+        await page.goBack();
+        await expect(shown).toBeVisible();
+        await expect(page).toHaveURL(ADD_URL);
+      }
+      await press(adminStrings.done);
+      await expect(dialog()).toHaveCount(0);
+      await expect(page).toHaveURL(ADD_URL);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/people$/);
+      await settings().click();
+      await expect(row(name)).toContainText(adminStrings.secondFactorMissing);
+      // The password alone opens nothing now.
+      await signInAs(other, code, own);
+      await expect(other.getByRole('heading', { name: mfaStrings.enrolmentTitle })).toBeVisible();
+
+      await manage(name);
+      await press(memberStrings.removeFromAdmins);
+      await expect(dialog().getByText(memberStrings.removeBody)).toBeVisible();
+      await audit('the question before removing an admin');
+      await press(memberStrings.remove);
+      await expect(row(name)).toHaveCount(0);
+      await signInAs(other, code, own);
+      await expect(navigation(other)).toBeVisible();
+      await other.close();
     });
   });

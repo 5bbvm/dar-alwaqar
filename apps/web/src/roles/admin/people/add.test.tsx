@@ -44,6 +44,7 @@ const willing: Network = (path, body) => {
   if (path === '/api/admin/accounts') return slip(body);
   if (path === '/api/admin/students')
     return Response.json({ personId: body['personId'], fullName: body['fullName'] });
+  if (path.endsWith('/admins/members')) return Response.json({ admins: [] });
   return path.endsWith('/same-name') ? Response.json({ people: [] }) : nobody();
 };
 

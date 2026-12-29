@@ -2,17 +2,18 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   AdminList,
-  Api,
   CurrentUser,
   LatestBackup,
   SecurityNotice,
 } from '../../platform/api/client.ts';
+import { createApi } from '../../platform/api/client.ts';
 import { formatDateTime, isolate } from '../../platform/i18n/format.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { RouterProvider } from '../../platform/router/react.tsx';
 import { fakeApi, offline, ok, problem } from '../../testing/api.ts';
 import { fakeInstall } from '../../testing/install.ts';
 import { createMemoryHistory } from '../../testing/memory-history.ts';
+import { ToastProvider } from '../../ui/toast.tsx';
 import AdminLayout from './layout.tsx';
 import { personName } from './names.ts';
 import { describeNotice } from './notices.tsx';
@@ -54,29 +55,48 @@ const FAILURES = notice(2, {
   details: { windowFailures: 7, windowStartedAt: AT },
 });
 
-function setup(path: string, prepare?: (api: ReturnType<typeof fakeApi>) => void) {
-  // The center's settings, on the same page, stay out of these tests: they are never answered.
-  const api = { ...fakeApi(), request: (() => new Promise(() => undefined)) as Api['request'] };
+const MEMBERS = ADMINS.admins.map((admin) => ({
+  ...admin,
+  status: 'active',
+  secondFactor: true,
+  reissuable: false,
+}));
+
+function setup(
+  path: string,
+  prepare?: (api: ReturnType<typeof fakeApi>) => void,
+  members: readonly unknown[] = MEMBERS,
+) {
+  // Of the calls through the wrapper only the list of the admins is answered here, not the center's settings.
+  const memberReads = vi.fn();
+  const { request } = createApi('https://app.example', () => undefined, (async (asked: Request) => {
+    if (!asked.url.endsWith('/admins/members')) return new Promise(() => undefined);
+    memberReads();
+    return Response.json({ admins: members });
+  }) as typeof fetch);
+  const api = { ...fakeApi(), request };
   api.admins.mockResolvedValue(ok(ADMINS));
   api.notices.mockResolvedValue(ok({ notices: [], more: false }));
   api.latestBackup.mockResolvedValue(ok(BACKUP));
   prepare?.(api);
   const history = createMemoryHistory(path);
   render(
-    <RouterProvider history={history}>
-      <AdminLayout
-        user={USER}
-        api={api}
-        onSignOut={() => new Promise(() => undefined)}
-        onSwitchRole={() => new Promise(() => undefined)}
-        onLoaded={() => undefined}
-        onChunkFailure={() => false}
-        holdUpdates={() => () => undefined}
-        install={fakeInstall()}
-      />
-    </RouterProvider>,
+    <ToastProvider>
+      <RouterProvider history={history}>
+        <AdminLayout
+          user={USER}
+          api={api}
+          onSignOut={() => new Promise(() => undefined)}
+          onSwitchRole={() => new Promise(() => undefined)}
+          onLoaded={() => undefined}
+          onChunkFailure={() => false}
+          holdUpdates={() => () => undefined}
+          install={fakeInstall()}
+        />
+      </RouterProvider>
+    </ToastProvider>,
   );
-  return { api, history };
+  return { api, history, memberReads };
 }
 const click = async (element: Element) => {
   await act(async () => {
@@ -348,7 +368,7 @@ describe('the bell (design 4.6)', () => {
       description: strings.shell.newNotifications,
     });
     // The status region is there, empty, before the change, so the change is announced.
-    const status = await screen.findByRole('status');
+    const status = await within(screen.getByRole('main')).findByRole('status');
     expect(status.textContent).toBe('');
     api.noticesSeen.mockResolvedValueOnce(ok({ seenUpTo: 2 }));
     api.notices.mockResolvedValue(ok({ notices: [], more: false }));
@@ -364,14 +384,17 @@ describe('the bell (design 4.6)', () => {
     await waitFor(() => expect(api.notices).toHaveBeenCalledOnce());
     expect(api.admins).not.toHaveBeenCalled();
     await act(async () => {
-      history.push('/settings');
+      history.push('/inbox');
     });
     await waitFor(() => expect(api.admins).toHaveBeenCalledOnce());
     await act(async () => {
+      history.push('/');
+    });
+    await act(async () => {
       history.push('/inbox');
     });
-    // Opening the inbox reads the notices again, and still not the admins.
-    await waitFor(() => expect(api.notices).toHaveBeenCalledTimes(2));
+    // Opening the inbox again reads the notices again, and still not the admins.
+    await waitFor(() => expect(api.notices).toHaveBeenCalledTimes(3));
     expect(api.admins).toHaveBeenCalledOnce();
   });
 
@@ -388,28 +411,28 @@ describe('the bell (design 4.6)', () => {
 });
 
 describe('admin account security (design 4.7)', () => {
+  const MANAGE_PEER = adminStrings.manageNamed(isolate(PEER_NAME));
   const RESULT = { enrolmentCode: 'ABCDE-FGHJK-MNPQR-STVWX-YZ1234', expiresAt: AT };
 
   async function openReset(prepare?: (api: ReturnType<typeof fakeApi>) => void) {
     const context = setup('/settings', prepare);
+    await click(await screen.findByRole('button', { name: MANAGE_PEER }));
     await click(await screen.findByRole('button', { name: adminStrings.reset }));
-    await screen.findByRole('dialog');
+    await screen.findByRole('dialog', { name: adminStrings.reset });
     return context;
   }
 
-  it('lists the admins: «أنت» without a button, each other admin with a reset', async () => {
+  it('lists the admins: «أنت» without a button, each other admin with one', async () => {
     setup('/settings');
     expect(await screen.findByText(PEER_NAME)).toBeTruthy();
     const rows = screen.getAllByRole('listitem');
     const self = rows.find((row) => row.textContent?.includes(adminStrings.you));
     expect(self && within(self).queryByRole('button')).toBeNull();
-    expect(screen.getAllByRole('button', { name: adminStrings.reset })).toHaveLength(1);
+    expect(button(MANAGE_PEER)).toBeTruthy();
   });
 
   it('says a reset needs another admin when there is none', async () => {
-    setup('/settings', (api) =>
-      api.admins.mockResolvedValue(ok({ admins: [{ personId: SELF, fullName: 'x', self: true }] })),
-    );
+    setup('/settings', undefined, MEMBERS.slice(0, 1));
     expect(await screen.findByText(adminStrings.noOtherAdmins)).toBeTruthy();
   });
 
@@ -482,12 +505,12 @@ describe('admin account security (design 4.7)', () => {
   });
 
   it('when the account is no longer an active admin, says so and reloads the list', async () => {
-    const { api } = await openReset();
+    const { api, memberReads } = await openReset();
     api.peerReset.mockResolvedValueOnce(problem(404, 'not_found'));
     await click(button(adminStrings.resetConfirm));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByText(adminStrings.resetGone)).toBeTruthy();
-    expect(api.admins).toHaveBeenCalledTimes(2);
+    expect(memberReads).toHaveBeenCalledTimes(2);
   });
 
   it('closes on a forbidden answer and says why', async () => {
@@ -499,9 +522,11 @@ describe('admin account security (design 4.7)', () => {
   });
 
   it("focuses the title of the code's sheet, never «تم», and holds it through a back gesture", async () => {
-    const { api } = await openReset();
+    const { api, memberReads } = await openReset();
     api.peerReset.mockResolvedValueOnce(ok(RESULT));
     await click(button(adminStrings.resetConfirm));
+    // The list no longer says that two-step verification is on.
+    expect(memberReads).toHaveBeenCalledTimes(2);
     const dialog = screen.getByRole('dialog', { name: adminStrings.resultTitle });
     await waitFor(() => expect(document.activeElement?.textContent).toBe(adminStrings.resultTitle));
     expect(document.activeElement).not.toBe(within(dialog).getByRole('button'));
@@ -635,7 +660,7 @@ describe('the backups (T0.8c)', () => {
       BACKUP.latest?.key,
       expect.any(AbortSignal),
     );
-    expect(screen.getByRole('status').textContent).toBe(adminStrings.backupReady);
+    expect(within(dialog).getByRole('status').textContent).toBe(adminStrings.backupReady);
     expect(document.activeElement).toBe(button(adminStrings.backupSave));
     expect(saved).toEqual([{ href: 'blob:synthetic', name: NAME }]);
     await click(button(adminStrings.backupSave));

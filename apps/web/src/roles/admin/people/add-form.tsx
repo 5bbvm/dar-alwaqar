@@ -17,8 +17,7 @@ import { failureMessage } from '../queries.tsx';
 import type { SlipStore } from '../slips.ts';
 import { adminStrings } from '../strings.ts';
 import { checkName } from './full-name.ts';
-import { ParentPicker } from './parent-picker.tsx';
-import { Chip, ParentName } from './parts.tsx';
+import { ParentName } from './parts.tsx';
 import {
   createAccount,
   createStudent,
@@ -27,23 +26,12 @@ import {
   type SamePerson,
   samePeople,
 } from './people-api.ts';
+import { type Gender, GenderField, SameNameQuestion } from './person-fields.tsx';
+import { ParentPicker } from './person-picker.tsx';
 import { peopleStrings } from './strings.ts';
-
-const GENDERS = ['male', 'female'] as const;
 
 /** As many as the server takes at once. */
 const MAX_GUARDIANS = 4;
-
-/** «ولي أمر», or «طالب» for a child; both, or several roles, when the person has them; and the children. */
-function describe({ fullName, student, children, roles }: SamePerson): string {
-  const child = student && !roles.includes('student') ? (['student'] as const) : [];
-  const names = children.map(isolate).join('، ');
-  const about = [
-    ...[...child, ...roles].map((role) => adminStrings.roleNames[role]),
-    ...(names === '' ? [] : [peopleStrings.childrenNamed(names)]),
-  ].join('، ');
-  return peopleStrings.sameName(isolate(fullName), about);
-}
 
 export function AddForm({
   api,
@@ -57,12 +45,12 @@ export function AddForm({
   readonly onSaved: (kind: NewPersonKind) => void;
 }) {
   const history = useRouter();
-  const genderId = useId();
+  const parentsId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const genderRef = useRef<HTMLFieldSetElement>(null);
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState<string | undefined>();
-  const [gender, setGender] = useState<(typeof GENDERS)[number] | null>(null);
+  const [gender, setGender] = useState<Gender | null>(null);
   const [genderMissing, setGenderMissing] = useState(false);
   const [guardians, setGuardians] = useState(known);
   const [picking, setPicking] = useState(false);
@@ -124,7 +112,7 @@ export function AddForm({
 
   /** Whether the person was created; what stopped it is on screen otherwise. */
   const send = async (
-    body: { personId: string; fullName: string; gender: (typeof GENDERS)[number] },
+    body: { personId: string; fullName: string; gender: Gender },
     anotherPerson: boolean,
     confirmed: boolean,
   ): Promise<boolean> => {
@@ -182,44 +170,19 @@ export function AddForm({
             setSame([]);
           }}
         />
-        <fieldset
-          ref={genderRef}
-          aria-describedby={genderMissing ? genderId : undefined}
-          className="flex flex-col gap-1"
-        >
-          <legend className="mb-1 text-sm font-semibold">{peopleStrings.gender}</legend>
-          <div className="flex gap-2">
-            {GENDERS.map((option) => (
-              <Chip
-                key={option}
-                on={gender === option}
-                onClick={() => {
-                  if (busy) return;
-                  setGender(option);
-                  setGenderMissing(false);
-                }}
-              >
-                {peopleStrings.genders[option]}
-              </Chip>
-            ))}
-          </div>
-          {genderMissing ? (
-            <p id={genderId} className="text-sm text-danger">
-              {peopleStrings.genderMissing}
-            </p>
-          ) : null}
-        </fieldset>
+        <GenderField
+          value={gender}
+          missing={genderMissing}
+          fieldRef={genderRef}
+          onChoose={(chosen) => {
+            if (busy) return;
+            setGender(chosen);
+            setGenderMissing(false);
+          }}
+        />
         {kind !== 'student' ? null : (
-          <section
-            ref={guardiansRef}
-            aria-labelledby={`${genderId}-parents`}
-            className="flex flex-col gap-2"
-          >
-            <h2
-              id={`${genderId}-parents`}
-              tabIndex={-1}
-              className="text-lg font-semibold outline-none"
-            >
+          <section ref={guardiansRef} aria-labelledby={parentsId} className="flex flex-col gap-2">
+            <h2 id={parentsId} tabIndex={-1} className="text-lg font-semibold outline-none">
               {peopleStrings.guardian}
             </h2>
             {guardians.length === 0 ? null : (
@@ -254,27 +217,12 @@ export function AddForm({
           </section>
         )}
         {same.length === 0 ? null : (
-          <div
-            ref={askedRef}
-            role="alert"
-            tabIndex={-1}
-            className="flex flex-col gap-3 outline-none"
-          >
-            {same.map((one) => (
-              <div
-                key={one.personId}
-                className="flex flex-col items-start gap-2 rounded-card border-s-4 border-line-strong bg-surface-raised px-3 py-2"
-              >
-                <p className="wrap-anywhere">{describe(one)}</p>
-                <Button variant="secondary" onClick={open(one.personId)}>
-                  {peopleStrings.openFile}
-                </Button>
-              </div>
-            ))}
-            <Button variant="secondary" onClick={() => void save(true)}>
-              {peopleStrings.anotherPerson}
-            </Button>
-          </div>
+          <SameNameQuestion
+            same={same}
+            questionRef={askedRef}
+            onOpen={(id) => open(id)()}
+            onAnother={() => void save(true)}
+          />
         )}
         {exists ? (
           <div

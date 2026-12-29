@@ -25,6 +25,8 @@ export const PROBLEM_CODES = [
   'service_unavailable',
   // Someone else saved the same data first (T1.1): read it again, then decide.
   'stale_version',
+  // A temporary password nobody used in time (T1.3a): the center issues a new one.
+  'temporary_password_expired',
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];

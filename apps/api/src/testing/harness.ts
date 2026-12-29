@@ -18,6 +18,7 @@ export interface SeedOptions {
   readonly gender?: 'male' | 'female';
   readonly status?: 'active' | 'disabled';
   readonly mustChangePassword?: boolean;
+  readonly temporaryPasswordExpiresAt?: number;
   readonly loginCode?: string;
 }
 
@@ -38,9 +39,9 @@ export async function seedAccount(db: Database, options: SeedOptions): Promise<S
   await db.commit([
     sql`INSERT INTO people (id, full_name, gender, status, created_at, updated_at)
         VALUES (${personId}, ${fullName}, ${options.gender ?? 'female'}, 'active', ${now}, ${now})`,
-    sql`INSERT INTO accounts (person_id, login_code, password_hash, must_change_password, status, created_at, updated_at)
+    sql`INSERT INTO accounts (person_id, login_code, password_hash, must_change_password, status, created_at, updated_at, temporary_password_expires_at)
         VALUES (${personId}, ${loginCode}, ${options.passwordHash}, ${options.mustChangePassword === true ? 1 : 0},
-                ${options.status ?? 'active'}, ${now}, ${now})`,
+                ${options.status ?? 'active'}, ${now}, ${now}, ${options.temporaryPasswordExpiresAt ?? null})`,
     ...roles.map(
       (role) => sql`INSERT INTO account_roles (person_id, role) VALUES (${personId}, ${role})`,
     ),

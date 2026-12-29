@@ -582,7 +582,7 @@ Approved in the batch-1 plan.
   - The top-level D1 binding is local-only, with the all-zero ID. An explicit ID stops wrangler from provisioning a database automatically, which would happen without the EU jurisdiction. Until the maintainer sent the real IDs, staging and production were parked in the config check; D-093 removed that list.
 - **T0.4 creates no table.** The first migration arrives with the first table in T0.5a. The migration wiring is proven by applying a fixture migration in workerd, and through `wrangler d1 migrations apply` locally.
 
-## D-073: Login codes are 8 random digits
+## D-073: Login codes are 8 random digits (amended by D-121)
 
 Login codes (D-007) are 8 digits from a CSPRNG, never sequential, and never reused. Retired codes are kept with no link to a person. The login screen uses a numeric input mode on mobile.
 
@@ -1106,7 +1106,7 @@ D-100 becomes final with the T0.7 merge.
 
 **Revert:** item 1 changes the strings in `strings.ts`. Item 2 follows a new design approval. Item 3 reverts as D-101 item 10 describes.
 
-## D-103: The admin MFA screens (T0.7b; T2 unless marked, recorded with the T0.7b merge)
+## D-103: The admin MFA screens (T0.7b; T2 unless marked, recorded with the T0.7b merge) (amended by D-121)
 
 T0.7b builds the web screens for the admin second step on the T0.5b routes, under the design the maintainer approved on 2026-12-12 (the design and its wording, one small QR library, the admin list, and the merge once green and reviewed). These are its plan decisions and what the build changed.
 
@@ -1413,7 +1413,7 @@ T0.8a builds D-092's pipeline under D-093 and D-104. The ticket plan (v3) was ap
 
 **Revert:** the jobs, the ledger and the commands are additions. Removing the ledger brings back D-104's blocker, so no restore could reopen the service. Migration 0008 is forward-only; an unused table is harmless.
 
-## D-108: Nightly backups in a second Worker, and their download (T0.8c part 1; applies D-104 answer 11, amends D-062 and D-087) (amended by D-119 and D-120)
+## D-108: Nightly backups in a second Worker, and their download (T0.8c part 1; applies D-104 answer 11, amends D-062 and D-087) (amended by D-119, D-120 and D-121)
 
 T0.8c is split. This part covers the export and the weekly download. The importer, the sign-in reset after a restore, the restore runbook and the drills wait for the maintainer's answers and come as part 2. **Until part 2, a backup can be decrypted and read with the `age` tool, but no tool restores it.**
 
@@ -1752,3 +1752,13 @@ The maintainer approved the tables, the rules, the tickets and the 55 screens wi
 - **New tables in a backup** keep format version 1. The importer knows from a backup's own migrations which tables it must hold, so a backup made before a table existed still imports. A backup taken between a migration and the deploy lacks the new table: the importer names it and asks for a separate typed confirmation. A file that lacks any table of the first export is refused.
 
 **Revert:** each point reverts alone; the version column stays.
+
+## D-121: People and accounts, the columns (T1.3a; applies D-119, amends D-073, D-103, D-108)
+
+- **A temporary password runs out.** `accounts.temporary_password_expires_at` counts only while the password change is owed, so a stale date never locks out a password its owner chose. A password change and the break-glass command clear it. Accounts made by the maintenance commands have none.
+- **Where it is enforced.** At sign-in, after the password was checked: 403 with the new code `temporary_password_expired`, so only someone who knows the password learns it. And at every request: a session such a password opened ends with it, so it cannot change the password either, and so does an admin's second-factor step, so no factor is enrolled on an account nobody can open.
+- **The search key** is a computed column, never stored, so the name exists once and erasing it empties the key. The code folds what an admin types in the same way, and a test compares both over the Arabic letters and marks (U+0621 to U+065F, U+066E to U+06D3). Names are stored in one form: NFC, single spaces, and no invisible or direction-changing character.
+- **Proof on D1 (as D-095):** the staging fix `0007` builds the same column on a table of its own, checks it and drops the table. It runs before this migration merges.
+- **Backups:** people are read column by column, without the computed one. The importer keeps one entry per shape of a table, so a backup made before the new columns still imports into a database at its own migrations. It ignores the computed column in a backup taken between the migration and the deploy.
+
+**Revert:** the columns stay, unused; the checks revert alone.

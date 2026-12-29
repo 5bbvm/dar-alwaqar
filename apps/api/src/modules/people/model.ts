@@ -16,14 +16,39 @@ export type ErasureMode = (typeof ERASURE_MODES)[number];
 
 export const FULL_NAME_MAX_LENGTH = 200;
 
-/** Name and gender are required for every person (DOMAIN). No control characters. */
+/**
+ * A name as it is searched: the same folding as the computed column `people.search_key` (migration
+ * 0010, compared letter by letter in search-key.test.ts), for the text an admin types.
+ */
+export const foldForSearch = (text: string): string =>
+  text
+    .normalize('NFC')
+    .replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627')
+    .replaceAll('\u0649', '\u064A')
+    .replaceAll('\u0629', '\u0647')
+    .replace(/[\u0640\u064B-\u0655\u0670]/g, '')
+    // SQLite's lower() knows the ASCII letters only.
+    .replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+
+/**
+ * A name in one form: NFC, single spaces, none at the ends. Refused with a character that is invisible
+ * or changes the direction of text, so a name cannot hide or disguise itself.
+ */
+export const FullNameSchema = z
+  .string()
+  .max(FULL_NAME_MAX_LENGTH)
+  .refine((name) => name.isWellFormed() && !/[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u.test(name))
+  .transform((name) =>
+    name
+      .normalize('NFC')
+      .replace(/\p{Zs}+/gu, ' ')
+      .trim(),
+  )
+  .refine((name) => name.length >= 1 && name.length <= FULL_NAME_MAX_LENGTH);
+
+/** Name and gender are required for every person (DOMAIN). */
 export const NewPersonSchema = z.object({
-  fullName: z
-    .string()
-    .trim()
-    .min(1)
-    .max(FULL_NAME_MAX_LENGTH)
-    .refine((name) => !/\p{Cc}/u.test(name)),
+  fullName: FullNameSchema,
   gender: z.enum(GENDERS),
 });
 export type NewPerson = z.infer<typeof NewPersonSchema>;

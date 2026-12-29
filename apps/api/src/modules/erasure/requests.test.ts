@@ -98,12 +98,14 @@ async function restore(tables: Backup): Promise<void> {
   const clear = [...TABLES].reverse().map((table) => d1.prepare(`DELETE FROM ${table}`));
   const fill = TABLES.flatMap((table) =>
     tables[table].map((row) => {
-      const names = Object.keys(row);
+      // The database computes the search key itself.
+      const { search_key: _computed, ...stored } = row;
+      const names = Object.keys(stored);
       return d1
         .prepare(
           `INSERT INTO ${table} (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})`,
         )
-        .bind(...Object.values(row));
+        .bind(...Object.values(stored));
     }),
   );
   await d1.batch([...clear, d1.prepare('DELETE FROM retired_login_codes'), ...fill]);

@@ -17,7 +17,15 @@ interface TableSpec {
   readonly name: string;
   /** The migration that created the table; an older backup does not hold it. Absent: since the first export. */
   readonly since?: string;
+  /**
+   * A table whose columns changed has one entry per shape: `before` the migration that changed it, and
+   * `from` that migration on.
+   */
+  readonly before?: string;
+  readonly from?: string;
   readonly columns: readonly string[];
+  /** Columns the database computes: a backup made between a migration and the deploy may hold them. */
+  readonly computed?: readonly string[];
   /** Positions of the primary key's columns in `columns`. */
   readonly key: readonly number[];
   /** Inserts one row unless a row with its primary key exists (ON CONFLICT would trip audit_log's trigger). */
@@ -32,6 +40,7 @@ const v = (row: readonly Value[], index: number): Value => row[index] ?? null;
 export const BACKUP_TABLES: readonly TableSpec[] = [
   {
     name: 'people',
+    before: '0010_people_accounts.sql',
     columns: ['id', 'full_name', 'gender', 'status', 'created_at', 'updated_at', 'erased_at'],
     key: [0],
     insert: (r) =>
@@ -42,7 +51,30 @@ export const BACKUP_TABLES: readonly TableSpec[] = [
         : sql`SELECT id, full_name, gender, status, created_at, updated_at, erased_at FROM people WHERE id > ${v(after, 0)} ORDER BY id LIMIT ${limit}`,
   },
   {
+    name: 'people',
+    from: '0010_people_accounts.sql',
+    computed: ['search_key'],
+    columns: [
+      'id',
+      'full_name',
+      'gender',
+      'status',
+      'created_at',
+      'updated_at',
+      'erased_at',
+      'version',
+    ],
+    key: [0],
+    insert: (r) =>
+      sql`INSERT INTO people (id, full_name, gender, status, created_at, updated_at, erased_at, version) SELECT ${v(r, 0)}, ${v(r, 1)}, ${v(r, 2)}, ${v(r, 3)}, ${v(r, 4)}, ${v(r, 5)}, ${v(r, 6)}, ${v(r, 7)} WHERE NOT EXISTS (SELECT 1 FROM people WHERE id = ${v(r, 0)})`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT id, full_name, gender, status, created_at, updated_at, erased_at, version FROM people ORDER BY id LIMIT ${limit}`
+        : sql`SELECT id, full_name, gender, status, created_at, updated_at, erased_at, version FROM people WHERE id > ${v(after, 0)} ORDER BY id LIMIT ${limit}`,
+  },
+  {
     name: 'accounts',
+    before: '0010_people_accounts.sql',
     columns: [
       'person_id',
       'login_code',
@@ -59,6 +91,28 @@ export const BACKUP_TABLES: readonly TableSpec[] = [
       after === null
         ? sql`SELECT person_id, login_code, password_hash, must_change_password, status, created_at, updated_at FROM accounts ORDER BY person_id LIMIT ${limit}`
         : sql`SELECT person_id, login_code, password_hash, must_change_password, status, created_at, updated_at FROM accounts WHERE person_id > ${v(after, 0)} ORDER BY person_id LIMIT ${limit}`,
+  },
+  {
+    name: 'accounts',
+    from: '0010_people_accounts.sql',
+    columns: [
+      'person_id',
+      'login_code',
+      'password_hash',
+      'must_change_password',
+      'status',
+      'created_at',
+      'updated_at',
+      'temporary_password_expires_at',
+      'version',
+    ],
+    key: [0],
+    insert: (r) =>
+      sql`INSERT INTO accounts (person_id, login_code, password_hash, must_change_password, status, created_at, updated_at, temporary_password_expires_at, version) SELECT ${v(r, 0)}, ${v(r, 1)}, ${v(r, 2)}, ${v(r, 3)}, ${v(r, 4)}, ${v(r, 5)}, ${v(r, 6)}, ${v(r, 7)}, ${v(r, 8)} WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE person_id = ${v(r, 0)})`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT person_id, login_code, password_hash, must_change_password, status, created_at, updated_at, temporary_password_expires_at, version FROM accounts ORDER BY person_id LIMIT ${limit}`
+        : sql`SELECT person_id, login_code, password_hash, must_change_password, status, created_at, updated_at, temporary_password_expires_at, version FROM accounts WHERE person_id > ${v(after, 0)} ORDER BY person_id LIMIT ${limit}`,
   },
   {
     name: 'account_roles',
@@ -127,9 +181,14 @@ export const BACKUP_TABLES: readonly TableSpec[] = [
   },
 ];
 
-/** The tables a database at these migrations has, and so a backup made from it. */
+/** The tables a database at these migrations has, in their shape there, and so a backup made from it. */
 export const tablesAt = (migrations: readonly string[]): readonly TableSpec[] =>
-  BACKUP_TABLES.filter(({ since }) => since === undefined || migrations.includes(since));
+  BACKUP_TABLES.filter(
+    ({ since, before, from }) =>
+      (since === undefined || migrations.includes(since)) &&
+      (before === undefined || !migrations.includes(before)) &&
+      (from === undefined || migrations.includes(from)),
+  );
 
 /** Version 1 only: a new format needs a new importer version (format.ts). */
 const FORMAT = 1;
@@ -245,7 +304,7 @@ export function parseBackup(text: string): Backup {
     const rows = table['rows'];
     if (
       !Array.isArray(columns) ||
-      columns.length !== spec.columns.length ||
+      columns.filter((column) => !spec.computed?.includes(column)).length !== spec.columns.length ||
       new Set(columns).size !== columns.length ||
       !spec.columns.every((column) => columns.includes(column))
     ) {
@@ -254,7 +313,12 @@ export function parseBackup(text: string): Backup {
     if (typeof rows !== 'number' || !Number.isSafeInteger(rows) || rows < 0) {
       throw new BackupFileError(`The row count of ${spec.name} is not valid.`);
     }
-    return { spec, positions: spec.columns.map((column) => columns.indexOf(column)), rows };
+    return {
+      spec,
+      positions: spec.columns.map((column) => columns.indexOf(column)),
+      width: columns.length,
+      rows,
+    };
   });
   const rowCount = layout.reduce((sum, table) => sum + table.rows, 0);
   if (rest.length !== rowCount + 1) {
@@ -263,12 +327,12 @@ export function parseBackup(text: string): Backup {
     );
   }
   let cursor = 0;
-  const parsed = layout.map(({ spec, positions, rows }) => {
+  const parsed = layout.map(({ spec, positions, width, rows }) => {
     const seen = new Set<string>();
     const values: Value[][] = [];
     for (let index = 0; index < rows; index += 1) {
       const line: unknown = parseLine(rest[cursor++] ?? '', `row ${cursor}`);
-      if (!Array.isArray(line) || line.length !== positions.length || !line.every(isValue)) {
+      if (!Array.isArray(line) || line.length !== width || !line.every(isValue)) {
         throw new BackupFileError(`Row ${cursor} is not a valid ${spec.name} row.`);
       }
       const row = positions.map((position) => line[position] as Value);

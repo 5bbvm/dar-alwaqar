@@ -14,7 +14,7 @@ export function createPendingResolver(deps: Pick<AppDeps, 'db'>): PendingResolve
       const pendingKey = await sha256Hex(token);
       const stored = await repo.findPending(pendingKey);
       if (stored === null || now >= stored.expiresAt) return null;
-      const account = await findSignInAccount(deps, stored.personId);
+      const account = await findSignInAccount(deps, stored.personId, now);
       if (account === null || !account.roles.includes('admin')) return null;
       return {
         personId: stored.personId,

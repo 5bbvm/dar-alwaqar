@@ -47,6 +47,7 @@ const StoredSessionSchema = z
     reauthAt: z.number().int().nullable(),
     mfaAt: z.number().int().nullable(),
     mustChangePassword: Flag,
+    temporaryPasswordExpiresAt: z.number().int().nullable(),
     accountStatus: z.enum(['active', 'disabled']),
     roles: z.string().nullable(),
   })
@@ -65,6 +66,7 @@ const AccountRowSchema = z.object({
   loginCode: z.string(),
   passwordHash: z.string(),
   mustChangePassword: Flag,
+  temporaryPasswordExpiresAt: z.number().int().nullable(),
   role: RoleSchema,
 });
 
@@ -74,6 +76,8 @@ export interface StoredAccount {
   readonly loginCode: string;
   readonly passwordHash: string;
   readonly mustChangePassword: boolean;
+  /** When the temporary password stops working; it counts only while the change is owed. */
+  readonly temporaryPasswordExpiresAt: number | null;
   readonly roles: readonly Role[];
 }
 
@@ -120,7 +124,8 @@ export function createAccountsRepository(db: Database) {
   const accountWhere = async (where: SqlStatement): Promise<StoredAccount | null> => {
     const rows = await db.all(
       sql`SELECT a.person_id AS personId, a.login_code AS loginCode, a.password_hash AS passwordHash,
-                 a.must_change_password AS mustChangePassword, r.role AS role
+                 a.must_change_password AS mustChangePassword,
+                 a.temporary_password_expires_at AS temporaryPasswordExpiresAt, r.role AS role
           FROM accounts a JOIN account_roles r ON r.person_id = a.person_id
           WHERE a.status = 'active' AND ${where}`,
       AccountRowSchema,
@@ -132,6 +137,7 @@ export function createAccountsRepository(db: Database) {
       loginCode: first.loginCode,
       passwordHash: first.passwordHash,
       mustChangePassword: first.mustChangePassword === 1,
+      temporaryPasswordExpiresAt: first.temporaryPasswordExpiresAt,
       roles: rows.map((row) => row.role).sort(),
     };
   };
@@ -150,9 +156,8 @@ export function createAccountsRepository(db: Database) {
     },
 
     /**
-     * The person IDs of the active accounts holding the admin role (T0.7b). There is no index on the
-     * role: the read walks `account_roles` through its primary key, which at one centre is a few
-     * hundred rows (the query plan is pinned in admins.test.ts).
+     * The person IDs of the active accounts holding the admin role (T0.7b), through
+     * the index on the role (the query plan is pinned in admins.test.ts).
      */
     activeAdminIds: async (): Promise<string[]> =>
       (
@@ -325,6 +330,7 @@ export function createAccountsRepository(db: Database) {
                    s.idle_expires_at AS idleExpiresAt, s.absolute_expires_at AS absoluteExpiresAt,
                    s.reauth_at AS reauthAt, s.mfa_at AS mfaAt,
                    a.must_change_password AS mustChangePassword,
+                   a.temporary_password_expires_at AS temporaryPasswordExpiresAt,
                    a.status AS accountStatus,
                    (SELECT group_concat(r.role, ',') FROM account_roles r
                      WHERE r.person_id = s.person_id) AS roles
@@ -403,7 +409,7 @@ export function createAccountsRepository(db: Database) {
         statements: [
           guarded,
           sql`UPDATE accounts SET password_hash = ${passwordHash}, must_change_password = 0,
-                              updated_at = ${now}
+                              temporary_password_expires_at = NULL, updated_at = ${now}
           WHERE person_id = ${personId} AND status = 'active' AND ${applied}`,
           // Unconditional: when nothing was inserted, the session that asked is gone (a revocation,
           // or a sign-out of that device) or the account is disabled. Ending every session and step

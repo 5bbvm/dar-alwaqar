@@ -71,7 +71,9 @@ function setup(answers: string[], worker: (row: Row) => Change = () => ({})) {
   function person(loginCode: string, role: string | null, name = 'Synthetic Learner'): string {
     const id = hexId();
     sqlite
-      .prepare(`INSERT INTO people VALUES (?, ?, 'female', 'active', 1, 1, NULL)`)
+      .prepare(
+        `INSERT INTO people (id, full_name, gender, status, created_at, updated_at, erased_at) VALUES (?, ?, 'female', 'active', 1, 1, NULL)`,
+      )
       .run(id, name);
     if (role !== null) {
       sqlite

@@ -96,6 +96,83 @@ describe('POST /api/auth/login', () => {
     });
   });
 
+  it('refuses a temporary password that ran out, only after checking it, and ends what was presented', async () => {
+    const account = await fx.account({
+      mustChangePassword: true,
+      temporaryPasswordExpiresAt: Date.now() - 1,
+    });
+    // A wrong password learns nothing about the expiry.
+    expect(await json(await fx.login(account.loginCode, WRONG))).toMatchObject({
+      code: 'invalid_credentials',
+    });
+    const other = await fx.account();
+    const presented = await fx.signIn(other);
+    fx.spy.calls.derive = 0;
+    const response = await send(fx.app, '/api/auth/login', {
+      body: { code: account.loginCode, password: PASSWORD },
+      token: presented,
+    });
+    expect(response.status).toBe(403);
+    expect(await json(response)).toMatchObject({ code: 'temporary_password_expired' });
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(tokenFrom(response) ?? '').toBe('');
+    expect(fx.spy.calls.derive).toBe(1);
+    expect(await sessionOfToken(fx.db, presented)).toBeNull();
+    expect(await sessionsOf(fx.db, account.personId)).toEqual([]);
+    expect((await fx.throttleRow(account.loginCode))?.consecutive_failures).toBe(0);
+  });
+
+  it('refuses an admin whose temporary password ran out before any second-factor step', async () => {
+    const account = await fx.account({
+      roles: ['admin'],
+      mustChangePassword: true,
+      temporaryPasswordExpiresAt: Date.now() - 1,
+    });
+    const response = await fx.login(account.loginCode, PASSWORD);
+    expect(await json(response)).toMatchObject({ code: 'temporary_password_expired' });
+    expect(response.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('ignores the date once the owner has chosen a password, and clears it with the change', async () => {
+    const stale = await fx.account({ temporaryPasswordExpiresAt: Date.now() - 1 });
+    expect((await fx.login(stale.loginCode, PASSWORD)).status).toBe(200);
+
+    const account = await fx.account({
+      mustChangePassword: true,
+      temporaryPasswordExpiresAt: Date.now() + DAY,
+    });
+    const token = await fx.signIn(account);
+    const changed = await send(fx.app, '/api/auth/password', {
+      body: { newPassword: 'a wide green valley' },
+      token,
+    });
+    expect(changed.status).toBe(200);
+    const row = await fx.db.first(
+      sql`SELECT must_change_password AS must, temporary_password_expires_at AS expires
+          FROM accounts WHERE person_id = ${account.personId}`,
+      z.object({ must: z.number(), expires: z.number().nullable() }),
+    );
+    expect(row).toEqual({ must: 0, expires: null });
+  });
+
+  it('ends a session with its temporary password, so it can no longer change it', async () => {
+    const account = await fx.account({
+      mustChangePassword: true,
+      temporaryPasswordExpiresAt: Date.now() + DAY,
+    });
+    const token = await fx.signIn(account);
+    await fx.db.run(
+      sql`UPDATE accounts SET temporary_password_expires_at = ${Date.now() - 1}
+          WHERE person_id = ${account.personId}`,
+    );
+    for (const path of ['/api/auth/reauth', '/api/auth/password']) {
+      const body = path.endsWith('reauth')
+        ? { password: PASSWORD }
+        : { newPassword: 'a wide green valley' };
+      expect((await send(fx.app, path, { body, token })).status).toBe(401);
+    }
+  });
+
   it('accepts the code in Arabic-Indic digits, and the password in a compatibility form (NFKC)', async () => {
     const account = await fx.account();
     const arabic = account.loginCode.replace(/[0-9]/g, (digit) =>

@@ -154,9 +154,13 @@ describe('the nightly backup', () => {
         name: string;
         hidden: number;
       }>();
-      expect(info.results.map((column) => column.name)).toEqual([...columns]);
-      // A generated column cannot be inserted again, so a restore would have to leave it out.
-      expect(info.results.every((column) => column.hidden === 0)).toBe(true);
+      // A generated column cannot be inserted again, so a backup leaves it out: only this one exists.
+      const generated = info.results.filter((column) => column.hidden !== 0);
+      expect(generated.map((column) => column.name)).toEqual(
+        name === 'people' ? ['search_key'] : [],
+      );
+      const stored = info.results.filter((column) => column.hidden === 0);
+      expect(stored.map((column) => column.name)).toEqual([...columns]);
     }
   });
 

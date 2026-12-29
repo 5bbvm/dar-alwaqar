@@ -164,6 +164,7 @@ describe('LoginScreen', () => {
     ['validation_failed', strings.login.codeLength],
     ['admin_login_unavailable', strings.errors.adminUnavailable],
     ['mfa_grant_required', strings.errors.mfaGrantRequired],
+    ['temporary_password_expired', strings.errors.temporaryPasswordExpired],
   ])('maps %s to its designed message', async (code, text) => {
     const { fill, submit } = setup(problem(code === 'validation_failed' ? 422 : 403, code));
     fill('12345678');

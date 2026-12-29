@@ -21,7 +21,17 @@ export interface BackupTable {
 export const INCLUDED_TABLES = [
   {
     name: 'people',
-    columns: ['id', 'full_name', 'gender', 'status', 'created_at', 'updated_at', 'erased_at'],
+    // Without `search_key`, which the database computes from the name.
+    columns: [
+      'id',
+      'full_name',
+      'gender',
+      'status',
+      'created_at',
+      'updated_at',
+      'erased_at',
+      'version',
+    ],
   },
   {
     name: 'accounts',
@@ -33,6 +43,8 @@ export const INCLUDED_TABLES = [
       'status',
       'created_at',
       'updated_at',
+      'temporary_password_expires_at',
+      'version',
     ],
   },
   { name: 'account_roles', columns: ['person_id', 'role'] },

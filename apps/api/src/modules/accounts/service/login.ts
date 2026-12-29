@@ -17,7 +17,7 @@ import type { AccountsContext } from './context.ts';
 import { enforceIpLimit } from './ip-limit.ts';
 import { normaliseLoginCode } from './login-code.ts';
 import type { SecondFactor } from './second-factor.ts';
-import { type IssuedSession, issued, mintSession } from './sessions.ts';
+import { type IssuedSession, issued, mintSession, temporaryPasswordExpired } from './sessions.ts';
 import { type ChargeOutcome, chargeAttempt, recordFailurePattern } from './throttle.ts';
 
 export interface LoginInput {
@@ -40,8 +40,9 @@ export interface PendingIssued {
 }
 
 /**
- * What a sign-in with a correct password produced. `refused` (no MFA grant) and `retry` (the
- * password, the account or the MFA state changed under the login) carry nothing, but the presented
+ * What a sign-in with a correct password produced. `refused` (no MFA grant), `expired` (a temporary
+ * password that ran out) and `retry` (the password, the account or the MFA state changed under the
+ * login) carry nothing, but the presented
  * session and step were ended all the same, so the caller clears both cookies before answering with
  * the error.
  */
@@ -49,6 +50,7 @@ export type LoginOutcome =
   | { readonly kind: 'session'; readonly session: IssuedSession }
   | { readonly kind: 'pending'; readonly pending: PendingIssued }
   | { readonly kind: 'refused' }
+  | { readonly kind: 'expired' }
   | { readonly kind: 'retry' };
 
 const invalidFormat = (path: 'code' | 'password' | 'newPassword'): AppError =>
@@ -131,6 +133,12 @@ export async function login(
       : [context.repo.deleteSessionStatement(await sha256Hex(input.presentedToken))]),
     ...context.repo.housekeeping(now),
   ];
+  // Told only to someone who knows the password, which opens nothing any more.
+  if (temporaryPasswordExpired(account, now)) {
+    await context.repo.commit([...common, ...(await endPresentedStep(context, input))]);
+    logFailure(scope, 'expired');
+    return { kind: 'expired' };
+  }
   if (account.roles.includes('admin'))
     return beginSecondFactor(context, scope, input, account, common, now);
 
@@ -144,10 +152,7 @@ export async function login(
     mfaAt: null,
   });
   // A step another account left open in this browser ends too: nothing half-open survives a login.
-  const presented =
-    input.presentedPendingToken === null
-      ? []
-      : [await context.secondFactor.endPending(input.presentedPendingToken)];
+  const presented = await endPresentedStep(context, input);
   const opened = context.repo.insertSession(
     minted.row,
     context.repo.passwordStillCurrent(account.personId, account.passwordHash),
@@ -159,6 +164,15 @@ export async function login(
   scope.logger.info({ event: 'auth.login_succeeded', personId: account.personId });
   return { kind: 'session', session: await issued(context, minted, account, now) };
 }
+
+/** Ends the second-factor step the browser presented, if any. */
+const endPresentedStep = async (
+  context: AccountsContext,
+  input: LoginInput,
+): Promise<BatchStatement[]> =>
+  input.presentedPendingToken === null
+    ? []
+    : [await context.secondFactor.endPending(input.presentedPendingToken)];
 
 /**
  * An account holding the admin role, whatever its other roles, gets a second-factor step and no
@@ -182,11 +196,7 @@ async function beginSecondFactor(
   });
   if (start.kind === 'refused') {
     // The presented step ends too: a refused login leaves nothing half-open.
-    const presented =
-      input.presentedPendingToken === null
-        ? []
-        : [await context.secondFactor.endPending(input.presentedPendingToken)];
-    await context.repo.commit([...common, ...presented]);
+    await context.repo.commit([...common, ...(await endPresentedStep(context, input))]);
     scope.logger.warn({ event: 'auth.mfa_grant_missing', personId: account.personId });
     return { kind: 'refused' };
   }

@@ -114,7 +114,7 @@ describe('creating a student', () => {
     ['an empty name', { fullName: '  ' }, 422],
     ['no gender', { gender: undefined }, 400],
     ['an ID that is not random', { personId: 'child-1' }, 400],
-    ['a field that is not offered yet', { guardians: [] }, 400],
+    ['a field that is not offered yet', { sectionId: randomId() }, 400],
   ])('refuses %s', async (_label, change, status) => {
     const who = await admin();
     const request = child(change);

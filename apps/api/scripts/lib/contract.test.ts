@@ -39,6 +39,7 @@ describe('buildContract', () => {
       '/api/admin/people/{personId}',
       '/api/admin/settings',
       '/api/admin/students',
+      '/api/admin/students/{studentId}/guardians/{guardianId}',
       '/api/auth/login',
       '/api/auth/logout',
       '/api/auth/me',

@@ -91,11 +91,19 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
         sql`INSERT INTO people (id, status, created_at, updated_at, erased_at)
             VALUES (${erased}, 'anonymised', 1, 1, 1)`,
       );
+      const student = randomId();
+      await fixture.db.commit([
+        sql`INSERT INTO people (id, full_name, gender, status, created_at, updated_at)
+            VALUES (${student}, 'Synthetic Student', 'male', 'active', 1, 1)`,
+        sql`INSERT INTO students (person_id, created_at) VALUES (${student}, 1)`,
+      ]);
       const vars = {
         self: who?.personId ?? randomId(),
         other: other.personId,
         peer: peer.personId,
         erased,
+        student,
+        parent: (await fixture.account({ roles: ['parent'] })).personId,
         fresh: randomId(),
         missing: randomId(),
         role: who?.role ?? 'student',

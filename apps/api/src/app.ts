@@ -9,7 +9,11 @@ import {
 import { auditModule, createAuditErasure, createDigestCheckJob } from './modules/audit/index.ts';
 import { backupModule, createFreshnessJob } from './modules/backup/index.ts';
 import { directoryModule } from './modules/directory/index.ts';
-import { enrollmentModule } from './modules/enrollment/index.ts';
+import {
+  createGuardianshipsErasure,
+  createRoleUse,
+  enrollmentModule,
+} from './modules/enrollment/index.ts';
 import {
   createErasureRequestsErasure,
   createErasureRequestsJob,
@@ -51,8 +55,9 @@ import type { ObjectStore } from './platform/storage/object-store.ts';
 /** The registry: a new module is added here, and nowhere else. */
 export const MODULES: readonly ApiModule[] = [
   healthModule,
-  // Accounts' login opens an admin's second-factor step through the mfa module's gate (T0.5b).
-  createAccountsModule({ secondFactor: createSecondFactorGate }),
+  // Accounts' login opens an admin's second-factor step through the mfa module's gate (T0.5b), and asks
+  // the modules above it whether a role is still in use (T1.3b).
+  createAccountsModule({ secondFactor: createSecondFactorGate, roleUse: createRoleUse }),
   // The second-factor routes: verify, enrol and the peer reset (T0.5b).
   mfaModule,
   // The admins' security notices (T0.5b).
@@ -63,7 +68,7 @@ export const MODULES: readonly ApiModule[] = [
   observabilityModule,
   // The center's phone and group link (T1.1).
   settingsModule,
-  // Students, and later their parents and sections (T1.3a).
+  // Students and their parents, and later their sections (T1.3a, T1.3b).
   enrollmentModule,
   // The admins' lists and the person page: reads only, above the modules it reads (T1.3a).
   directoryModule,
@@ -79,6 +84,8 @@ export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[
     createAuditErasure(),
     createMfaErasure(deps),
     createErasureRequestsErasure(),
+    // Before the students: a link refers to the student's row, which a hard delete removes.
+    createGuardianshipsErasure(deps),
     createStudentsErasure(deps),
   ];
 }

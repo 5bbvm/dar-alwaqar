@@ -46,6 +46,11 @@ export function createPeopleRepository(db: Database) {
     insertStudent: (personId: string, now: number): SqlStatement =>
       sql`INSERT INTO students (person_id, created_at) VALUES (${personId}, ${now})`,
 
+    /** A condition: this person is a student and has not been erased. */
+    activeStudent: (personId: string): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM students s JOIN people p ON p.id = s.person_id
+                  WHERE s.person_id = ${personId} AND p.status = 'active')`,
+
     deleteStudent: (personId: string): SqlStatement =>
       sql`DELETE FROM students WHERE person_id = ${personId}`,
 

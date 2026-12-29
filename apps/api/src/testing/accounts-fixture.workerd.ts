@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { createApp } from '../app.ts';
 import type { AccountsOptions } from '../modules/accounts/index.ts';
 import { createAccountsModule } from '../modules/accounts/index.ts';
+import { createRoleUse } from '../modules/enrollment/index.ts';
 import { createSecondFactorGate } from '../modules/mfa/index.ts';
 import type { AppConfig } from '../platform/config/schema.ts';
 import { createHmac, sha256Hex } from '../platform/crypto/digest.ts';
@@ -87,6 +88,7 @@ export interface FixtureOptions {
 export const TEST_ACCOUNTS: AccountsOptions = {
   maxHashesInFlight: 16,
   secondFactor: createSecondFactorGate,
+  roleUse: createRoleUse,
 };
 
 export function createFixture(

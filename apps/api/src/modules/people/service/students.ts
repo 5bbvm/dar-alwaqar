@@ -3,7 +3,7 @@
 import type { ErasureParticipant } from '../../../platform/erasure/participant.ts';
 import type { AppDeps } from '../../../platform/http/types.ts';
 import type { NewPerson } from '../model.ts';
-import { createPeopleRepository } from '../repository.ts';
+import { createPeopleRepository, type PersonCondition } from '../repository.ts';
 import { preparePerson } from './create.ts';
 
 /** As `preparePerson`, for a person who is a student: the statements and the condition they need. */
@@ -18,6 +18,10 @@ export function prepareStudent(
     statements: [insert, createPeopleRepository(deps.db).insertStudent(person.id, now)],
   };
 }
+
+/** A condition for another module's batch: this person is a student and has not been erased (T1.3b). */
+export const activeStudent = (deps: Pick<AppDeps, 'db'>, personId: string): PersonCondition =>
+  createPeopleRepository(deps.db).activeStudent(personId);
 
 /**
  * The students' erasure participant (D-089). Anonymising keeps the row, which holds no personal data, so

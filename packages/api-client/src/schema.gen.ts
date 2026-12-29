@@ -812,7 +812,7 @@ export type paths = {
         };
         get?: never;
         put?: never;
-        /** Create a student, without an account */
+        /** Create a student without an account, linked to up to four existing parents */
         post: {
             parameters: {
                 query?: never;
@@ -847,6 +847,82 @@ export type paths = {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/students/{studentId}/guardians/{guardianId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Link a parent to a student */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentId: string;
+                    guardianId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Linked, now or already */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Unlink a parent from a student, which ends their access at once */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentId: string;
+                    guardianId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not linked, now or already */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -1704,6 +1780,7 @@ export type components = {
             fullName: string;
             /** @enum {string} */
             gender: "male" | "female";
+            guardianIds?: string[];
             personId: string;
         };
         CurrentUser: {
@@ -1743,6 +1820,7 @@ export type components = {
             list: "students" | "parents" | "teachers" | "admins";
             offset: number;
             search: string;
+            withoutGuardian?: boolean;
         };
         LoginRequest: {
             code: string;
@@ -1880,6 +1958,7 @@ export type components = {
                     /** @enum {string} */
                     status: "active" | "disabled";
                 } | null;
+                children: string[];
                 fullName: string;
                 personId: string;
             }[];
@@ -1899,9 +1978,17 @@ export type components = {
                 /** @enum {string} */
                 status: "active" | "disabled";
             } | null;
+            children: {
+                fullName: string;
+                personId: string;
+            }[];
             fullName: string;
             /** @enum {string} */
             gender: "male" | "female";
+            guardians: {
+                fullName: string;
+                personId: string;
+            }[];
             personId: string;
             student: boolean;
             version: number;
@@ -1923,6 +2010,7 @@ export type components = {
         };
         SameName: {
             people: {
+                children: string[];
                 fullName: string;
                 personId: string;
                 roles: ("admin" | "teacher" | "parent" | "student")[];

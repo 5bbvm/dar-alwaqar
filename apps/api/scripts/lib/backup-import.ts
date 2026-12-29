@@ -127,6 +127,18 @@ export const BACKUP_TABLES: readonly TableSpec[] = [
         : sql`SELECT person_id, created_at FROM students WHERE person_id > ${v(after, 0)} ORDER BY person_id LIMIT ${limit}`,
   },
   {
+    name: 'guardianships',
+    since: '0012_guardianships.sql',
+    columns: ['student_id', 'guardian_id', 'created_at'],
+    key: [0, 1],
+    insert: (r) =>
+      sql`INSERT INTO guardianships (student_id, guardian_id, created_at) SELECT ${v(r, 0)}, ${v(r, 1)}, ${v(r, 2)} WHERE NOT EXISTS (SELECT 1 FROM guardianships WHERE student_id = ${v(r, 0)} AND guardian_id = ${v(r, 1)})`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT student_id, guardian_id, created_at FROM guardianships ORDER BY student_id, guardian_id LIMIT ${limit}`
+        : sql`SELECT student_id, guardian_id, created_at FROM guardianships WHERE (student_id, guardian_id) > (${v(after, 0)}, ${v(after, 1)}) ORDER BY student_id, guardian_id LIMIT ${limit}`,
+  },
+  {
     name: 'account_roles',
     columns: ['person_id', 'role'],
     key: [0, 1],

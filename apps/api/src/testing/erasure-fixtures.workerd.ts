@@ -2,6 +2,7 @@
 // no fixture here, or a fixture here names no participant.
 import { accountsErasureFixture } from '../modules/accounts/erasure.fixture.workerd.ts';
 import { auditErasureFixture } from '../modules/audit/erasure.fixture.workerd.ts';
+import { guardianshipsErasureFixture } from '../modules/enrollment/erasure.fixture.workerd.ts';
 import { erasureRequestsFixture } from '../modules/erasure/erasure.fixture.workerd.ts';
 import { mfaErasureFixture } from '../modules/mfa/erasure.fixture.workerd.ts';
 import { studentsErasureFixture } from '../modules/people/erasure.fixture.workerd.ts';
@@ -13,4 +14,6 @@ export const ERASURE_FIXTURES: readonly ErasureFixture[] = [
   mfaErasureFixture,
   erasureRequestsFixture,
   studentsErasureFixture,
+  // After the students: a link needs the student's row.
+  guardianshipsErasureFixture,
 ];

@@ -33,5 +33,5 @@ export {
   isErasureAbort,
 } from './service/erasure.ts';
 export { findSameName, listPeople, studentIds } from './service/search.ts';
-export { createStudentsErasure, prepareStudent } from './service/students.ts';
+export { activeStudent, createStudentsErasure, prepareStudent } from './service/students.ts';
 export { getPersonStatuses, listTombstones } from './service/tombstones.ts';

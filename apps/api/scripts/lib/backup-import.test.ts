@@ -142,6 +142,15 @@ function source(people = 120, upTo = NAMES.length): DatabaseSync {
   run('UPDATE accounts SET version = 2, temporary_password_expires_at = ?', NOW);
   if (upTo <= NAMES.indexOf('0011_students.sql')) return db;
   run('INSERT INTO students (person_id, created_at) VALUES (?, ?)', hex(3), NOW);
+  if (upTo <= NAMES.indexOf('0012_guardianships.sql')) return db;
+  for (const guardian of [1, 2]) {
+    run(
+      'INSERT INTO guardianships (student_id, guardian_id, created_at) VALUES (?, ?, ?)',
+      hex(3),
+      hex(guardian),
+      NOW,
+    );
+  }
   return db;
 }
 

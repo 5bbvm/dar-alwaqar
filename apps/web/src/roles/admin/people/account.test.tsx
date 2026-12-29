@@ -10,6 +10,7 @@ import { RouterProvider } from '../../../platform/router/react.tsx';
 import { fakeApi, ok } from '../../../testing/api.ts';
 import { fakeInstall } from '../../../testing/install.ts';
 import { createMemoryHistory } from '../../../testing/memory-history.ts';
+import { settle } from '../../../testing/settle.ts';
 import { ToastProvider } from '../../../ui/toast.tsx';
 import AdminLayout from '../layout.tsx';
 import { ADD_PATH } from '../slip-guard.tsx';
@@ -149,7 +150,6 @@ function setup(
   return { api, history, calls, changes, bodies, signals, store, onChunkFailure };
 }
 
-const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
 const click = async (element: HTMLElement) => {
   element.focus();
   fireEvent.click(element);

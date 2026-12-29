@@ -29,6 +29,7 @@ describe('buildContract', () => {
       '/api/admin/mfa/reset',
       '/api/admin/notices',
       '/api/admin/notices/seen',
+      '/api/admin/settings',
       '/api/auth/login',
       '/api/auth/logout',
       '/api/auth/me',

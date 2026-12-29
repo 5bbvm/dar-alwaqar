@@ -1741,3 +1741,14 @@ The maintainer approved the tables, the rules, the tickets and the 55 screens wi
 **Not in the package:** the privacy notice, the consent and the retention periods. They wait for the data-protection gate.
 
 **Revert:** each point reverts with its ticket. Until real data exists, a table can still change, through a new migration and the usual T3 approval.
+
+## D-120: Patterns for the admin's writes (T1.1; T2; applies D-119)
+
+- **A version on editable data.** The request names the version it was made from. An older one answers 409 with the new code `stale_version`, and nothing is written.
+- **The conditions live in the write.** The audit entry's subject is a subselect that yields the ID only while the version is unchanged and the caller is still an active admin with the same live session (`liveAdmin`, from the accounts module). Otherwise it is NULL and the whole batch rolls back, as in the peer reset (D-096). A caller revoked meanwhile gets 401.
+- **Saving what is already stored** writes nothing and notifies nobody.
+- **The settings are an audit subject** with one fixed ID, like the system's components (D-109). The entry `settings.updated` names the changed fields, never their values.
+- **The settings row** is created by the first save, not by the migration, so a restore never meets a row it did not bring.
+- **New tables in a backup** keep format version 1. The importer knows from a backup's own migrations which tables it must hold, so a backup made before a table existed still imports, and one that lacks a table it should hold is refused.
+
+**Revert:** each point reverts alone; the version column stays.

@@ -22,7 +22,7 @@ export const peopleStrings = {
   add: 'إضافة',
   kind: { student: 'طالب', parent: 'ولي أمر', teacher: 'معلم' },
   kindHint: 'حساب وورقة دخول',
-  formTitle: { student: 'طالب جديد', parent: 'ولي أمر جديد', teacher: 'معلم' },
+  formTitle: { student: 'طالب جديد', parent: 'ولي أمر جديد', teacher: 'معلم جديد' },
   fullName: 'الاسم الكامل',
   nameMissing: 'الاسم مطلوب.',
   nameTooLong: 'الاسم أطول من المسموح.',

@@ -193,6 +193,18 @@ export const BACKUP_TABLES: readonly TableSpec[] = [
         : sql`SELECT section_id, teacher_id, created_at FROM section_teachers WHERE (section_id, teacher_id) > (${v(after, 0)}, ${v(after, 1)}) ORDER BY section_id, teacher_id LIMIT ${limit}`,
   },
   {
+    name: 'enrollments',
+    since: '0014_enrollments.sql',
+    columns: ['id', 'student_id', 'section_id', 'starts_on', 'ends_on', 'created_at', 'ended_at'],
+    key: [0],
+    insert: (r) =>
+      sql`INSERT INTO enrollments (id, student_id, section_id, starts_on, ends_on, created_at, ended_at) SELECT ${v(r, 0)}, ${v(r, 1)}, ${v(r, 2)}, ${v(r, 3)}, ${v(r, 4)}, ${v(r, 5)}, ${v(r, 6)} WHERE NOT EXISTS (SELECT 1 FROM enrollments WHERE id = ${v(r, 0)})`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT id, student_id, section_id, starts_on, ends_on, created_at, ended_at FROM enrollments ORDER BY id LIMIT ${limit}`
+        : sql`SELECT id, student_id, section_id, starts_on, ends_on, created_at, ended_at FROM enrollments WHERE id > ${v(after, 0)} ORDER BY id LIMIT ${limit}`,
+  },
+  {
     name: 'account_roles',
     columns: ['person_id', 'role'],
     key: [0, 1],

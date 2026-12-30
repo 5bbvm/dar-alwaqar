@@ -8,7 +8,7 @@ This document defines the core entities, their relationships and the rules that 
 - **Student:** a child enrolled at the center. May or may not have their own user account. Linked to one or more parents (guardians).
 - **Section (شعبة):** the only unit of organization below the center. Has a weekly schedule, a gender, an optional group link and its teachers (none at first).
 - **Center settings:** the center's own phone and group link, one record. Both may be empty. Every change notifies all admins.
-- **Enrollment:** a student's membership in a section over a date range.
+- **Enrollment:** a student's membership in a section over a date range: its first day counts, its end is the first day after it. A range of no days closes a mistake.
 - **Session:** a meeting of one section on one date.
 - **Attendance:** one status per student per session: present, late, absent or excused.
 - **Evaluation:** one per student per session. Holds grades for memorization, tajweed and behavior, plus an optional note.
@@ -21,7 +21,7 @@ This document defines the core entities, their relationships and the rules that 
 
 ## Invariants
 
-- A student has at most one active enrollment at any time. Reports attribute records to the section the student was in on that date.
+- A student has at most one active enrollment at any time, and their ranges never overlap. An enrollment is only ever ended, never rewritten. A section with an open one cannot be archived (D-129). Reports attribute records to the section the student was in on that date.
 - Attendance and evaluation exist only for students enrolled in the session's section on that date.
 - A teacher acts only on sections assigned to them. A parent sees only linked students. A student sees only themselves.
 - Only someone with an active account and the parent role can be linked to a student as a parent, and the role cannot be taken away while a link exists. A disabled parent keeps the link but cannot sign in. Unlinking ends the access at once (D-126).

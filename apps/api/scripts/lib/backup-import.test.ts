@@ -171,6 +171,12 @@ function source(people = 120, upTo = NAMES.length): DatabaseSync {
   run(slot, hex(21), hex(11), '2027-01-01', '2027-02-01');
   run(slot, hex(20), hex(11), '2027-02-01', null);
   run('INSERT INTO section_teachers VALUES (?, ?, ?)', hex(11), hex(1), NOW);
+  if (upTo <= NAMES.indexOf('0014_enrollments.sql')) return db;
+  // A stay that ended, a mistake of no days, and an open one; the open one comes first by ID.
+  const stay = 'INSERT INTO enrollments VALUES (?, ?, ?, ?, ?, ?, ?)';
+  run(stay, hex(32), hex(3), hex(12), '2027-01-01', '2027-02-01', 1, NOW);
+  run(stay, hex(31), hex(3), hex(12), '2027-02-01', '2027-02-01', 1, NOW);
+  run(stay, hex(30), hex(3), hex(11), '2027-02-01', null, 1, null);
   return db;
 }
 

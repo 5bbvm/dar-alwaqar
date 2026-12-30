@@ -137,6 +137,7 @@ describe('creating and correcting a section', () => {
       version: 1,
       timetable: { current: [], upcoming: null, earliestStart: TODAY },
       teachers: [],
+      students: [],
     });
     expect(await auditOf(id)).toEqual(['section.created {}']);
   });

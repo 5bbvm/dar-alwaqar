@@ -16,6 +16,7 @@ const READS: Readonly<Record<IncludedTable, SqlStatement>> = {
   sections: sql`SELECT * FROM sections ORDER BY id`,
   section_schedule: sql`SELECT * FROM section_schedule ORDER BY id`,
   section_teachers: sql`SELECT * FROM section_teachers ORDER BY section_id, teacher_id`,
+  enrollments: sql`SELECT * FROM enrollments ORDER BY id`,
   account_roles: sql`SELECT * FROM account_roles ORDER BY person_id, role`,
   retired_login_codes: sql`SELECT * FROM retired_login_codes ORDER BY code`,
   audit_log: sql`SELECT * FROM audit_log ORDER BY id`,

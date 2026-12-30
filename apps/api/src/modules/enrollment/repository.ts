@@ -1,15 +1,21 @@
-// The enrollment module's persistence: the `guardianships` table (T1.3b) and the batches that create a
-// student. The person, the student and the audit statements come from the modules that own them.
+// The enrollment module's persistence: `guardianships` (T1.3b), `enrollments` (T1.4) and the batches that
+// create a student. The person, the student and the audit statements come from the modules that own them.
 import { z } from 'zod';
 import type { Database } from '../../platform/db/database.ts';
 import { commitGuardedByAudit } from '../../platform/db/guard.ts';
 import { type SqlStatement, sql } from '../../platform/db/sql.ts';
+import { type Enrollment, EnrollmentRow } from './model.ts';
 
 export type BatchStatement = SqlStatement;
 
 const LinkRow = z.object({ studentId: z.string(), guardianId: z.string() });
 /** One child and one of their parents. */
 export type Link = z.infer<typeof LinkRow>;
+
+const ENROLLMENT = sql`SELECT id, student_id AS studentId, section_id AS sectionId,
+  starts_on AS startsOn, ends_on AS endsOn FROM enrollments`;
+/** Covers a day or more. */
+const REAL = sql`(ends_on IS NULL OR ends_on > starts_on)`;
 
 const LinkStateRow = z.object({ student: z.number(), linked: z.number() });
 
@@ -75,6 +81,64 @@ export function createEnrollmentRepository(db: Database) {
         LinkRow,
       ),
 
+    unknownEnrollment: (id: string): SqlStatement =>
+      sql`NOT EXISTS (SELECT 1 FROM enrollments WHERE id = ${id})`,
+
+    stillOpen: (id: string): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM enrollments WHERE id = ${id} AND ends_on IS NULL)`,
+
+    /** The student is in no section on this day or on any later one. */
+    freeFrom: (studentId: string, day: string): SqlStatement =>
+      sql`NOT EXISTS (SELECT 1 FROM enrollments
+                      WHERE student_id = ${studentId} AND ${REAL}
+                        AND (ends_on IS NULL OR ends_on > ${day}))`,
+
+    /** Nobody has an open enrolment in the section. */
+    nobodyIn: (sectionId: string): SqlStatement =>
+      sql`NOT EXISTS (SELECT 1 FROM enrollments WHERE section_id = ${sectionId} AND ends_on IS NULL)`,
+
+    findEnrollment: (studentId: string, id: string): Promise<Enrollment | null> =>
+      db.first(sql`${ENROLLMENT} WHERE id = ${id} AND student_id = ${studentId}`, EnrollmentRow),
+
+    enrollmentsFrom: (day: string): Promise<Enrollment[]> =>
+      db.all(
+        sql`${ENROLLMENT} WHERE ${REAL} AND (ends_on IS NULL OR ends_on > ${day})
+            ORDER BY starts_on, id`,
+        EnrollmentRow,
+      ),
+
+    sectionFrom: (sectionId: string, day: string): Promise<Enrollment[]> =>
+      db.all(
+        sql`${ENROLLMENT} WHERE section_id = ${sectionId} AND ${REAL}
+              AND (ends_on IS NULL OR ends_on > ${day})
+            ORDER BY starts_on, id`,
+        EnrollmentRow,
+      ),
+
+    enrollmentsOf: (studentId: string): Promise<Enrollment[]> =>
+      db.all(
+        sql`${ENROLLMENT} WHERE student_id = ${studentId} AND ${REAL} ORDER BY starts_on DESC`,
+        EnrollmentRow,
+      ),
+
+    enroll: (
+      { id, studentId, sectionId, startsOn }: Omit<Enrollment, 'endsOn'>,
+      now: number,
+    ): SqlStatement =>
+      sql`INSERT INTO enrollments (id, student_id, section_id, starts_on, created_at)
+          VALUES (${id}, ${studentId}, ${sectionId}, ${startsOn}, ${now})`,
+
+    endEnrollment: (id: string, day: string, now: number): SqlStatement =>
+      sql`UPDATE enrollments SET ends_on = ${day}, ended_at = ${now} WHERE id = ${id}`,
+
+    /** Ends the student's open enrolment on this day, or on its first day if it has not begun. */
+    endOpenOf: (studentId: string, day: string, now: number): SqlStatement =>
+      sql`UPDATE enrollments SET ends_on = max(starts_on, ${day}), ended_at = ${now}
+          WHERE student_id = ${studentId} AND ends_on IS NULL`,
+
+    deleteEnrollmentsOf: (studentId: string): SqlStatement =>
+      sql`DELETE FROM enrollments WHERE student_id = ${studentId}`,
+
     async holds(condition: SqlStatement): Promise<boolean> {
       const row = await db.first(
         sql`SELECT ${condition} AS present`,
@@ -88,3 +152,5 @@ export function createEnrollmentRepository(db: Database) {
       commitGuardedByAudit(db, statements),
   };
 }
+
+export type EnrollmentRepository = ReturnType<typeof createEnrollmentRepository>;

@@ -13,6 +13,7 @@ import {
   SectionTeacherParamsSchema,
   UpdateSectionRequestSchema,
 } from './model.ts';
+import type { SectionUse } from './service/change.ts';
 import { setSchedule } from './service/schedule.ts';
 import { archiveSection, createSection, updateSection } from './service/sections.ts';
 import { assignTeacher, removeTeacher } from './service/teachers.ts';
@@ -112,7 +113,12 @@ export const removeTeacherRoute = defineRoute({
   responses: { 204: { description: 'Not assigned, now or already' } },
 });
 
-export const sectionsModule: ApiModule = {
+export interface SectionsOptions {
+  /** Wired by `app.ts`. Required: a missing one would let a section with students be archived. */
+  readonly sectionUse: SectionUse;
+}
+
+export const createSectionsModule = ({ sectionUse }: SectionsOptions): ApiModule => ({
   name: 'sections',
   register(app: ApiApp, deps: AppDeps) {
     app.openapi(createSectionRoute, async (c) => {
@@ -127,7 +133,7 @@ export const sectionsModule: ApiModule = {
     app.openapi(archiveSectionRoute, async (c) => {
       const { sectionId } = c.req.valid('param');
       const { version } = c.req.valid('json');
-      await archiveSection(deps, c.var.scope, requirePrincipal(c), sectionId, version);
+      await archiveSection(deps, sectionUse, c.var.scope, requirePrincipal(c), sectionId, version);
       return c.body(null, 204);
     });
     app.openapi(setScheduleRoute, async (c) => {
@@ -151,4 +157,4 @@ export const sectionsModule: ApiModule = {
       return c.body(null, 204);
     });
   },
-};
+});

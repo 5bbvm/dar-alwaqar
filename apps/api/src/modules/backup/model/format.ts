@@ -76,6 +76,10 @@ export const INCLUDED_TABLES = [
     ],
   },
   { name: 'section_teachers', columns: ['section_id', 'teacher_id', 'created_at'] },
+  {
+    name: 'enrollments',
+    columns: ['id', 'student_id', 'section_id', 'starts_on', 'ends_on', 'created_at', 'ended_at'],
+  },
   { name: 'account_roles', columns: ['person_id', 'role'] },
   { name: 'retired_login_codes', columns: ['code'] },
   {

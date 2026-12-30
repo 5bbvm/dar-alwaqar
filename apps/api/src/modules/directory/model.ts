@@ -26,6 +26,8 @@ export const ListPeopleRequestSchema = z
     awaitingFirstSignIn: z.boolean(),
     /** Only students linked to no parent; the other lists ignore it. */
     withoutGuardian: z.boolean().optional(),
+    /** Only students in no section, today or from tomorrow; the other lists ignore it. */
+    withoutSection: z.boolean().optional(),
     offset: z.number().int().min(0).max(MAX_OFFSET),
   })
   .openapi('ListPeopleRequest');
@@ -43,6 +45,8 @@ export const PeopleListSchema = z
         fullName: z.string(),
         /** A parent's children, in the order they were linked; empty in the other lists. */
         children: z.array(z.string()),
+        /** A student's section: today's, or the one they start in tomorrow. */
+        section: z.string().nullable(),
         /** Null for a student: no account in the first release. */
         account: z
           .object({ status: z.enum(['active', 'disabled']), awaitingFirstSignIn: z.boolean() })
@@ -85,6 +89,8 @@ const TimetableSchema = z.object({
   /** The first day an edit may start, `YYYY-MM-DD` at the center. */
   earliestStart: z.string(),
 });
+/** A stay in a section: `endsOn` is the first day after it, null while it is open. */
+const stay = { startsOn: z.string(), endsOn: z.string().nullable() };
 const sectionFields = {
   sectionId: z.string(),
   name: z.string(),
@@ -96,7 +102,14 @@ const sectionFields = {
 export const SectionListSchema = z
   .object({
     /** Every section, archived ones too, by name. */
-    sections: z.array(z.object({ ...sectionFields, teachers: z.number().int() })),
+    sections: z.array(
+      z.object({
+        ...sectionFields,
+        teachers: z.number().int(),
+        /** Who is in it today. */
+        students: z.number().int(),
+      }),
+    ),
   })
   .openapi('SectionList');
 export type SectionList = z.infer<typeof SectionListSchema>;
@@ -108,6 +121,8 @@ export const SectionPageSchema = z
     /** The version a change is made from (D-120). */
     version: z.number().int(),
     teachers: z.array(z.object({ personId: z.string(), fullName: z.string() })),
+    /** Who is in it today or from tomorrow, by name. */
+    students: z.array(z.object({ personId: z.string(), fullName: z.string(), ...stay })),
   })
   .openapi('SectionPage');
 export type SectionPage = z.infer<typeof SectionPageSchema>;
@@ -126,6 +141,15 @@ export const PersonPageSchema = z
     guardians: z.array(RelativeSchema),
     /** A parent's children. */
     children: z.array(RelativeSchema),
+    /** A student's sections, the newest first. */
+    enrollments: z.array(
+      z.object({
+        enrollmentId: z.string(),
+        sectionId: z.string(),
+        sectionName: z.string(),
+        ...stay,
+      }),
+    ),
     account: z
       .object({
         /** Null for an admin's account. */

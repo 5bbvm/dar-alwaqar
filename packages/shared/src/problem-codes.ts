@@ -37,6 +37,10 @@ export const PROBLEM_CODES = [
   'name_taken',
   'schedule_overlap',
   'teacher_unavailable',
+  // Enrolment (T1.4): a section nobody can join, days already taken, and a section that has students.
+  'section_unavailable',
+  'enrollment_overlap',
+  'section_in_use',
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];

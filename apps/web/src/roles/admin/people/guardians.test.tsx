@@ -43,6 +43,7 @@ const student = (guardians: readonly Relative[] = []): PersonPage => ({
   student: true,
   guardians: [...guardians],
   children: [],
+  enrollments: [],
   account: null,
 });
 const problem = (status: number, code: string) =>

@@ -13,6 +13,14 @@ import {
 export type Deps = Pick<AppDeps, 'db'>;
 export type Scope = Pick<RequestScope, 'trace'>;
 
+/**
+ * Whether something above this module still needs a section (T1.4): students are in it. Answers with a
+ * condition, true while nothing does, because it has to hold in the batch that archives it.
+ */
+export type SectionUse = (deps: Deps) => {
+  readonly empty: (sectionId: string) => BatchStatement;
+};
+
 /** One reading of the state, and one more when it changed before the write. */
 const ATTEMPTS = 2;
 

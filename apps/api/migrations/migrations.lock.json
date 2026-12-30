@@ -52,6 +52,10 @@
     {
       "name": "0013_sections.sql",
       "sha256": "2bdae2aaff9e4de4c2be7034e83ee4ba9ed12abc62e6c157523c89ab7b711910"
+    },
+    {
+      "name": "0014_enrollments.sql",
+      "sha256": "68756dde5f78ebbcf4d0e54eb92d254add1e14eaa89ae1059a8cf055fcb83162"
     }
   ]
 }

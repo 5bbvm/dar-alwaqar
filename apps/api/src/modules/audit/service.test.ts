@@ -69,6 +69,9 @@ describe('the action registry', () => {
       'admin.renamed',
       'admin.roles_changed',
       'backup.downloaded',
+      'enrollment.ended',
+      'enrollment.started',
+      'enrollment.transferred',
       'guardian.linked',
       'guardian.unlinked',
       'mfa.break_glass',
@@ -104,7 +107,7 @@ describe('the action registry', () => {
     }
   });
 
-  it('builds every registered details schema only from the six builders, strictly', () => {
+  it('builds every registered details schema only from the builders, strictly', () => {
     for (const [action, { details: schema }] of Object.entries(AUDIT_ACTIONS)) {
       expect(isStructuredDetails(schema), action).toBe(true);
     }
@@ -117,6 +120,13 @@ describe('the action registry', () => {
     expect(isStructuredDetails(z.object({ ok: detail.bool() }))).toBe(false);
     expect(isStructuredDetails(z.string())).toBe(false);
     expect(isStructuredDetails(details({ ok: detail.bool(), when: detail.time() }))).toBe(true);
+  });
+
+  it('takes a day only as a day that exists', () => {
+    expect(detail.day().safeParse('2027-01-04').success).toBe(true);
+    for (const bad of ['2027-02-30', '4 January', '2027-1-4', '2027-01-04 Synthetic', '']) {
+      expect(detail.day().safeParse(bad).success, bad).toBe(false);
+    }
   });
 
   it('accepts machine names for erasure participants and refuses anything else', () => {

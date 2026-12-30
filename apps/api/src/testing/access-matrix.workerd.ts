@@ -102,6 +102,17 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
         sql`INSERT INTO sections (id, name, gender, status, version, created_at, updated_at)
             VALUES (${section}, ${`Synthetic ${section}`}, 'male', 'active', 1, 1, 1)`,
       );
+      const [enrolled, enrollment, today] = [randomId(), randomId(), centerDate(Date.now())];
+      const stayed = randomId();
+      await fixture.db.commit([
+        sql`INSERT INTO people (id, full_name, gender, status, created_at, updated_at)
+            VALUES (${enrolled}, 'Synthetic Student', 'male', 'active', 1, 1)`,
+        sql`INSERT INTO students (person_id, created_at) VALUES (${enrolled}, 1)`,
+        sql`INSERT INTO sections (id, name, gender, status, version, created_at, updated_at)
+            VALUES (${stayed}, ${`Synthetic ${stayed}`}, 'male', 'active', 1, 1, 1)`,
+        sql`INSERT INTO enrollments (id, student_id, section_id, starts_on, created_at)
+            VALUES (${enrollment}, ${enrolled}, ${stayed}, ${today}, 1)`,
+      ]);
       const vars = {
         self: who?.personId ?? randomId(),
         other: other.personId,
@@ -111,7 +122,10 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
         parent: (await fixture.account({ roles: ['parent'] })).personId,
         teacher: (await fixture.account({ roles: ['teacher'] })).personId,
         section,
-        tomorrow: addDays(centerDate(Date.now()), 1),
+        enrolled,
+        enrollment,
+        today,
+        tomorrow: addDays(today, 1),
         fresh: randomId(),
         missing: randomId(),
         role: who?.role ?? 'student',

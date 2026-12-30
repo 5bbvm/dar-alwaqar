@@ -216,6 +216,9 @@ export function problemMessage(code: ProblemCode): string {
     case 'name_taken':
     case 'schedule_overlap':
     case 'teacher_unavailable':
+    case 'section_unavailable':
+    case 'enrollment_overlap':
+    case 'section_in_use':
     case 'internal_error':
       return strings.errors.unexpected;
     default:

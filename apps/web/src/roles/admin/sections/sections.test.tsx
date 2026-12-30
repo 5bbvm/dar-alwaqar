@@ -47,6 +47,7 @@ const section = (rest: Partial<SectionPage> = {}): SectionPage => ({
   version: 3,
   timetable: NO_TIMES,
   teachers: [],
+  students: [],
   ...rest,
 });
 type Listed = SectionList['sections'][number];
@@ -57,6 +58,7 @@ const listed = (n: number, name: string, rest: Partial<Listed> = {}): Listed => 
   status: 'active',
   timetable: NO_TIMES,
   teachers: 1,
+  students: 0,
   ...rest,
 });
 

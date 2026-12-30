@@ -1854,6 +1854,21 @@ An admin sees and changes everything, so becoming one, and taking over one, are 
 - **Days at the center** are `YYYY-MM-DD` text in Asia/Amman, from `centerDate`, `addDays` and `isCalendarDate` in `packages/shared` (T1, pattern): nothing else turns a moment into a day.
 - **New problem codes:** `name_taken`, `schedule_overlap`, `teacher_unavailable`.
 - **Erasing** a teacher deletes their assignments, in both modes: an assignment is an access, not a history.
-- **Due with T1.4:** archiving is refused while a student is enrolled (screen 49).
+- **Archiving is refused while a student is enrolled** (screen 49), since T1.4 (D-129).
 
 **Revert:** the endpoints and the port's answer revert alone; the tables and the audit actions stay. While a version from before 0013 runs, erase nobody (it does not know the assignments, and a hard delete would be refused by them) and take the teacher role from nobody (it would leave the assignment, which opens the section again if the role ever comes back).
+
+## D-129: Enrolment (T1.4; applies D-089, D-116, D-119, D-120, amends D-087)
+
+- **The table `enrollments`** (migration 0014) belongs to the module `enrollment`. Days are `YYYY-MM-DD` at the center (D-128), from `starts_on` up to but not including `ends_on`. A stay whose two days are equal covers none: that is how a mistake of the same day is closed, and no list shows it.
+- **A row is only ever ended.** Enrolling, transferring (one batch ends one row and opens the next on the same day) and ending are the three changes. The Worker checks the days inside the batch that writes them (409 `enrollment_overlap`). The database is the second line: one open row per student (a unique index), a trigger against overlapping days, and a trigger that refuses any change but the one that ends an open row. No code reads their text.
+- **Two admins at once:** an ended row cannot be ended again (409 `stale_version`), so no version column is needed. The browser makes the ID of each new row, so a repeated request is refused (409 `already_exists`).
+- **Which days (Q7a):** enrolling takes today or up to 30 days back. Transferring and ending also take tomorrow, because the screens offer it: "last day today" is `ends_on` tomorrow. They go no further back than 30 days or the row's own first day (T1). So a child whose last day is today can join a section again from tomorrow, or be transferred today instead.
+- **Archiving a section** is refused (409 `section_in_use`) while a row in it is open, through a port wired in `app.ts`, inside the batch. A row that already has its end does not count, also when its last day is today (T1): otherwise a section emptied today could be archived only tomorrow.
+- **A new student** may be put in a section in the same request: all of it is written, or nothing.
+- **The audit entries hold the day (T2, amends D-087):** a new builder `detail.day()` takes a real calendar date only, never free text. A start may be up to 30 days before its entry, so without it the log could not show a backdated change, and a restore could not be put right.
+- **Erasing** ends the open enrolment today (on its first day if that is still to come) and keeps the rows, which hold IDs and days; a hard delete removes them. Phase 2 moves the end after the last attendance (T2.1).
+- **Due with T2.1:** transferring or ending on or before a day with attendance is refused.
+- **New problem codes:** `section_unavailable`, `enrollment_overlap`, `section_in_use`.
+
+**Revert:** the endpoints and the port revert alone; the table and the audit actions stay. While a version from before 0014 runs, archive no section and erase nobody (it does not know the enrolments; a hard delete would be refused by them).

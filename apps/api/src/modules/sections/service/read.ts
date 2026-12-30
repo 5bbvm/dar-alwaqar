@@ -1,13 +1,28 @@
-// Reading the sections (T1.2), for the directory: it adds the names, and later the students.
+// Reading the sections (T1.2), for the directory, which adds the names and the students.
 import { centerDate } from '@dar-alwaqar/shared';
 import { type Timetable, timetable } from '../model.ts';
-import { createSectionsRepository, type Section, type SectionSlot } from '../repository.ts';
+import {
+  type BatchStatement,
+  createSectionsRepository,
+  type Section,
+  type SectionSlot,
+} from '../repository.ts';
 import type { Deps } from './change.ts';
 
 export interface SectionView extends Section {
   readonly timetable: Timetable;
   /** In the order they were assigned. */
   readonly teacherIds: readonly string[];
+}
+
+/** A condition for another module's batch: the section exists and is not archived (T1.4). */
+export const activeSection = (deps: Deps, sectionId: string): BatchStatement =>
+  createSectionsRepository(deps.db).active(sectionId);
+
+/** The name of every section, archived ones too. */
+export async function sectionNames(deps: Deps): Promise<ReadonlyMap<string, string>> {
+  const sections = await createSectionsRepository(deps.db).list();
+  return new Map(sections.map(({ id, name }) => [id, name]));
 }
 
 /** Every section, archived ones too, by name. Three reads, whatever their number. */

@@ -204,7 +204,7 @@ describe.each([
         actor_id: planted.actorId,
         subject_id: planted.subjectId,
         details:
-          '{"participants":["accounts","audit","mfa","erasure","guardianships","section-teachers","students"]}',
+          '{"participants":["accounts","audit","mfa","erasure","guardianships","enrollments","section-teachers","students"]}',
       },
     ]);
     // The audit table holds IDs only: no name, code or hash ever reached it.

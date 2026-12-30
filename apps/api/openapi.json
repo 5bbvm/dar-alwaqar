@@ -326,6 +326,23 @@
       "CreateStudentRequest": {
         "additionalProperties": false,
         "properties": {
+          "enrollment": {
+            "additionalProperties": false,
+            "properties": {
+              "sectionId": {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "startsOn": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sectionId",
+              "startsOn"
+            ],
+            "type": "object"
+          },
           "fullName": {
             "maxLength": 200,
             "minLength": 1,
@@ -412,6 +429,40 @@
           "activeRole",
           "roles",
           "mustChangePassword"
+        ],
+        "type": "object"
+      },
+      "EndEnrollmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "endsOn": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "endsOn"
+        ],
+        "type": "object"
+      },
+      "EnrollmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enrollmentId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "sectionId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "startsOn": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enrollmentId",
+          "sectionId",
+          "startsOn"
         ],
         "type": "object"
       },
@@ -543,6 +594,9 @@
             "type": "string"
           },
           "withoutGuardian": {
+            "type": "boolean"
+          },
+          "withoutSection": {
             "type": "boolean"
           }
         },
@@ -1230,12 +1284,19 @@
                 },
                 "personId": {
                   "type": "string"
+                },
+                "section": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "required": [
                 "personId",
                 "fullName",
                 "children",
+                "section",
                 "account"
               ],
               "type": "object"
@@ -1338,6 +1399,39 @@
             },
             "type": "array"
           },
+          "enrollments": {
+            "items": {
+              "properties": {
+                "endsOn": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "enrollmentId": {
+                  "type": "string"
+                },
+                "sectionId": {
+                  "type": "string"
+                },
+                "sectionName": {
+                  "type": "string"
+                },
+                "startsOn": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "enrollmentId",
+                "sectionId",
+                "sectionName",
+                "startsOn",
+                "endsOn"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "fullName": {
             "type": "string"
           },
@@ -1384,6 +1478,7 @@
           "student",
           "guardians",
           "children",
+          "enrollments",
           "account"
         ],
         "type": "object"
@@ -1590,6 +1685,9 @@
                   ],
                   "type": "string"
                 },
+                "students": {
+                  "type": "integer"
+                },
                 "teachers": {
                   "type": "integer"
                 },
@@ -1672,7 +1770,8 @@
                 "gender",
                 "status",
                 "timetable",
-                "teachers"
+                "teachers",
+                "students"
               ],
               "type": "object"
             },
@@ -1711,6 +1810,35 @@
               "archived"
             ],
             "type": "string"
+          },
+          "students": {
+            "items": {
+              "properties": {
+                "endsOn": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fullName": {
+                  "type": "string"
+                },
+                "personId": {
+                  "type": "string"
+                },
+                "startsOn": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "personId",
+                "fullName",
+                "startsOn",
+                "endsOn"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           },
           "teachers": {
             "items": {
@@ -1814,7 +1942,8 @@
           "timetable",
           "groupLink",
           "version",
-          "teachers"
+          "teachers",
+          "students"
         ],
         "type": "object"
       },
@@ -4333,7 +4462,148 @@
             "description": "An error, as RFC 9457 problem details"
           }
         },
-        "summary": "Create a student without an account, linked to up to four existing parents"
+        "summary": "Create a student without an account, linked to up to four existing parents, in a section or none"
+      }
+    },
+    "/api/admin/students/{studentId}/enrollments": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Enrolled"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Put a student who is in no section in one, from today or up to 30 days back"
+      }
+    },
+    "/api/admin/students/{studentId}/enrollments/{enrollmentId}/end": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "enrollmentId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndEnrollmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Ended"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "End an open enrolment; its history stays"
+      }
+    },
+    "/api/admin/students/{studentId}/enrollments/{enrollmentId}/transfer": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "enrollmentId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Transferred"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "End an open enrolment and start one in another section on the same day"
       }
     },
     "/api/admin/students/{studentId}/guardians/{guardianId}": {

@@ -52,17 +52,19 @@ The entry of a role change names the role; a student's section change names the 
 
 An import needs a database that holds nothing but rows of that backup. In practice that is a new, empty database.
 
-1. **Choose the backup:** the newest one from before the problem. Download it from the environment's backups bucket in the dashboard, or take the weekly off-platform copy. Its file stays encrypted.
-   - **Note its recorded SHA-256.** For a file from the bucket, it is the object's `sha256` metadata in the dashboard. For a weekly copy, it is the one written in the operations log at download time (`backup-keys.md`). Anyone who can write to the bucket can make a valid backup with the public key, so the importer refuses a file whose SHA-256 is not the recorded one.
+1. **Choose the backup:** the newest one from before the problem. Download it from the environment's backups bucket in the dashboard, or take the weekly off-platform copy. It stays encrypted.
+   - **Two formats (D-130).** `exports/v1/` holds one `.age` file per backup. `exports/v2/` holds one folder per backup: copy `manifest.json` and every `part-….age` into a new, empty folder. A folder without a manifest is an unfinished run, not a backup.
+   - **Note its recorded SHA-256.** For a backup from the bucket, it is the `sha256` metadata of the file in the dashboard, and in format 2 that of `manifest.json`. For a weekly copy, it is the one written in the operations log at download time (`backup-keys.md`). Anyone who can write to the bucket can make a valid backup with the public key, so the importer refuses a backup whose SHA-256 is not the recorded one.
 2. **If the database is lost,** the account holder creates a new D1 database for that environment, in the EU. Its ID goes into **both** `wrangler.jsonc` and `wrangler.jobs.jsonc`, still `closed`; merge.
    - **On production, do not deploy yet:** the deploy refuses a database without its migrations. Deploy, still closed, after step 4 below and the `migrate` in step 4 of `erasure.md`, and only then run `erasures:reconcile`. Until that deploy, the closed Worker is still on the old database.
    - **On staging, the merge deploys by itself and applies every migration.** So only a backup whose last migration is the newest one can be imported there. For an older one, stop and ask.
 3. **Migrate up to the backup's migrations:** `data.yml` → `migrate`, with `up_to` set to the number of the backup's last migration. The importer prints it after decrypting, and refuses before any Cloudflare secret if this checkout does not know it. The job confirms the database is at exactly that migration.
-4. **Import:** `pnpm --filter @dar-alwaqar/api backup:import --file <backup>.age --sha256 <recorded SHA-256> --remote <env>`, on the account holder's own computer.
+4. **Import:** `pnpm --filter @dar-alwaqar/api backup:import --file <file or folder> --sha256 <recorded SHA-256> --remote <env>`, on the account holder's own computer.
    - It asks for the environment's **age private key** first (hidden), from the password manager, and decrypts in memory. Nothing decrypted is written to disk.
-   - It refuses a file whose SHA-256 is not the recorded one before asking for the key. Then it shows the backup's time and each table's row count.
+   - It refuses a backup whose SHA-256 is not the recorded one, or with a part missing or changed, before asking for the key. Then it shows the backup's time and each table's row count.
    - Then the account ID and the D1 token (hidden), the environment's name, and `IMPORT <rows>`.
    - A backup taken between a migration and the deploy that follows it lacks the new tables. The importer names them and asks for `WITHOUT <tables>` first. Prefer another restore point if they held anything.
+   - Many rows go in one request, with a short pause between requests. If it seems to stand still, Cloudflare asked it to wait, for six minutes at most: leave it.
    - It must end with "Every row of the backup is in the database, and nothing else". Otherwise run the same command again: it completes the import. It refuses a database at other migrations or holding rows the backup does not.
 5. Copy its operations-log line, then continue with step 4 of `erasure.md`, which applies the newer migrations.
 

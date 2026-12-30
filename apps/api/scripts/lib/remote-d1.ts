@@ -17,6 +17,10 @@ export type OperatorEnvironment = (typeof OPERATOR_ENVIRONMENTS)[number];
 
 const API = 'https://api.cloudflare.com/client/v4';
 const TIMEOUT_MS = 30_000;
+/** Cloudflare takes 1,200 requests in five minutes, then blocks the account's API for five: stay below. */
+export const SPACING_MS = 300;
+const MAX_BLOCK_MS = 6 * 60_000;
+const ATTEMPTS = 3;
 export const MAX_CLOCK_SKEW_MS = 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const LOCAL_ID = '00000000-0000-0000-0000-000000000000';
@@ -129,10 +133,43 @@ export interface RemoteOptions {
   readonly token: string;
   /** Injectable so tests see exactly what would be sent. */
   readonly fetch?: typeof fetch;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly now?: () => number;
+}
+
+/** How long a 429 asks to wait, in ms; a header that cannot be read counts as the whole block. */
+function blockedFor(response: Response): number {
+  const seconds = Number(response.headers.get('retry-after') ?? Number.NaN);
+  return Number.isSafeInteger(seconds) && seconds >= 0
+    ? Math.min((seconds + 1) * 1_000, MAX_BLOCK_MS)
+    : MAX_BLOCK_MS;
 }
 
 export function remoteDb(options: RemoteOptions): MaintenanceDb {
   const send = options.fetch ?? fetch;
+  const now = options.now ?? Date.now;
+  const sleep = options.sleep ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)));
+  let next = 0;
+
+  /** One request, spaced from the last. One refused for its number was not run, so it is sent again. */
+  async function post(body: string): Promise<Response> {
+    for (let attempt = 1; ; attempt += 1) {
+      const early = next - now();
+      if (early > 0) await sleep(early);
+      next = now() + SPACING_MS;
+      const response = await send(url, {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body,
+      });
+      if (response.status !== 429 || attempt === ATTEMPTS) return response;
+      await response.body?.cancel();
+      await sleep(blockedFor(response));
+    }
+  }
+
   const url = `${API}/accounts/${parseAccountId(options.accountId)}/d1/database/${options.databaseId}/query`;
   const token = parseToken(options.token);
 
@@ -140,13 +177,7 @@ export function remoteDb(options: RemoteOptions): MaintenanceDb {
     let status = 0;
     let body: unknown;
     try {
-      const response = await send(url, {
-        method: 'POST',
-        redirect: 'error',
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ batch: statements.map(toRemote) }),
-      });
+      const response = await post(JSON.stringify({ batch: statements.map(toRemote) }));
       status = response.status;
       body = await response.json();
     } catch {
@@ -174,6 +205,8 @@ export function remoteDb(options: RemoteOptions): MaintenanceDb {
   }
 
   return {
+    // One bound text may have 2 MB; the size of a request is not documented.
+    bulk: { textBytes: 500_000, statements: 1 },
     // A request cut off on the way back may still commit; three reads over 15 seconds.
     confirmDelaysMs: [0, 5_000, 10_000],
     query: async (statement) => (await run([statement]))[0] ?? [],

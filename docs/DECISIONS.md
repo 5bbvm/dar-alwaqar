@@ -1520,7 +1520,7 @@ The maintainer approved the plan's questions on 2026-12-18 (answers 11 to 15 of 
 
 **Revert:** remove the module, the two jobs, the dataset binding and the web telemetry. The digest objects stay until their retention ends. The `component` entries stay in the append-only log, which is why answer 13 was T3.
 
-## D-110: Restoring: the importer, Time Travel and migrate-up-to in `data.yml`, and the sign-in reset (T0.8c part 2; applies D-104 answer 4 and the maintainer's answers A–F of 2026-12-18; amends D-084, D-087 and D-108)
+## D-110: Restoring: the importer, Time Travel and migrate-up-to in `data.yml`, and the sign-in reset (T0.8c part 2; applies D-104 answer 4 and the maintainer's answers A–F of 2026-12-18; amends D-084, D-087 and D-108) (amended by D-130)
 
 This part makes a backup restorable. Every step runs while the service is closed, in the order of `docs/operations/erasure.md`, and is written down in `docs/operations/restore.md`. **None of it has run on Cloudflare yet:** the drills wait for staging (Workers Paid), and until they pass, the steps are proven only against the real schema in local tests.
 
@@ -1872,3 +1872,25 @@ An admin sees and changes everything, so becoming one, and taking over one, are 
 - **New problem codes:** `section_unavailable`, `enrollment_overlap`, `section_in_use`.
 
 **Revert:** the endpoints and the port revert alone; the table and the audit actions stay. While a version from before 0014 runs, archive no section and erase nobody (it does not know the enrolments; a hard delete would be refused by them).
+
+## D-130: A backup that can grow: format version 2, and the operator's side of it (T2.0 part 1; applies D-119, amends D-108, D-109 and D-110)
+
+Format 1 is one file of at most 5 MB before encryption. With attendance and notes it would stop working after 3 to 8 months. This part makes the operator's commands read version 2 **before** anything writes it, so no night makes a backup that nothing can restore. The export, the download and the screen follow in part 2.
+
+**The format, version 2 (T3, approved with the package).** A manifest, `manifest.json`, and encrypted parts, `part-0001.age` and on.
+
+- **A part** is the rows of the tables, one JSON array per line, in the manifest's order of tables. A table may go on in the next part. Each part is encrypted on its own, so the Worker never holds the whole backup.
+- **The manifest** holds what version 1's header holds, and each part's name, size, row count and the SHA-256 of its ciphertext. It is written last: **without a manifest there is no backup.**
+- **The recorded SHA-256 is the manifest's.** It fixes every part, their order and their number.
+- **The manifest is not encrypted (T1).** It shows the environment, the time, the migrations and how many rows each table has. It names nobody. The API can so check a backup and its size without a key.
+
+**The commands.**
+
+- `backup:import --file` takes a file of version 1, the archive the app will download, or a folder with the files copied from the bucket. Everything is checked against the recorded hash before the key is asked for: a missing, changed or swapped part, a file more, or a part of another size is refused.
+- **Bulk inserts (T1).** One statement writes many rows from one JSON text (`json_each`), each still guarded by its primary key. Remote: 500 KB a request. Local: 40 KB a statement, because the text is written into it.
+- **Cloudflare's request limit.** It takes 1,200 requests in five minutes, then blocks the account's API for five. The remote commands leave 300 ms between requests, and after a 429 they wait as long as it asks and send the request again, three times at most. A 429 means that the request was not run.
+- **`audit:digest` takes `--file` and asks for the key itself (T2),** instead of reading what `age -d` prints: version 2 has no single file to pipe. Like the importer, it asks with hidden input, decrypts in memory and writes nothing to disk. It is the third user of `platform/crypto/age.ts`, through the importer's reader (D-084). It also prints the backup's hash, environment and time, so it doubles as the check that a backup is whole and opens with the key.
+
+**Measured on 2026-12-30,** on a developer's computer against SQLite: 200,000 rows (60 MB, 16 parts) are parsed, imported and compared in about 3 seconds and 248 requests, so about a minute and a quarter at the remote pace plus the database's own time. The recovery time is 4 hours. **Not proven on Cloudflare yet:** the restore drill does that (D-116). It is not tried on staging with this many rows, because the audit log cannot be emptied again.
+
+**Revert:** revert the pull request, as long as no backup of version 2 is needed.

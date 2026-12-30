@@ -14,6 +14,7 @@ import {
   BackupFileError,
   checkBackupFor,
   checkTarget,
+  chunks,
   compareAll,
   importBackup,
   knownMigrations,
@@ -49,11 +50,13 @@ function migrated(upTo = NAMES.length): DatabaseSync {
 function asMaintenance(
   db: DatabaseSync,
   failAfter = Number.POSITIVE_INFINITY,
+  bulk = { textBytes: 40_000, statements: 2 },
 ): MaintenanceDb & { requests: number } {
   const run = (statement: SqlStatement) =>
     db.prepare(statement.text).all(...(statement.params as (string | number | null)[])) as Row[];
   const handle = {
     requests: 0,
+    bulk,
     confirmDelaysMs: [0],
     query: async (statement: SqlStatement) => run(statement),
     apply: async (statements: readonly SqlStatement[]) => {
@@ -398,7 +401,7 @@ describe('parseBackup refuses what the export could not have written', () => {
       withHeader((h) => {
         ((h['tables'] as { columns: string[] }[])[0] as { columns: string[] }).columns[1] = 'phone';
       }),
-      'differ from version 1',
+      'differ from its migrations',
     ],
     [
       'a wrong count',
@@ -436,6 +439,20 @@ describe('parseBackup refuses what the export could not have written', () => {
   });
 });
 
+describe('chunks', () => {
+  it('fills each text up to the limit in bytes, keeps the order, and sends a longer row alone', () => {
+    const rows = ['أ', 'ب', 'ت', 'x'.repeat(60), 'ث'].map((text) => [text]);
+    const texts = [...chunks(rows, 16)];
+    // Two bytes a letter: ["أ"] is six bytes, so two of them fill 16 with the brackets and commas.
+    expect(texts.map((text) => JSON.parse(text).length)).toEqual([2, 1, 1, 1]);
+    expect(texts.flatMap((text) => JSON.parse(text))).toEqual(rows);
+    for (const text of texts.filter((_, index) => index !== 2)) {
+      expect(Buffer.byteLength(text)).toBeLessThanOrEqual(16);
+    }
+    expect([...chunks([], 16)]).toEqual([]);
+  });
+});
+
 describe('the target checks', () => {
   const backup = parseBackup(exportOf(source(20)));
 
@@ -456,16 +473,31 @@ describe('the target checks', () => {
     await expect(checkTarget(asMaintenance(changed), backup)).rejects.toThrow('accounts');
   });
 
+  it('writes nothing twice: every table takes the same rows again without a refusal', async () => {
+    const db = migrated();
+    await importBackup(asMaintenance(db), backup);
+    // One request per table, so a refused one cannot hide behind another table's.
+    for (const [index, spec] of tablesAt(NAMES).entries()) {
+      const rows = backup.tables[index]?.rows ?? [];
+      const [again] = [...chunks(rows, 10_000_000)];
+      if (again !== undefined) await asMaintenance(db).apply([spec.insert(again)]);
+    }
+    expect(await checkTarget(asMaintenance(db), backup)).toEqual({ present: backup.rowCount });
+  });
+
   it('completes an interrupted import when run again', async () => {
     const to = migrated();
-    const first = await importBackup(asMaintenance(to, 3), backup, 10);
+    const first = await importBackup(
+      asMaintenance(to, 3, { textBytes: 1_000, statements: 1 }),
+      backup,
+    );
     expect(first.confirmed).toBe(false);
     expect(first.problem).toBe('The database request failed or timed out.');
     expect(first.differences.some((table) => table.missing > 0)).toBe(true);
     const check = await checkTarget(asMaintenance(to), backup);
     expect(check.present).toBeGreaterThan(0);
     expect(check.present).toBeLessThan(backup.rowCount);
-    expect((await importBackup(asMaintenance(to), backup, 10)).confirmed).toBe(true);
+    expect((await importBackup(asMaintenance(to), backup)).confirmed).toBe(true);
     expect(await checkTarget(asMaintenance(to), backup)).toEqual({ present: backup.rowCount });
   });
 

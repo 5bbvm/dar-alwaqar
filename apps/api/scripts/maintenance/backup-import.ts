@@ -1,33 +1,29 @@
-// Usage: node scripts/maintenance/backup-import.ts --file <backup.age> --sha256 <recorded hex> [--persist-to <folder> | --remote <staging|production>]
-// Restores a nightly backup (D-028, D-108, D-110) into a database at exactly the backup's migrations
+// Usage: node scripts/maintenance/backup-import.ts --file <backup> --sha256 <recorded hex> [--persist-to <folder> | --remote <staging|production>]
+// Restores a nightly backup (D-028, D-108, D-110, D-130) into a database at exactly the backup's migrations
 // that holds no row the backup does not. Asks for the environment's age private key with hidden input
 // and decrypts in memory: no decrypted copy is written to disk (maintainer's answer E), and the key is
-// asked for before any database secret, then dropped. The file's SHA-256 must equal the one recorded
-// when it was written or downloaded: anyone can make a valid backup with the public key. Shows the file's SHA-256, time and row counts and
+// asked for before any database secret, then dropped. The SHA-256 (of the file in
+// format 1, of the manifest in format 2) must equal the one recorded when the backup was written: anyone
+// can make a valid backup with the public key. Shows the SHA-256, the time and the row counts and
 // asks for a typed confirmation; then imports and compares every table row by row. Running it again
 // completes an interrupted import. A production backup goes only to a remote database: the local path
 // writes its statements to a temporary file. Runbook: docs/operations/restore.md.
-import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync } from 'node:fs';
 import { createInterface, type Interface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { AgeKeyError, decryptAge } from '../../src/platform/crypto/age.ts';
+import { AgeKeyError } from '../../src/platform/crypto/age.ts';
+import { openBackup, readBackupFile } from '../lib/backup-file.ts';
 import {
-  type Backup,
   BackupFileError,
   checkBackupFor,
   checkTarget,
   importBackup,
-  parseBackup,
 } from '../lib/backup-import.ts';
 import { PromptError, readHidden } from '../lib/hidden-prompt.ts';
 import { RemoteError } from '../lib/maintenance-db.ts';
 import { openOperator, operationsLine, uninterrupted } from '../lib/operator.ts';
 import { migrationNames } from '../lib/remote-d1.ts';
 
-/** Far above any backup the export can write (about 10 MB of plaintext, D-108). */
-const MAX_FILE_BYTES = 80_000_000;
 const MIGRATIONS = fileURLToPath(new URL('../../migrations', import.meta.url));
 
 const say = (text: string): void => {
@@ -64,47 +60,15 @@ function args(argv: readonly string[]) {
   } catch {
     // A stray argument could be a pasted secret: never echoed.
     throw new RemoteError(
-      'Usage: --file <backup.age> --sha256 <recorded SHA-256> [--persist-to <folder> | --remote <staging|production>], and nothing else.',
+      'Usage: --file <backup> --sha256 <recorded SHA-256> [--persist-to <folder> | --remote <staging|production>], and nothing else.',
     );
   }
 }
 
-/** The ciphertext, read once; a link or a directory is refused. */
-function readCiphertext(path: string): Uint8Array {
-  let size: number;
-  try {
-    const stat = lstatSync(path);
-    if (!stat.isFile()) throw new Error('not a file');
-    size = stat.size;
-  } catch {
-    throw new RemoteError('The backup file does not exist as a regular file.');
-  }
-  if (size > MAX_FILE_BYTES) throw new RemoteError('The backup file is too large to be a backup.');
-  return readFileSync(path);
-}
-
-/** Decrypts and parses in memory. The key exists only inside this function. */
-async function open(ciphertext: Uint8Array): Promise<Backup> {
-  const plaintext = await decryptAge(
-    ciphertext,
-    (await askHidden('Age private key of this environment (hidden): ')).trim(),
-  ).catch((error: unknown) => {
-    if (error instanceof AgeKeyError) throw error;
-    throw new RemoteError('The file could not be decrypted with that key, or it is damaged.');
-  });
-  let text: string;
-  try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
-  } catch {
-    throw new BackupFileError('The decrypted backup is not UTF-8 text.');
-  }
-  return parseBackup(text);
-}
-
 async function run(): Promise<void> {
   const { file, sha256: recordedSha256, persistTo, remote } = args(process.argv.slice(2));
-  const ciphertext = readCiphertext(file);
-  const sha256 = createHash('sha256').update(ciphertext).digest('hex');
+  const held = readBackupFile(file);
+  const { sha256 } = held;
   // Checked before the key is asked for: a file that is not the recorded one is never decrypted.
   if (sha256 !== recordedSha256) {
     throw new RemoteError(
@@ -112,7 +76,10 @@ async function run(): Promise<void> {
     );
   }
   const checkout = migrationNames(MIGRATIONS);
-  const backup = await open(ciphertext);
+  const backup = await openBackup(
+    held,
+    (await askHidden('Age private key of this environment (hidden): ')).trim(),
+  );
   const last = backup.migrations.at(-1) ?? '';
   say(
     `Backup: SHA-256 ${sha256} (the recorded one)\n` +

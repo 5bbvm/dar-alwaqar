@@ -28,6 +28,8 @@ export interface MaintenanceDb {
    * callers guard every statement and confirm the stored state afterwards.
    */
   apply(statements: readonly SqlStatement[]): Promise<void>;
+  /** How much one request may carry when many rows are written at once (D-130). */
+  readonly bulk: { readonly textBytes: number; readonly statements: number };
   /** How long to wait before each confirming read (a lost connection can hide a late commit). */
   readonly confirmDelaysMs: readonly number[];
 }
@@ -43,6 +45,8 @@ export function toRows(values: readonly unknown[]): Row[] {
 /** The local database, through `wrangler d1 execute --local` (D-097). */
 export function localDb(target: WranglerTarget, exec?: Exec): MaintenanceDb {
   return {
+    // The text is written into the statement, which may have 100 KB; quotes are doubled.
+    bulk: { textBytes: 40_000, statements: 50 },
     confirmDelaysMs: [0],
     query: async (statement) =>
       toRows(

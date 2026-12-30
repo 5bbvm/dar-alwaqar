@@ -6,12 +6,12 @@ How to bring an environment's database back to an earlier state. It holds no nam
 
 ## Who does what
 
-| Step                                                     | Who                                                                                       |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Closing and opening (deploys)                            | Merged under D-112; the deploy runs as in `deploy.md`                                     |
-| `data.yml` (Time Travel, migrate, fix)                   | Anyone who can dispatch it; on production, the maintainer approves                        |
+| Step                                                                                      | Who                                                                                       |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Closing and opening (deploys)                                                             | Merged under D-112; the deploy runs as in `deploy.md`                                     |
+| `data.yml` (Time Travel, migrate, fix)                                                    | Anyone who can dispatch it; on production, the maintainer approves                        |
 | `erasures:reconcile`, `access:save`, `access:reapply`, `backup:import`, `break-glass:mfa` | The account holder, in their own terminal, with a D1-only token made for that run (D-106) |
-| A new database, the dashboard                            | The account holder                                                                        |
+| A new database, the dashboard                                                             | The account holder                                                                        |
 
 ## Choosing the kind
 
@@ -88,11 +88,11 @@ A restore brings back access that was taken away since: a parent unlinked from a
 
 What it lists one by one needs a person:
 
-| It says                                                | What to do                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kept, because no other active admin would remain       | This person's admin access had been taken away, and every admin who came after is missing from the copy. After step 7 they cannot sign in, so nothing is open. **Stop and ask the maintainer** before opening. The usual way: `break-glass:mfa` for this person with the center's director present, who watches them add the right admin and then sees that admin remove them |
-| Kept, because the person still has a child or a section | The log and the copy disagree. Note the person ID, and have an admin remove the link and the role first thing after opening                                                                                                                                                                                                                                                                                                                      |
-| Refused                                                | The text says why. Correct it and run the same command again                                                                                                                                                                                                                                                                                                                                                                                 |
+| It says                                                 | What to do                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kept, because no other active admin would remain        | This person's admin access had been taken away, and every admin who came after is missing from the copy. After step 7 they cannot sign in, so nothing is open. **Stop and ask the maintainer** before opening. The usual way: `break-glass:mfa` for this person with the center's director present, who watches them add the right admin and then sees that admin remove them |
+| Kept, because the person still has a child or a section | The log and the copy disagree. Note the person ID, and have an admin remove the link and the role first thing after opening                                                                                                                                                                                                                                                   |
+| Refused                                                 | The text says why. Correct it and run the same command again                                                                                                                                                                                                                                                                                                                  |
 
 **Delete the file** once the service is open and checked.
 

@@ -24,12 +24,14 @@ const child = (n: number): Row => ({
   personId: id(n),
   fullName: `طالب ${n}`,
   children: [],
+  section: null,
   account: null,
 });
 const adult = (n: number, account: Partial<NonNullable<Row['account']>> = {}): Row => ({
   personId: id(n),
   fullName: `ولي أمر ${n}`,
   children: [],
+  section: null,
   account: { status: 'active', awaitingFirstSignIn: false, ...account },
 });
 const page = (people: Row[], rest: Partial<PeopleList> = {}): PeopleList => ({
@@ -305,6 +307,7 @@ describe('one person', () => {
     student: false,
     guardians: [],
     children: [],
+    enrollments: [],
     account: {
       loginCode: '48217360',
       status: 'disabled',

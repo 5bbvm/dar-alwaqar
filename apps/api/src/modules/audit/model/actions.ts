@@ -1,9 +1,9 @@
 // The audit module's schemas (D-087): the registry of actions, each with the one subject type it is
 // about and a strict schema for `details`. Details are built ONLY from the builders below, so a
-// free-text field cannot be added by accident: IDs, enums, machine names, integers, booleans and
-// timestamps only.
+// free-text field cannot be added by accident: IDs, enums, machine names, integers, booleans,
+// timestamps and calendar days only.
 // A new action is registered by the ticket that adds its emitter.
-import { ROLES } from '@dar-alwaqar/shared';
+import { isCalendarDate, ROLES } from '@dar-alwaqar/shared';
 import { z } from '@hono/zod-openapi';
 
 /** Every schema the builders produce, so a test can prove a registered schema uses nothing else. */
@@ -33,6 +33,8 @@ export const detail = {
   bool: () => built(z.boolean()),
   /** A SHA-256, in lowercase hex. */
   sha256: () => built(z.string().regex(/^[0-9a-f]{64}$/)),
+  /** A day at the center, `YYYY-MM-DD` (D-129): a closed format, never free text. */
+  day: () => built(z.string().refine(isCalendarDate)),
   /** An epoch-millisecond timestamp. */
   time: () => built(z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)),
 } as const;
@@ -139,21 +141,25 @@ export const AUDIT_ACTIONS = {
     subjectType: 'person',
     details: details({ guardianId: detail.id() }),
   },
-  /** A student's section (T1.4): the IDs only, as above. */
+  /** A student's section (T1.4): the IDs, as above, and the day, so a restore can be put right (D-129). */
   'enrollment.started': {
     notice: false,
     subjectType: 'person',
-    details: details({ sectionId: detail.id() }),
+    details: details({ sectionId: detail.id(), startsOn: detail.day() }),
   },
   'enrollment.transferred': {
     notice: false,
     subjectType: 'person',
-    details: details({ fromSectionId: detail.id(), sectionId: detail.id() }),
+    details: details({
+      fromSectionId: detail.id(),
+      sectionId: detail.id(),
+      startsOn: detail.day(),
+    }),
   },
   'enrollment.ended': {
     notice: false,
     subjectType: 'person',
-    details: details({ sectionId: detail.id() }),
+    details: details({ sectionId: detail.id(), endsOn: detail.day() }),
   },
   /** The sections (T1.2). A teacher's entries hold both IDs, for the same reason. */
   'section.created': { notice: false, subjectType: 'section', details: details({}) },

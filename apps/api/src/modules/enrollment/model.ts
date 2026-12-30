@@ -38,6 +38,16 @@ export const StudentSchema = z
   .openapi('Student');
 export type Student = z.infer<typeof StudentSchema>;
 
+export const EnrollmentRow = z.object({
+  id: z.string(),
+  studentId: z.string(),
+  sectionId: z.string(),
+  startsOn: z.string(),
+  endsOn: z.string().nullable(),
+});
+/** One stay in a section: `endsOn` is the first day after it, null while it is open. */
+export type Enrollment = z.infer<typeof EnrollmentRow>;
+
 /** Enrolling, or the section a student is transferred to and from which day. */
 export const EnrollmentRequestSchema = z
   .strictObject({

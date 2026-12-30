@@ -82,15 +82,24 @@ describe('the lists', () => {
     expect(await list({ search: mark })).toEqual({
       total: 1,
       awaitingFirstSignIn: 0,
-      people: [{ personId: child, fullName: `${mark} child`, children: [], account: null }],
+      people: [
+        { personId: child, fullName: `${mark} child`, children: [], section: null, account: null },
+      ],
     });
     const active = { status: 'active', awaitingFirstSignIn: false };
     expect((await list({ list: 'parents', search: mark })).people).toEqual([
-      { personId: both.personId, fullName: `${mark} both`, children: [], account: active },
+      {
+        personId: both.personId,
+        fullName: `${mark} both`,
+        children: [],
+        section: null,
+        account: active,
+      },
       {
         personId: off.personId,
         fullName: `${mark} off`,
         children: [],
+        section: null,
         account: { status: 'disabled', awaitingFirstSignIn: false },
       },
     ]);
@@ -203,7 +212,7 @@ describe('the lists', () => {
     const parent = await fx.account({ roles: ['parent'] });
     await linked(await student('Synthetic Child'), parent.personId);
     for (const [name, count] of [
-      ['students', 2],
+      ['students', 4],
       ['teachers', 2],
       ['parents', 4],
     ] as const) {
@@ -274,6 +283,7 @@ describe('the person page', () => {
       student: false,
       guardians: [],
       children: [],
+      enrollments: [],
       account: {
         loginCode: parent.loginCode,
         status: 'active',
@@ -297,6 +307,7 @@ describe('the person page', () => {
     expect(await page(child)).toMatchObject({
       guardians: [{ personId: one.personId, fullName: one.fullName }],
       children: [],
+      enrollments: [],
     });
     expect(await page(one.personId)).toMatchObject({
       guardians: [],

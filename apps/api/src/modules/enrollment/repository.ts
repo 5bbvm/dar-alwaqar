@@ -1,25 +1,16 @@
-// The enrollment module's persistence: `guardianships` (T1.3b), `enrollments` (T1.4) and the batches that create a
-// student. The person, the student and the audit statements come from the modules that own them.
+// The enrollment module's persistence: `guardianships` (T1.3b), `enrollments` (T1.4) and the batches that
+// create a student. The person, the student and the audit statements come from the modules that own them.
 import { z } from 'zod';
 import type { Database } from '../../platform/db/database.ts';
 import { commitGuardedByAudit } from '../../platform/db/guard.ts';
 import { type SqlStatement, sql } from '../../platform/db/sql.ts';
+import { type Enrollment, EnrollmentRow } from './model.ts';
 
 export type BatchStatement = SqlStatement;
 
 const LinkRow = z.object({ studentId: z.string(), guardianId: z.string() });
 /** One child and one of their parents. */
 export type Link = z.infer<typeof LinkRow>;
-
-const EnrollmentRow = z.object({
-  id: z.string(),
-  studentId: z.string(),
-  sectionId: z.string(),
-  startsOn: z.string(),
-  endsOn: z.string().nullable(),
-});
-/** One stay in a section: `endsOn` is the first day after it, null while it is open. */
-export type Enrollment = z.infer<typeof EnrollmentRow>;
 
 const ENROLLMENT = sql`SELECT id, student_id AS studentId, section_id AS sectionId,
   starts_on AS startsOn, ends_on AS endsOn FROM enrollments`;

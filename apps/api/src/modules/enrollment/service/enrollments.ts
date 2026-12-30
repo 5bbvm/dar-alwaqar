@@ -11,6 +11,7 @@ import { auditEntry } from '../../audit/index.ts';
 import { activeStudent } from '../../people/index.ts';
 import { activeSection, type SectionUse } from '../../sections/index.ts';
 import {
+  type Enrollment,
   type EnrollmentRequest,
   type EnrollmentTarget,
   MAX_DAYS_BACK,
@@ -19,7 +20,6 @@ import {
 import {
   type BatchStatement,
   createEnrollmentRepository,
-  type Enrollment,
   type EnrollmentRepository,
 } from '../repository.ts';
 
@@ -50,12 +50,26 @@ function checkDay(day: string, path: string, now: number, latest: string, earlie
 }
 
 /** An enrolment starts today, or up to 30 days back when it is entered late. */
-export const checkStart = (day: string, now: number): void =>
-  checkDay(day, 'startsOn', now, centerDate(now));
+export const checkStart = (day: string, path: string, now: number): void =>
+  checkDay(day, path, now, centerDate(now));
 
 /** A condition: the student can be put in this section now. */
 export const joinable = (deps: Deps, sectionId: string): BatchStatement =>
   activeSection(deps, sectionId);
+
+const started = (
+  caller: Principal,
+  studentId: string,
+  { sectionId, startsOn }: NewEnrollment,
+  now: number,
+) =>
+  ({
+    action: 'enrollment.started',
+    actorId: caller.personId,
+    subjectId: studentId,
+    occurredAt: now,
+    details: { sectionId, startsOn },
+  }) as const;
 
 /** A new student's first enrolment and its audit entry, for a batch whose guard checked the section. */
 export function enrollStatements(
@@ -68,13 +82,7 @@ export function enrollStatements(
 ): BatchStatement[] {
   return [
     createEnrollmentRepository(deps.db).enroll({ id: randomId(), studentId, ...enrollment }, now),
-    auditEntry(scope, {
-      action: 'enrollment.started',
-      actorId: caller.personId,
-      subjectId: studentId,
-      occurredAt: now,
-      details: { sectionId: enrollment.sectionId },
-    }),
+    auditEntry(scope, started(caller, studentId, enrollment, now)),
   ];
 }
 
@@ -86,7 +94,7 @@ export async function enroll(
   { enrollmentId, sectionId, startsOn }: EnrollmentRequest,
   now: number = Date.now(),
 ): Promise<void> {
-  checkStart(startsOn, now);
+  checkStart(startsOn, 'startsOn', now);
   await change(deps, caller, studentId, async (repo, live) => {
     const unknown = repo.unknownEnrollment(enrollmentId);
     const section = joinable(deps, sectionId);
@@ -96,17 +104,9 @@ export async function enroll(
     if (!(await repo.holds(free))) throw new AppError(409, 'enrollment_overlap');
     const onlyIf = repo.all([activeStudent(deps, studentId), unknown, section, free, live]);
     return [
-      auditEntry(
-        scope,
-        {
-          action: 'enrollment.started',
-          actorId: caller.personId,
-          subjectId: studentId,
-          occurredAt: now,
-          details: { sectionId },
-        },
-        { subject: repo.personWhile(studentId, onlyIf) },
-      ),
+      auditEntry(scope, started(caller, studentId, { sectionId, startsOn }, now), {
+        subject: repo.personWhile(studentId, onlyIf),
+      }),
       repo.enroll({ id: enrollmentId, studentId, sectionId, startsOn }, now),
     ];
   });
@@ -152,7 +152,7 @@ export async function transfer(
           actorId: caller.personId,
           subjectId: studentId,
           occurredAt: now,
-          details: { fromSectionId: open.sectionId, sectionId },
+          details: { fromSectionId: open.sectionId, sectionId, startsOn },
         },
         { subject: repo.personWhile(studentId, onlyIf) },
       ),
@@ -183,7 +183,7 @@ export async function endEnrollment(
           actorId: caller.personId,
           subjectId: studentId,
           occurredAt: now,
-          details: { sectionId: open.sectionId },
+          details: { sectionId: open.sectionId, endsOn },
         },
         {
           subject: repo.personWhile(studentId, repo.all([repo.stillOpen(enrollmentId), live])),

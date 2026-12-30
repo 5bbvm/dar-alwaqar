@@ -1,5 +1,6 @@
 // Creating a student (T1.3a, D-119): the person, the student, the links to their parents (T1.3b), the
-// section they join (T1.4) and the audit entries in one batch. No account and no password: in the first release a student does not sign in (D-116).
+// section they join (T1.4) and the audit entries in one batch. No account and no password: in the first
+// release a student does not sign in (D-116).
 import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
 import type { AppDeps, RequestScope } from '../../../platform/http/types.ts';
@@ -29,7 +30,7 @@ export async function createStudent(
       issues: [{ path: 'fullName', code: 'invalid_format' }],
     });
   }
-  if (enrollment !== undefined) checkStart(enrollment.startsOn, now);
+  if (enrollment !== undefined) checkStart(enrollment.startsOn, 'enrollment.startsOn', now);
   const exists = async () => (await getPersonSummary(deps, personId)) !== null;
   if (await exists()) throw new AppError(409, 'already_exists');
 

@@ -50,6 +50,7 @@ const parent: PersonPage = {
   student: false,
   guardians: [],
   children: [],
+  enrollments: [],
   account: {
     loginCode: '48217360',
     status: 'active',

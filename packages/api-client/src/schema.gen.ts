@@ -1296,7 +1296,7 @@ export type paths = {
             cookie?: never;
         };
         get?: never;
-        /** Assign a teacher to a section */
+        /** Assign a teacher to a section, after a recent password */
         put: {
             parameters: {
                 query?: never;

@@ -78,7 +78,7 @@ export const PersonParamsSchema = z.object({ personId: z.string().regex(/^[0-9a-
 export const SectionParamsSchema = z.object({ sectionId: z.string().regex(/^[0-9a-f]{32}$/) });
 
 const TimetableSchema = z.object({
-  /** The weekly meetings in force today; of an archived section, its last ones. Weekday 0 is Sunday. */
+  /** The weekly meetings in force today; on an archived section's own page, its last ones. 0 is Sunday. */
   current: z.array(SlotSchema),
   /** What replaces them from a later day on. */
   upcoming: z.object({ from: z.string(), slots: z.array(SlotSchema) }).nullable(),

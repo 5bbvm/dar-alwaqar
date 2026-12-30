@@ -209,15 +209,58 @@ describe('creating and correcting a section', () => {
     ]);
   });
 
-  it('writes nothing for an admin whose session ended meanwhile', async () => {
-    const id = await section();
-    const app = racingApp(() => fx.db.run(sql`DELETE FROM sessions WHERE person_id = ${personId}`));
-    const body = { ...fields('Synthetic Late'), version: 1 };
-    expect(await codeOf(await call('PUT', `sections/${id}`, body, app))).toEqual(
-      refused(401, 'unauthenticated'),
+  it('makes one section of two identical requests at once', async () => {
+    const id = randomId();
+    const make = (app?: App) =>
+      call('POST', 'sections', { sectionId: id, ...fields(nameOf(id)) }, app);
+    expect(await codeOf(await make(racingApp(() => make())))).toEqual(
+      refused(409, 'already_exists'),
     );
     expect(await auditOf(id)).toEqual(['section.created {}']);
   });
+
+  it('limits a name to 80 characters, also when its one form is longer than what was sent', async () => {
+    const id = randomId();
+    const make = (name: string) => call('POST', 'sections', { sectionId: id, ...fields(name) });
+    expect((await make('x'.repeat(81))).status).toBe(400);
+    // One letter that becomes two when it is normalised (U+0958).
+    expect(await codeOf(await make('\u0958'.repeat(41)))).toEqual(
+      refused(422, 'validation_failed'),
+    );
+    expect((await make('\u0958'.repeat(40))).status).toBe(204);
+  });
+});
+
+it('writes nothing for an admin whose session ended meanwhile, whatever they change', async () => {
+  const [id, teaching, waiting] = [await section(), await teacher(), await teacher()];
+  await assign(id, teaching);
+  const made = randomId();
+  const stateOf = async () => [
+    await fx.db.all(sql`SELECT version, status FROM sections WHERE id = ${id}`, z.unknown()),
+    await fx.db.all(
+      sql`SELECT teacher_id FROM section_teachers WHERE section_id = ${id}`,
+      z.unknown(),
+    ),
+    await rowsOf(id),
+    await fx.db.all(sql`SELECT id FROM sections WHERE id = ${made}`, z.unknown()),
+    (await auditOf(id)).length,
+  ];
+  const before = await stateOf();
+  const changes: Record<string, (app: App) => Promise<Response>> = {
+    create: (app) => call('POST', 'sections', { sectionId: made, ...fields(nameOf(made)) }, app),
+    correct: (app) =>
+      call('PUT', `sections/${id}`, { ...fields('Synthetic Late'), version: 2 }, app),
+    schedule: (app) => schedule(id, day(1), [FOUR], { version: 2, app }),
+    assign: (app) => assign(id, waiting, false, app),
+    remove: (app) => remove(id, teaching, app),
+    archive: (app) => archive(id, 2, app),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    token = await seedSession(fx.db, { personId, role: 'admin' });
+    const app = racingApp(() => fx.db.run(sql`DELETE FROM sessions WHERE person_id = ${personId}`));
+    expect(await codeOf(await change(app)), name).toEqual(refused(401, 'unauthenticated'));
+    expect(await stateOf(), name).toEqual(before);
+  }
 });
 
 describe('the weekly schedule', () => {
@@ -256,7 +299,8 @@ describe('the weekly schedule', () => {
     const past = `0 960 ${day(-30)}`;
     await schedule(id, day(3), [FIVE]);
     expect(await rowsOf(id)).toEqual([`${past}..${day(3)}`, `0 1020 ${day(3)}..`]);
-    // Later: the old hours last until then.
+    // Also one that starts tomorrow. Later: the old hours last until then.
+    await schedule(id, day(1), [FIVE]);
     await schedule(id, day(9), [FIVE]);
     expect(await rowsOf(id)).toEqual([`${past}..${day(9)}`, `0 1020 ${day(9)}..`]);
     await schedule(id, day(1), [FOUR, { ...FOUR, weekday: 2 }]);
@@ -342,6 +386,26 @@ describe('the teachers', () => {
     ]);
   });
 
+  it('are assigned only after a recent password, and removed without one', async () => {
+    const [id, who, other] = [await section(), await teacher(), await teacher()];
+    await assign(id, who);
+    for (const reauthAt of [null, Date.now() - 6 * 60_000]) {
+      token = await seedSession(fx.db, { personId, role: 'admin', reauthAt });
+      expect(await codeOf(await assign(id, other))).toEqual(refused(403, 'reauth_required'));
+    }
+    expect((await page(id)).teachers).toMatchObject([{ personId: who }]);
+    expect((await remove(id, who)).status).toBe(204);
+  });
+
+  it('are removed once when two admins remove them at once', async () => {
+    const [id, who] = [await section(), await teacher()];
+    await assign(id, who);
+    const app = racingApp(() => remove(id, who));
+    expect((await remove(id, who, app)).status).toBe(204);
+    expect((await page(id)).version).toBe(3);
+    expect(await auditOf(id)).toHaveLength(3);
+  });
+
   it('need an active account with the teacher role, also when it ends at that moment', async () => {
     const id = await section();
     const parent = (await fx.account({ roles: ['parent'] })).personId;
@@ -411,6 +475,18 @@ describe('the teachers', () => {
     expect(await clash(await assign(two, who))).toEqual([expected]);
     expect((await page(two)).teachers).toEqual([]);
     expect(await (await assign(two, who, true)).json()).toEqual({ saved: true, clashes: [] });
+
+    // Hours that already ended are no reason to ask, though both sections met then.
+    await backdate(one, 30);
+    const [ended, third] = [await section(), await section()];
+    await schedule(ended, day(1), [FOUR]);
+    await fx.db.run(
+      sql`UPDATE section_schedule SET valid_from = ${day(-9)}, valid_to = ${day(-2)}
+          WHERE section_id = ${ended}`,
+    );
+    expect(await clash(await assign(ended, who))).toEqual([]);
+    await schedule(third, day(1), [{ ...FOUR, weekday: 4 }]);
+    expect(await clash(await assign(third, who))).toEqual([]);
 
     // The same for a schedule, which also sees hours that have not begun.
     const { version } = await page(two);

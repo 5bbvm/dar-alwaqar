@@ -10,8 +10,10 @@ import { auditModule, createAuditErasure, createDigestCheckJob } from './modules
 import { backupModule, createFreshnessJob } from './modules/backup/index.ts';
 import { directoryModule } from './modules/directory/index.ts';
 import {
+  createEnrollmentsErasure,
   createGuardianshipsErasure,
   createRoleUse,
+  createSectionUse,
   enrollmentModule,
 } from './modules/enrollment/index.ts';
 import {
@@ -28,7 +30,7 @@ import {
 } from './modules/mfa/index.ts';
 import { createAlertJob, observabilityModule } from './modules/observability/index.ts';
 import { createErasureService, createStudentsErasure } from './modules/people/index.ts';
-import { createSectionTeachersErasure, sectionsModule } from './modules/sections/index.ts';
+import { createSectionsModule, createSectionTeachersErasure } from './modules/sections/index.ts';
 import { settingsModule } from './modules/settings/index.ts';
 import type { AppConfig } from './platform/config/schema.ts';
 import type { ErasureParticipant } from './platform/erasure/participant.ts';
@@ -69,9 +71,9 @@ export const MODULES: readonly ApiModule[] = [
   observabilityModule,
   // The center's phone and group link (T1.1).
   settingsModule,
-  // The sections, their schedules and teachers (T1.2).
-  sectionsModule,
-  // Students and their parents, and later their sections (T1.3a, T1.3b).
+  // The sections, their schedules and teachers (T1.2); a section with students stays (T1.4).
+  createSectionsModule({ sectionUse: createSectionUse }),
+  // Students, their parents and their sections (T1.3a, T1.3b, T1.4).
   enrollmentModule,
   // The admins' lists and the person page: reads only, above the modules it reads (T1.3a).
   directoryModule,
@@ -87,8 +89,9 @@ export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[
     createAuditErasure(),
     createMfaErasure(deps),
     createErasureRequestsErasure(),
-    // Before the students: a link refers to the student's row, which a hard delete removes.
+    // Before the students: links and enrolments refer to the student's row, which a hard delete removes.
     createGuardianshipsErasure(deps),
+    createEnrollmentsErasure(deps),
     createSectionTeachersErasure(deps),
     createStudentsErasure(deps),
   ];

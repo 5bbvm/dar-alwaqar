@@ -145,7 +145,7 @@ export function tableOwner(table: string): string | null {
   }
   if (['audit_log', 'audit_notice_marks'].includes(table)) return 'modules/audit/repository.ts';
   if (['people', 'students'].includes(table)) return 'modules/people/repository.ts';
-  if (table === 'guardianships') return 'modules/enrollment/repository.ts';
+  if (['guardianships', 'enrollments'].includes(table)) return 'modules/enrollment/repository.ts';
   if (['sections', 'section_schedule', 'section_teachers'].includes(table)) {
     return 'modules/sections/repository.ts';
   }

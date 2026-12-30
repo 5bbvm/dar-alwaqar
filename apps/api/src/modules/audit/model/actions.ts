@@ -139,6 +139,22 @@ export const AUDIT_ACTIONS = {
     subjectType: 'person',
     details: details({ guardianId: detail.id() }),
   },
+  /** A student's section (T1.4): the IDs only, as above. */
+  'enrollment.started': {
+    notice: false,
+    subjectType: 'person',
+    details: details({ sectionId: detail.id() }),
+  },
+  'enrollment.transferred': {
+    notice: false,
+    subjectType: 'person',
+    details: details({ fromSectionId: detail.id(), sectionId: detail.id() }),
+  },
+  'enrollment.ended': {
+    notice: false,
+    subjectType: 'person',
+    details: details({ sectionId: detail.id() }),
+  },
   /** The sections (T1.2). A teacher's entries hold both IDs, for the same reason. */
   'section.created': { notice: false, subjectType: 'section', details: details({}) },
   'section.updated': {

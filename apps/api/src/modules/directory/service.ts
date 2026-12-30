@@ -1,10 +1,16 @@
 // The admins' lists and the person page (T1.3a). Who belongs to a list comes from the module that knows it,
 // as IDs; the names, the search and the page come from people, in one statement.
-import type { Role } from '@dar-alwaqar/shared';
+import { centerDate, type Role } from '@dar-alwaqar/shared';
 import { AppError } from '../../platform/http/problem.ts';
 import type { AppDeps } from '../../platform/http/types.ts';
 import { accountsWithRole, accountView, rolesOf } from '../accounts/index.ts';
-import { guardianLinks, type Link } from '../enrollment/index.ts';
+import {
+  type Enrollment,
+  enrollmentsFrom,
+  enrollmentsOf,
+  guardianLinks,
+  type Link,
+} from '../enrollment/index.ts';
 import {
   findEditablePerson,
   findSameName,
@@ -12,7 +18,7 @@ import {
   listPeople,
   studentIds,
 } from '../people/index.ts';
-import { findSection, listSections, type SectionView } from '../sections/index.ts';
+import { findSection, listSections, type SectionView, sectionNames } from '../sections/index.ts';
 import type {
   ListPeopleRequest,
   PeopleList,
@@ -51,27 +57,40 @@ async function childrenOf(
       .flatMap(({ studentId }) => names.get(studentId) ?? []);
 }
 
-export async function listDirectory(deps: Deps, request: ListPeopleRequest): Promise<PeopleList> {
-  const { list, search, offset, awaitingFirstSignIn, withoutGuardian = false } = request;
-  if (list === 'students') {
-    const [students, links] = await Promise.all([
-      awaitingFirstSignIn ? [] : studentIds(deps),
-      withoutGuardian ? guardianLinks(deps) : [],
-    ]);
-    const linked = new Set(links.map(({ studentId }) => studentId));
-    const ids = students.filter((id) => !linked.has(id));
-    const { total, people } = await listPeople(deps, ids, search, offset);
-    return {
-      total,
-      awaitingFirstSignIn: 0,
-      people: people.map(({ id, fullName }) => ({
-        personId: id,
-        fullName,
-        children: [],
-        account: null,
-      })),
-    };
+async function listStudents(deps: Deps, request: ListPeopleRequest): Promise<PeopleList> {
+  const { search, offset, awaitingFirstSignIn, withoutGuardian, withoutSection } = request;
+  const [students, links, enrollments, names] = await Promise.all([
+    awaitingFirstSignIn ? [] : studentIds(deps),
+    withoutGuardian === true ? guardianLinks(deps) : [],
+    enrollmentsFrom(deps, centerDate(Date.now())),
+    sectionNames(deps),
+  ]);
+  const linked = new Set(links.map(({ studentId }) => studentId));
+  // The oldest first, so today's section comes before tomorrow's.
+  const sections = new Map<string, string>();
+  for (const { studentId, sectionId } of enrollments) {
+    if (!sections.has(studentId)) sections.set(studentId, sectionId);
   }
+  const ids = students.filter(
+    (id) => !linked.has(id) && !(withoutSection === true && sections.has(id)),
+  );
+  const { total, people } = await listPeople(deps, ids, search, offset);
+  return {
+    total,
+    awaitingFirstSignIn: 0,
+    people: people.map(({ id, fullName }) => ({
+      personId: id,
+      fullName,
+      children: [],
+      section: names.get(sections.get(id) ?? '') ?? null,
+      account: null,
+    })),
+  };
+}
+
+export async function listDirectory(deps: Deps, request: ListPeopleRequest): Promise<PeopleList> {
+  const { list, search, offset, awaitingFirstSignIn } = request;
+  if (list === 'students') return listStudents(deps, request);
   const [holders, links] = await Promise.all([
     accountsWithRole(deps, ROLE_OF[list]),
     list === 'parents' ? guardianLinks(deps) : [],
@@ -94,6 +113,7 @@ export async function listDirectory(deps: Deps, request: ListPeopleRequest): Pro
         personId: id,
         fullName,
         children: children(id),
+        section: null,
         account:
           account === undefined
             ? null
@@ -132,7 +152,15 @@ const timetableOf = ({ timetable: { current, upcoming, earliestStart } }: Sectio
 });
 
 export async function sectionList(deps: Deps): Promise<SectionList> {
-  const sections = await listSections(deps);
+  const today = centerDate(Date.now());
+  const [sections, enrollments] = await Promise.all([
+    listSections(deps),
+    enrollmentsFrom(deps, today),
+  ]);
+  const students = new Map<string, number>();
+  for (const { sectionId, startsOn } of enrollments) {
+    if (startsOn <= today) students.set(sectionId, (students.get(sectionId) ?? 0) + 1);
+  }
   return {
     sections: sections.map((section) => ({
       sectionId: section.id,
@@ -141,15 +169,27 @@ export async function sectionList(deps: Deps): Promise<SectionList> {
       status: section.status,
       timetable: timetableOf(section),
       teachers: section.teacherIds.length,
+      students: students.get(section.id) ?? 0,
     })),
   };
 }
 
 export async function sectionPage(deps: Deps, sectionId: string): Promise<SectionPage> {
-  const section = await findSection(deps, sectionId);
+  const [section, enrollments] = await Promise.all([
+    findSection(deps, sectionId),
+    enrollmentsFrom(deps, centerDate(Date.now()), sectionId),
+  ]);
   if (section === null) throw new AppError(404, 'not_found');
   const { name, gender, status, groupLink, version, teacherIds } = section;
-  const names = await namesOf(deps, teacherIds);
+  const names = await namesOf(deps, [
+    ...teacherIds,
+    ...enrollments.map(({ studentId }) => studentId),
+  ]);
+  const student = ({ studentId, startsOn, endsOn }: Enrollment) => {
+    const fullName = names.get(studentId);
+    // Someone erased has no name, and is in no section.
+    return fullName === undefined ? [] : [{ personId: studentId, fullName, startsOn, endsOn }];
+  };
   return {
     sectionId,
     name,
@@ -159,15 +199,20 @@ export async function sectionPage(deps: Deps, sectionId: string): Promise<Sectio
     version,
     timetable: timetableOf(section),
     teachers: teacherIds.map((id) => ({ personId: id, fullName: names.get(id) ?? '' })),
+    students: enrollments
+      .flatMap(student)
+      .sort((one, other) => one.fullName.localeCompare(other.fullName, 'ar')),
   };
 }
 
 export async function personPage(deps: Deps, personId: string): Promise<PersonPage> {
-  const [person, account, students, links] = await Promise.all([
+  const [person, account, students, links, enrollments, sections] = await Promise.all([
     findEditablePerson(deps, personId),
     accountView(deps, personId),
     studentIds(deps, [personId]),
     guardianLinks(deps, [personId]),
+    enrollmentsOf(deps, personId),
+    sectionNames(deps),
   ]);
   // Someone erased has the same answer as someone who never was.
   if (person === null) throw new AppError(404, 'not_found');
@@ -188,6 +233,13 @@ export async function personPage(deps: Deps, personId: string): Promise<PersonPa
     children: named(
       links.filter((link) => link.guardianId === personId).map((link) => link.studentId),
     ),
+    enrollments: enrollments.map(({ id, sectionId, startsOn, endsOn }) => ({
+      enrollmentId: id,
+      sectionId,
+      sectionName: sections.get(sectionId) ?? '',
+      startsOn,
+      endsOn,
+    })),
     account: account === null ? null : { ...account, roles: [...account.roles] },
   };
 }

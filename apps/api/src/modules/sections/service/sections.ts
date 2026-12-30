@@ -11,7 +11,7 @@ import {
   type UpdateSectionRequest,
 } from '../model.ts';
 import type { SectionFields } from '../repository.ts';
-import { change, type Deps, openSection, type Scope } from './change.ts';
+import { change, type Deps, openSection, type Scope, type SectionUse } from './change.ts';
 
 /** The name in one form, by the same rule as a person's; the link as the settings store theirs. */
 function valid({ name, gender, groupLink }: SectionFields): SectionFields {
@@ -92,11 +92,12 @@ export async function updateSection(
 }
 
 /**
- * Archives a section: today's meetings stay, its schedule ends with the day, and its teachers' access ends
+ * Archives a section that no student is in: today's meetings stay, its schedule ends with the day, and its teachers' access ends
  * at once, each with an entry of its own, so a restore can repeat it (T2.0b).
  */
 export async function archiveSection(
   deps: Deps,
+  use: SectionUse,
   scope: Scope,
   caller: Principal,
   sectionId: string,
@@ -110,6 +111,8 @@ export async function archiveSection(
       openSection(repo, sectionId, version),
       repo.teachersOf(sectionId),
     ]);
+    const empty = use(deps).empty(sectionId);
+    if (!(await repo.holds(empty))) throw new AppError(409, 'section_in_use');
     const about = { actorId: caller.personId, subjectId: sectionId, occurredAt: now } as const;
     return [
       auditEntry(
@@ -118,7 +121,7 @@ export async function archiveSection(
         {
           subject: repo.sectionWhile(
             sectionId,
-            repo.all([repo.activeAtVersion(sectionId, version), live]),
+            repo.all([repo.activeAtVersion(sectionId, version), empty, live]),
           ),
         },
       ),

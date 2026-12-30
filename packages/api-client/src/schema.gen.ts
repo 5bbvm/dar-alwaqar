@@ -1457,7 +1457,7 @@ export type paths = {
         };
         get?: never;
         put?: never;
-        /** Create a student without an account, linked to up to four existing parents */
+        /** Create a student without an account, linked to up to four existing parents, in a section or none */
         post: {
             parameters: {
                 query?: never;
@@ -1479,6 +1479,155 @@ export type paths = {
                     content: {
                         "application/json": components["schemas"]["Student"];
                     };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/students/{studentId}/enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put a student who is in no section in one, from today or up to 30 days back */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EnrollmentRequest"];
+                };
+            };
+            responses: {
+                /** @description Enrolled */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/students/{studentId}/enrollments/{enrollmentId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End an open enrolment; its history stays */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentId: string;
+                    enrollmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EndEnrollmentRequest"];
+                };
+            };
+            responses: {
+                /** @description Ended */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/students/{studentId}/enrollments/{enrollmentId}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End an open enrolment and start one in another section on the same day */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentId: string;
+                    enrollmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EnrollmentRequest"];
+                };
+            };
+            responses: {
+                /** @description Transferred */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
                 /** @description An error, as RFC 9457 problem details */
                 default: {
@@ -2460,6 +2609,10 @@ export type components = {
             sectionId: string;
         };
         CreateStudentRequest: {
+            enrollment?: {
+                sectionId: string;
+                startsOn: string;
+            };
             fullName: string;
             /** @enum {string} */
             gender: "male" | "female";
@@ -2475,6 +2628,14 @@ export type components = {
             mustChangePassword: boolean;
             personId: string;
             roles: ("admin" | "teacher" | "parent" | "student")[];
+        };
+        EndEnrollmentRequest: {
+            endsOn: string;
+        };
+        EnrollmentRequest: {
+            enrollmentId: string;
+            sectionId: string;
+            startsOn: string;
         };
         ErrorReport: {
             /** @enum {string} */
@@ -2504,6 +2665,7 @@ export type components = {
             offset: number;
             search: string;
             withoutGuardian?: boolean;
+            withoutSection?: boolean;
         };
         LoginRequest: {
             code: string;
@@ -2644,6 +2806,7 @@ export type components = {
                 children: string[];
                 fullName: string;
                 personId: string;
+                section: string | null;
             }[];
             total: number;
         };
@@ -2664,6 +2827,13 @@ export type components = {
             children: {
                 fullName: string;
                 personId: string;
+            }[];
+            enrollments: {
+                endsOn: string | null;
+                enrollmentId: string;
+                sectionId: string;
+                sectionName: string;
+                startsOn: string;
             }[];
             fullName: string;
             /** @enum {string} */
@@ -2722,6 +2892,7 @@ export type components = {
                 sectionId: string;
                 /** @enum {string} */
                 status: "active" | "archived";
+                students: number;
                 teachers: number;
                 timetable: {
                     current: {
@@ -2749,6 +2920,12 @@ export type components = {
             sectionId: string;
             /** @enum {string} */
             status: "active" | "archived";
+            students: {
+                endsOn: string | null;
+                fullName: string;
+                personId: string;
+                startsOn: string;
+            }[];
             teachers: {
                 fullName: string;
                 personId: string;

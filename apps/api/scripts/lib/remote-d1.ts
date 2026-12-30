@@ -135,6 +135,8 @@ export interface RemoteOptions {
   readonly fetch?: typeof fetch;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly now?: () => number;
+  /** Says a sentence to the operator. */
+  readonly tell?: (text: string) => void;
 }
 
 /** How long a 429 asks to wait, in ms; a header that cannot be read counts as the whole block. */
@@ -149,6 +151,7 @@ export function remoteDb(options: RemoteOptions): MaintenanceDb {
   const send = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)));
+  const tell = options.tell ?? ((text) => void process.stderr.write(text));
   let next = 0;
 
   /** One request, spaced from the last. One refused for its number was not run, so it is sent again. */
@@ -166,7 +169,11 @@ export function remoteDb(options: RemoteOptions): MaintenanceDb {
       });
       if (response.status !== 429 || attempt === ATTEMPTS) return response;
       await response.body?.cancel();
-      await sleep(blockedFor(response));
+      const wait = blockedFor(response);
+      tell(
+        `Cloudflare asked us to wait up to ${Math.ceil(wait / 60_000)} minutes. Leave this window open; it goes on by itself.\n`,
+      );
+      await sleep(wait);
     }
   }
 
@@ -228,11 +235,22 @@ export async function preflight(
   expectedMigrations: readonly string[],
   now: () => number = Date.now,
 ): Promise<void> {
-  const before = now();
-  const [probe] = await db.query(
-    sql`SELECT typeof(${PROBE}) AS t, ${PROBE} AS v, CAST(strftime('%s', 'now') AS INTEGER) * 1000 AS now`,
-  );
-  const after = now();
+  const ask = async () => {
+    const before = now();
+    const [probe] = await db.query(
+      sql`SELECT typeof(${PROBE}) AS t, ${PROBE} AS v, CAST(strftime('%s', 'now') AS INTEGER) * 1000 AS now`,
+    );
+    return { probe, before, after: now() };
+  };
+  let answer = await ask();
+  // An answer that took long, such as after a 429, says little about the clocks: ask once more.
+  if (answer.after - answer.before > MAX_CLOCK_SKEW_MS) answer = await ask();
+  const { probe, before, after } = answer;
+  if (after - before > MAX_CLOCK_SKEW_MS) {
+    throw new RemoteError(
+      'The database answers too slowly to compare the clocks; try again later.',
+    );
+  }
   if (probe?.['t'] !== 'text' || probe['v'] !== PROBE) {
     throw new RemoteError('The database API does not bind text as expected; nothing was changed.');
   }

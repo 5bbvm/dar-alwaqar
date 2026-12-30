@@ -103,6 +103,7 @@ describe('Cloudflare’s request limit', () => {
   /** Answers with these statuses in turn, on a clock that only the waiting moves. */
   function paced(statuses: readonly number[], headers: Record<string, string> = {}) {
     const waits: number[] = [];
+    const told: string[] = [];
     const bodies: string[] = [];
     let clock = 1_000_000;
     const db = remoteDb({
@@ -110,6 +111,7 @@ describe('Cloudflare’s request limit', () => {
       databaseId: DATABASE,
       token: TOKEN,
       now: () => clock,
+      tell: (text) => told.push(text),
       sleep: async (ms) => {
         waits.push(ms);
         clock += ms;
@@ -123,7 +125,7 @@ describe('Cloudflare’s request limit', () => {
         );
       }) as typeof fetch,
     });
-    return { db, waits, bodies };
+    return { db, waits, bodies, told };
   }
 
   it('keeps the requests apart, so 1,200 never fit into five minutes', async () => {
@@ -134,9 +136,10 @@ describe('Cloudflare’s request limit', () => {
   });
 
   it('waits as long as a 429 asks and sends the same request again', async () => {
-    const { db, waits, bodies } = paced([429], { 'retry-after': '120' });
+    const { db, waits, bodies, told } = paced([429], { 'retry-after': '120' });
     await db.apply([sql`SELECT ${'x'}`]);
     expect(waits).toEqual([121_000]);
+    expect(told).toEqual([expect.stringContaining('wait up to 3 minutes')]);
     expect(bodies[1]).toBe(bodies[0]);
   });
 
@@ -293,6 +296,23 @@ describe('preflight', () => {
     const db = open(api(migrated()).send);
     for (const skew of [-70_000, 70_000])
       await expect(preflight(db, names, () => Date.now() + skew)).rejects.toThrow('clock');
+  });
+
+  it('asks again after a slow answer, which would hide a wrong clock', async () => {
+    const db = open(api(migrated()).send);
+    const clock = (...offsets: number[]) => {
+      let last = 0;
+      return () => {
+        last = offsets.shift() ?? last;
+        return Date.now() + last;
+      };
+    };
+    // Six minutes for the first answer; the clock is six minutes ahead.
+    await expect(preflight(db, names, clock(0, 360_000, 360_000))).rejects.toThrow('clock differs');
+    await expect(preflight(db, names, clock(-360_000, 0, 0))).resolves.toBeUndefined();
+    await expect(preflight(db, names, clock(-720_000, -360_000, -360_000, 0))).rejects.toThrow(
+      'too slowly',
+    );
   });
 
   it('refuses missing, extra and different migrations', async () => {

@@ -2,7 +2,7 @@
 // encrypted file, then save it. The file lives in this component's state only, never in a cache.
 import { useEffect, useRef, useState } from 'react';
 import type { Wait } from '../../features/auth/request-flow.ts';
-import type { Api } from '../../platform/api/client.ts';
+import type { Api, LatestBackup } from '../../platform/api/client.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { Button } from '../../ui/button.tsx';
 import { Sheet } from '../../ui/sheet.tsx';
@@ -13,7 +13,7 @@ export type DownloadEnd = 'closed' | 'gone' | 'forbidden';
 
 export interface DownloadSheetProps {
   readonly api: Pick<Api, 'downloadBackup' | 'reauth'>;
-  readonly backupKey: string;
+  readonly backup: Pick<NonNullable<LatestBackup['latest']>, 'key' | 'fileName'>;
   readonly onEnd: (end: DownloadEnd) => void;
   readonly wait?: Wait;
 }
@@ -30,11 +30,11 @@ function save(file: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), SAVE_WINDOW_MS);
 }
 
-export default function DownloadSheet({ api, backupKey, onEnd, wait }: DownloadSheetProps) {
+export default function DownloadSheet({ api, backup, onEnd, wait }: DownloadSheetProps) {
   const [file, setFile] = useState<Blob | null>(null);
   const transfer = useRef<AbortController | null>(null);
   const ready = useRef<HTMLDivElement>(null);
-  const name = backupKey.slice(backupKey.lastIndexOf('/') + 1);
+  const { key, fileName: name } = backup;
   // Leaving the sheet stops a transfer still running.
   useEffect(() => () => transfer.current?.abort(), []);
   // The confirm button is gone once the file is here: focus moves to saving it.
@@ -49,7 +49,7 @@ export default function DownloadSheet({ api, backupKey, onEnd, wait }: DownloadS
     api,
     action: () => {
       transfer.current = new AbortController();
-      return api.downloadBackup(backupKey, transfer.current.signal);
+      return api.downloadBackup(key, transfer.current.signal);
     },
     onDone: (data) => {
       setFile(data);

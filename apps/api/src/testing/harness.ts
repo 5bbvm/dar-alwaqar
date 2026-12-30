@@ -29,10 +29,17 @@ export interface SeededAccount {
   readonly roles: readonly Role[];
 }
 
+let lastLoginCode = Number(randomDigits(8));
+/** Counted up from a random start: codes drawn one by one clashed now and then. */
+const nextLoginCode = (): string => {
+  lastLoginCode = (lastLoginCode + 1) % 100_000_000;
+  return String(lastLoginCode).padStart(8, '0');
+};
+
 /** Inserts a person, their account and roles in one batch. Synthetic data only. */
 export async function seedAccount(db: Database, options: SeedOptions): Promise<SeededAccount> {
   const personId = randomId();
-  const loginCode = options.loginCode ?? randomDigits(8);
+  const loginCode = options.loginCode ?? nextLoginCode();
   const fullName = options.fullName ?? 'Synthetic Learner';
   const roles = options.roles ?? ['student'];
   const now = Date.now();

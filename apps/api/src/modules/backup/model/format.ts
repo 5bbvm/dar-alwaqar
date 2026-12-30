@@ -1,11 +1,15 @@
-// The backup format, version 1 (T0.8c, D-108). JSON lines: a header, one array of column values per row
-// in the header's order, and a last line with the total. The file is then encrypted with age. Objects are
-// locked for 35 days and outlive the code, so any change to the lines needs a new version.
+// The backup format, version 2 (T2.0, D-130). A backup is a folder of the bucket: encrypted parts, and a
+// manifest written last, in clear. A part is JSON lines, one array of column values per row, in the
+// manifest's order of tables and columns. Objects are locked for 35 days and outlive the code, so any
+// change to the lines or the manifest needs a new version. Version 1 (D-108) was one file per backup: it
+// is no longer written, but still listed and downloaded until the last one expires.
 //
 // Plain data and functions only: the jobs Worker imports this file, so it must not reach the routes' libraries.
 
-export const BACKUP_FORMAT = 1;
-export const BACKUP_PREFIX = 'exports/v1/';
+export const BACKUP_FORMAT = 2;
+export const BACKUP_PREFIX = 'exports/v2/';
+export const BACKUP_PREFIX_V1 = 'exports/v1/';
+export const MANIFEST = 'manifest.json';
 
 export interface BackupTable {
   readonly name: string;
@@ -131,83 +135,85 @@ export function unclassifiedTables(live: readonly string[]): string[] {
 
 export type Row = Readonly<Record<string, unknown>>;
 
-export interface BackupContent {
-  readonly environment: string;
-  readonly takenAt: number;
-  readonly migrations: readonly string[];
-  readonly tables: readonly (BackupTable & { readonly rows: readonly Row[] })[];
-}
-
-export interface EncodedBackup {
-  readonly text: string;
-  readonly rows: number;
-  /** Tables whose columns differ from the reviewed list. */
-  readonly changedTables: readonly string[];
-  /** Values a restore would refuse: control characters, fractions, unsafe integers, binary. */
-  readonly unrestorableValues: number;
-}
-
-// The same characters `renderLiteral` refuses, which the operator commands write with (D-097).
-const hasControlCharacter = (value: string): boolean => {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code < 0x20 || code === 0x7f) return true;
-  }
-  return false;
-};
-
+/** What the importer's bulk insert can carry (scripts/lib/backup-import.ts): any text but a NUL. */
 const isRestorable = (value: unknown): boolean =>
   value === null ||
-  (typeof value === 'string' && !hasControlCharacter(value)) ||
+  (typeof value === 'string' && !value.includes('\0') && value.isWellFormed()) ||
   (typeof value === 'number' && Number.isSafeInteger(value));
 
 const same = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((value) => b.includes(value));
 
-export function encodeBackup(content: BackupContent): EncodedBackup {
-  const changedTables: string[] = [];
-  let unrestorableValues = 0;
-  let rows = 0;
-  const lines: string[] = [];
-  const tables = content.tables.map((table) => {
-    const [first] = table.rows;
-    const columns = first === undefined ? [...table.columns] : Object.keys(first);
-    if (!same(columns, table.columns)) changedTables.push(table.name);
-    for (const row of table.rows) {
-      const values = columns.map((column) => row[column]);
-      for (const value of values) if (!isRestorable(value)) unrestorableValues += 1;
-      lines.push(JSON.stringify(values));
-    }
-    rows += table.rows.length;
-    return { name: table.name, columns, rows: table.rows.length };
-  });
-  const header = {
-    format: BACKUP_FORMAT,
-    environment: content.environment,
-    takenAt: content.takenAt,
-    migrations: content.migrations,
-    tables,
-  };
+/** Whether the columns read are the reviewed ones, in any order. */
+export const knownColumns = (table: BackupTable, columns: readonly string[]): boolean =>
+  same(columns, table.columns);
+
+/** One row's line, and how many of its values a restore would refuse. */
+export function encodeRow(
+  columns: readonly string[],
+  row: Row,
+): { readonly line: string; readonly unrestorable: number } {
+  const values = columns.map((column) => row[column]);
   return {
-    text: `${[JSON.stringify(header), ...lines, JSON.stringify({ end: true, rows })].join('\n')}\n`,
-    rows,
-    changedTables,
-    unrestorableValues,
+    line: `${JSON.stringify(values)}\n`,
+    unrestorable: values.filter((value) => !isRestorable(value)).length,
   };
 }
 
-const KEY = /^exports\/v1\/(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z-[0-9a-f]{8}\.age$/;
-
-/** Fixed-width UTC, so the keys sort by time. `random` keeps two runs of one second apart. */
-export function backupKey(takenAt: number, random: string): string {
-  const time = new Date(takenAt).toISOString().slice(0, 19).replaceAll(':', '-');
-  return `${BACKUP_PREFIX}${time}Z-${random.slice(0, 8)}.age`;
+export interface BackupPart {
+  readonly name: string;
+  /** Of the encrypted part. */
+  readonly sha256: string;
+  readonly bytes: number;
+  readonly rows: number;
 }
 
-/** When the backup under this key was taken, to the second, or null when it is not a backup's key. */
-export function backupTime(key: string): number | null {
-  const match = KEY.exec(key);
+/** What makes the parts a backup. Its own SHA-256 is the one the operator records. */
+export interface BackupManifest {
+  readonly format: typeof BACKUP_FORMAT;
+  readonly environment: string;
+  /** The fingerprint of the public key the parts are encrypted to. */
+  readonly recipient: string;
+  readonly takenAt: number;
+  readonly migrations: readonly string[];
+  readonly tables: readonly (BackupTable & { readonly rows: number })[];
+  readonly parts: readonly BackupPart[];
+}
+
+/** Parts count from 1. Four digits: more parts than one run could ever write. */
+export const partName = (number: number): string => `part-${String(number).padStart(4, '0')}.age`;
+
+/** A backup's folder. Fixed-width UTC; `random` keeps two runs of one second apart. */
+export function backupFolder(takenAt: number, random: string): string {
+  const time = new Date(takenAt).toISOString().slice(0, 19).replaceAll(':', '-');
+  return `${BACKUP_PREFIX}${time}Z-${random.slice(0, 8)}/`;
+}
+
+const TIME = String.raw`(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z-[0-9a-f]{8}`;
+/** The key that stands for a whole backup: a manifest, or a version 1 file. */
+export const BACKUP_KEY = new RegExp(
+  String.raw`^exports/(?:v2/${TIME}/manifest\.json|v1/${TIME}\.age)$`,
+);
+
+export interface BackupKey {
+  /** To the second. */
+  readonly takenAt: number;
+  /** The folder of a version 2 backup, or null for a version 1 file. */
+  readonly folder: string | null;
+  /** What a download is saved as. */
+  readonly fileName: string;
+}
+
+/** What a key says about its backup, or null when it is not a backup's: a part alone is none. */
+export function parseBackupKey(key: string): BackupKey | null {
+  const match = BACKUP_KEY.exec(key);
   if (match === null) return null;
-  const time = Date.parse(`${match[1]}T${match[2]}:${match[3]}:${match[4]}Z`);
-  return Number.isNaN(time) ? null : time;
+  const [day, hours, minutes, seconds] = match.slice(1).filter((group) => group !== undefined);
+  const takenAt = Date.parse(`${day}T${hours}:${minutes}:${seconds}Z`);
+  if (Number.isNaN(takenAt)) return null;
+  if (key.startsWith(BACKUP_PREFIX_V1)) {
+    return { takenAt, folder: null, fileName: key.slice(BACKUP_PREFIX_V1.length) };
+  }
+  const folder = key.slice(0, -MANIFEST.length);
+  return { takenAt, folder, fileName: `${folder.slice(BACKUP_PREFIX.length, -1)}.tar` };
 }

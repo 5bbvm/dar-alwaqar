@@ -8,6 +8,8 @@ import { JOBS_WORKER_SCHEDULES, SCHEDULES } from '../../src/platform/jobs/schedu
 
 /** D-077: the absolute ceiling for `limits.cpu_ms`. */
 export const CPU_MS_MAX = 300;
+/** The jobs Worker's own ceiling (D-130): it answers no request, so D-077's reason does not reach it. */
+export const JOBS_CPU_MS_MAX = 10_000;
 /** The per-IP login limiter's binding name (D-025). */
 export const LOGIN_LIMITER_BINDING = 'LOGIN_IP_LIMITER';
 /** The per-IP limiter of the web app's reports (D-109). */
@@ -243,8 +245,8 @@ export function jobsWorkerProblems(
   if ((jobs.ratelimits ?? []).length > 0) problems.push('it must hold no rate limit');
   if (jobs.send_metrics !== false) problems.push('send_metrics must be false');
   const cpuMs = jobs.limits?.cpu_ms;
-  if (cpuMs === undefined || cpuMs > CPU_MS_MAX) {
-    problems.push(`limits.cpu_ms must be set, up to ${CPU_MS_MAX} (D-077)`);
+  if (cpuMs === undefined || cpuMs > JOBS_CPU_MS_MAX) {
+    problems.push(`limits.cpu_ms must be set, up to ${JOBS_CPU_MS_MAX} (D-130)`);
   }
   if ((jobs.triggers?.crons ?? []).join('|') !== JOBS_WORKER_SCHEDULES.join('|')) {
     problems.push('triggers.crons must be exactly the nightly export (D-108)');

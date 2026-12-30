@@ -25,9 +25,13 @@ describe('the jobs Worker', () => {
   });
 
   it('writes a backup on its schedule, and refuses any other', async () => {
+    await env.DB.prepare("INSERT INTO retired_login_codes (code) VALUES ('29999999')").run();
     await worker.scheduled(cron('0 0 * * *'), env);
-    const { objects } = await env.BACKUPS.list({ prefix: 'exports/v1/' });
-    expect(objects).toHaveLength(1);
+    const { objects } = await env.BACKUPS.list({ prefix: 'exports/v2/' });
+    expect(objects.map(({ key }) => key.slice(key.lastIndexOf('/') + 1))).toEqual([
+      'manifest.json',
+      'part-0001.age',
+    ]);
     await expect(worker.scheduled(cron('30 0 * * *'), env)).rejects.toThrow('No job runs');
   });
 

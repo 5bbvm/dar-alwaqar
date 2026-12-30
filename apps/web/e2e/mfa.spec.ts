@@ -285,10 +285,13 @@ test.describe
       const saving = page.waitForEvent('download');
       await sheet.getByRole('button', { name: adminStrings.backupDownload }).click();
       const file = await saving;
-      expect(file.suggestedFilename()).toMatch(/^\d{4}-\d{2}-\d{2}T[\d-]{8}Z-[0-9a-f]{8}\.age$/);
-      // Made by the real jobs Worker for this run: only ciphertext, behind the format's own header.
+      expect(file.suggestedFilename()).toMatch(/^\d{4}-\d{2}-\d{2}T[\d-]{8}Z-[0-9a-f]{8}\.tar$/);
+      // Made by the real jobs Worker for this run: the manifest, then only ciphertext.
       const bytes = readFileSync(await file.path());
-      expect(bytes.subarray(0, 22).toString()).toBe('age-encryption.org/v1\n');
+      expect(bytes.subarray(0, 14).toString()).toBe('manifest.json\0');
+      const part = bytes.indexOf('part-0001.age\0');
+      expect(bytes.subarray(part + 512, part + 534).toString()).toBe('age-encryption.org/v1\n');
+      expect(bytes.length % 512).toBe(0);
       expect(bytes.length).toBeGreaterThan(1_000);
       expect(bytes.includes(NAME_A)).toBe(false);
       await expect(sheet.getByText(adminStrings.backupReady)).toBeVisible();

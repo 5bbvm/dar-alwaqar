@@ -9,7 +9,7 @@ Every admin sees these as security notices, at most once a day each:
 | Notice                                     | Raised when                                                                                       | First step                                                                                                                        |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Repeated errors in the system              | 10 or more server errors (API requests and jobs) in the last hour. The web app's count is detail. | Workers Logs: filter `event = request_failed` or `job.failed` over that hour. The `errorName`, `route` and `frames` show where.   |
-| No recent backup (`backup_missing`)        | The newest backup is missing or older than 36 hours                                               | `deploy.md` → the backups bucket, the `backup.stale` row                                                                          |
+| No recent backup (`backup_missing`)        | That night's backup failed three times, or the newest one is older than 36 hours                  | `deploy.md` → the backups bucket, the `backup.stale` row                                                                          |
 | Security log changed (`audit_digest`)      | That night's digest did not match the log, or no digest was written for 36 hours                  | Below, "A digest mismatch"                                                                                                        |
 | Erased account returned (`erasure_ledger`) | Someone in the erasure ledger is active while the service is open                                 | Close the service and follow `erasure.md` → "After a restore". This is also how a reconciliation forgotten before reopening shows |
 | Error alerts stopped (`alerting`)          | The error counts could not be read, twice in one run (one retry), or `ANALYTICS_READ` is unset    | Below, "The alert cannot read the counts"                                                                                         |
@@ -52,10 +52,10 @@ Each night's digest covers the whole security log up to its last row (`allSha256
 
 1. Do not restore or purge anything until the comparison below is done.
 2. Take the newest off-platform backup from before the mismatch, and the one after it.
-3. For each, run this. It asks for the environment's age private key with hidden input and decrypts in memory. Check that the `backup` hash it prints is the recorded one:
+3. For each, run this. The recorded SHA-256 is the one in the operations log. The command refuses any other backup, asks for the environment's age private key with hidden input, and decrypts in memory:
 
    ```sh
-   pnpm --filter @dar-alwaqar/api audit:digest --file <backup> --up-to <N>
+   pnpm --filter @dar-alwaqar/api audit:digest --file <backup> --sha256 <recorded SHA-256> --up-to <N>
    ```
 
    Use the same `<N>` for both: the `lastId` of the older one.

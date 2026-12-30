@@ -7,8 +7,9 @@ import {
   chainText,
   DIGEST_COLUMNS as MODEL_COLUMNS,
 } from '../../src/modules/audit/model/digest.ts';
-import { encodeBackup, INCLUDED_TABLES } from '../../src/modules/backup/model/format.ts';
+import { INCLUDED_TABLES } from '../../src/modules/backup/model/format.ts';
 import { sha256Hex } from '../../src/platform/crypto/digest.ts';
+import { encodeBackupV1 } from '../../src/testing/backup-v1.ts';
 import {
   DIGEST_COLUMNS,
   DigestInputError,
@@ -33,7 +34,7 @@ const auditRows = [1, 2, 3, 5, 8].map((id) => ({
 
 /** A backup of every included table, the audit log holding the rows above. */
 function opened(rows = auditRows): Backup {
-  const { text } = encodeBackup({
+  const text = encodeBackupV1({
     environment: 'staging',
     takenAt: 1_700_000_000_000,
     migrations: NAMES,
@@ -115,11 +116,26 @@ describe('digestOfBackup', () => {
 
 describe('parseDigestArgs', () => {
   it('reads the file and the three options', () => {
-    expect(parseDigestArgs(['--file', 'b.tar'])).toEqual({ file: 'b.tar' });
+    expect(parseDigestArgs(['--file', 'b.tar', '--sha256', 'AB'])).toEqual({
+      file: 'b.tar',
+      sha256: 'AB',
+    });
     expect(
-      parseDigestArgs(['--after', '12', '--file', 'b', '--up-to', '40', '--prev', 'e'.repeat(64)]),
+      parseDigestArgs([
+        '--after',
+        '12',
+        '--file',
+        'b',
+        '--sha256',
+        'ab',
+        '--up-to',
+        '40',
+        '--prev',
+        'e'.repeat(64),
+      ]),
     ).toEqual({
       file: 'b',
+      sha256: 'ab',
       after: 12,
       upTo: 40,
       prev: 'e'.repeat(64),
@@ -129,6 +145,8 @@ describe('parseDigestArgs', () => {
   it.each([
     [[]],
     [['--file']],
+    [['--file', 'b']],
+    [['--sha256', 'ab']],
     [['--after', '12']],
     [['--after']],
     [['--after', '-1']],

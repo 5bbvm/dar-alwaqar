@@ -163,7 +163,7 @@ The target is OWASP ASVS Level 2. For every ticket, the plan must state how each
     - **Time Travel unavailable:** 24 hours, from the nightly export.
     - **Cloudflare account lost or compromised:** up to 7 days, from the weekly off-platform copy.
     - D1 Time Travel gives 30 days of point-in-time recovery inside the account. It restores in place, so drills run on staging only.
-    - Each night, a second Worker, bound to the database and the backups bucket only (D-108), exports a consistent snapshot, taken as one read-only batch and tagged with the schema version. It is encrypted to a key held off Cloudflare and stored in a locked, bucket-scoped R2 bucket.
+    - Each night, a second Worker, bound to the database and the backups bucket only (D-108), exports every table in parts, tagged with the schema version. A comparison of the database before and after proves that nothing changed in between (D-130). The parts are encrypted to a key held off Cloudflare and stored in a locked, bucket-scoped R2 bucket.
     - Each week, an admin downloads the latest encrypted export outside Cloudflare, through an admin-only streaming endpoint with re-authentication. That copy survives loss of the account.
     - The private key has two holders: the maintainer (in their password manager) and the center director (a sealed offline copy). See D-041 and `docs/operations/backup-keys.md`.
     - Every copy is covered by the retention procedure (D-020). The restore procedure, including the importer, has been tested.

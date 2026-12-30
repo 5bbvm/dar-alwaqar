@@ -2,9 +2,24 @@
 // commands' backup reader (outside the Worker, D-130) may import this file: the library does not fit the
 // API Worker's bundle budget. The Worker only encrypts, to a public key: no private key ever reaches Cloudflare
 // (D-041). Decryption runs on the account holder's computer, in memory (maintainer's answer E).
-import { Decrypter, Encrypter } from 'age-encryption';
+import { Decrypter, Encrypter, identityToRecipient } from 'age-encryption';
+import { sha256Hex } from './digest.ts';
 
 export type Encrypt = (plaintext: Uint8Array) => Promise<Uint8Array>;
+
+/** Names a public key in a backup's manifest (D-130): the start of its SHA-256. It is not a secret. */
+export const keyFingerprint = async (recipient: string): Promise<string> =>
+  (await sha256Hex(recipient)).slice(0, 16);
+
+/** The fingerprint of the public key that belongs to a private key. */
+export async function identityFingerprint(identity: string): Promise<string> {
+  if (!IDENTITY.test(identity)) throw new AgeKeyError('That is not an age private key.');
+  try {
+    return await keyFingerprint(await identityToRecipient(identity));
+  } catch {
+    throw new AgeKeyError('That is not an age private key.');
+  }
+}
 
 export function createAgeEncryptor(recipient: string): Encrypt {
   return async (plaintext) => {

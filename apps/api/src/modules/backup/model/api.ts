@@ -1,10 +1,9 @@
 // The download's wire schemas (T0.8c, D-108).
 import { z } from '@hono/zod-openapi';
+import { BACKUP_KEY } from './format.ts';
 
 /** A backup's key, as the screen shows it back; the prefix and the pattern are the format's. */
-const KeySchema = z
-  .string()
-  .regex(/^exports\/v1\/\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z-[0-9a-f]{8}\.age$/);
+const KeySchema = z.string().regex(BACKUP_KEY);
 
 export const LatestBackupSchema = z
   .object({
@@ -12,6 +11,8 @@ export const LatestBackupSchema = z
       .object({
         key: KeySchema,
         takenAt: z.number().int().positive(),
+        /** What the download is saved as. */
+        fileName: z.string(),
         sizeBytes: z.number().int().min(0),
       })
       .nullable(),

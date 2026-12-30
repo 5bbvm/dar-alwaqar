@@ -12,7 +12,13 @@ import { createInterface, type Interface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AgeKeyError } from '../../src/platform/crypto/age.ts';
-import { openBackup, readBackupFile } from '../lib/backup-file.ts';
+import {
+  assertRecorded,
+  keyQuestion,
+  openBackup,
+  readBackupFile,
+  recordedHash,
+} from '../lib/backup-file.ts';
 import {
   BackupFileError,
   checkBackupFor,
@@ -52,8 +58,7 @@ function args(argv: readonly string[]) {
     if (values.file === undefined || values.sha256 === undefined) throw new Error('missing');
     return {
       file: values.file,
-      // Some tools print the hash in capitals, or with spaces between bytes.
-      sha256: values.sha256.replaceAll(' ', '').toLowerCase(),
+      sha256: recordedHash(values.sha256),
       persistTo: values['persist-to'],
       remote: values.remote,
     };
@@ -70,16 +75,9 @@ async function run(): Promise<void> {
   const held = readBackupFile(file);
   const { sha256 } = held;
   // Checked before the key is asked for: a file that is not the recorded one is never decrypted.
-  if (sha256 !== recordedSha256) {
-    throw new RemoteError(
-      "This file's SHA-256 is not the recorded one: it is another backup, or it was changed.",
-    );
-  }
+  assertRecorded(held, recordedSha256);
   const checkout = migrationNames(MIGRATIONS);
-  const backup = await openBackup(
-    held,
-    (await askHidden('Age private key of this environment (hidden): ')).trim(),
-  );
+  const backup = await openBackup(held, (await askHidden(keyQuestion(held))).trim());
   const last = backup.migrations.at(-1) ?? '';
   say(
     `Backup: SHA-256 ${sha256} (the recorded one)\n` +

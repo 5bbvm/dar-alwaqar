@@ -27,6 +27,7 @@ import {
   parseToken,
   preflight,
   remoteDb,
+  SPACING_MS,
   toRemote,
 } from './remote-d1.ts';
 
@@ -97,6 +98,55 @@ const open = (send: typeof fetch) =>
 
 const count = (db: DatabaseSync, table: string): unknown =>
   db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.['n'];
+
+describe('Cloudflare’s request limit', () => {
+  /** Answers with these statuses in turn, on a clock that only the waiting moves. */
+  function paced(statuses: readonly number[], headers: Record<string, string> = {}) {
+    const waits: number[] = [];
+    const bodies: string[] = [];
+    let clock = 1_000_000;
+    const db = remoteDb({
+      accountId: ACCOUNT,
+      databaseId: DATABASE,
+      token: TOKEN,
+      now: () => clock,
+      sleep: async (ms) => {
+        waits.push(ms);
+        clock += ms;
+      },
+      fetch: (async (_url: unknown, init?: RequestInit) => {
+        const status = statuses[bodies.length] ?? 200;
+        bodies.push(String(init?.body));
+        return Response.json(
+          { success: status === 200, result: [{ success: true, results: [] }] },
+          { status, headers },
+        );
+      }) as typeof fetch,
+    });
+    return { db, waits, bodies };
+  }
+
+  it('keeps the requests apart, so 1,200 never fit into five minutes', async () => {
+    const { db, waits } = paced([]);
+    for (let i = 0; i < 3; i += 1) await db.query(sql`SELECT 1`);
+    expect(waits).toEqual([SPACING_MS, SPACING_MS]);
+    expect((5 * 60_000) / SPACING_MS).toBeLessThan(1_200);
+  });
+
+  it('waits as long as a 429 asks and sends the same request again', async () => {
+    const { db, waits, bodies } = paced([429], { 'retry-after': '120' });
+    await db.apply([sql`SELECT ${'x'}`]);
+    expect(waits).toEqual([121_000]);
+    expect(bodies[1]).toBe(bodies[0]);
+  });
+
+  it('waits the whole block when the answer names no time, and gives up in the end', async () => {
+    const { db, waits, bodies } = paced([429, 429, 429]);
+    await expect(db.query(sql`SELECT 1`)).rejects.toThrow('429');
+    expect(bodies).toHaveLength(3);
+    expect(waits).toEqual([360_000, 360_000]);
+  });
+});
 
 describe('rendering for the API', () => {
   it('binds text and writes integers and NULL as literals', () => {

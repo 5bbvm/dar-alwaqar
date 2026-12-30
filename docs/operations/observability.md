@@ -52,16 +52,16 @@ Each night's digest covers the whole security log up to its last row (`allSha256
 
 1. Do not restore or purge anything until the comparison below is done.
 2. Take the newest off-platform backup from before the mismatch, and the one after it.
-3. For each, decrypt and digest in one pipe, so the plaintext never touches the disk (Git Bash or cmd; PowerShell 5.1 re-encodes pipes):
+3. For each, run this. It asks for the environment's age private key with hidden input and decrypts in memory. Check that the `backup` hash it prints is the recorded one:
 
    ```sh
-   age -d -i <key file> <backup>.age | pnpm --filter @dar-alwaqar/api audit:digest --up-to <N>
+   pnpm --filter @dar-alwaqar/api audit:digest --file <backup> --up-to <N>
    ```
 
    Use the same `<N>` for both: the `lastId` of the older one.
 4. Equal hashes: the rows up to `<N>` are as they were, and the change is in later rows. Different hashes: an old row was rewritten between the two backups.
 5. To compare a backup with a digest object in the bucket, use that object's `lastId` as `<N>`: the output's `sha256` must equal the object's `allSha256`. To recompute the object's own `sha256`, add `--after <fromId> --prev <prev>` from the object.
-6. Delete the key file from the machine (`backup-keys.md`).
+6. Close the terminal.
 
 ## The web app's vitals
 

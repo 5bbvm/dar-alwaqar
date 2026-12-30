@@ -1,6 +1,6 @@
 // `audit:digest` (T0.8e, D-109): the digest of a decrypted backup's audit rows must equal the one the
-// nightly job computes over the same rows, so the two can be compared. It refuses a cut or foreign
-// file and never repeats its input. Synthetic rows only.
+// nightly job computes over the same rows, so the two can be compared. Synthetic rows only.
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   canonicalLine,
@@ -15,8 +15,10 @@ import {
   digestOfBackup,
   parseDigestArgs,
 } from './audit-digest.ts';
+import { type Backup, parseBackup } from './backup-import.ts';
+import { migrationNames } from './remote-d1.ts';
 
-const SECRET = 'synthetic-child-name-marker';
+const NAMES = migrationNames(join(import.meta.dirname, '..', '..', 'migrations'));
 
 const auditRows = [1, 2, 3, 5, 8].map((id) => ({
   id,
@@ -30,16 +32,17 @@ const auditRows = [1, 2, 3, 5, 8].map((id) => ({
 }));
 
 /** A backup of every included table, the audit log holding the rows above. */
-function backupText(rows = auditRows): string {
-  return encodeBackup({
+function opened(rows = auditRows): Backup {
+  const { text } = encodeBackup({
     environment: 'staging',
     takenAt: 1_700_000_000_000,
-    migrations: ['0001_init.sql'],
+    migrations: NAMES,
     tables: INCLUDED_TABLES.map((table) => ({
       ...table,
       rows: table.name === 'audit_log' ? rows : [],
     })),
-  }).text;
+  });
+  return parseBackup(text);
 }
 
 /** The nightly job's hash, from the model's own canonical form. */
@@ -70,7 +73,7 @@ describe('digestOfBackup', () => {
   });
 
   it("equals the nightly job's hash over the same rows", async () => {
-    expect(await digestOfBackup(backupText())).toEqual({
+    expect(await digestOfBackup(opened())).toEqual({
       firstId: 1,
       lastId: 8,
       rows: 5,
@@ -81,7 +84,7 @@ describe('digestOfBackup', () => {
   it('recomputes one nightly digest from --after, --up-to and --prev', async () => {
     const prev = 'd'.repeat(64);
     const range = auditRows.filter(({ id }) => id > 2 && id <= 5);
-    expect(await digestOfBackup(backupText(), { after: 2, upTo: 5, prev })).toEqual({
+    expect(await digestOfBackup(opened(), { after: 2, upTo: 5, prev })).toEqual({
       firstId: 3,
       lastId: 5,
       rows: 2,
@@ -90,7 +93,7 @@ describe('digestOfBackup', () => {
   });
 
   it('hashes an empty range as the job does', async () => {
-    expect(await digestOfBackup(backupText(), { after: 8 })).toEqual({
+    expect(await digestOfBackup(opened(), { after: 8 })).toEqual({
       firstId: null,
       lastId: null,
       rows: 0,
@@ -100,41 +103,23 @@ describe('digestOfBackup', () => {
 
   it('changes when any old row was rewritten', async () => {
     const rewritten = auditRows.map((row) => (row.id === 2 ? { ...row, details: '{"x":1}' } : row));
-    expect((await digestOfBackup(backupText(rewritten))).sha256).not.toBe(await modelHash(null));
+    expect((await digestOfBackup(opened(rewritten))).sha256).not.toBe(await modelHash(null));
   });
 
-  it('reads a file with a byte-order mark and Windows line ends', async () => {
-    const windows = `\uFEFF${backupText().replaceAll('\n', '\r\n')}`;
-    expect((await digestOfBackup(windows)).sha256).toBe(await modelHash(null));
-  });
-
-  it.each([
-    ['an empty input', ''],
-    ['an encrypted file', `age-encryption.org/v1\n-> X25519 ${SECRET}\n`],
-    ['a cut file', backupText().split('\n').slice(0, -3).join('\n')],
-    [
-      'a file with a line added',
-      backupText().split('\n').toSpliced(1, 0, `["${SECRET}"]`).join('\n'),
-    ],
-    ['a header without the audit log', backupText().replace('"audit_log"', '"audit_logs"')],
-  ])('refuses %s, without repeating it', async (_name, text) => {
-    const failure = digestOfBackup(text);
-    await expect(failure).rejects.toBeInstanceOf(DigestInputError);
-    await expect(failure).rejects.not.toThrow(SECRET);
-  });
-
-  it('refuses an audit row without a numeric ID', async () => {
-    const text = backupText([
-      { ...(auditRows[0] as (typeof auditRows)[number]), id: '1' as unknown as number },
-    ]);
-    await expect(digestOfBackup(text)).rejects.toThrow('no numeric ID');
+  it('refuses a backup without the audit log', async () => {
+    const { migrations, tables } = opened();
+    const others = tables.filter(({ name }) => name !== 'audit_log');
+    await expect(digestOfBackup({ migrations, tables: others })).rejects.toThrow(DigestInputError);
   });
 });
 
 describe('parseDigestArgs', () => {
-  it('reads the three options', () => {
-    expect(parseDigestArgs([])).toEqual({});
-    expect(parseDigestArgs(['--after', '12', '--up-to', '40', '--prev', 'e'.repeat(64)])).toEqual({
+  it('reads the file and the three options', () => {
+    expect(parseDigestArgs(['--file', 'b.tar'])).toEqual({ file: 'b.tar' });
+    expect(
+      parseDigestArgs(['--after', '12', '--file', 'b', '--up-to', '40', '--prev', 'e'.repeat(64)]),
+    ).toEqual({
+      file: 'b',
       after: 12,
       upTo: 40,
       prev: 'e'.repeat(64),
@@ -142,6 +127,9 @@ describe('parseDigestArgs', () => {
   });
 
   it.each([
+    [[]],
+    [['--file']],
+    [['--after', '12']],
     [['--after']],
     [['--after', '-1']],
     [['--up-to', '1e3']],

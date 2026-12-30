@@ -36,6 +36,7 @@ function setup(answers: string[], worker: (row: Row) => Change = () => ({})) {
     sqlite.prepare(statement.text).all(...(statement.params as SQLInputValue[])) as Row[];
   let failApply = false;
   const db: MaintenanceDb = {
+    bulk: { textBytes: 1_000, statements: 1 },
     confirmDelaysMs: [0],
     query: async (statement) => all(statement),
     apply: async (statements) => {

@@ -1,5 +1,5 @@
-// age encryption and decryption (T0.8c, D-108, D-110). Only `jobs.ts` and the backup importer (an
-// operator command, outside the Worker) may import this file: the library does not fit the API Worker's
+// age encryption and decryption (T0.8c, D-108, D-110). Only `jobs.ts` and the operator's backup reader (an
+// operator command's, outside the Worker, D-130) may import this file: the library does not fit the API Worker's
 // bundle budget. The Worker only encrypts, to a public key: no private key ever reaches Cloudflare
 // (D-041). Decryption runs on the account holder's computer, in memory (maintainer's answer E).
 import { Decrypter, Encrypter } from 'age-encryption';

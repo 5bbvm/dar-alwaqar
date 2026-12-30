@@ -80,6 +80,7 @@ const nodeExec: Exec = (file, args, options) =>
     cwd: options.cwd,
     env: options.env,
     encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 

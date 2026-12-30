@@ -1,19 +1,40 @@
-// Usage: age -d -i <key file> <backup>.age | pnpm --filter @dar-alwaqar/api audit:digest [--after N] [--up-to N] [--prev <hex>]
-// The audit digest of a decrypted backup read from standard input (T0.8e, D-109): nothing is written to
-// disk and no key is handled here. Prints the first and last row ID, the row count and the SHA-256.
-// Runbook: docs/operations/observability.md. Use Git Bash or cmd: PowerShell 5.1 re-encodes pipes.
+// Usage: pnpm --filter @dar-alwaqar/api audit:digest --file <backup> [--after N] [--up-to N] [--prev <hex>]
+// The audit digest of an encrypted backup of either format (T0.8e, D-109; T2.0, D-130). Asks for the
+// environment's age private key with hidden input and decrypts in memory: nothing is written to disk.
+// Prints the backup's own SHA-256, environment and time, then the first and last row ID, the row count and
+// the digest. A backup that prints them is whole and opens with that key.
+// Runbooks: docs/operations/observability.md and backup-keys.md.
+import { AgeKeyError } from '../../src/platform/crypto/age.ts';
 import { DigestInputError, digestOfBackup, parseDigestArgs } from '../lib/audit-digest.ts';
+import { openBackup, readBackupFile } from '../lib/backup-file.ts';
+import { BackupFileError } from '../lib/backup-import.ts';
+import { PromptError, readHidden } from '../lib/hidden-prompt.ts';
 
 try {
-  const options = parseDigestArgs(process.argv.slice(2));
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
-  const result = await digestOfBackup(Buffer.concat(chunks).toString('utf8'), options);
-  process.stdout.write(`${JSON.stringify(result)}\n`);
+  const { file, ...options } = parseDigestArgs(process.argv.slice(2));
+  const held = readBackupFile(file);
+  const backup = await openBackup(
+    held,
+    (
+      await readHidden(
+        'Age private key of this environment (hidden): ',
+        process.stdin,
+        process.stderr,
+      )
+    ).trim(),
+  );
+  const { environment, takenAt } = backup;
+  const digest = await digestOfBackup(backup, options);
+  process.stdout.write(
+    `${JSON.stringify({ backup: held.sha256, environment, takenAt: new Date(takenAt).toISOString(), ...digest })}\n`,
+  );
 } catch (error) {
   // Our messages never repeat the input; anything else is reported by its name only.
-  const message =
-    error instanceof DigestInputError ? error.message : `Failed (${(error as Error).name}).`;
-  process.stderr.write(`${message}\n`);
+  const ours =
+    error instanceof DigestInputError ||
+    error instanceof BackupFileError ||
+    error instanceof AgeKeyError ||
+    error instanceof PromptError;
+  process.stderr.write(`${ours ? error.message : `Failed (${(error as Error).name}).`}\n`);
   process.exitCode = 1;
 }

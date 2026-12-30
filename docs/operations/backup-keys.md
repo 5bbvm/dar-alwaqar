@@ -29,7 +29,7 @@ No one else holds a copy. Holders are identified by role only in this document.
 
 ## Verification (after generation, then every 6 months)
 
-1. Download the newest backup of **staging**, and confirm it decrypts with the staging private key, showing only its first and last lines, never the rows: `age -d -i <key file> <backup>.age | head -n 1`, then the same with `| tail -n 1` (in Git Bash). The first line names the environment and the time, and the last one starts with `{"end":true`. It must be there: without it, the file is cut. Delete the key file afterwards.
+1. Download the newest backup of **staging**, and confirm it opens with the staging private key: `pnpm --filter @dar-alwaqar/api audit:digest --file <backup>`. It asks for the key with hidden input, from the password manager, decrypts in memory and shows no row. It must print the environment, the time and the backup's SHA-256: a cut or changed backup is refused, and so is another key.
 2. For production, check that the public key configured in the Worker matches the primary copy. `age-keygen -y` derives the public key from the private key.
 3. Once a year, the director unseals the secondary copy in the maintainer's presence. Confirm it derives the same public key, then reseal it in a new envelope.
 4. Record each verification date (no key material) in the operations log.
@@ -39,7 +39,7 @@ No one else holds a copy. Holders are identified by role only in this document.
 1. An admin opens «الإعدادات» → «النسخ الاحتياطية» and downloads the newest backup, re-entering their password when asked (D-040). The download is audited, and every admin gets a notice.
    - If the page warns that no backup was made for a day and a half, tell the maintainer at once.
 2. The file stays encrypted. It is kept only in the off-platform location agreed with the center, which is not recorded here.
-   - Write its SHA-256 in the operations log, with the date: `certutil -hashfile <file> SHA256` (Windows) or `sha256sum <file>`. It must equal the object's `sha256` metadata in the backups bucket. A restore from this copy needs it (`restore.md`).
+   - Write its SHA-256 in the operations log, with the date. For an `.age` file: `certutil -hashfile <file> SHA256` (Windows) or `sha256sum <file>`. For a `.tar` archive it is the hash of the `manifest.json` inside, never the archive's own: `tar -xOf <file> manifest.json | sha256sum` (Git Bash). It must equal the `sha256` metadata of that file in the backups bucket. A restore from this copy needs it (`restore.md`).
 3. Older copies are destroyed on the schedule set by the retention procedure (D-020).
 
 ## Restoring from an export
@@ -47,7 +47,7 @@ No one else holds a copy. Holders are identified by role only in this document.
 Follow `restore.md`. In short, for the key:
 
 1. Work on a trusted computer, never on a shared one.
-2. Run `backup:import` with the encrypted file and its recorded SHA-256. It asks for the private key with hidden input, from the password manager, and decrypts in memory (D-110). **Never decrypt a backup to a file to import it.**
+2. Run `backup:import` with the encrypted backup and its recorded SHA-256. It asks for the private key with hidden input, from the password manager, and decrypts in memory (D-110). **Never decrypt a backup to a file to import it.**
 3. Close the terminal afterwards. Drills always target staging (D-028).
 
 ## Rotation

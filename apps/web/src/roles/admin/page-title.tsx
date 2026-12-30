@@ -2,6 +2,21 @@
 // appears, as the shell's own heading does on a page change (design §7).
 import { type ReactNode, useEffect, useRef } from 'react';
 
+/**
+ * A change can take away the button that asked for it: the focus goes to the page's heading then, not
+ * nowhere. The ref goes around the page; `data` is what it shows, null while it loads.
+ */
+export function useKeptFocus(data: object | null) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const { activeElement, body } = document;
+    if (data !== null && (activeElement === null || activeElement === body)) {
+      ref.current?.querySelector('h1')?.focus();
+    }
+  }, [data]);
+  return ref;
+}
+
 export function PageTitle({ children }: { readonly children: ReactNode }) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {

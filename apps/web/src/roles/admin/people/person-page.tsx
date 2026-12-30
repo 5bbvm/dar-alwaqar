@@ -1,7 +1,7 @@
 // One person's page (screens 24 and 27): who they are, their login code and roles, and what an admin may
 // change, with a student's parents and a parent's children. The section and the notifications join it with
 // their own tickets.
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
@@ -12,7 +12,7 @@ import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { useToast } from '../../../ui/toast.tsx';
 import { LazySheet } from '../lazy-sheet.tsx';
-import { PageTitle } from '../page-title.tsx';
+import { PageTitle, useKeptFocus } from '../page-title.tsx';
 import { useRead } from '../queries.tsx';
 import { ADD_PATH } from '../slip-guard.tsx';
 import type { SlipStore } from '../slips.ts';
@@ -63,15 +63,7 @@ export function PersonPage({
   const [action, setAction] = useState<AccountAction | null>(null);
   const [guardianAction, setGuardianAction] = useState<GuardianAction | null>(null);
   const [keptRole, setKeptRole] = useState<string | null>(null);
-  const pageRef = useRef<HTMLDivElement>(null);
-  const data = state.status === 'ready' ? state.data : null;
-  // A change can take away the button that asked for it: the focus goes to the name then, not nowhere.
-  useEffect(() => {
-    const { activeElement, body } = document;
-    if (data !== null && (activeElement === null || activeElement === body)) {
-      pageRef.current?.querySelector('h1')?.focus();
-    }
-  }, [data]);
+  const pageRef = useKeptFocus(state.status === 'ready' ? state.data : null);
 
   if (state.status === 'loading') return <Skeleton />;
   if (state.status === 'failed') {

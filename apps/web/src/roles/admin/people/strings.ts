@@ -49,6 +49,7 @@ export const peopleStrings = {
   parentsUnavailable:
     'لم يُحفظ الطالب. حساب أحد أولياء الأمور المختارين معطّل، أو لم يعد لديه دور ولي أمر.',
   linkedRole: 'لا يمكن إزالة الدور ما دام مرتبطًا بطالب.',
+  teachingRole: 'لا يمكن إزالة الدور ما دام مكلّفًا بشعبة.',
   kind: { student: 'طالب', parent: 'ولي أمر', teacher: 'معلم' },
   kindHint: 'حساب وورقة دخول',
   adminHint: 'حساب وتحقق بخطوتين',

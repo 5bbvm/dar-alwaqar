@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { strings } from '../platform/i18n/strings.ts';
 import { memberStrings } from '../roles/admin/members/strings.ts';
 import { peopleStrings } from '../roles/admin/people/strings.ts';
+import { sectionStrings } from '../roles/admin/sections/strings.ts';
 import { mfaStrings } from '../roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../roles/admin/strings.ts';
 
@@ -12,6 +13,7 @@ const CATALOGUES: readonly (readonly [string, object])[] = [
   ['platform/i18n/strings.ts', strings],
   ['roles/admin/members/strings.ts', memberStrings],
   ['roles/admin/people/strings.ts', peopleStrings],
+  ['roles/admin/sections/strings.ts', sectionStrings],
   ['roles/admin/sign-in/strings.ts', mfaStrings],
   ['roles/admin/strings.ts', adminStrings],
 ];

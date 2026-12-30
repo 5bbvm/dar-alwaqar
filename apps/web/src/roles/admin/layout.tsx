@@ -16,6 +16,7 @@ import { AdminQueries } from './queries.tsx';
 import { useSlipGuard } from './slip-guard.tsx';
 import { createSlipStore } from './slips.ts';
 
+const loadSections = () => loadChunk(() => import('./sections/pages.tsx'));
 const loadPeople = () => loadChunk(() => import('./people/pages.tsx'));
 
 const DESTINATIONS: readonly Destination[] = [
@@ -25,6 +26,7 @@ const DESTINATIONS: readonly Destination[] = [
     label: strings.tabs.sections,
     icon: 'sections',
     empty: strings.empty.sections,
+    nested: true,
   },
   {
     path: '/people',
@@ -78,6 +80,17 @@ function AdminShell(props: RoleLayoutProps) {
           ),
         }}
         pages={{
+          '/sections': {
+            ownTitle: true,
+            content: (
+              <LazyPage
+                title={strings.tabs.sections}
+                load={loadSections}
+                pageProps={{ api, onChunkFailure }}
+                onChunkFailure={onChunkFailure}
+              />
+            ),
+          },
           '/people': {
             ownTitle: true,
             content: (

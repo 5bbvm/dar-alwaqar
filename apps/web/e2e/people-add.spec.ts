@@ -1,4 +1,4 @@
-// Adding people, their login slips, and changing their accounts (T1.3a), on Chrome against the real API: what only a real browser
+// Adding people, their login slips, changing their accounts (T1.3a), and the sections they teach (T1.2), on Chrome against the real API: what only a real browser
 // shows. Back, the browser's own question before a page goes, printing, and the temporary password
 // opening the account it was printed for. One admin and one page for the whole run; axe needs the CSP
 // bypassed, so csp.spec.ts makes a slip under it.
@@ -6,6 +6,7 @@ import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
 import { memberStrings } from '../src/roles/admin/members/strings.ts';
 import { peopleStrings } from '../src/roles/admin/people/strings.ts';
+import { sectionStrings } from '../src/roles/admin/sections/strings.ts';
 import { mfaStrings } from '../src/roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../src/roles/admin/strings.ts';
 import { account } from './support/accounts.ts';
@@ -486,5 +487,84 @@ test.describe
       await signInAs(other, code, own);
       await expect(navigation(other)).toBeVisible();
       await other.close();
+    });
+
+    test('14. a section gets its times and a teacher, warns of a clash, and is archived', async () => {
+      test.slow(); // Every sheet is audited at three widths.
+      const [first, second] = ['شعبة تجريبية 1', 'شعبة تجريبية 2'];
+      const teacher = 'معلم تجريبي 10';
+      const main = page.getByRole('main');
+      const button = (name: string) => dialog().getByRole('button', { name, exact: true });
+      const days = sectionStrings.days;
+      const field = (label: string) => dialog().getByLabel(label, { exact: true });
+      const addSection = async (open: string, name: string) => {
+        await press(open);
+        await field(sectionStrings.name).fill(name);
+        await button(sectionStrings.genders.male).click();
+        await audit('a new section');
+        await button(sectionStrings.create).click();
+        await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+      };
+      const setTimes = async (chosen: readonly number[], starts: string, ends: string) => {
+        await press(sectionStrings.setTimes);
+        for (const day of chosen) await button(days[day] ?? '').click();
+        await field(sectionStrings.from).fill(starts);
+        await field(sectionStrings.to).fill(ends);
+        await audit('the times of a section');
+        await button(sectionStrings.saveTimes).click();
+      };
+      const chooseTeacher = async () => {
+        await press(sectionStrings.assign);
+        await expect(dialog().getByRole('button', { name: teacher })).toBeVisible();
+        await audit('the choice of a teacher');
+        await dialog().getByRole('button', { name: teacher }).click();
+        await expect(dialog().getByText(sectionStrings.assignBody)).toBeVisible();
+        await audit('the question before assigning a teacher');
+        await button(sectionStrings.assignConfirm).click();
+      };
+
+      await people().click();
+      await create('teacher', teacher);
+      await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+      await navigation(page).getByRole('link', { name: strings.tabs.sections }).click();
+      await expect(main.getByText(sectionStrings.empty)).toBeVisible();
+      await audit('no sections');
+      await addSection(sectionStrings.addSection, first);
+      await audit('a section without times');
+      await setTimes([0, 1, 3], '16:00', '17:30');
+      await expect(main.getByText('16:00 إلى 17:30')).toBeVisible();
+      await chooseTeacher();
+      await expect(main.getByRole('link', { name: teacher })).toBeVisible();
+      await audit('a section');
+
+      await page.goBack();
+      await addSection(sectionStrings.add, second);
+      await setTimes([1], '17:00', '18:00');
+      await chooseTeacher();
+      await expect(dialog().getByRole('alert')).toContainText(first);
+      await audit('a clash');
+      await button(sectionStrings.assignAnyway).click();
+      await expect(main.getByRole('link', { name: teacher })).toBeVisible();
+
+      await main.getByRole('button', { name: sectionStrings.remove }).click();
+      await audit('the question before removing a teacher');
+      await button(sectionStrings.remove).click();
+      await expect(main.getByText(sectionStrings.noTeacher)).toBeVisible();
+      await page.goBack();
+      await expect(row(second)).toContainText(sectionStrings.needsTeacher);
+      await audit('the sections');
+
+      await main.getByRole('link', { name: second }).click();
+      await press(sectionStrings.archive);
+      await audit('the question before archiving a section');
+      await button(sectionStrings.archiveConfirm).click();
+      await expect(main.getByText(sectionStrings.archived, { exact: true })).toBeVisible();
+      await expect(main.getByRole('button')).toHaveCount(0);
+      await audit('an archived section');
+      await page.goBack();
+      await expect(row(second)).toHaveCount(0);
+      await main.getByRole('link', { name: sectionStrings.archivedCount(1) }).click();
+      await expect(row(second)).toBeVisible();
+      await audit('the archived sections');
     });
   });

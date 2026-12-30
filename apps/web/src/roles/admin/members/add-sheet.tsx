@@ -262,7 +262,7 @@ function Promote({
       action={() => slips.reveal(person, () => promoteAdmin(api, person.personId))}
       hold={slips.hold}
       done="code"
-      exists={memberStrings.alreadyAdmin}
+      refusals={{ already_exists: memberStrings.alreadyAdmin }}
       onEnd={onEnd}
     >
       {/* The children tell two people of one name apart. */}

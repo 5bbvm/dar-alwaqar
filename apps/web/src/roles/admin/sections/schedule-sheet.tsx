@@ -45,9 +45,11 @@ export function ScheduleSheet({
   readonly onEnd: (end: AccountEnd) => void;
 }) {
   const { current, upcoming, earliestStart } = section.timetable;
-  const [first] = upcoming?.slots ?? current;
+  const slots = upcoming?.slots ?? current;
+  // This form has one pair of hours. Were there more, the admin types them, so none is dropped unseen.
+  const [first] = new Set(slots.map(hoursOf)).size > 1 ? [] : slots;
   const [days, setDays] = useState<readonly number[]>(() => [
-    ...new Set((upcoming?.slots ?? current).map(({ weekday }) => weekday)),
+    ...new Set(slots.map(({ weekday }) => weekday)),
   ]);
   const [starts, setStarts] = useState(first === undefined ? '' : formatMinute(first.startsMinute));
   const [ends, setEnds] = useState(first === undefined ? '' : formatMinute(first.endsMinute));
@@ -149,6 +151,7 @@ export function ScheduleSheet({
             type="time"
             value={starts}
             readOnly={locked}
+            error={checked && startsMinute === undefined ? hoursError : undefined}
             onChange={(event) => edit(setStarts)(event.target.value)}
           />
           <TextField
@@ -157,7 +160,7 @@ export function ScheduleSheet({
             type="time"
             value={ends}
             readOnly={locked}
-            error={checked ? hoursError : undefined}
+            error={checked && startsMinute !== undefined ? hoursError : undefined}
             onChange={(event) => edit(setEnds)(event.target.value)}
           />
         </div>

@@ -257,9 +257,15 @@ describe('a new section', () => {
     expect(history.path()).toBe(`/sections/${sectionId}`);
   });
 
+  const made = (rest: Partial<SectionPage> = {}) =>
+    section({ name: NAME, gender: 'female', version: 1, ...rest });
+
   it('keeps what was typed when the name is taken, and never makes two after a lost answer', async () => {
     const answers = [problem(409, 'name_taken'), null, problem(409, 'already_exists')];
-    const { history, writes } = await setup('/sections', { write: () => answers.shift() ?? null });
+    const { history, writes } = await setup('/sections', {
+      page: made,
+      write: () => answers.shift() ?? null,
+    });
     await press(text.add);
     complete();
     await confirm(text.create);
@@ -270,6 +276,56 @@ describe('a new section', () => {
     const ids = writes().map(({ body }) => (body as { sectionId: string }).sectionId);
     expect(new Set(ids).size).toBe(1);
     expect(history.path()).toBe(`/sections/${ids[0]}`);
+    expect(writes()).toHaveLength(3);
+  });
+
+  it('says so when another admin changed the section whose creation it lost sight of', async () => {
+    const answers = [null, problem(409, 'already_exists'), problem(409, 'stale_version')];
+    const { history, writes } = await setup('/sections', {
+      page: () => made({ name: 'شعبة المغرب', version: 2 }),
+      write: () => answers.shift() ?? null,
+    });
+    await press(text.add);
+    complete();
+    await confirm(text.create);
+    fill(text.name, 'شعبة العصر');
+    await confirm(text.create);
+    expect(dialog().getByRole('alert').textContent).toBe(adminStrings.stale);
+    expect(history.path()).toBe('/sections');
+    expect(writes().at(-1)).toMatchObject({ method: 'PUT', body: { version: 1 } });
+  });
+
+  it('corrects the section it had already made', async () => {
+    const answers = [null, problem(409, 'already_exists'), none()];
+    const { history, writes } = await setup('/sections', {
+      page: made,
+      write: () => answers.shift() ?? null,
+    });
+    await press(text.add);
+    complete();
+    await confirm(text.create);
+    fill(text.name, 'شعبة العصر');
+    await confirm(text.create);
+    const last = writes().at(-1);
+    expect(last).toMatchObject({
+      method: 'PUT',
+      body: { name: 'شعبة العصر', gender: 'female', groupLink: null, version: 1 },
+    });
+    expect(history.path()).toBe(`/${last?.path}`);
+  });
+
+  it('shows in the list after a lost answer, once the admin goes back to it', async () => {
+    let sections: Listed[] = [];
+    await setup('/sections', {
+      sections: () => Response.json({ sections }),
+      write: () => null,
+    });
+    await press(text.add);
+    complete();
+    await confirm(text.create);
+    sections = [listed(1, NAME)];
+    await confirm(strings.shell.cancel);
+    expect(main().getByRole('link', { name: new RegExp(NAME) })).toBeTruthy();
   });
 });
 
@@ -455,6 +511,44 @@ describe('the times', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('are asked for when the days have different ones, so none is dropped unseen', async () => {
+    const { writes } = await setup(path, {
+      page: () =>
+        section({
+          timetable: {
+            ...NO_TIMES,
+            current: [...four(0), { weekday: 2, startsMinute: 1080, endsMinute: 1140 }],
+          },
+        }),
+    });
+    await open(text.editTimes);
+    expect([isOn('الأحد'), isOn('الثلاثاء')]).toEqual([true, true]);
+    await confirm(text.saveTimes);
+    const starts = dialog().getByLabelText(text.from);
+    expect(document.activeElement).toBe(starts);
+    expect(starts.getAttribute('aria-invalid')).toBe('true');
+    expect(writes()).toEqual([]);
+  });
+
+  it.each([
+    ['other days', { from: '2027-01-05', slots: four(1) }, null],
+    ['another first day', { from: '2027-01-06', slots: four(0) }, null],
+    ['the same hours, in force from a day that was not asked', null, four(0)],
+  ])('are a conflict when what is there has %s', async (_label, upcoming, current) => {
+    let now = section();
+    await setup(path, { page: () => now, write: () => problem(409, 'stale_version') });
+    await open();
+    await confirm('الأحد');
+    fill(text.from, '16:00');
+    fill(text.to, '17:30');
+    now = section({ version: 4, timetable: { ...NO_TIMES, upcoming, current: current ?? [] } });
+    await confirm(text.saveTimes);
+    expect(dialog().getByRole('alert').textContent).toBe(adminStrings.stale);
+    // Nothing can be changed any more, only looked at.
+    await confirm('الأحد');
+    expect(isOn('الأحد')).toBe(true);
+  });
+
   it('take a conflict for a success only when the times are the ones that were sent', async () => {
     let now = section();
     await setup(path, { page: () => now, write: () => problem(409, 'stale_version') });
@@ -592,6 +686,23 @@ describe('the teachers', () => {
     await confirm(peopleStrings.revoke);
     expect(dialog().getByRole('alert').textContent).toBe(peopleStrings.teachingRole);
   });
+});
+
+it('does not take another admin’s correction for its own, or for an archive', async () => {
+  let now = section();
+  await setup(`/sections/${SECTION}`, {
+    page: () => now,
+    write: () => problem(409, 'stale_version'),
+  });
+  await press(text.edit);
+  fill(text.name, 'شعبة العصر');
+  now = section({ name: 'شعبة العصر', gender: 'female', version: 4 });
+  await confirm(adminStrings.save);
+  expect(dialog().getByRole('alert').textContent).toBe(adminStrings.stale);
+  await confirm(adminStrings.showCurrent);
+  await press(text.archive);
+  await confirm(text.archiveConfirm);
+  expect(dialog().getByRole('alert').textContent).toBe(adminStrings.stale);
 });
 
 it('archives a section after saying what ends, also when the answer was lost', async () => {

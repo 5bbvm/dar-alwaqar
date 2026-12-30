@@ -38,7 +38,19 @@ async function unlessDone<T>(
   return done(now.data) ? { ok: true, data } : result;
 }
 
-/** The browser made the ID, so a section that has it already is this one. */
+const holds = (
+  now: SectionPage,
+  asked: Schemas['CreateSectionRequest'] | Schemas['UpdateSectionRequest'],
+) =>
+  now.status === 'active' &&
+  now.name === asked.name &&
+  now.gender === asked.gender &&
+  now.groupLink === asked.groupLink;
+
+/**
+ * The browser made the ID, so a section that has it already is this one, from a try whose answer was lost.
+ * What the admin changed in the form since then is saved as a correction.
+ */
 export async function createSection(
   api: Requests,
   body: Schemas['CreateSectionRequest'],
@@ -46,7 +58,13 @@ export async function createSection(
   const result = await api.request<null>((client, init) =>
     client.POST('/api/admin/sections', { ...init, body }),
   );
-  return isProblem(result, 'already_exists') ? { ok: true, data: null } : result;
+  if (!isProblem(result, 'already_exists')) return result;
+  const now = await readSection(api, body.sectionId);
+  if (!now.ok) return now;
+  if (holds(now.data, body)) return { ok: true, data: null };
+  const { name, gender, groupLink } = body;
+  // From the version it was created at: a later one is another admin's, and the server says so.
+  return updateSection(api, body.sectionId, { name, gender, groupLink, version: 1 });
 }
 
 export async function updateSection(
@@ -57,12 +75,7 @@ export async function updateSection(
   const result = await api.request<null>((client, init) =>
     client.PUT('/api/admin/sections/{sectionId}', { ...init, ...at(sectionId), body }),
   );
-  const same = (now: SectionPage): boolean =>
-    now.status === 'active' &&
-    now.name === body.name &&
-    now.gender === body.gender &&
-    now.groupLink === body.groupLink;
-  return unlessDone(api, sectionId, result, same, null);
+  return unlessDone(api, sectionId, result, (now) => holds(now, body), null);
 }
 
 export async function archiveSection(

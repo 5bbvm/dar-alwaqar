@@ -28,6 +28,7 @@ export default function SectionPages({
   const history = useRouter();
   const toast = useToast();
   const [adding, setAdding] = useState(false);
+  const [reads, setReads] = useState(0);
   const sectionId = SECTION_PATH.exec(path)?.[1];
   const list = path === SECTIONS_PATH || path === ARCHIVED_PATH;
   // The form belongs to the list it was opened on.
@@ -50,7 +51,13 @@ export default function SectionPages({
   }
   return (
     <Column>
-      <SectionListPage api={api} archived={path === ARCHIVED_PATH} onAdd={() => setAdding(true)} />
+      <SectionListPage
+        // Read again after a try that may have been saved although its answer was lost.
+        key={reads}
+        api={api}
+        archived={path === ARCHIVED_PATH}
+        onAdd={() => setAdding(true)}
+      />
       {adding ? (
         <LazySheet
           load={loadForm}
@@ -58,6 +65,7 @@ export default function SectionPages({
             api,
             onEnd: (end: AccountEnd, id: string) => {
               setAdding(false);
+              if (end === 'outdated') setReads(reads + 1);
               if (end === 'saved') history.push(`${SECTIONS_PATH}/${id}`);
             },
           }}

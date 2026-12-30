@@ -4234,7 +4234,7 @@
             "description": "An error, as RFC 9457 problem details"
           }
         },
-        "summary": "Assign a teacher to a section"
+        "summary": "Assign a teacher to a section, after a recent password"
       }
     },
     "/api/admin/settings": {

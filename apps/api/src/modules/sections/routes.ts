@@ -19,6 +19,9 @@ import { assignTeacher, removeTeacher } from './service/teachers.ts';
 
 const access = { roles: ['admin'], ownership: ownershipPolicy('sections.known') } as const;
 
+/** The re-authentication an assignment needs (D-040, D-128): the same window as a parent's link. */
+const ASSIGN_REAUTH_MS = 5 * 60_000;
+
 export const createSectionRoute = defineRoute({
   method: 'post',
   path: '/api/admin/sections',
@@ -88,8 +91,8 @@ export const setScheduleRoute = defineRoute({
 export const assignTeacherRoute = defineRoute({
   method: 'put',
   path: '/api/admin/sections/{sectionId}/teachers/{teacherId}',
-  access,
-  summary: 'Assign a teacher to a section',
+  access: { ...access, reauthWithinMs: ASSIGN_REAUTH_MS },
+  summary: 'Assign a teacher to a section, after a recent password',
   request: {
     params: SectionTeacherParamsSchema,
     body: {

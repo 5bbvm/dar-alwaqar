@@ -38,7 +38,7 @@ WHERE occurred_at > <restore point> AND action IN ('account.created', 'account.p
 ORDER BY occurred_at;
 ```
 
-The entry of a role change names the role; a corrected name or gender is not in the log, only that it changed, so ask the admin who changed it. If the database is lost, ask the admins what they changed since the backup.
+The entry of a role change names the role; a corrected name or gender and a section's hours are not in the log, only that they changed, so ask the admin who changed them. If the database is lost, ask the admins what they changed since the backup.
 
 ### Step 3, by Time Travel
 

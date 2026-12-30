@@ -160,7 +160,7 @@ describe('the nightly backup', () => {
   });
 
   it('writes parts of a limited size, from small pages, and loses no row between them', async () => {
-    for (let i = 0; i < 4; i += 1) await fx.account({ roles: ['teacher', 'parent'] });
+    for (let i = 0; i < 8; i += 1) await fx.account({ roles: ['teacher', 'parent'] });
     await setup({ maxPartBytes: 600, pageRows: 3 }).run(Date.UTC(2026, 0, 11));
     const backup = await open('2026-01-11T');
     expect(backup.texts.length).toBeGreaterThan(3);
@@ -334,6 +334,8 @@ describe('the nightly backup', () => {
     // Waiting would not bring a key.
     expect(unset.waits).toEqual([]);
     expect(unset.alerts).toEqual([at]);
+    // A key is first used for the first part, so there must be a row.
+    await fx.account();
     // One character changed: the key's own checksum catches a typing mistake.
     const typo = `${recipient.slice(0, -1)}${recipient.endsWith('q') ? 'p' : 'q'}`;
     await expect(setup({ encrypt: createAgeEncryptor(typo) }).run(at)).rejects.toThrow();

@@ -473,6 +473,18 @@ describe('the target checks', () => {
     await expect(checkTarget(asMaintenance(changed), backup)).rejects.toThrow('accounts');
   });
 
+  it('writes nothing twice: every table takes the same rows again without a refusal', async () => {
+    const db = migrated();
+    await importBackup(asMaintenance(db), backup);
+    // One request per table, so a refused one cannot hide behind another table's.
+    for (const [index, spec] of tablesAt(NAMES).entries()) {
+      const rows = backup.tables[index]?.rows ?? [];
+      const [again] = [...chunks(rows, 10_000_000)];
+      if (again !== undefined) await asMaintenance(db).apply([spec.insert(again)]);
+    }
+    expect(await checkTarget(asMaintenance(db), backup)).toEqual({ present: backup.rowCount });
+  });
+
   it('completes an interrupted import when run again', async () => {
     const to = migrated();
     const first = await importBackup(

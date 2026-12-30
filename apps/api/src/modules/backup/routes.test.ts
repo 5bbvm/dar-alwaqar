@@ -165,7 +165,8 @@ describe('POST /api/admin/backups/download', () => {
       ['a part missing', () => env.BACKUPS.delete(`${FOLDER}part-0002.age`)],
       ['a part of another size', () => put(`${FOLDER}part-0001.age`, 'x')],
       ['no manifest', () => env.BACKUPS.delete(KEY)],
-      ['a manifest under another hash', () => put(KEY, '{}')],
+      ['a manifest under another hash', async () => put(KEY, (await putBackup()).text)],
+      ['a manifest that is not one', () => env.BACKUPS.put(KEY, '{}')],
       ['another format', () => putBackup((m) => Object.assign(m, { format: 3 }))],
       ['parts out of order', () => putBackup((m) => m.parts.reverse())],
       [

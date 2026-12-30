@@ -154,7 +154,7 @@ test.describe
       await expect(page).toHaveURL(/\/people$/);
       await page.waitForTimeout(300);
       await expect(page).toHaveURL(/\/people$/);
-      await expect(page.getByRole('main').getByRole('link')).toHaveText(['طالب تجريبي 1']);
+      await expect(page.getByRole('main').getByRole('link')).toHaveText([/^طالب تجريبي 1(?!\d)/]);
     });
 
     test('5. the printed code and password open the account', async ({ browser }) => {

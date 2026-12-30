@@ -201,6 +201,16 @@ describe('a student’s page', () => {
     expect(writes).toEqual([{ path: at(`/${id(2)}/end`), body: { endsOn: day(1) } }]);
   });
 
+  it('shows one section after a transfer that was called off by another one back', async () => {
+    const stays = [stay(2, FAJR, day(1), null), stay(1, FAJR, day(-5), day(1))];
+    const { writes } = await setup(PAGE, { page: () => student(stays) });
+    expect(main().getAllByText('شعبة الفجر')).toHaveLength(1);
+    expect(main().getByText(text.since(formatDay(day(-5))))).toBeTruthy();
+    await press(text.end);
+    await confirm(text.endConfirm);
+    expect(writes).toEqual([{ path: at(`/${id(2)}/end`), body: { endsOn: day(1) } }]);
+  });
+
   it('says when a student whose last day is today can join a section again', async () => {
     await setup(PAGE, { page: () => student([stay(1, FAJR, day(-5), day(1))]) });
     expect(main().getByText(text.againTomorrow)).toBeTruthy();

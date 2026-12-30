@@ -22,6 +22,12 @@ export function StudentSections({
   const present = stays.filter(({ endsOn }) => endsOn === null || endsOn > now).reverse();
   const past = stays.filter(({ endsOn }) => endsOn !== null && endsOn <= now);
   const open = present.find(({ endsOn }) => endsOn === null);
+  const [first] = present;
+  // A transfer called off by another one back: one section, since the day it began.
+  const shown =
+    open !== undefined && first !== undefined && first.sectionId === open.sectionId
+      ? [{ ...open, startsOn: first.startsOn }]
+      : present;
   return (
     <>
       <section aria-labelledby={id} className="flex flex-col gap-2">
@@ -31,18 +37,21 @@ export function StudentSections({
         {present.length === 0 ? (
           <p className="text-ink-muted">{enrollmentStrings.none}</p>
         ) : (
-          present.map((stay) => (
+          shown.map((stay) => (
             <div key={stay.enrollmentId} className={CARD}>
               <div>
                 <bdi className="block font-semibold wrap-anywhere">{stay.sectionName}</bdi>
                 <p className="text-sm text-ink-muted">{when(stay, now)}</p>
               </div>
-              {stay !== open ? null : (
+              {open === undefined || stay.enrollmentId !== open.enrollmentId ? null : (
                 <div className="grid grid-cols-2 gap-2">
-                  <Button variant="secondary" onClick={() => onAction({ kind: 'transfer', stay })}>
+                  <Button
+                    variant="secondary"
+                    onClick={() => onAction({ kind: 'transfer', stay: open })}
+                  >
                     {enrollmentStrings.transfer}
                   </Button>
-                  <Button variant="secondary" onClick={() => onAction({ kind: 'end', stay })}>
+                  <Button variant="secondary" onClick={() => onAction({ kind: 'end', stay: open })}>
                     {enrollmentStrings.end}
                   </Button>
                 </div>

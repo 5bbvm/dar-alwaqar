@@ -7,7 +7,7 @@ import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Button, type ButtonVariant } from '../../../ui/button.tsx';
 import { Sheet } from '../../../ui/sheet.tsx';
-import { formatDay, today } from '../days.ts';
+import { today } from '../days.ts';
 import { type AccountEnd, CurrentData, useChange } from '../people/account-sheets.tsx';
 import { newPersonId, type PersonPage } from '../people/people-api.ts';
 import { FlowMessage } from '../reauth-flow.tsx';
@@ -183,7 +183,6 @@ function EndSheet({ api, student, stay, onEnd }: Props & { readonly stay: Stay }
   // The server counts from the first day after. The day before the first one closes a mistake with no days.
   const from = dayRange(1, stay.startsOn);
   const range = { first: addDays(from.first, -1), last: today() };
-  const voids = range.first < stay.startsOn && range.first < range.last;
   const [last, setLast] = useState(range.last);
   const [checked, setChecked] = useState(false);
   const dayRef = useRef<HTMLInputElement>(null);
@@ -206,7 +205,6 @@ function EndSheet({ api, student, stay, onEnd }: Props & { readonly stay: Stay }
         <>
           <DayField
             label={enrollmentStrings.last}
-            {...(voids ? { help: enrollmentStrings.endHelp(formatDay(range.first)) } : {})}
             value={last}
             range={range}
             error={checked ? error : undefined}

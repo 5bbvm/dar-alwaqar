@@ -37,7 +37,6 @@ export const enrollmentStrings = {
   end: 'إنهاء',
   endTitle: (student: string, section: string) => `إنهاء تسجيل ${student} في ${section}`,
   last: 'آخر يوم',
-  endHelp: (day: string) => `إذا كان التسجيل خطأً، يُرجى اختيار ${day}.`,
   endBody: 'يبقى سجل حضوره وتقييمه. يمكن تسجيله في شعبة أخرى لاحقًا.',
   endConfirm: 'إنهاء التسجيل',
   // What stops a change.

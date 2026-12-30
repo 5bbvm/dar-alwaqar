@@ -469,7 +469,6 @@ describe('ending after another admin transferred the student', () => {
       },
     });
     await press(text.end);
-    expect(dialog().getByText(text.endHelp(formatDay(day(-3))))).toBeTruthy();
     fill(dialog(), text.last, last);
     await confirm(text.endConfirm);
     expect(dialog().getByText(adminStrings.stale)).toBeTruthy();

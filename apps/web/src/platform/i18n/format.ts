@@ -33,6 +33,14 @@ export const formatNumber = (value: number): string => numberFormat.format(value
 const dateFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'long', timeZone: TIMEZONE });
 export const formatDate = (value: Date): string => dateFormat.format(value);
 
+const dayMonthFormat = new Intl.DateTimeFormat(LOCALE, {
+  day: 'numeric',
+  month: 'long',
+  timeZone: TIMEZONE,
+});
+/** A date without its year, for one whose year follows. */
+export const formatDayMonth = (value: Date): string => dayMonthFormat.format(value);
+
 const dateTimeFormat = new Intl.DateTimeFormat(LOCALE, {
   dateStyle: 'short',
   timeStyle: 'short',

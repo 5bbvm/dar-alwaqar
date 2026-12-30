@@ -80,6 +80,7 @@ async function setup(
       return Response.json({ total: people.length, awaitingFirstSignIn: 0, people });
     }
     if (pathname.endsWith('/same-name')) return Response.json({ people: same });
+    if (pathname.endsWith('/sections')) return Response.json({ sections: [] });
     if (asked.method === 'GET') return Response.json({ ...person, guardians });
     changes.push({ call, body });
     const special = answer(call);

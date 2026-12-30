@@ -1,5 +1,5 @@
 // The lists of students, parents, teachers and admins, with the search (screens 17 and 18). What a row
-// says about sections and notifications joins it with the tickets that bring them.
+// says about notifications joins it with the ticket that brings them.
 import { useEffect, useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
@@ -9,6 +9,7 @@ import { EmptyState } from '../../../ui/empty-state.tsx';
 import { Users } from '../../../ui/icons.ts';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
+import { enrollmentStrings } from '../enrollment/strings.ts';
 import { PageTitle } from '../page-title.tsx';
 import { usePagedRead } from '../queries.tsx';
 import { ADD_PATH } from '../slip-guard.tsx';
@@ -32,6 +33,8 @@ export interface ListView {
   readonly awaiting: boolean;
   /** Only students linked to no parent. */
   readonly withoutGuardian: boolean;
+  /** Only students in no section. */
+  readonly withoutSection: boolean;
 }
 
 export function PeopleListPage({
@@ -48,9 +51,9 @@ export function PeopleListPage({
   /** Login slips of this visit still waiting for the printer. */
   readonly unprinted: number;
 }) {
-  const { kind, awaiting, withoutGuardian } = view;
+  const { kind, awaiting, withoutGuardian, withoutSection } = view;
   const search = useDelayed(view.search.trim());
-  const scope = `people:${kind}:${awaiting ? 'awaiting' : withoutGuardian ? 'alone' : 'all'}`;
+  const scope = `people:${kind}:${awaiting ? 'awaiting' : `${withoutSection ? 'none' : ''}:${withoutGuardian ? 'alone' : 'all'}`}`;
   const list = usePagedRead<PeopleList>(
     scope,
     search,
@@ -60,6 +63,7 @@ export function PeopleListPage({
         search,
         awaitingFirstSignIn: awaiting,
         withoutGuardian,
+        withoutSection,
         offset,
       }),
     nextOffset,
@@ -88,7 +92,7 @@ export function PeopleListPage({
   const nobody =
     people?.length !== 0 || (awaiting && waiting === 0)
       ? null
-      : search !== '' || list.stale || withoutGuardian
+      : search !== '' || list.stale || withoutGuardian || withoutSection
         ? 'match'
         : kind;
 
@@ -122,7 +126,13 @@ export function PeopleListPage({
             key={option}
             on={option === kind}
             onClick={() =>
-              onView({ ...view, kind: option, awaiting: false, withoutGuardian: false })
+              onView({
+                ...view,
+                kind: option,
+                awaiting: false,
+                withoutGuardian: false,
+                withoutSection: false,
+              })
             }
           >
             {peopleStrings.kinds[option]}
@@ -137,7 +147,13 @@ export function PeopleListPage({
         </div>
       ) : null}
       {kind === 'students' ? (
-        <div>
+        <div className="flex flex-wrap gap-2">
+          <Chip
+            on={withoutSection}
+            onClick={() => onView({ ...view, withoutSection: !withoutSection })}
+          >
+            {enrollmentStrings.none}
+          </Chip>
           <Chip
             on={withoutGuardian}
             onClick={() => onView({ ...view, withoutGuardian: !withoutGuardian })}
@@ -162,7 +178,7 @@ export function PeopleListPage({
       </div>
       {people !== null && people.length > 0 ? (
         <div ref={listRef} aria-busy={list.stale || undefined} className="flex flex-col gap-3">
-          <Rows people={people} />
+          <Rows people={people} students={kind === 'students'} />
           {list.moreFailed === null ? null : (
             <LoadFailure message={list.moreFailed} onRetry={list.more ? loadMore : list.reload} />
           )}
@@ -183,10 +199,16 @@ export function PeopleListPage({
   );
 }
 
-function Rows({ people }: { readonly people: readonly ListedPerson[] }) {
+function Rows({
+  people,
+  students,
+}: {
+  readonly people: readonly ListedPerson[];
+  readonly students: boolean;
+}) {
   return (
     <ul className="flex flex-col gap-2">
-      {people.map(({ personId, fullName, children, account }) => (
+      {people.map(({ personId, fullName, children, section, account }) => (
         <li key={personId}>
           <Link
             to={`/people/${personId}`}
@@ -195,7 +217,17 @@ function Rows({ people }: { readonly people: readonly ListedPerson[] }) {
             <span className="min-w-0">
               <bdi className="block font-semibold wrap-anywhere">{fullName}</bdi>
               <Children names={children} />
+              {students ? (
+                <span className="block text-sm text-ink-muted wrap-anywhere">
+                  {section === null ? enrollmentStrings.none : <bdi>{section}</bdi>}
+                </span>
+              ) : null}
             </span>
+            {students && section === null ? (
+              <span className="shrink-0 rounded-full border border-line-strong px-3 py-0.5 text-sm text-ink-muted">
+                {enrollmentStrings.needsSection}
+              </span>
+            ) : null}
             <AccountPill account={account} />
           </Link>
         </li>

@@ -1,9 +1,10 @@
-// Adding people, their login slips, changing their accounts (T1.3a), and the sections they teach (T1.2), on Chrome against the real API: what only a real browser
-// shows. Back, the browser's own question before a page goes, printing, and the temporary password
+// Adding people, their login slips, changing their accounts (T1.3a), the sections they teach (T1.2) and the
+// students in them (T1.4), on Chrome against the real API: what only a real browser shows. Back, the browser's own question before a page goes, printing, and the temporary password
 // opening the account it was printed for. One admin and one page for the whole run; axe needs the CSP
 // bypassed, so csp.spec.ts makes a slip under it.
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
+import { enrollmentStrings } from '../src/roles/admin/enrollment/strings.ts';
 import { memberStrings } from '../src/roles/admin/members/strings.ts';
 import { peopleStrings } from '../src/roles/admin/people/strings.ts';
 import { sectionStrings } from '../src/roles/admin/sections/strings.ts';
@@ -38,7 +39,9 @@ test.describe
 
     async function openForm(kind: 'student' | 'parent' | 'teacher') {
       await press(peopleStrings.add);
-      await dialog().getByRole('button', { name: peopleStrings.kind[kind] }).click();
+      await dialog()
+        .getByRole('button', { name: new RegExp(`^${peopleStrings.kind[kind]}`) })
+        .click();
       await expect(page).toHaveURL(ADD_URL);
     }
     async function create(kind: 'parent' | 'teacher', name: string) {
@@ -566,5 +569,72 @@ test.describe
       await main.getByRole('link', { name: sectionStrings.archivedCount(1) }).click();
       await expect(row(second)).toBeVisible();
       await audit('the archived sections');
+    });
+
+    test('15. a student joins a section, is transferred and leaves, and keeps it from being archived', async () => {
+      test.slow(); // Every sheet is audited at three widths.
+      const [first, third] = ['شعبة تجريبية 1', 'شعبة تجريبية 3'];
+      const [one, two] = ['طالب تجريبي 21', 'طالب تجريبي 22'];
+      const main = page.getByRole('main');
+      const button = (name: string) => dialog().getByRole('button', { name, exact: true });
+      const chooseSection = (label: string, name: string) =>
+        dialog().getByLabel(label, { exact: true }).selectOption({ label: name });
+      const newStudent = async (name: string) => {
+        await openForm('student');
+        await page.getByLabel(peopleStrings.fullName).fill(name);
+        await press(peopleStrings.genders.male);
+      };
+
+      await navigation(page).getByRole('link', { name: strings.tabs.sections }).click();
+      await press(sectionStrings.add);
+      await dialog().getByLabel(sectionStrings.name, { exact: true }).fill(third);
+      await button(sectionStrings.genders.male).click();
+      await button(sectionStrings.create).click();
+      await expect(page.getByRole('heading', { level: 1, name: third })).toBeVisible();
+
+      await people().click();
+      await newStudent(one);
+      await page.getByLabel(enrollmentStrings.name, { exact: true }).selectOption({ label: first });
+      await expect(page.getByLabel(enrollmentStrings.from)).not.toHaveValue('');
+      await audit('a new student with a section');
+      await press(peopleStrings.saveStudent);
+      await expect(row(one)).toContainText(first);
+      await newStudent(two);
+      await press(peopleStrings.saveStudent);
+      await expect(row(two)).toContainText(enrollmentStrings.needsSection);
+      await press(enrollmentStrings.none);
+      await expect(row(one)).toHaveCount(0);
+      await expect(row(two)).toBeVisible();
+      await audit('the students without a section');
+
+      await main.getByRole('link', { name: two }).click();
+      await audit('a student without a section');
+      await press(enrollmentStrings.enroll);
+      await chooseSection(enrollmentStrings.section, third);
+      await audit('enrolling');
+      await button(enrollmentStrings.enrollConfirm).click();
+      await expect(main.getByText(third)).toBeVisible();
+
+      await navigation(page).getByRole('link', { name: strings.tabs.sections }).click();
+      await expect(row(first)).toContainText(enrollmentStrings.students(1));
+      await audit('the sections with their students');
+      await main.getByRole('link', { name: first }).click();
+      await press(sectionStrings.archive);
+      await expect(main.getByText(enrollmentStrings.inUse(1))).toBeVisible();
+      await audit('a section with a student');
+      await main.getByRole('link', { name: one }).click();
+
+      await press(enrollmentStrings.transfer);
+      await chooseSection(enrollmentStrings.to, third);
+      await audit('transferring');
+      await button(enrollmentStrings.transfer).click();
+      await expect(main.getByText(third)).toBeVisible();
+      await expect(main.getByText(first)).toBeVisible();
+      await audit('a student transferred from tomorrow');
+      await press(enrollmentStrings.end);
+      await audit('ending');
+      await button(enrollmentStrings.endConfirm).click();
+      await expect(main.getByText(enrollmentStrings.againTomorrow)).toBeVisible();
+      await audit('a student on the last day');
     });
   });

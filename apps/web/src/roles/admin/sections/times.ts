@@ -1,5 +1,4 @@
 // A weekly schedule as words, and as an admin types it (T1.2). Minutes count from midnight at the center.
-import { formatDate } from '../../../platform/i18n/format.ts';
 import type { Slot } from './sections-api.ts';
 import { sectionStrings } from './strings.ts';
 
@@ -20,9 +19,6 @@ export const parseEnd = (text: string): number | undefined =>
 
 export const hoursOf = ({ startsMinute, endsMinute }: Omit<Slot, 'weekday'>): string =>
   sectionStrings.between(formatMinute(startsMinute), formatMinute(endsMinute));
-
-/** A day `YYYY-MM-DD` in words. Noon, so it is the same day in every timezone near the center's. */
-export const formatDay = (day: string): string => formatDate(new Date(`${day}T12:00:00Z`));
 
 export interface Meeting {
   /** «الأحد والاثنين». */

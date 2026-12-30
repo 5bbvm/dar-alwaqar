@@ -51,6 +51,7 @@ export const peopleStrings = {
   linkedRole: 'لا يمكن إزالة الدور ما دام مرتبطًا بطالب.',
   teachingRole: 'لا يمكن إزالة الدور ما دام مكلّفًا بشعبة.',
   kind: { student: 'طالب', parent: 'ولي أمر', teacher: 'معلم' },
+  studentHint: 'يُختار ولي أمره وشعبته في الخطوة نفسها',
   kindHint: 'حساب وورقة دخول',
   adminHint: 'حساب وتحقق بخطوتين',
   formTitle: { student: 'طالب جديد', parent: 'ولي أمر جديد', teacher: 'معلم جديد' },

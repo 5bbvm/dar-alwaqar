@@ -11,6 +11,15 @@ import { Button } from '../../../ui/button.tsx';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { Sheet } from '../../../ui/sheet.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
+import { formatDay } from '../days.ts';
+import {
+  type ChosenSection,
+  DayField,
+  dayRange,
+  outside,
+  SectionSelect,
+} from '../enrollment/section-choice.tsx';
+import { enrollmentStrings } from '../enrollment/strings.ts';
 import { MessageAlert } from '../notices.tsx';
 import { PageTitle } from '../page-title.tsx';
 import { failureMessage } from '../queries.tsx';
@@ -57,6 +66,12 @@ export function AddForm({
   /** The question that names the child and every parent before they are linked (screen 44). */
   const [confirming, setConfirming] = useState(false);
   const guardiansRef = useRef<HTMLElement>(null);
+  const sectionId = useId();
+  const [section, setSection] = useState<ChosenSection | null>(null);
+  const range = dayRange();
+  const [startsOn, setStartsOn] = useState(range.last);
+  const [dayError, setDayError] = useState<string | undefined>();
+  const dayRef = useRef<HTMLInputElement>(null);
   const [same, setSame] = useState<readonly SamePerson[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<ShellMessage | null>(null);
@@ -83,9 +98,15 @@ export function AddForm({
     if (failure.kind === 'problem' && failure.code === 'already_exists') setExists(true);
     else if (failure.kind === 'problem' && failure.code === 'guardian_unavailable') {
       setMessage({ text: peopleStrings.parentsUnavailable });
+    } else if (failure.kind === 'problem' && failure.code === 'section_unavailable') {
+      setMessage({ text: enrollmentStrings.studentSection });
     } else if (failure.kind === 'problem' && failure.code === 'validation_failed') {
-      setNameError(peopleStrings.nameInvalid);
-      nameRef.current?.focus();
+      // The name and the day were both checked here: the server does not say which of them it refused.
+      if (section !== null) setMessage({ text: enrollmentStrings.studentRefused });
+      else {
+        setNameError(peopleStrings.nameInvalid);
+        nameRef.current?.focus();
+      }
     } else setMessage(failureMessage(failure));
   };
 
@@ -93,10 +114,13 @@ export function AddForm({
     const { fullName, problem } = checkName(name);
     setNameError(problem);
     setGenderMissing(gender === null);
+    const wrongDay = section === null ? undefined : outside(startsOn, range);
+    setDayError(wrongDay);
     setMessage(null);
     setSame([]);
     if (problem !== undefined) return nameRef.current?.focus();
     if (gender === null) return genderRef.current?.querySelector('button')?.focus();
+    if (wrongDay !== undefined) return dayRef.current?.focus();
     setBusy(true);
     try {
       // Held from the first question on, so nobody is created after the admin left.
@@ -134,9 +158,11 @@ export function AddForm({
       return false;
     }
     const guardianIds = guardians.map((parent) => parent.personId);
+    const enrollment =
+      section === null ? {} : { enrollment: { sectionId: section.sectionId, startsOn } };
     const result =
       kind === 'student'
-        ? await createStudent(api, { ...body, guardianIds })
+        ? await createStudent(api, { ...body, guardianIds, ...enrollment })
         : await slips.receive(
             () => withSilentRetry(() => createAccount(api, { ...body, roles: [kind] }), sleep),
             kind === 'parent',
@@ -216,6 +242,37 @@ export function AddForm({
             )}
           </section>
         )}
+        {kind !== 'student' ? null : (
+          <section aria-labelledby={sectionId} className="flex flex-col gap-2">
+            <h2 id={sectionId} className="text-lg font-semibold">
+              {enrollmentStrings.section}
+            </h2>
+            <SectionSelect
+              api={api}
+              label={enrollmentStrings.name}
+              empty={enrollmentStrings.none}
+              value={section}
+              locked={busy}
+              onChoose={setSection}
+            >
+              {section === null ? null : (
+                <DayField
+                  label={enrollmentStrings.from}
+                  help={enrollmentStrings.fromHelp}
+                  value={startsOn}
+                  range={range}
+                  error={dayError}
+                  locked={busy}
+                  inputRef={dayRef}
+                  onChange={(day) => {
+                    setStartsOn(day);
+                    setDayError(undefined);
+                  }}
+                />
+              )}
+            </SectionSelect>
+          </section>
+        )}
         {same.length === 0 ? null : (
           <SameNameQuestion
             same={same}
@@ -233,9 +290,11 @@ export function AddForm({
             <InlineAlert tone="error">
               {kind !== 'student'
                 ? peopleStrings.accountExists
-                : guardians.length === 0
-                  ? peopleStrings.studentExists
-                  : peopleStrings.studentExistsParents}
+                : section !== null
+                  ? enrollmentStrings.studentExists
+                  : guardians.length === 0
+                    ? peopleStrings.studentExists
+                    : peopleStrings.studentExistsParents}
             </InlineAlert>
             <Button variant="secondary" onClick={open(personId)}>
               {peopleStrings.openFile}
@@ -287,6 +346,11 @@ export function AddForm({
                 </li>
               ))}
             </ul>
+          )}
+          {section === null ? null : (
+            <p className="text-ink-muted">
+              {enrollmentStrings.sectionAndDay(isolate(section.name), formatDay(startsOn))}
+            </p>
           )}
           <Button
             block

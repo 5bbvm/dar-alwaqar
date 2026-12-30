@@ -3,7 +3,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApi } from '../../../platform/api/client.ts';
+import { createApi, type Schemas } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { RouterProvider } from '../../../platform/router/react.tsx';
@@ -23,6 +23,14 @@ const id = (n: number) => n.toString(16).padStart(32, '0');
 const SECTION = id(1);
 const TEACHER = { personId: id(7), fullName: 'معلم 1' };
 const NAME = 'شعبة الفجر';
+const ADMIN: Schemas['CurrentUser'] = {
+  personId: 'a'.repeat(32),
+  fullName: 'مدير تجريبي',
+  gender: null,
+  activeRole: 'admin',
+  roles: ['admin'],
+  mustChangePassword: false,
+};
 const four = (...days: number[]): Slot[] =>
   days.map((weekday) => ({ weekday, startsMinute: 960, endsMinute: 1050 }));
 const NO_TIMES: SectionPage['timetable'] = {
@@ -124,14 +132,7 @@ async function setup(
     <ToastProvider>
       <RouterProvider history={history}>
         <AdminLayout
-          user={{
-            personId: 'a'.repeat(32),
-            fullName: 'مدير تجريبي',
-            gender: null,
-            activeRole: 'admin',
-            roles: ['admin'],
-            mustChangePassword: false,
-          }}
+          user={ADMIN}
           api={api}
           onSignOut={() => new Promise(() => undefined)}
           onSwitchRole={() => new Promise(() => undefined)}
@@ -146,7 +147,7 @@ async function setup(
   await settle();
   const writes = () =>
     sent.filter(({ method, path: at }) => method !== 'GET' && at !== 'people/search');
-  return { history, sent, writes };
+  return { api, history, sent, writes };
 }
 
 const main = () => within(screen.getByRole('main'));
@@ -512,6 +513,7 @@ describe('the teachers', () => {
     expect(dialog().getByRole('alert').textContent).toBe(text.teacherUnavailable);
     await confirm(text.assignConfirm);
     expect(dialog().getByText(text.clashHint)).toBeTruthy();
+    expect(screen.queryByText(adminStrings.saved)).toBeNull();
     now = section({ teachers: [TEACHER] });
     await confirm(text.assignAnyway);
     expect(writes().map(({ path: at, body }) => [at, body])).toEqual(
@@ -521,6 +523,36 @@ describe('the teachers', () => {
       ]),
     );
     expect(main().getByRole('link', { name: TEACHER.fullName })).toBeTruthy();
+  });
+
+  it('are assigned only after the admin’s own password when the server asks for it', async () => {
+    // The password got old while the admin thought about the clash: what they accepted stays accepted.
+    const clash = {
+      teacherId: TEACHER.personId,
+      teacherName: TEACHER.fullName,
+      sectionName: NAME,
+      ...four(0)[0],
+    };
+    const answers = [
+      Response.json({ saved: false, clashes: [clash] }),
+      problem(403, 'reauth_required'),
+      saved(),
+    ];
+    const { api, writes } = await setup(path, { write: () => answers.shift() ?? null });
+    api.reauth.mockResolvedValue(ok(ADMIN));
+    await press(text.assign);
+    await confirm(TEACHER.fullName);
+    await confirm(text.assignConfirm);
+    await confirm(text.assignAnyway);
+    const password = dialog().getByLabelText(adminStrings.currentPassword);
+    expect(document.activeElement).toBe(password);
+    fireEvent.change(password, { target: { value: 'synthetic password' } });
+    await confirm(text.assignAnyway);
+    expect(api.reauth).toHaveBeenCalledWith('synthetic password');
+    expect(writes().map(({ body }) => body)).toEqual(
+      [false, true, true].map((acceptClashes) => ({ acceptClashes })),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('are removed after a question, and the focus stays on the page', async () => {

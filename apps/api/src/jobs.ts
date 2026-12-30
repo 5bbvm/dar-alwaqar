@@ -9,7 +9,7 @@ import { createExportJob } from './modules/backup/jobs.ts';
 import { parseJobsConfig } from './platform/config/jobs-schema.ts';
 import { withConfigLog } from './platform/config/load.ts';
 import { ConfigError, type ConfigIssue } from './platform/config/schema.ts';
-import { createAgeEncryptor } from './platform/crypto/age.ts';
+import { createAgeEncryptor, keyFingerprint } from './platform/crypto/age.ts';
 import { requireD1 } from './platform/db/binding.ts';
 import { createDatabase } from './platform/db/database.ts';
 import { type CronEvent, createJobRunner } from './platform/jobs/runner.ts';
@@ -19,7 +19,11 @@ import { createObjectReader, createObjectStore } from './platform/storage/object
 
 const logger = createLogger({ minLevel: 'info' });
 const config = withConfigLog(() => parseJobsConfig(globalEnv), logger);
-const encrypt = config.backupRecipient === null ? null : createAgeEncryptor(config.backupRecipient);
+const recipient = config.backupRecipient;
+const encryption =
+  recipient === null
+    ? null
+    : { encrypt: createAgeEncryptor(recipient), fingerprint: () => keyFingerprint(recipient) };
 
 /** Runs one binding check, collecting its issues instead of stopping at the first. */
 function attempt<T>(issues: ConfigIssue[], load: () => T): T | undefined {
@@ -49,7 +53,7 @@ function jobsFor(env: unknown): (event: CronEvent) => Promise<void> {
         db,
         store,
         environment: config.environment,
-        encrypt,
+        encryption,
         alert: async (scope, now) => {
           await db.commit([
             systemNotice(scope, { action: 'service.alert', kind: 'backup_missing' }, now),

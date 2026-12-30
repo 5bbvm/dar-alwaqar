@@ -7,7 +7,7 @@
 // Runbooks: docs/operations/observability.md and backup-keys.md.
 import { AgeKeyError } from '../../src/platform/crypto/age.ts';
 import { DigestInputError, digestOfBackup, parseDigestArgs } from '../lib/audit-digest.ts';
-import { assertRecorded, openBackup, readBackupFile } from '../lib/backup-file.ts';
+import { assertRecorded, keyQuestion, openBackup, readBackupFile } from '../lib/backup-file.ts';
 import { BackupFileError } from '../lib/backup-import.ts';
 import { PromptError, readHidden } from '../lib/hidden-prompt.ts';
 
@@ -17,13 +17,7 @@ try {
   assertRecorded(held, sha256);
   const backup = await openBackup(
     held,
-    (
-      await readHidden(
-        'Age private key of this environment (hidden): ',
-        process.stdin,
-        process.stderr,
-      )
-    ).trim(),
+    (await readHidden(keyQuestion(held), process.stdin, process.stderr)).trim(),
   );
   const { environment, takenAt } = backup;
   const digest = await digestOfBackup(backup, options);

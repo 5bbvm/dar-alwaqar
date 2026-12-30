@@ -1881,6 +1881,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 
 - **A part** is the rows of the tables, one JSON array per line, in the manifest's order of tables. A table may go on in the next part. Each part is encrypted on its own, so the Worker never holds the whole backup.
 - **The manifest** holds what version 1's header holds, and each part's name, size, row count and the SHA-256 of its ciphertext. It is written last: **without a manifest there is no backup.**
+- **It names its key (T3, approved 2026-12-30).** `recipient` is the fingerprint of the public key: the first 16 hex characters of its SHA-256. After a key rotation it tells which private key opens an old backup, and the commands ask for that one by name. It reveals nothing: the public key is in this repository.
 - **The recorded SHA-256 is the manifest's.** It fixes every part, their order and their number.
 - **The manifest is not encrypted (T1).** It shows the environment, the time, the migrations and how many rows each table has. It names nobody. The API can so check a backup and its size without a key.
 
@@ -1896,7 +1897,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 
 - **Evenness.** The pages come from separate transactions. Before and after, one batch reads for every included table the row count, the sum of the versions and the newest times, and the newest audit ID. Any difference means that something was written meanwhile. A table without a version or a time only ever changes together with an audit entry.
 - **Three attempts,** one and two minutes apart, each in a folder of its own. Any failure but a missing key is tried again (T1). What a failed attempt wrote has no manifest, and the bucket deletes it after 40 days.
-- **Then the job tells the admins itself,** with the `backup_missing` notice, instead of leaving it to the check that waits 36 hours. One notice a day, whichever of the two writes it.
+- **Then the job tells the admins itself,** with the `backup_missing` notice, instead of leaving it to the check that waits 36 hours. One notice a day, whichever of the two writes it. Its text no longer says "a day and a half" (approved 2026-12-30).
 - **Version 1 is no longer written.** Its files are still listed and downloaded until the last one expires, 40 days after this deploy. The newest backup is the one with the newest time, of either version.
 
 **The download (part 2).** One uncompressed tar archive of the manifest and the parts, streamed, with its size known before the first byte. Before the audit entry, the API checks the manifest against its recorded hash and that every part it lists is there with its size; otherwise it answers 404. A part that fails during the transfer breaks the transfer off, so it never looks whole. The app waits up to ten minutes for it (T1; three before).

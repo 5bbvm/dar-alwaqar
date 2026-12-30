@@ -50,6 +50,7 @@ declare const FixedLengthStream: new (length: number) => TransformStream<Uint8Ar
 /**
  * Streams the archive. If a file cannot be read, or has another size, the stream breaks off with an error
  * and never ends as if it were whole; `onFailure` then hears of it, as when the reader goes away.
+ * Only a file shorter than it said breaks the stream without a word to `onFailure`: the caller compares sizes.
  */
 export function streamArchive(
   files: readonly ArchiveFile[],

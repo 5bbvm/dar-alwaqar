@@ -12,7 +12,13 @@ import { createInterface, type Interface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AgeKeyError } from '../../src/platform/crypto/age.ts';
-import { assertRecorded, openBackup, readBackupFile, recordedHash } from '../lib/backup-file.ts';
+import {
+  assertRecorded,
+  keyQuestion,
+  openBackup,
+  readBackupFile,
+  recordedHash,
+} from '../lib/backup-file.ts';
 import {
   BackupFileError,
   checkBackupFor,
@@ -71,10 +77,7 @@ async function run(): Promise<void> {
   // Checked before the key is asked for: a file that is not the recorded one is never decrypted.
   assertRecorded(held, recordedSha256);
   const checkout = migrationNames(MIGRATIONS);
-  const backup = await openBackup(
-    held,
-    (await askHidden('Age private key of this environment (hidden): ')).trim(),
-  );
+  const backup = await openBackup(held, (await askHidden(keyQuestion(held))).trim());
   const last = backup.migrations.at(-1) ?? '';
   say(
     `Backup: SHA-256 ${sha256} (the recorded one)\n` +

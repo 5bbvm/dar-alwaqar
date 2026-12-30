@@ -7,9 +7,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Encrypter, generateX25519Identity, identityToRecipient } from 'age-encryption';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { keyFingerprint } from '../../src/platform/crypto/age.ts';
 import {
   assertRecorded,
   fromFiles,
+  keyQuestion,
   openBackup,
   readArchive,
   readBackupFile,
@@ -82,7 +84,11 @@ beforeAll(async () => {
     files.set(name, content);
     parts.push({ name, sha256: sha(content), bytes: content.length, rows: codes.length });
   }
-  files.set('manifest.json', bytesOf(JSON.stringify({ ...header(2), parts })));
+  const fingerprint = await keyFingerprint(recipient);
+  files.set(
+    'manifest.json',
+    bytesOf(JSON.stringify({ ...header(2), recipient: fingerprint, parts })),
+  );
 });
 
 const codesIn = (backup: Awaited<ReturnType<typeof openBackup>>) =>
@@ -137,8 +143,18 @@ describe('readBackupFile', () => {
   });
 
   it('refuses another key, without a word of the content', async () => {
-    const wrong = openBackup(fromFiles(files), await generateX25519Identity());
-    await expect(wrong).rejects.toThrow('could not be decrypted with that key');
+    const other = await generateX25519Identity();
+    const file = fromFiles(files);
+    const own = await keyFingerprint(await identityToRecipient(identity));
+    expect(keyQuestion(file)).toContain(own);
+    // Said by name before anything is decrypted.
+    await expect(openBackup(file, other)).rejects.toThrow(`needs the key with fingerprint ${own}`);
+    await expect(openBackup(file, 'AGE-PLUGIN-X')).rejects.toThrow('not an age private key');
+    await expect(openBackup(file, 'AGE-SECRET-KEY-1QQQ')).rejects.toThrow('not an age private key');
+    // A manifest that names the wrong key does not open it either.
+    const claimed = await keyFingerprint(await identityToRecipient(other));
+    const forged = fromFiles(withManifest((m) => Object.assign(m, { recipient: claimed })));
+    await expect(openBackup(forged, other)).rejects.toThrow('could not be decrypted with that key');
   });
 });
 
@@ -177,7 +193,12 @@ describe('the parts against the manifest', () => {
       () => withManifest((m) => Object.assign(m, { format: 3 })),
       'not format version 2',
     ],
-    ['another key', () => withManifest((m) => Object.assign(m, { x: 1 })), 'not a version 2'],
+    ['a field more', () => withManifest((m) => Object.assign(m, { x: 1 })), 'not a version 2'],
+    [
+      'no named key',
+      () => withManifest((m) => Object.assign(m, { recipient: 'x' })),
+      'names no key',
+    ],
     [
       'parts out of order',
       () => withManifest((m) => m.parts.reverse()),

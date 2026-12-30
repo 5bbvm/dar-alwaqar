@@ -500,6 +500,8 @@ export interface ManifestPart {
 /** Format 2's manifest, checked: format 1's header, and the encrypted parts that hold the rows. */
 export interface Manifest {
   readonly layout: Layout;
+  /** The fingerprint of the public key it was encrypted to. */
+  readonly recipient: string;
   readonly parts: readonly ManifestPart[];
 }
 
@@ -508,10 +510,14 @@ const isCount = (value: unknown): value is number =>
 
 export function parseManifest(text: string): Manifest {
   const manifest = parseLine(text, 'manifest');
-  if (!isObject(manifest) || !hasExactly(manifest, [...HEADER, 'parts'])) {
+  if (!isObject(manifest) || !hasExactly(manifest, [...HEADER, 'recipient', 'parts'])) {
     throw new BackupFileError('The manifest is not a version 2 manifest.');
   }
   if (manifest['format'] !== 2) throw new BackupFileError('The backup is not format version 2.');
+  const { recipient } = manifest;
+  if (typeof recipient !== 'string' || !/^[0-9a-f]{16}$/.test(recipient)) {
+    throw new BackupFileError('The manifest names no key.');
+  }
   const layout = layoutOf(manifest);
   const listed = manifest['parts'];
   if (!Array.isArray(listed)) throw new BackupFileError('The manifest lists no parts.');
@@ -535,7 +541,7 @@ export function parseManifest(text: string): Manifest {
   if (parts.reduce((sum, part) => sum + part.rows, 0) !== layout.rowCount) {
     throw new BackupFileError("The parts' rows differ from the tables' in the manifest.");
   }
-  return { layout, parts };
+  return { layout, recipient, parts };
 }
 
 /** The decrypted parts of format 2, in the manifest's order: the rows of the tables, one after another. */

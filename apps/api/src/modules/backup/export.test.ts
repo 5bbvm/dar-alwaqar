@@ -10,8 +10,8 @@ import {
 } from 'age-encryption';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { createAgeEncryptor } from '../../platform/crypto/age.ts';
-import { sha256HexOf } from '../../platform/crypto/digest.ts';
+import { createAgeEncryptor, keyFingerprint } from '../../platform/crypto/age.ts';
+import { sha256Hex, sha256HexOf } from '../../platform/crypto/digest.ts';
 import { randomId } from '../../platform/crypto/tokens.ts';
 import { createJobRunner } from '../../platform/jobs/runner.ts';
 import { NIGHTLY_EXPORT } from '../../platform/jobs/schedules.ts';
@@ -20,7 +20,7 @@ import { requireObjectStore } from '../../platform/storage/binding.ts';
 import { createFixture } from '../../testing/accounts-fixture.workerd.ts';
 import { seedSession } from '../../testing/harness.ts';
 import { enrolledAdmin } from '../../testing/mfa-fixture.workerd.ts';
-import { EXCLUDED_TABLES, INCLUDED_TABLES } from './model/format.ts';
+import { EXCLUDED_TABLES, INCLUDED_TABLES, type IncludedTable } from './model/format.ts';
 import { readState } from './repository.ts';
 import { createExportJob, type ExportDeps, RETRY_DELAYS_MS } from './service/export.ts';
 
@@ -35,6 +35,11 @@ beforeAll(async () => {
   recipient = await identityToRecipient(identity);
 });
 
+const encryptionTo = (key: string) => ({
+  encrypt: createAgeEncryptor(key),
+  fingerprint: () => keyFingerprint(key),
+});
+
 function setup(overrides: Partial<ExportDeps> = {}) {
   const lines: string[] = [];
   const waits: number[] = [];
@@ -44,7 +49,7 @@ function setup(overrides: Partial<ExportDeps> = {}) {
     db: fx.db,
     store,
     environment: 'staging',
-    encrypt: createAgeEncryptor(recipient),
+    encryption: encryptionTo(recipient),
     alert: async (_scope, now) => {
       alerts.push(now);
     },
@@ -73,6 +78,7 @@ async function bytesAt(key: string): Promise<{ bytes: Uint8Array; sha256: string
 const Manifest = z.strictObject({
   format: z.literal(2),
   environment: z.string(),
+  recipient: z.string(),
   takenAt: z.number(),
   migrations: z.array(z.string()),
   tables: z.array(
@@ -137,7 +143,11 @@ describe('the nightly backup', () => {
 
     const backup = await open('2026-01-02T00-00-07Z-');
     const { manifest, text, sha256 } = backup;
-    expect(manifest).toMatchObject({ environment: 'staging', takenAt });
+    expect(manifest).toMatchObject({
+      environment: 'staging',
+      takenAt,
+      recipient: (await sha256Hex(recipient)).slice(0, 16),
+    });
     expect(manifest.migrations[0]).toBe('0001_people.sql');
     expect(manifest.tables.map(({ name }) => name)).toEqual(
       INCLUDED_TABLES.map(({ name }) => name),
@@ -171,10 +181,12 @@ describe('the nightly backup', () => {
   });
 
   it('gives a row longer than a part a part of its own', async () => {
-    await fx.account();
-    await setup({ maxPartBytes: 10 }).run(Date.UTC(2026, 0, 12));
+    await fx.account({ fullName: 'x'.repeat(3_000) });
+    await setup({ maxPartBytes: 2_000 }).run(Date.UTC(2026, 0, 12));
     const backup = await open('2026-01-12T');
-    expect(backup.texts).toHaveLength(await expectWhole(backup));
+    await expectWhole(backup);
+    const long = backup.texts.filter((text) => text.length > 2_000);
+    expect(long.map((text) => text.split('\n').length - 1)).toEqual([1]);
   });
 
   it('also encrypts to a classic key', async () => {
@@ -281,7 +293,7 @@ describe('the nightly backup', () => {
 
   it('keeps the first error when the notice cannot be written either', async () => {
     const { run, events } = setup({
-      encrypt: null,
+      encryption: null,
       alert: () => Promise.reject(new TypeError('D1 is down')),
     });
     await expect(run(Date.UTC(2026, 0, 14))).rejects.toMatchObject({ name: 'BackupKeyUnsetError' });
@@ -290,19 +302,110 @@ describe('the nightly backup', () => {
     ]);
   });
 
-  it('sees a write to each included table', async () => {
-    const seen = new Set<string>();
-    const { fingerprint } = await readState(fx.db);
-    for (const { name } of INCLUDED_TABLES) {
+  it('sees a real write to every included table, also one that adds no row', async () => {
+    const ids = Array.from({ length: 8 }, () => randomId());
+    const [person, guardian, section, slot, stay, other] = ids.map((id) => `'${id}'`);
+    const writes: readonly (readonly [IncludedTable, string])[] = [
+      [
+        'people',
+        `INSERT INTO people (id, full_name, gender, status, created_at, updated_at) VALUES (${person}, 'Synthetic', 'male', 'active', 1, 1)`,
+      ],
+      [
+        'people',
+        `INSERT INTO people (id, full_name, gender, status, created_at, updated_at) VALUES (${guardian}, 'Synthetic', 'male', 'active', 1, 1)`,
+      ],
+      ['people', `UPDATE people SET version = version + 1 WHERE id = ${person}`],
+      [
+        'accounts',
+        `INSERT INTO accounts (person_id, login_code, password_hash, must_change_password, status, created_at, updated_at) VALUES (${person}, 'x1234567', 'x', 0, 'active', 1, 1)`,
+      ],
+      ['accounts', `UPDATE accounts SET version = version + 1 WHERE person_id = ${person}`],
+      [
+        'account_roles',
+        `INSERT INTO account_roles (person_id, role) VALUES (${person}, 'student')`,
+      ],
+      ['account_roles', `DELETE FROM account_roles WHERE person_id = ${person}`],
+      ['students', `INSERT INTO students (person_id, created_at) VALUES (${person}, 1)`],
+      [
+        'guardianships',
+        `INSERT INTO guardianships (student_id, guardian_id, created_at) VALUES (${person}, ${guardian}, 1)`,
+      ],
+      [
+        'sections',
+        `INSERT INTO sections (id, name, gender, status, version, created_at, updated_at) VALUES (${section}, 'Synthetic', 'male', 'active', 1, 1, 1)`,
+      ],
+      ['sections', `UPDATE sections SET version = version + 1 WHERE id = ${section}`],
+      [
+        'section_schedule',
+        `INSERT INTO section_schedule VALUES (${slot}, ${section}, 0, 960, 1050, '2027-01-01', NULL)`,
+      ],
+      [
+        'section_schedule',
+        `UPDATE section_schedule SET valid_to = '2027-02-01' WHERE id = ${slot}`,
+      ],
+      [
+        'section_teachers',
+        `INSERT INTO section_teachers (section_id, teacher_id, created_at) VALUES (${section}, ${guardian}, 1)`,
+      ],
+      [
+        'enrollments',
+        `INSERT INTO enrollments (id, student_id, section_id, starts_on, created_at) VALUES (${stay}, ${person}, ${section}, '2027-01-01', 1)`,
+      ],
+      [
+        'enrollments',
+        `UPDATE enrollments SET ends_on = '2027-02-01', ended_at = 1 WHERE id = ${stay}`,
+      ],
+      ['retired_login_codes', "INSERT INTO retired_login_codes (code) VALUES ('x7654321')"],
+      [
+        'audit_log',
+        `INSERT INTO audit_log (occurred_at, actor_id, action, subject_type, subject_id, request_id, details) VALUES (1, NULL, 'account.created', 'person', ${person}, ${other}, '{}')`,
+      ],
+      [
+        'audit_notice_marks',
+        `INSERT INTO audit_notice_marks (person_id, seen_audit_id, updated_at) VALUES (${person}, 1, 1)`,
+      ],
+      // The one ordinary write that leaves no audit entry, here within the same millisecond.
+      [
+        'audit_notice_marks',
+        `UPDATE audit_notice_marks SET seen_audit_id = 2 WHERE person_id = ${person}`,
+      ],
+      [
+        'center_settings',
+        'INSERT OR REPLACE INTO center_settings (id, version, updated_at) VALUES (1, 900, 1)',
+      ],
+      ['center_settings', 'UPDATE center_settings SET version = 901'],
+    ];
+    expect(new Set(writes.map(([table]) => table))).toEqual(
+      new Set(INCLUDED_TABLES.map(({ name }) => name)),
+    );
+    let before = (await readState(fx.db)).fingerprint;
+    for (const [, statement] of writes) {
+      await env.DB.prepare(statement).run();
+      const { fingerprint } = await readState(fx.db);
+      expect(fingerprint, statement).not.toBe(before);
+      before = fingerprint;
+    }
+  });
+
+  it('tells two audit logs of the same length apart by the newest entry', async () => {
+    const newest = async (id: number) => {
       const db: ExportDeps['db'] = {
         snapshot: async (statements) =>
-          (await fx.db.snapshot(statements)).map((rows, index) =>
-            statements[index]?.text.endsWith(`FROM ${name}`) ? [{ ...rows[0], n: -1 }] : rows,
+          Promise.all(
+            statements.map(async ({ text }) =>
+              text.endsWith('FROM audit_log')
+                ? (
+                    await env.DB.prepare(
+                      text.replace('FROM audit_log', `FROM (SELECT ${id} AS id)`),
+                    ).all()
+                  ).results
+                : [],
+            ),
           ),
       };
-      if ((await readState(db)).fingerprint !== fingerprint) seen.add(name);
-    }
-    expect([...seen]).toEqual(INCLUDED_TABLES.map(({ name }) => name));
+      return (await readState(db)).fingerprint;
+    };
+    expect(await newest(7)).not.toBe(await newest(8));
   });
 
   it('reports a table it does not know, after writing the rest', async () => {
@@ -329,7 +432,7 @@ describe('the nightly backup', () => {
 
   it('fails, tells the admins and writes nothing, without a key or with a malformed one', async () => {
     const at = Date.UTC(2026, 0, 9);
-    const unset = setup({ encrypt: null });
+    const unset = setup({ encryption: null });
     await expect(unset.run(at)).rejects.toMatchObject({ name: 'BackupKeyUnsetError' });
     // Waiting would not bring a key.
     expect(unset.waits).toEqual([]);
@@ -338,7 +441,7 @@ describe('the nightly backup', () => {
     await fx.account();
     // One character changed: the key's own checksum catches a typing mistake.
     const typo = `${recipient.slice(0, -1)}${recipient.endsWith('q') ? 'p' : 'q'}`;
-    await expect(setup({ encrypt: createAgeEncryptor(typo) }).run(at)).rejects.toThrow();
+    await expect(setup({ encryption: encryptionTo(typo) }).run(at)).rejects.toThrow();
     expect(await keysAt('2026-01-09T')).toEqual([]);
   });
 

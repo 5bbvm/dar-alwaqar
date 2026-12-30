@@ -43,7 +43,11 @@ export interface ExportDeps {
   readonly store: ObjectStore;
   readonly environment: string;
   /** Null while the environment has no backup key. */
-  readonly encrypt: ((plaintext: Uint8Array) => Promise<Uint8Array>) | null;
+  readonly encryption: {
+    readonly encrypt: (plaintext: Uint8Array) => Promise<Uint8Array>;
+    /** The public key's fingerprint, for the manifest. */
+    readonly fingerprint: () => Promise<string>;
+  } | null;
   /** Tells every admin that there is no backup of this night. */
   readonly alert: (scope: RequestScope, now: number) => Promise<void>;
   /** Tests only. */
@@ -93,10 +97,10 @@ export function createExportJob(deps: ExportDeps): ScheduledJob {
 
 /** One attempt, in a folder of its own: what a failed one wrote has no manifest, so it is no backup. */
 async function writeBackup(deps: ExportDeps, scope: RequestScope, takenAt: number): Promise<void> {
-  if (deps.encrypt === null) throw new BackupKeyUnsetError('No backup key is configured.');
+  if (deps.encryption === null) throw new BackupKeyUnsetError('No backup key is configured.');
   const before = await readState(deps.db);
   const folder = backupFolder(takenAt, randomId());
-  const parts = createPartWriter(deps, deps.encrypt, folder);
+  const parts = createPartWriter(deps, deps.encryption.encrypt, folder);
   const tables: BackupManifest['tables'][number][] = [];
   const changedTables: string[] = [];
   let unrestorableValues = 0;
@@ -123,6 +127,7 @@ async function writeBackup(deps: ExportDeps, scope: RequestScope, takenAt: numbe
   const manifest: BackupManifest = {
     format: BACKUP_FORMAT,
     environment: deps.environment,
+    recipient: await deps.encryption.fingerprint(),
     takenAt,
     migrations: before.migrations,
     tables,
@@ -164,7 +169,7 @@ async function put(
 /** Collects lines and writes a part when the next line would pass the limit. A longer line goes alone. */
 function createPartWriter(
   deps: Pick<ExportDeps, 'store' | 'maxPartBytes'>,
-  encrypt: NonNullable<ExportDeps['encrypt']>,
+  encrypt: (plaintext: Uint8Array) => Promise<Uint8Array>,
   folder: string,
 ) {
   const encoder = new TextEncoder();

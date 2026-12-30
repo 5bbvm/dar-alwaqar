@@ -21,7 +21,7 @@ No one else holds a copy. Holders are identified by role only in this document.
 ## Generating a key pair (once per environment, and at rotation)
 
 1. On the maintainer's own trusted computer, generate the pair with `age-keygen` (version 1.3 or later). Keep its default kind, a post-quantum key, whose public key starts with `age1pq1` and is about 2,000 characters long. Do this outside the repository folder.
-2. Store the private key in the password manager immediately. Name the entry by environment and the date it was generated.
+2. Store the private key in the password manager immediately. Name the entry by environment and the date it was generated, and note the key's **fingerprint** in it, which every backup of format 2 names (D-130): `printf %s '<public key>' | sha256sum | cut -c1-16` (Git Bash).
 3. Prepare the secondary copy, seal it, and hand it to the center director in person. Record the handover date in the password-manager entry, without the key.
 4. Set the public key as `BACKUP_RECIPIENT` for that environment in `apps/api/wrangler.jobs.jsonc`, merge and deploy. While it says `unset`, no backup is made, and a production deploy is refused.
 5. Securely delete any file containing the private key from disk.
@@ -37,6 +37,7 @@ No one else holds a copy. Holders are identified by role only in this document.
 ## Weekly off-platform download
 
 1. An admin opens «الإعدادات» → «النسخ الاحتياطية» and downloads the newest backup, re-entering their password when asked (D-040). The download is audited, and every admin gets a notice.
+   - The file's name must end in `.tar`. If it is saved as `manifest.json`, the app was still open from before an update: reload the page and download again.
    - If the page warns that no backup was made for a day and a half, tell the maintainer at once.
 2. The file stays encrypted. It is kept only in the off-platform location agreed with the center, which is not recorded here.
    - Write its SHA-256 in the operations log, with the date. For an `.age` file: `certutil -hashfile <file> SHA256` (Windows) or `sha256sum <file>`. For a `.tar` archive it is the hash of the `manifest.json` inside, never the archive's own: `tar -xOf <file> manifest.json | sha256sum` (Git Bash). It must equal the `sha256` metadata of that file in the backups bucket. A restore from this copy needs it (`restore.md`).

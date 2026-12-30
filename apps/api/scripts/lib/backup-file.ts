@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { AgeKeyError, decryptAge } from '../../src/platform/crypto/age.ts';
+import { AgeKeyError, decryptAge, identityFingerprint } from '../../src/platform/crypto/age.ts';
 import {
   type Backup,
   BackupFileError,
@@ -148,6 +148,12 @@ export function readBackupFile(
     : fromFiles(readArchive(bytes));
 }
 
+/** The question for the private key; format 2 says which one. */
+export const keyQuestion = (file: BackupFile): string =>
+  file.format === 1
+    ? 'Age private key of this environment (hidden): '
+    : `Age private key with fingerprint ${file.manifest.recipient} (hidden): `;
+
 /** Decrypts and parses, in memory. JavaScript cannot wipe the key: the caller drops it. */
 export async function openBackup(file: BackupFile, identity: string): Promise<Backup> {
   const decrypt = async (ciphertext: Uint8Array): Promise<string> => {
@@ -158,6 +164,13 @@ export async function openBackup(file: BackupFile, identity: string): Promise<Ba
     return utf8(plaintext, 'decrypted backup');
   };
   if (file.format === 1) return parseBackup(await decrypt(file.ciphertext));
+  const { recipient } = file.manifest;
+  const typed = await identityFingerprint(identity);
+  if (typed !== recipient) {
+    throw new BackupFileError(
+      `This backup needs the key with fingerprint ${recipient}; the one typed has ${typed}.`,
+    );
+  }
   const texts: string[] = [];
   for (const part of file.parts) texts.push(await decrypt(part));
   return parseParts(file.manifest, texts);

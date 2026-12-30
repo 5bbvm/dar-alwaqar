@@ -9,7 +9,7 @@ import { Encrypter, generateX25519Identity, identityToRecipient } from 'age-encr
 import { describe, expect, it, vi } from 'vitest';
 import { INCLUDED_TABLES } from '../../src/modules/backup/model/format.ts';
 import { createExportJob } from '../../src/modules/backup/service/export.ts';
-import { createAgeEncryptor, decryptAge } from '../../src/platform/crypto/age.ts';
+import { createAgeEncryptor, decryptAge, keyFingerprint } from '../../src/platform/crypto/age.ts';
 import { type SqlStatement, sql } from '../../src/platform/db/sql.ts';
 import { streamArchive } from '../../src/platform/storage/archive.ts';
 import { encodeBackupV1 } from '../../src/testing/backup-v1.ts';
@@ -355,7 +355,10 @@ describe('the export’s own parts (format 2)', () => {
         listKeys: async () => [],
       },
       environment: 'staging',
-      encrypt: createAgeEncryptor(recipient),
+      encryption: {
+        encrypt: createAgeEncryptor(recipient),
+        fingerprint: () => keyFingerprint(recipient),
+      },
       alert: async () => {},
       maxPartBytes,
       pageRows: 100,

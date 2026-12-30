@@ -85,7 +85,7 @@ export const SETTINGS_SUBJECT_ID = '4a330e8c2000308716ab649c423b9596';
  * maintainer's answer 11). Each kind is about its own component, so one never hides another.
  */
 export const ALERT_KINDS = {
-  /** No backup for 36 hours: the nightly export failed or was killed. */
+  /** The nightly export failed three times, or there is no backup for 36 hours (D-130). */
   backup_missing: 'backup',
   /** The audit log's digest chain does not verify, or no digest was written. */
   audit_digest: 'audit-digest',

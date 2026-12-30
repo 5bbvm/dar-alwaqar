@@ -172,6 +172,8 @@ export interface BackupPart {
 export interface BackupManifest {
   readonly format: typeof BACKUP_FORMAT;
   readonly environment: string;
+  /** The fingerprint of the public key the parts are encrypted to. */
+  readonly recipient: string;
   readonly takenAt: number;
   readonly migrations: readonly string[];
   readonly tables: readonly (BackupTable & { readonly rows: number })[];

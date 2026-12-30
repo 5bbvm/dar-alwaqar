@@ -7,7 +7,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Encrypter, generateX25519Identity, identityToRecipient } from 'age-encryption';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { fromFiles, openBackup, readArchive, readBackupFile } from './backup-file.ts';
+import {
+  assertRecorded,
+  fromFiles,
+  openBackup,
+  readArchive,
+  readBackupFile,
+} from './backup-file.ts';
 import { BackupFileError, parseBackup, tablesAt } from './backup-import.ts';
 import { migrationNames } from './remote-d1.ts';
 
@@ -109,6 +115,18 @@ describe('readBackupFile', () => {
     const file = readBackupFile(path);
     expect(file.sha256).toBe(sha(content));
     expect(await openBackup(file, identity)).toEqual(parseBackup(text));
+  });
+
+  it('reads a relative path from the folder the command was typed in', () => {
+    writeFileSync(join(folder, 'relative.tar'), tar(files));
+    expect(readBackupFile('relative.tar', folder).format).toBe(2);
+  });
+
+  it('accepts only the recorded backup, however its hash was typed', () => {
+    const file = fromFiles(files);
+    const spaced = file.sha256.toUpperCase().replace(/(..)/g, '$1 ');
+    expect(() => assertRecorded(file, spaced)).not.toThrow();
+    expect(() => assertRecorded(file, 'ab'.repeat(32))).toThrow('not the recorded one');
   });
 
   it('refuses a path with nothing there, and a file that is no backup', () => {

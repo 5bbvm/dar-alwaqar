@@ -1,70 +1,63 @@
 import { describe, expect, it } from 'vitest';
-import { backupKey, backupTime, encodeBackup, unclassifiedTables } from './model/format.ts';
+import {
+  backupFolder,
+  encodeRow,
+  knownColumns,
+  parseBackupKey,
+  partName,
+  unclassifiedTables,
+} from './model/format.ts';
 
-const content = (rows: Record<string, unknown>[]) => ({
-  environment: 'staging',
-  takenAt: 1,
-  migrations: ['0001_x.sql'],
-  tables: [
-    { name: 't', columns: ['id', 'note'], rows },
-    { name: 'empty', columns: ['a'], rows: [] },
-  ],
-});
-
-describe('encodeBackup', () => {
-  it('writes the header, one array per row and the total', () => {
-    const { text, rows } = encodeBackup(
-      content([
-        { id: 1, note: 'a\nb' },
-        { id: 2, note: null },
-      ]),
-    );
-    expect(text).toBe(
-      [
-        '{"format":1,"environment":"staging","takenAt":1,"migrations":["0001_x.sql"],"tables":[{"name":"t","columns":["id","note"],"rows":2},{"name":"empty","columns":["a"],"rows":0}]}',
-        '[1,"a\\nb"]',
-        '[2,null]',
-        '{"end":true,"rows":2}',
-        '',
-      ].join('\n'),
-    );
-    expect(rows).toBe(2);
-  });
-
-  it('keeps a column the list does not know, and reports the table', () => {
-    const { text, changedTables } = encodeBackup(content([{ id: 1, note: 'a', added: 'kept' }]));
-    expect(text).toContain('"columns":["id","note","added"]');
-    expect(text).toContain('[1,"a","kept"]');
-    expect(changedTables).toEqual(['t']);
-    expect(encodeBackup(content([{ id: 1 }])).changedTables).toEqual(['t']);
-    // The same columns in another order are the same table.
-    expect(encodeBackup(content([{ note: 'a', id: 1 }])).changedTables).toEqual([]);
+describe('encodeRow', () => {
+  it('writes the values in the order of the columns, one line a row', () => {
+    const row = { note: 'a\nb', id: 1, none: null };
+    expect(encodeRow(['id', 'note', 'none'], row).line).toBe('[1,"a\\nb",null]\n');
   });
 
   it.each([
-    ['a control character', 'a\u0000b'],
-    ['a line break', 'a\nb'],
-    ['a delete character', 'a\u007fb'],
+    ['a NUL', 'a\u0000b'],
+    ['half a character', '\ud800'],
     ['a fraction', 1.5],
     ['an integer JavaScript cannot hold', 2 ** 53],
     ['bytes', [1, 2]],
+    ['a missing value', undefined],
   ])('counts %s as a value a restore would refuse', (_, note) => {
-    expect(encodeBackup(content([{ id: 1, note }])).unrestorableValues).toBe(1);
+    expect(encodeRow(['id', 'note'], { id: 1, note }).unrestorable).toBe(1);
   });
 
-  it('accepts Arabic text, quotes, the largest safe integer and null', () => {
-    const rows = ['قرآن "x" \\', Number.MAX_SAFE_INTEGER, null].map((note) => ({ id: 1, note }));
-    expect(encodeBackup(content(rows)).unrestorableValues).toBe(0);
+  it('accepts Arabic text, quotes, line breaks and other control characters, the largest safe integer and null', () => {
+    for (const note of ['قرآن "x" \\', 'a\n\t\u0007\u007f\u0085b', Number.MAX_SAFE_INTEGER, null]) {
+      expect(encodeRow(['note'], { note }).unrestorable).toBe(0);
+    }
   });
 });
 
-describe('the backup key', () => {
-  it('carries the time to the second in fixed-width UTC, so keys sort by time', () => {
+it('knows a table by its columns, in any order', () => {
+  const table = { name: 't', columns: ['id', 'note'] };
+  expect(knownColumns(table, ['note', 'id'])).toBe(true);
+  expect(knownColumns(table, ['id'])).toBe(false);
+  expect(knownColumns(table, ['id', 'note', 'added'])).toBe(false);
+});
+
+describe('the keys', () => {
+  it('carry the time to the second in fixed-width UTC', () => {
     const at = Date.UTC(2026, 0, 2, 3, 4, 5, 678);
-    const key = backupKey(at, 'abcdef0123456789');
-    expect(key).toBe('exports/v1/2026-01-02T03-04-05Z-abcdef01.age');
-    expect(backupTime(key)).toBe(Date.UTC(2026, 0, 2, 3, 4, 5));
-    expect(backupKey(at + 1_000, '0'.repeat(8)) > key).toBe(true);
+    const folder = backupFolder(at, 'abcdef0123456789');
+    expect(folder).toBe('exports/v2/2026-01-02T03-04-05Z-abcdef01/');
+    expect(parseBackupKey(`${folder}manifest.json`)).toEqual({
+      takenAt: Date.UTC(2026, 0, 2, 3, 4, 5),
+      folder,
+      fileName: '2026-01-02T03-04-05Z-abcdef01.tar',
+    });
+    expect(partName(7)).toBe('part-0007.age');
+  });
+
+  it('still name a file of version 1', () => {
+    expect(parseBackupKey('exports/v1/2026-01-02T03-04-05Z-abcdef01.age')).toEqual({
+      takenAt: Date.UTC(2026, 0, 2, 3, 4, 5),
+      folder: null,
+      fileName: '2026-01-02T03-04-05Z-abcdef01.age',
+    });
   });
 
   it.each([
@@ -72,8 +65,12 @@ describe('the backup key', () => {
     'exports/v1/2026-13-02T03-04-05Z-abcdef01.age',
     'exports/v1/2026-01-02T03-04-05Z-abcdef01.age.txt',
     'other/2026-01-02T03-04-05Z-abcdef01.age',
-  ])('refuses %s', (key) => {
-    expect(backupTime(key)).toBeNull();
+    'exports/v2/2026-01-02T03-04-05Z-abcdef01.age',
+    'exports/v2/2026-01-02T03-04-05Z-abcdef01/part-0001.age',
+    'exports/v2/2026-01-02T03-04-05Z-abcdef01/x/manifest.json',
+    'exports/v2/2026-02-30T25-04-05Z-abcdef01/manifest.json',
+  ])('refuse %s', (key) => {
+    expect(parseBackupKey(key)).toBeNull();
   });
 });
 

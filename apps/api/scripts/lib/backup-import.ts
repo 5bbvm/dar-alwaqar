@@ -317,18 +317,10 @@ const parseLine = (line: string, what: string): unknown => {
   }
 };
 
-// The characters the operator commands refuse to write (renderLiteral), and the export never stores.
-const hasControlCharacter = (value: string): boolean => {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code < 0x20 || code === 0x7f) return true;
-  }
-  return false;
-};
-
+/** As the export's `isRestorable`: SQLite's JSON functions cannot carry a NUL, everything else they can. */
 const isValue = (value: unknown): value is Value =>
   value === null ||
-  (typeof value === 'string' && !hasControlCharacter(value)) ||
+  (typeof value === 'string' && !value.includes('\0') && value.isWellFormed()) ||
   (typeof value === 'number' && Number.isSafeInteger(value));
 
 const keyOf = (spec: TableSpec, row: readonly Value[]): string =>
@@ -715,12 +707,22 @@ export interface ImportResult {
   readonly problem?: string;
 }
 
+/**
+ * JSON escapes the control characters below U+0020 itself. The others are escaped here, because
+ * `renderLiteral` refuses every control character in a statement.
+ */
+const toJson = (row: readonly Value[]): string =>
+  JSON.stringify(row).replace(
+    /\p{Cc}/gu,
+    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+
 /** The rows as JSON arrays of at most `maxBytes`; a longer row goes alone. */
 export function* chunks(rows: readonly Value[][], maxBytes: number): Generator<string> {
   let held: string[] = [];
   let size = 2;
   for (const row of rows) {
-    const text = JSON.stringify(row);
+    const text = toJson(row);
     const bytes = Buffer.byteLength(text) + 1;
     if (held.length > 0 && size + bytes > maxBytes) {
       yield `[${held.join(',')}]`;

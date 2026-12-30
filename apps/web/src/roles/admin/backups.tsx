@@ -31,7 +31,7 @@ export function Backups({
   readonly onChunkFailure: () => boolean;
 }) {
   const { state, reload } = useRead<LatestBackup>('latest-backup', api.latestBackup);
-  const [target, setTarget] = useState<string | null>(null);
+  const [target, setTarget] = useState<NonNullable<LatestBackup['latest']> | null>(null);
   const [notice, setNotice] = useState<ShellMessage | null>(null);
 
   const ended = (end: DownloadEnd): void => {
@@ -53,15 +53,15 @@ export function Backups({
       <Latest
         state={state}
         onRetry={() => void reload()}
-        onDownload={(key) => {
+        onDownload={(latest) => {
           setNotice(null);
-          setTarget(key);
+          setTarget(latest);
         }}
       />
       {target === null ? null : (
         <LazySheet
           load={loadDownloadSheet}
-          sheetProps={{ api, backupKey: target, onEnd: ended }}
+          sheetProps={{ api, backup: target, onEnd: ended }}
           onChunkFailure={onChunkFailure}
           onFailed={() => {
             setTarget(null);
@@ -80,7 +80,7 @@ function Latest({
 }: {
   readonly state: Loaded<LatestBackup>;
   readonly onRetry: () => void;
-  readonly onDownload: (key: string) => void;
+  readonly onDownload: (latest: NonNullable<LatestBackup['latest']>) => void;
 }) {
   if (state.status === 'loading') return <Skeleton />;
   if (state.status === 'failed') {
@@ -109,7 +109,7 @@ function Latest({
                 {adminStrings.backupSize(megabytes(latest.sizeBytes))}
               </p>
             </div>
-            <Button variant="secondary" onClick={() => onDownload(latest.key)}>
+            <Button variant="secondary" onClick={() => onDownload(latest)}>
               <span className="inline-flex items-center gap-2">
                 <Icon icon={Download} size={18} />
                 {adminStrings.backupDownload}

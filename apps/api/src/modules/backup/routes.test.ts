@@ -4,6 +4,7 @@ import { env } from 'cloudflare:workers';
 import { startTrace } from '@dar-alwaqar/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { sha256Hex } from '../../platform/crypto/digest.ts';
 import { randomId } from '../../platform/crypto/tokens.ts';
 import type { Database } from '../../platform/db/database.ts';
 import { sql } from '../../platform/db/sql.ts';
@@ -52,12 +53,38 @@ describe('GET /api/admin/backups/latest', () => {
     await put(NEW, 'cipher!');
     await put(OLD);
     await put('exports/v1/zzz.age');
-    const latest = { key: NEW, takenAt: Date.UTC(2026, 0, 2), sizeBytes: 7 };
+    const latest = {
+      key: NEW,
+      takenAt: Date.UTC(2026, 0, 2),
+      fileName: '2026-01-02T00-00-00Z-00000000.age',
+      sizeBytes: 7,
+    };
     expect(await read()).toEqual({ latest, stale: true });
     const now = new Date().toISOString().slice(0, 19).replaceAll(':', '-');
     const fresh = `exports/v1/${now}Z-00000000.age`;
     await put(fresh);
     expect(await read()).toMatchObject({ latest: { key: fresh }, stale: false });
+  });
+
+  it('takes parts for a backup only once their manifest is there, and compares times over formats', async () => {
+    const { token } = await adminOf();
+    const read = async (): Promise<unknown> =>
+      (await send(fx.app, '/api/admin/backups/latest', { token })).json();
+    await put(NEW);
+    const folder = 'exports/v2/2026-01-03T00-00-00Z-00000000/';
+    await put(`${folder}part-0001.age`, 'x'.repeat(600));
+    expect(await read()).toMatchObject({ latest: { key: NEW } });
+    await put(`${folder}manifest.json`, '{}');
+    const latest = {
+      key: `${folder}manifest.json`,
+      takenAt: Date.UTC(2026, 0, 3),
+      fileName: '2026-01-03T00-00-00Z-00000000.tar',
+      // Two headers, one block and two blocks of content, and the end of the archive.
+      sizeBytes: 512 * (2 + 3 + 2),
+    };
+    expect(await read()).toEqual({ latest, stale: true });
+    await put('exports/v1/2026-01-04T00-00-00Z-00000000.age');
+    expect(await read()).toMatchObject({ latest: { takenAt: Date.UTC(2026, 0, 4) } });
   });
 });
 
@@ -89,6 +116,76 @@ describe('POST /api/admin/backups/download', () => {
     expect(notices).toContainEqual(
       expect.objectContaining({ action: 'backup.downloaded', subjectId: admin.personId }),
     );
+  });
+
+  describe('of a backup in parts', () => {
+    const FOLDER = 'exports/v2/2026-01-02T00-00-00Z-00000000/';
+    const KEY = `${FOLDER}manifest.json`;
+    const PARTS = ['first part', 'second'];
+
+    /** A manifest over PARTS, changed by the test, under its true hash. */
+    async function putBackup(
+      change: (manifest: { format: number; parts: object[] }) => void = () => {},
+    ) {
+      const manifest = {
+        format: 2,
+        parts: PARTS.map((body, i) => ({ name: `part-000${i + 1}.age`, bytes: body.length })),
+      };
+      change(manifest);
+      const text = JSON.stringify(manifest);
+      for (const [i, body] of PARTS.entries()) await put(`${FOLDER}part-000${i + 1}.age`, body);
+      const sha256 = await sha256Hex(text);
+      await env.BACKUPS.put(KEY, text, { customMetadata: { sha256 } });
+      return { text, sha256 };
+    }
+
+    it('sends one archive of the manifest and the parts, recorded under the manifest’s hash', async () => {
+      const admin = await adminOf();
+      const { text, sha256 } = await putBackup();
+      const response = await download(admin.token, KEY);
+      expect(response.status).toBe(200);
+      const size = 512 * (2 * 3 + 2);
+      expect(Object.fromEntries(response.headers)).toMatchObject({
+        'cache-control': 'no-store',
+        'content-length': String(size),
+        'content-disposition': 'attachment; filename="2026-01-02T00-00-00Z-00000000.tar"',
+      });
+      const archive = await response.text();
+      expect(archive).toHaveLength(size);
+      expect(archive.slice(512, 512 + text.length)).toBe(text);
+      expect(archive.slice(512 * 3, 512 * 3 + 10)).toBe(PARTS[0]);
+      expect(archive.slice(512 * 5, 512 * 5 + 6)).toBe(PARTS[1]);
+      const entries = await entriesOf(admin.personId);
+      expect(entries.map(({ details }) => JSON.parse(details) as unknown)).toEqual([
+        { takenAt: Date.UTC(2026, 0, 2), bytes: size, sha256 },
+      ]);
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ['a part missing', () => env.BACKUPS.delete(`${FOLDER}part-0002.age`)],
+      ['a part of another size', () => put(`${FOLDER}part-0001.age`, 'x')],
+      ['no manifest', () => env.BACKUPS.delete(KEY)],
+      ['a manifest under another hash', () => put(KEY, '{}')],
+      ['another format', () => putBackup((m) => Object.assign(m, { format: 3 }))],
+      ['parts out of order', () => putBackup((m) => m.parts.reverse())],
+      [
+        'a part elsewhere',
+        () => putBackup((m) => Object.assign(m.parts[0] ?? {}, { name: '../../erasures/x' })),
+      ],
+    ])('answers 404, and records nothing, for %s', async (_label, damage) => {
+      const admin = await adminOf();
+      await putBackup();
+      await damage();
+      expect((await download(admin.token, KEY)).status).toBe(404);
+      expect(await entriesOf(admin.personId)).toEqual([]);
+    });
+
+    it('refuses a part’s own key', async () => {
+      const admin = await adminOf();
+      await putBackup();
+      const response = await download(admin.token, `${FOLDER}part-0001.age`);
+      expect(await response.json()).toMatchObject({ code: 'validation_failed' });
+    });
   });
 
   it('needs a password entered in the last five minutes', async () => {

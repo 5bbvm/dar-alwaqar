@@ -113,11 +113,17 @@ export type LogEvent =
   | {
       readonly event: 'backup.written';
       readonly rows: number;
-      readonly plaintextBytes: number;
-      readonly maxPlaintextBytes: number;
+      readonly parts: number;
       readonly bytes: number;
       readonly sha256: string;
     }
+  | {
+      readonly event: 'backup.attempt_failed';
+      readonly attempt: number;
+      readonly errorName: string;
+    }
+  | { readonly event: 'backup.alert_failed'; readonly errorName: string }
+  | { readonly event: 'backup.download_broken'; readonly errorName: string }
   | {
       readonly event: 'backup.incomplete';
       readonly unclassifiedTables: readonly string[];
@@ -229,7 +235,10 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'job.skipped': ['job', 'reason'],
   'job.failed': ['job', 'errorName', 'frames'],
   'accounts.cleaned': ['sessions', 'throttleRows', 'complete'],
-  'backup.written': ['rows', 'plaintextBytes', 'maxPlaintextBytes', 'bytes', 'sha256'],
+  'backup.written': ['rows', 'parts', 'bytes', 'sha256'],
+  'backup.attempt_failed': ['attempt', 'errorName'],
+  'backup.alert_failed': ['errorName'],
+  'backup.download_broken': ['errorName'],
   'backup.incomplete': ['unclassifiedTables', 'changedTables', 'unrestorableValues'],
   'backup.stale': ['ageMs'],
   'browser.error': ['kind', 'name', 'area', 'release'],

@@ -4,7 +4,7 @@
 // bindings are checked on the first run of an isolate (D-111): a missing one is logged once and every
 // run throws, so no job runs.
 import { env as globalEnv } from 'cloudflare:workers';
-import { createDigestJob } from './modules/audit/jobs.ts';
+import { createDigestJob, systemNotice } from './modules/audit/jobs.ts';
 import { createExportJob } from './modules/backup/jobs.ts';
 import { parseJobsConfig } from './platform/config/jobs-schema.ts';
 import { withConfigLog } from './platform/config/load.ts';
@@ -45,7 +45,17 @@ function jobsFor(env: unknown): (event: CronEvent) => Promise<void> {
       runJobs = new ConfigError(issues);
     } else {
       const store = createObjectStore(bucket);
-      const exportJob = createExportJob({ db, store, environment: config.environment, encrypt });
+      const exportJob = createExportJob({
+        db,
+        store,
+        environment: config.environment,
+        encrypt,
+        alert: async (scope, now) => {
+          await db.commit([
+            systemNotice(scope, { action: 'service.alert', kind: 'backup_missing' }, now),
+          ]);
+        },
+      });
       // Second, and on its own: it runs whether or not the backup succeeded.
       const digestJob = createDigestJob({ db, store, reader: createObjectReader(bucket) });
       runJobs = createJobRunner([exportJob, digestJob], { serviceMode: config.serviceMode });

@@ -43,8 +43,9 @@ const notice = (id: number, rest: Partial<SecurityNotice> & Pick<SecurityNotice,
   ({ id, actorId: null, subjectId: SELF, occurredAt: AT, details: {}, ...rest }) as SecurityNotice;
 const BACKUP: LatestBackup = {
   latest: {
-    key: 'exports/v1/2026-12-11T00-00-09Z-0a1b2c3d.age',
+    key: 'exports/v2/2026-12-11T00-00-09Z-0a1b2c3d/manifest.json',
     takenAt: AT,
+    fileName: '2026-12-11T00-00-09Z-0a1b2c3d.tar',
     sizeBytes: 1_250_000,
   },
   stale: false,
@@ -585,7 +586,7 @@ describe('admin account security (design 4.7)', () => {
 describe('the backups (T0.8c)', () => {
   const FILE = new Blob(['ciphertext']);
   const saved: { href: string; name: string }[] = [];
-  const NAME = '2026-12-11T00-00-09Z-0a1b2c3d.age';
+  const NAME = '2026-12-11T00-00-09Z-0a1b2c3d.tar';
 
   afterEach(() => {
     vi.restoreAllMocks();

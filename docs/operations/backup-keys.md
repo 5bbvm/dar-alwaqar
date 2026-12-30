@@ -29,7 +29,7 @@ No one else holds a copy. Holders are identified by role only in this document.
 
 ## Verification (after generation, then every 6 months)
 
-1. Download the newest backup of **staging**, and confirm it opens with the staging private key: `pnpm --filter @dar-alwaqar/api audit:digest --file <backup>`. It asks for the key with hidden input, from the password manager, decrypts in memory and shows no row. It must print the environment, the time and the backup's SHA-256: a cut or changed backup is refused, and so is another key.
+1. Download the newest backup of **staging**, and confirm it opens with the staging private key: `pnpm --filter @dar-alwaqar/api audit:digest --file <backup> --sha256 <recorded SHA-256>`, with the `sha256` metadata from the dashboard (in format 2, that of `manifest.json`). It asks for the key with hidden input, from the password manager, decrypts in memory and shows no row. It must print the environment and the time. A backup that is not the recorded one is refused, and so is another key.
 2. For production, check that the public key configured in the Worker matches the primary copy. `age-keygen -y` derives the public key from the private key.
 3. Once a year, the director unseals the secondary copy in the maintainer's presence. Confirm it derives the same public key, then reseal it in a new envelope.
 4. Record each verification date (no key material) in the operations log.

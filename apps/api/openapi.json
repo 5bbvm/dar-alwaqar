@@ -200,7 +200,7 @@
       "BackupDownloadRequest": {
         "properties": {
           "key": {
-            "pattern": "^exports\\/v1\\/\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}Z-[0-9a-f]{8}\\.age$",
+            "pattern": "^exports\\/(?:v2\\/(\\d{4}-\\d{2}-\\d{2})T(\\d{2})-(\\d{2})-(\\d{2})Z-[0-9a-f]{8}\\/manifest\\.json|v1\\/(\\d{4}-\\d{2}-\\d{2})T(\\d{2})-(\\d{2})-(\\d{2})Z-[0-9a-f]{8}\\.age)$",
             "type": "string"
           }
         },
@@ -536,8 +536,11 @@
         "properties": {
           "latest": {
             "properties": {
+              "fileName": {
+                "type": "string"
+              },
               "key": {
-                "pattern": "^exports\\/v1\\/\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}Z-[0-9a-f]{8}\\.age$",
+                "pattern": "^exports\\/(?:v2\\/(\\d{4}-\\d{2}-\\d{2})T(\\d{2})-(\\d{2})-(\\d{2})Z-[0-9a-f]{8}\\/manifest\\.json|v1\\/(\\d{4}-\\d{2}-\\d{2})T(\\d{2})-(\\d{2})-(\\d{2})Z-[0-9a-f]{8}\\.age)$",
                 "type": "string"
               },
               "sizeBytes": {
@@ -552,6 +555,7 @@
             "required": [
               "key",
               "takenAt",
+              "fileName",
               "sizeBytes"
             ],
             "type": [
@@ -3748,7 +3752,7 @@
                 }
               }
             },
-            "description": "The age-encrypted backup"
+            "description": "The age-encrypted backup: one file, or an archive of its parts"
           },
           "default": {
             "content": {

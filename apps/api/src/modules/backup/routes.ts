@@ -1,4 +1,4 @@
-// The admins' backup endpoints (T0.8c, D-108): what the newest backup is, and its download. The file is
+// The admins' backup endpoints (T0.8c, D-108; T2.0, D-130): what the newest backup is, and its download. The file is
 // ciphertext, and the private key is on neither Cloudflare nor GitHub (D-041).
 import { requirePrincipal } from '../../platform/http/auth.ts';
 import { defineRoute } from '../../platform/http/define-route.ts';
@@ -43,7 +43,7 @@ export const downloadBackupRoute = defineRoute({
   },
   responses: {
     200: {
-      description: 'The age-encrypted backup',
+      description: 'The age-encrypted backup: one file, or an archive of its parts',
       content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } },
     },
   },
@@ -58,11 +58,16 @@ export function registerBackupRoutes(app: ApiApp, deps: AppDeps): void {
 
   app.openapi(downloadBackupRoute, async (c) => {
     const { key } = c.req.valid('json');
-    const { fileName, object } = await startDownload(deps, c.var.scope, requirePrincipal(c), key);
-    return c.body(object.body, 200, {
+    const { fileName, size, body } = await startDownload(
+      deps,
+      c.var.scope,
+      requirePrincipal(c),
+      key,
+    );
+    return c.body(body, 200, {
       'Cache-Control': 'no-store',
       'Content-Type': 'application/octet-stream',
-      'Content-Length': String(object.size),
+      'Content-Length': String(size),
       // The name is the key's own: digits, letters and hyphens only.
       'Content-Disposition': `attachment; filename="${fileName}"`,
     });

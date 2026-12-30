@@ -52,8 +52,8 @@ export type ApiResult<T> =
   { readonly ok: true; readonly data: T } | { readonly ok: false; readonly failure: ApiFailure };
 
 export const REQUEST_TIMEOUT_MS = 15_000;
-/** A backup is up to 5 MB, over mobile data (T0.8c). */
-export const DOWNLOAD_TIMEOUT_MS = 180_000;
+/** A backup may reach 60 MB after two years, over mobile data (D-130); the sheet can end it sooner. */
+export const DOWNLOAD_TIMEOUT_MS = 600_000;
 
 /** Called for answers that change the session everywhere: it ended, or a password change is due. */
 export type SessionSignal = 'unauthenticated' | 'password_change_required';

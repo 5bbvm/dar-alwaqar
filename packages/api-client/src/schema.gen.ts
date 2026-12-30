@@ -638,7 +638,7 @@ export type paths = {
                 };
             };
             responses: {
-                /** @description The age-encrypted backup */
+                /** @description The age-encrypted backup: one file, or an archive of its parts */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2652,6 +2652,7 @@ export type components = {
         };
         LatestBackup: {
             latest: {
+                fileName: string;
                 key: string;
                 sizeBytes: number;
                 takenAt: number;

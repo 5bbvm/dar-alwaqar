@@ -6,10 +6,15 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Encrypter, generateX25519Identity, identityToRecipient } from 'age-encryption';
-import { describe, expect, it } from 'vitest';
-import { encodeBackup, INCLUDED_TABLES } from '../../src/modules/backup/model/format.ts';
-import { decryptAge } from '../../src/platform/crypto/age.ts';
-import type { SqlStatement } from '../../src/platform/db/sql.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { INCLUDED_TABLES } from '../../src/modules/backup/model/format.ts';
+import { createExportJob } from '../../src/modules/backup/service/export.ts';
+import { createAgeEncryptor, decryptAge } from '../../src/platform/crypto/age.ts';
+import { type SqlStatement, sql } from '../../src/platform/db/sql.ts';
+import { streamArchive } from '../../src/platform/storage/archive.ts';
+import { encodeBackupV1 } from '../../src/testing/backup-v1.ts';
+import { jobScope } from '../../src/testing/job-scope.ts';
+import { fromFiles, openBackup, readArchive } from './backup-file.ts';
 import {
   BackupFileError,
   checkBackupFor,
@@ -23,8 +28,10 @@ import {
   readTable,
   tablesAt,
 } from './backup-import.ts';
+import { renderStatement } from './local-d1.ts';
 import { type MaintenanceDb, RemoteError, type Row } from './maintenance-db.ts';
 import { isBlocklistData } from './migrations.ts';
+import { toRemote } from './remote-d1.ts';
 
 const MIGRATIONS = join(import.meta.dirname, '..', '..', 'migrations');
 const NAMES = readdirSync(MIGRATIONS)
@@ -185,7 +192,7 @@ function source(people = 120, upTo = NAMES.length): DatabaseSync {
 
 /** What the export writes for a database: the module's own encoder over every included table. */
 function exportOf(db: DatabaseSync, environment = 'staging'): string {
-  return encodeBackup({
+  return encodeBackupV1({
     environment,
     takenAt: NOW,
     migrations: (db.prepare('SELECT name FROM d1_migrations ORDER BY id').all() as Row[]).map(
@@ -203,7 +210,7 @@ function exportOf(db: DatabaseSync, environment = 'staging'): string {
         rows: db.prepare(`SELECT ${columns.join(', ')} FROM ${table.name}`).all() as Row[],
       };
     }),
-  }).text;
+  });
 }
 
 const tableRows = (db: DatabaseSync, name: string) =>
@@ -280,7 +287,7 @@ describe('a backup round trip', () => {
 
   it('leaves out a computed column that a backup of the time between holds', async () => {
     const from = source(12);
-    const text = encodeBackup({
+    const text = encodeBackupV1({
       environment: 'staging',
       takenAt: NOW,
       migrations: NAMES,
@@ -288,7 +295,7 @@ describe('a backup round trip', () => {
         const rows = from.prepare(`SELECT * FROM ${name}`).all() as Row[];
         return { name, columns: Object.keys(rows[0] ?? {}), rows };
       }),
-    }).text;
+    });
     expect(text).toContain('search_key');
     const to = migrated();
     expect((await importBackup(asMaintenance(to), parseBackup(text))).confirmed).toBe(true);
@@ -324,6 +331,71 @@ describe('a backup round trip', () => {
     damaged[damaged.length - 5] = (damaged[damaged.length - 5] ?? 0) ^ 1;
     await expect(decryptAge(damaged, identity)).rejects.toThrow();
     await expect(decryptAge(ciphertext, 'AGE-PLUGIN-X')).rejects.toThrow('not an age private key');
+  });
+});
+
+describe('the export’s own parts (format 2)', () => {
+  /** The export over a source database, its objects kept in memory. */
+  async function exported(from: DatabaseSync, recipient: string, maxPartBytes: number) {
+    const objects = new Map<string, Uint8Array>();
+    const { scope } = jobScope();
+    await createExportJob({
+      db: {
+        snapshot: async (statements) =>
+          statements.map(
+            ({ text, params }) =>
+              from.prepare(text).all(...(params as (string | number | null)[])) as Row[],
+          ),
+      },
+      store: {
+        putIfAbsent: async (key, body) => {
+          objects.set(key.slice(key.lastIndexOf('/') + 1), body as Uint8Array);
+          return true;
+        },
+        listKeys: async () => [],
+      },
+      environment: 'staging',
+      encrypt: createAgeEncryptor(recipient),
+      alert: async () => {},
+      maxPartBytes,
+      pageRows: 100,
+    }).run(scope, NOW);
+    return objects;
+  }
+
+  it('come back from the downloaded archive, row for row', async () => {
+    const from = source();
+    const identity = await generateX25519Identity();
+    const objects = await exported(from, await identityToRecipient(identity), 20_000);
+    expect(objects.size).toBeGreaterThan(5);
+    // workerd's stream, which only adds the length.
+    vi.stubGlobal(
+      'FixedLengthStream',
+      class extends TransformStream {
+        constructor(_length: number) {
+          super();
+        }
+      },
+    );
+    const files = [...objects].sort(([a], [b]) => (a < b ? -1 : 1));
+    const archive = streamArchive(
+      files.map(([name, bytes]) => ({
+        name,
+        size: bytes.length,
+        open: async () => new Blob([Uint8Array.from(bytes)]).stream(),
+      })),
+      NOW,
+      () => {},
+    );
+    const file = fromFiles(readArchive(new Uint8Array(await new Response(archive).arrayBuffer())));
+    vi.unstubAllGlobals();
+    const backup = await openBackup(file, identity);
+    expect(backup).toMatchObject({ environment: 'staging', takenAt: NOW, absentTables: [] });
+    const to = migrated();
+    await checkTarget(asMaintenance(to), backup);
+    expect((await importBackup(asMaintenance(to), backup)).confirmed).toBe(true);
+    for (const { name } of tablesAt(NAMES))
+      expect(tableRows(to, name)).toEqual(tableRows(from, name));
   });
 });
 
@@ -423,8 +495,8 @@ describe('parseBackup refuses what the export could not have written', () => {
       'not a valid people row',
     ],
     [
-      'a control character',
-      withLine(1, JSON.stringify([hex(1), 'a\u0007', 'male', 'active', 1, 1, null])),
+      'a NUL',
+      withLine(1, JSON.stringify([hex(1), 'a\u0000', 'male', 'active', 1, 1, null])),
       'not a valid people row',
     ],
     [
@@ -436,6 +508,43 @@ describe('parseBackup refuses what the export could not have written', () => {
   ])('refuses %s', (_label, text, message) => {
     expect(() => parseBackup(text)).toThrow(BackupFileError);
     expect(() => parseBackup(text)).toThrow(message);
+  });
+});
+
+describe('text of every kind', () => {
+  it('comes back as it was, over the local path and the remote one', async () => {
+    const texts = [
+      '\n',
+      '\t',
+      '\u0001',
+      '\u007f',
+      '\u0085',
+      '\u009f',
+      '\u2028',
+      '{"a":1}',
+      '12',
+      'null',
+      '?',
+      "'",
+    ];
+    const rows = texts.map((text, index) => [String(index), `a${text}b`]);
+    for (const render of [
+      (statement: SqlStatement) => ({ sql: renderStatement(statement), params: [] as string[] }),
+      toRemote,
+    ]) {
+      const db = new DatabaseSync(':memory:');
+      db.exec('CREATE TABLE t (id TEXT PRIMARY KEY, text TEXT) STRICT');
+      for (const chunk of chunks(rows, 60)) {
+        const { sql: text, params } = render(
+          sql`INSERT INTO t SELECT e.value ->> 0, e.value ->> 1 FROM json_each(${chunk}) AS e`,
+        );
+        db.prepare(text).run(...params);
+      }
+      const stored = db.prepare('SELECT id, text FROM t').all() as Row[];
+      expect(new Map(stored.map((row) => [row['id'], row['text']]))).toEqual(
+        new Map(rows as [string, string][]),
+      );
+    }
   });
 });
 

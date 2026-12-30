@@ -80,15 +80,18 @@ export async function digestOfBackup(
   };
 }
 
-/** Parses `--file`, `--after N`, `--up-to N` and `--prev <hex>`. */
+/** Parses `--file`, `--sha256`, `--after N`, `--up-to N` and `--prev <hex>`. */
 export function parseDigestArgs(
   args: readonly string[],
-): DigestOptions & { readonly file: string } {
-  const options: { file?: string; after?: number; upTo?: number; prev?: string } = {};
+): DigestOptions & { readonly file: string; readonly sha256: string } {
+  const options: { file?: string; sha256?: string; after?: number; upTo?: number; prev?: string } =
+    {};
   for (let index = 0; index < args.length; index += 2) {
     const [flag, value = ''] = [args[index], args[index + 1]];
     if (flag === '--file' && value !== '') {
       options.file = value;
+    } else if (flag === '--sha256' && value !== '') {
+      options.sha256 = value;
     } else if (flag === '--prev') {
       if (!/^[0-9a-f]{64}$/.test(value))
         throw new DigestInputError('--prev takes a SHA-256 in hex.');
@@ -100,8 +103,9 @@ export function parseDigestArgs(
       throw new DigestInputError(USAGE);
     }
   }
-  const { file } = options;
-  if (file === undefined) throw new DigestInputError(USAGE);
-  return { ...options, file };
+  const { file, sha256 } = options;
+  if (file === undefined || sha256 === undefined) throw new DigestInputError(USAGE);
+  return { ...options, file, sha256 };
 }
-const USAGE = 'Usage: audit:digest --file <backup> [--after N] [--up-to N] [--prev <hex>]';
+const USAGE =
+  'Usage: audit:digest --file <backup> --sha256 <recorded hex> [--after N] [--up-to N] [--prev <hex>]';

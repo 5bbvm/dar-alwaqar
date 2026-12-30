@@ -4,7 +4,7 @@
 // Maintenance tooling, not request code.
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { AgeKeyError, decryptAge } from '../../src/platform/crypto/age.ts';
 import {
   type Backup,
@@ -112,8 +112,27 @@ export function fromFiles(files: ReadonlyMap<string, Uint8Array>): BackupFile {
   return { format: 2, sha256: sha256Of(bytes), manifest, parts };
 }
 
-/** Reads what `--file` names, once. A link is refused. */
-export function readBackupFile(path: string): BackupFile {
+/** The hash as the operator typed it: some tools print it in capitals, or with spaces between bytes. */
+export const recordedHash = (typed: string): string => typed.replaceAll(' ', '').toLowerCase();
+
+/** Refuses a backup that is not the recorded one: anyone with the public key can make a valid one. */
+export function assertRecorded(file: BackupFile, recorded: string): void {
+  if (file.sha256 !== recordedHash(recorded)) {
+    throw new BackupFileError(
+      "This backup's SHA-256 is not the recorded one: it is another backup, or it was changed.",
+    );
+  }
+}
+
+/**
+ * Reads what `--file` names, once. A link is refused. A relative path starts at the folder the command
+ * was typed in (`INIT_CWD`), because pnpm runs a package's script in the package's own folder.
+ */
+export function readBackupFile(
+  named: string,
+  typedIn: string = process.env['INIT_CWD'] ?? process.cwd(),
+): BackupFile {
+  const path = resolve(typedIn, named);
   let stat: ReturnType<typeof lstatSync>;
   try {
     stat = lstatSync(path);

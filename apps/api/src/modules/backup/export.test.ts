@@ -174,7 +174,10 @@ describe('the nightly backup', () => {
     await setup({ maxPartBytes: 600, pageRows: 3 }).run(Date.UTC(2026, 0, 11));
     const backup = await open('2026-01-11T');
     expect(backup.texts.length).toBeGreaterThan(3);
-    for (const text of backup.texts) {
+    // Another test may have left a row that is longer by itself.
+    const several = backup.texts.filter((text) => text.trimEnd().includes('\n'));
+    expect(several.length).toBeGreaterThan(0);
+    for (const text of several) {
       expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(600);
     }
     await expectWhole(backup);
@@ -317,7 +320,7 @@ describe('the nightly backup', () => {
       ['people', `UPDATE people SET version = version + 1 WHERE id = ${person}`],
       [
         'accounts',
-        `INSERT INTO accounts (person_id, login_code, password_hash, must_change_password, status, created_at, updated_at) VALUES (${person}, 'x1234567', 'x', 0, 'active', 1, 1)`,
+        `INSERT INTO accounts (person_id, login_code, password_hash, must_change_password, status, created_at, updated_at) VALUES (${person}, '00000001', 'x', 0, 'active', 1, 1)`,
       ],
       ['accounts', `UPDATE accounts SET version = version + 1 WHERE person_id = ${person}`],
       [
@@ -355,7 +358,7 @@ describe('the nightly backup', () => {
         'enrollments',
         `UPDATE enrollments SET ends_on = '2027-02-01', ended_at = 1 WHERE id = ${stay}`,
       ],
-      ['retired_login_codes', "INSERT INTO retired_login_codes (code) VALUES ('x7654321')"],
+      ['retired_login_codes', "INSERT INTO retired_login_codes (code) VALUES ('00000002')"],
       [
         'audit_log',
         `INSERT INTO audit_log (occurred_at, actor_id, action, subject_type, subject_id, request_id, details) VALUES (1, NULL, 'account.created', 'person', ${person}, ${other}, '{}')`,

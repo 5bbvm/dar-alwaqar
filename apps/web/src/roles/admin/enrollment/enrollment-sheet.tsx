@@ -7,17 +7,18 @@ import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Button, type ButtonVariant } from '../../../ui/button.tsx';
 import { Sheet } from '../../../ui/sheet.tsx';
-import { today } from '../days.ts';
+import { formatDay, today } from '../days.ts';
 import { type AccountEnd, CurrentData, useChange } from '../people/account-sheets.tsx';
 import { newPersonId, type PersonPage } from '../people/people-api.ts';
 import { FlowMessage } from '../reauth-flow.tsx';
-import { endStay, enroll, type Stay, transfer } from './enrollment-api.ts';
+import { endStay, enroll, refusedWith, type Stay, transfer } from './enrollment-api.ts';
 import {
   type ChosenSection,
   DayField,
   dayRange,
   outside,
   SectionSelect,
+  useSectionsReload,
 } from './section-choice.tsx';
 import { enrollmentStrings } from './strings.ts';
 
@@ -110,12 +111,19 @@ function JoinSheet({ api, student, stay, onEnd }: Props & { readonly stay: Stay 
   const dayRef = useRef<HTMLInputElement>(null);
   const dayError = outside(startsOn, range);
   const name = isolate(student.fullName);
-  const save = (): Promise<ApiResult<null>> => {
+  const reloadSections = useSectionsReload();
+  const save = async (): Promise<ApiResult<null>> => {
     // Only sent once a section was chosen.
     const body = { enrollmentId, sectionId: section?.sectionId ?? '', startsOn };
-    return stay === null
-      ? enroll(api, student.personId, body)
-      : transfer(api, student.personId, stay.enrollmentId, body);
+    const result =
+      stay === null
+        ? await enroll(api, student.personId, body)
+        : await transfer(api, student.personId, stay.enrollmentId, body);
+    if (refusedWith(result, 'section_unavailable')) {
+      setSection(null);
+      reloadSections();
+    }
+    return result;
   };
   return (
     <ChangeForm
@@ -175,6 +183,7 @@ function EndSheet({ api, student, stay, onEnd }: Props & { readonly stay: Stay }
   // The server counts from the first day after. The day before the first one closes a mistake with no days.
   const from = dayRange(1, stay.startsOn);
   const range = { first: addDays(from.first, -1), last: today() };
+  const voids = range.first < stay.startsOn && range.first < range.last;
   const [last, setLast] = useState(range.last);
   const [checked, setChecked] = useState(false);
   const dayRef = useRef<HTMLInputElement>(null);
@@ -197,6 +206,7 @@ function EndSheet({ api, student, stay, onEnd }: Props & { readonly stay: Stay }
         <>
           <DayField
             label={enrollmentStrings.last}
+            {...(voids ? { help: enrollmentStrings.endHelp(formatDay(range.first)) } : {})}
             value={last}
             range={range}
             error={checked ? error : undefined}

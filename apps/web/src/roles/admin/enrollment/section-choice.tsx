@@ -7,7 +7,7 @@ import { Skeleton } from '../../../ui/skeleton.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import { formatDay, today } from '../days.ts';
 import { LoadFailure } from '../people/parts.tsx';
-import { useRead } from '../queries.tsx';
+import { useRead, useReload } from '../queries.tsx';
 import { readSections, type SectionList } from '../sections/sections-api.ts';
 import { SelectField } from '../select-field.tsx';
 import { enrollmentStrings } from './strings.ts';
@@ -74,6 +74,9 @@ export interface ChosenSection {
   readonly sectionId: string;
   readonly name: string;
 }
+
+/** After a section was refused because it is gone: the list to choose from is read again. */
+export const useSectionsReload = (): (() => void) => useReload('sections');
 
 /** The active sections, but `except`; what is shown with them waits until they are read. */
 export function SectionSelect({

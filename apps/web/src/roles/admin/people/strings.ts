@@ -73,8 +73,6 @@ export const peopleStrings = {
   saveStudent: 'حفظ الطالب',
   studentSaved: 'تم حفظ الطالب',
   accountExists: 'أُنشئ هذا الحساب من قبل. يمكن إصدار كلمة مرور جديدة من ملفه.',
-  studentExists: 'أُنشئ هذا الطالب من قبل.',
-  studentExistsParents: 'أُنشئ هذا الطالب من قبل. يُرجى مراجعة أولياء الأمور في ملفه.',
   slipOf: 'ورقة دخول',
   shownOnceByHand: 'تظهر هذه البيانات مرة واحدة فقط، وتُسلَّم باليد.',
   setupCode: 'رمز الإعداد (صالح 72 ساعة)',

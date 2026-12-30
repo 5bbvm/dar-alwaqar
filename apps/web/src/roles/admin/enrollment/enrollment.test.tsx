@@ -90,11 +90,18 @@ interface Server {
   readonly write?: (sent: Sent) => Response | null;
   readonly parents?: readonly unknown[];
   readonly sectionsFail?: () => boolean;
+  readonly gone?: () => boolean;
 }
 
 async function setup(
   path: string,
-  { page = student, write = none, parents = [], sectionsFail = () => false }: Server = {},
+  {
+    page = student,
+    write = none,
+    parents = [],
+    sectionsFail = () => false,
+    gone = () => false,
+  }: Server = {},
 ) {
   const writes: Sent[] = [];
   const searches: Record<string, unknown>[] = [];
@@ -109,7 +116,10 @@ async function setup(
     }
     if (at === 'people/same-name') return Response.json({ people: [] });
     if (at === 'sections') {
-      return sectionsFail() ? problem(500, 'internal_error') : Response.json({ sections });
+      if (sectionsFail()) return problem(500, 'internal_error');
+      return Response.json({
+        sections: sections.filter(({ sectionId }) => sectionId !== FAJR || !gone()),
+      });
     }
     if (request.method === 'GET') return Response.json(page());
     writes.push({ path: at, body });
@@ -442,6 +452,68 @@ describe('ending', () => {
     await confirm(text.endConfirm);
     if (done) expect(screen.queryByRole('dialog')).toBeNull();
     else expect(dialog().getByText(adminStrings.stale)).toBeTruthy();
+  });
+});
+
+describe('ending after another admin transferred the student', () => {
+  it.each([
+    ['from tomorrow', day(0), [stay(2, NOOR, day(1), null), stay(1, FAJR, day(-2), day(1))]],
+    ['from the first day', day(-3), [stay(2, NOOR, day(-2), null)]],
+  ])('is never reported as saved: %s', async (_label, last, after) => {
+    let stays = [stay(1, FAJR, day(-2), null)];
+    await setup(PAGE, {
+      page: () => student(stays),
+      write: () => {
+        stays = after;
+        return problem(409, 'stale_version');
+      },
+    });
+    await press(text.end);
+    expect(dialog().getByText(text.endHelp(formatDay(day(-3))))).toBeTruthy();
+    fill(dialog(), text.last, last);
+    await confirm(text.endConfirm);
+    expect(dialog().getByText(adminStrings.stale)).toBeTruthy();
+    expect(screen.queryByText(adminStrings.saved)).toBeNull();
+    await confirm(adminStrings.showCurrent);
+    expect(main().getByText('شعبة النور')).toBeTruthy();
+  });
+});
+
+describe('a section archived meanwhile', () => {
+  const PATHS = ['the sheet', 'the form'] as const;
+  it.each(PATHS)('is no longer offered, and another one can be chosen: %s', async (where) => {
+    let gone = false;
+    const { writes } = await setup(where === 'the sheet' ? PAGE : '/people', {
+      gone: () => gone,
+      write: () => {
+        if (gone) return none();
+        gone = true;
+        return problem(409, 'section_unavailable');
+      },
+    });
+    const sheet = where === 'the sheet';
+    const scope = sheet ? dialog : main;
+    const label = sheet ? text.section : text.name;
+    const send = () =>
+      click(
+        scope().getByRole('button', {
+          name: sheet ? text.enrollConfirm : peopleStrings.saveStudent,
+        }),
+      );
+    if (sheet) await press(text.enroll);
+    else {
+      await press(peopleStrings.add);
+      await click(dialog().getByRole('button', { name: new RegExp(peopleStrings.studentHint) }));
+      fill(main(), peopleStrings.fullName, NAME);
+      await press(peopleStrings.genders.male);
+    }
+    fill(scope(), label, FAJR);
+    await send();
+    expect(options(scope(), label)).not.toContain('شعبة الفجر');
+    expect(field(scope(), label).value).toBe('');
+    fill(scope(), label, NOOR);
+    await send();
+    expect(JSON.stringify(writes[1]?.body)).toContain(NOOR);
   });
 });
 

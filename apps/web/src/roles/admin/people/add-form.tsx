@@ -18,6 +18,7 @@ import {
   dayRange,
   outside,
   SectionSelect,
+  useSectionsReload,
 } from '../enrollment/section-choice.tsx';
 import { enrollmentStrings } from '../enrollment/strings.ts';
 import { MessageAlert } from '../notices.tsx';
@@ -69,6 +70,7 @@ export function AddForm({
   const sectionId = useId();
   const [section, setSection] = useState<ChosenSection | null>(null);
   const range = dayRange();
+  const reloadSections = useSectionsReload();
   const [startsOn, setStartsOn] = useState(range.last);
   const [dayError, setDayError] = useState<string | undefined>();
   const dayRef = useRef<HTMLInputElement>(null);
@@ -100,6 +102,8 @@ export function AddForm({
       setMessage({ text: peopleStrings.parentsUnavailable });
     } else if (failure.kind === 'problem' && failure.code === 'section_unavailable') {
       setMessage({ text: enrollmentStrings.studentSection });
+      setSection(null);
+      reloadSections();
     } else if (failure.kind === 'problem' && failure.code === 'validation_failed') {
       // The name and the day were both checked here: the server does not say which of them it refused.
       if (section !== null) setMessage({ text: enrollmentStrings.studentRefused });
@@ -288,13 +292,7 @@ export function AddForm({
             className="flex flex-col items-start gap-2 outline-none"
           >
             <InlineAlert tone="error">
-              {kind !== 'student'
-                ? peopleStrings.accountExists
-                : section !== null
-                  ? enrollmentStrings.studentExists
-                  : guardians.length === 0
-                    ? peopleStrings.studentExists
-                    : peopleStrings.studentExistsParents}
+              {kind !== 'student' ? peopleStrings.accountExists : enrollmentStrings.studentExists}
             </InlineAlert>
             <Button variant="secondary" onClick={open(personId)}>
               {peopleStrings.openFile}

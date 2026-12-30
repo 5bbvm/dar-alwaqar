@@ -7,7 +7,7 @@ export type Stay = PersonPage['enrollments'][number];
 type NewStay = Schemas['EnrollmentRequest'];
 type Requests = Pick<Api, 'request'>;
 
-const refusedWith = (result: ApiResult<null>, code: string): boolean =>
+export const refusedWith = (result: ApiResult<null>, code: string): boolean =>
   !result.ok && result.failure.kind === 'problem' && result.failure.code === code;
 
 /**
@@ -85,6 +85,8 @@ export async function endStay(
   if (!now.ok) return now;
   const stay = now.data.enrollments.find((one) => one.enrollmentId === enrollmentId);
   // A stay that covers no day is not in the file.
-  const done = stay === undefined ? endsOn === startsOn : stay.endsOn === endsOn;
+  const same = stay === undefined ? endsOn === startsOn : stay.endsOn === endsOn;
+  // Another admin's transfer ends it too, and leaves the student in another section.
+  const done = same && now.data.enrollments.every((one) => one.endsOn !== null);
   return done ? { ok: true, data: null } : result;
 }

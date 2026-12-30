@@ -1,5 +1,5 @@
-// The sections, and the archived ones apart (T1.2, screens 28, 36 and 37). The students of each and the
-// closures join them with their own tickets.
+// The sections, and the archived ones apart (T1.2, T1.4, screens 28, 36 and 37). The closures join them with
+// their own ticket.
 import type { Api } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Link } from '../../../platform/router/react.tsx';
@@ -7,6 +7,7 @@ import { Button } from '../../../ui/button.tsx';
 import { EmptyState } from '../../../ui/empty-state.tsx';
 import { LayoutGrid } from '../../../ui/icons.ts';
 import { Skeleton } from '../../../ui/skeleton.tsx';
+import { enrollmentStrings } from '../enrollment/strings.ts';
 import { PageTitle } from '../page-title.tsx';
 import { LoadFailure } from '../people/parts.tsx';
 import { useRead } from '../queries.tsx';
@@ -82,7 +83,7 @@ function PlainLink({ to, children }: { readonly to: string; readonly children: s
 }
 
 function Row({ section }: { readonly section: Listed }) {
-  const { sectionId, name, status, teachers, timetable } = section;
+  const { sectionId, name, status, teachers, students, timetable } = section;
   const times = meetings(
     timetable.current.length > 0 ? timetable.current : (timetable.upcoming?.slots ?? []),
   );
@@ -96,13 +97,14 @@ function Row({ section }: { readonly section: Listed }) {
           <bdi className="block font-semibold wrap-anywhere">{name}</bdi>
           {status === 'archived' ? null : (
             <span className="block text-sm text-ink-muted">
-              {times.length === 0
-                ? sectionStrings.noTimes
-                : times
-                    .map(({ days, startsMinute }) =>
+              {[
+                enrollmentStrings.students(students),
+                ...(times.length === 0
+                  ? [sectionStrings.noTimes]
+                  : times.map(({ days, startsMinute }) =>
                       sectionStrings.dayAt(days, formatMinute(startsMinute)),
-                    )
-                    .join(' · ')}
+                    )),
+              ].join(' · ')}
             </span>
           )}
         </span>

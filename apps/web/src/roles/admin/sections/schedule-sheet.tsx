@@ -8,12 +8,13 @@ import { Button } from '../../../ui/button.tsx';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { Sheet } from '../../../ui/sheet.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
+import { formatDay } from '../days.ts';
 import { type AccountEnd, CurrentData, useChange } from '../people/account-sheets.tsx';
 import { Chip } from '../people/parts.tsx';
 import { FlowMessage } from '../reauth-flow.tsx';
 import { type Clash, type SectionPage, saveSchedule } from './sections-api.ts';
 import { sectionStrings } from './strings.ts';
-import { formatDay, formatMinute, hoursOf, parseEnd, parseMinute } from './times.ts';
+import { formatMinute, hoursOf, parseEnd, parseMinute } from './times.ts';
 
 /** Which sections the teacher has at that time. Announced when it appears. */
 export function Clashes({ clashes }: { readonly clashes: readonly Clash[] }) {

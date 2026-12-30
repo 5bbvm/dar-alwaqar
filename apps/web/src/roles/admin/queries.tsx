@@ -91,6 +91,15 @@ export function useRead<T>(
   return { state: { status: 'ready', data }, reload };
 }
 
+/** Sends a read on screen again, from outside the part that shows it. */
+export function useReload(key: string): () => void {
+  const client = useQueryClient();
+  return useCallback(
+    () => void client.refetchQueries({ queryKey: [key], exact: true }),
+    [client, key],
+  );
+}
+
 export interface PagedRead<T> {
   readonly state: Loaded<readonly T[]>;
   /** The rows belong to an earlier search; the new one is on its way. */

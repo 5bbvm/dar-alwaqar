@@ -11,6 +11,7 @@ import { fakeInstall } from '../../../testing/install.ts';
 import { createMemoryHistory } from '../../../testing/memory-history.ts';
 import { settle } from '../../../testing/settle.ts';
 import { ToastProvider } from '../../../ui/toast.tsx';
+import { enrollmentStrings } from '../enrollment/strings.ts';
 import AdminLayout from '../layout.tsx';
 import { adminStrings } from '../strings.ts';
 import type { PeopleList, PersonPage, Relative } from './people-api.ts';
@@ -80,6 +81,7 @@ async function setup(
       return Response.json({ total: people.length, awaitingFirstSignIn: 0, people });
     }
     if (pathname.endsWith('/same-name')) return Response.json({ people: same });
+    if (pathname.endsWith('/sections')) return Response.json({ sections: [] });
     if (asked.method === 'GET') return Response.json({ ...person, guardians });
     changes.push({ call, body });
     const special = answer(call);
@@ -426,7 +428,7 @@ describe('a new student', () => {
     await pick(2);
     await click(button(peopleStrings.saveStudent));
     await click(dialog().getByRole('button', { name: adminStrings.save }));
-    expect(screen.getByText(peopleStrings.studentExistsParents)).toBeTruthy();
+    expect(screen.getByText(enrollmentStrings.studentExists)).toBeTruthy();
   });
 
   it('is not offered beside a teacher’s slip', async () => {

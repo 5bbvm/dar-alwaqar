@@ -157,9 +157,15 @@ export async function sectionList(deps: Deps): Promise<SectionList> {
     listSections(deps),
     enrollmentsFrom(deps, today),
   ]);
+  // Someone erased on their last day has no name, and still has the row until tomorrow.
+  const names = await namesOf(
+    deps,
+    enrollments.map(({ studentId }) => studentId),
+  );
   const students = new Map<string, number>();
-  for (const { sectionId, startsOn } of enrollments) {
-    if (startsOn <= today) students.set(sectionId, (students.get(sectionId) ?? 0) + 1);
+  for (const { studentId, sectionId, startsOn } of enrollments) {
+    if (startsOn <= today && names.has(studentId))
+      students.set(sectionId, (students.get(sectionId) ?? 0) + 1);
   }
   return {
     sections: sections.map((section) => ({
@@ -185,6 +191,12 @@ export async function sectionPage(deps: Deps, sectionId: string): Promise<Sectio
     ...teacherIds,
     ...enrollments.map(({ studentId }) => studentId),
   ]);
+  // A transfer called off by another one back leaves two stays that touch: one student, one row.
+  const stays = new Map<string, Enrollment>();
+  for (const stay of enrollments) {
+    const first = stays.get(stay.studentId);
+    stays.set(stay.studentId, first === undefined ? stay : { ...first, endsOn: stay.endsOn });
+  }
   const student = ({ studentId, startsOn, endsOn }: Enrollment) => {
     const fullName = names.get(studentId);
     // Someone erased has no name, and is in no section.
@@ -199,7 +211,7 @@ export async function sectionPage(deps: Deps, sectionId: string): Promise<Sectio
     version,
     timetable: timetableOf(section),
     teachers: teacherIds.map((id) => ({ personId: id, fullName: names.get(id) ?? '' })),
-    students: enrollments
+    students: [...stays.values()]
       .flatMap(student)
       .sort((one, other) => one.fullName.localeCompare(other.fullName, 'ar')),
   };

@@ -25,6 +25,7 @@ const ALL_STUDENTS: ListView = {
   search: '',
   awaiting: false,
   withoutGuardian: false,
+  withoutSection: false,
 };
 
 /** Where the admins are managed. */

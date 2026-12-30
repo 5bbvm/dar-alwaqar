@@ -106,7 +106,10 @@ test('an admin’s second factor, notices and reset sheet run without a violatio
   // Adding someone: the choice, the form and the slip, whose printed sheets sit beside the app.
   await page.goto('/people');
   await page.getByRole('button', { name: peopleStrings.add, exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: peopleStrings.kind.parent }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: new RegExp(`^${peopleStrings.kind.parent}`) })
+    .click();
   await page.getByLabel(peopleStrings.fullName).fill('ولي أمر للسياسة');
   await page.getByRole('button', { name: peopleStrings.genders.male, exact: true }).click();
   await page.getByRole('button', { name: peopleStrings.createAccount, exact: true }).click();

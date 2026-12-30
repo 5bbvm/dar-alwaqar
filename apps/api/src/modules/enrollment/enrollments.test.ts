@@ -149,6 +149,28 @@ describe('enrolling', () => {
     expect(await staysOf(who)).toEqual([]);
   });
 
+  it('takes the days of a mistake that was closed with no days', async () => {
+    const { who, id, at } = await enrolled();
+    expect((await end(who, id, TODAY)).status).toBe(204);
+    expect((await enroll(who, at, day(-5))).status).toBe(204);
+    expect(await staysOf(who)).toEqual([`${at} ${day(-5)}..`, `${at} ${TODAY}..${TODAY}`]);
+  });
+
+  it('refuses one new ID that is used for two children at once', async () => {
+    const [one, two, at, id] = [await student(), await student(), await section(), randomId()];
+    const app = racingApp(() => enroll(one, at, TODAY, { id }));
+    expect(await codeOf(await enroll(two, at, TODAY, { id, app }))).toEqual(
+      refused(409, 'already_exists'),
+    );
+    const three = await enrolled();
+    const [four, next] = [await student(), randomId()];
+    const again = racingApp(() => enroll(four, at, TODAY, { id: next }));
+    expect(
+      await codeOf(await transfer(three.who, three.id, at, TODAY, { id: next, app: again })),
+    ).toEqual(refused(409, 'already_exists'));
+    expect(await staysOf(three.who)).toEqual([`${three.at} ${TODAY}..`]);
+  });
+
   it('counts the days at the center, not in UTC', async () => {
     // 01:30 on the 4th in Amman; still the 3rd in UTC.
     vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 3, 22, 30) });
@@ -549,6 +571,35 @@ describe('the database', () => {
 });
 
 describe('what the admins read', () => {
+  const sectionPage = async (at: string) =>
+    (await (await call('GET', `sections/${at}`)).json()) as { students: unknown[] };
+  const countOf = async (at: string) =>
+    (
+      (await (await call('GET', 'sections')).json()) as {
+        sections: { sectionId: string; students: number }[];
+      }
+    ).sections.find(({ sectionId }) => sectionId === at)?.students;
+
+  it('shows a student once after a transfer that was called off by another one back', async () => {
+    const { who, id, at } = await enrolled(day(-5));
+    const wrong = randomId();
+    expect((await transfer(who, id, await section(), day(1), { id: wrong })).status).toBe(204);
+    expect((await transfer(who, wrong, at, day(1))).status).toBe(204);
+    expect((await sectionPage(at)).students).toEqual([
+      { personId: who, fullName: 'Synthetic Student', startsOn: day(-5), endsOn: null },
+    ]);
+    expect(await countOf(at)).toBe(1);
+  });
+
+  it('counts nobody who was erased, also on their last day', async () => {
+    const { who, id, at } = await enrolled(day(-5));
+    expect((await end(who, id)).status).toBe(204);
+    expect(await countOf(at)).toBe(1);
+    await erasureService(realParticipants).run({ personId: who, mode: 'anonymise', actorId: null });
+    expect(await countOf(at)).toBe(0);
+    expect((await sectionPage(at)).students).toEqual([]);
+  });
+
   it('shows today’s section, who is in each one, and a student’s history', async () => {
     const { who, id, at } = await enrolled(day(-5));
     const [next, second] = [await section(), randomId()];

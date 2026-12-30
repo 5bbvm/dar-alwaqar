@@ -1,6 +1,6 @@
 // One person's page (screens 24 and 27): who they are, their login code and roles, and what an admin may
-// change, with a student's parents and a parent's children. The section and the notifications join it with
-// their own tickets.
+// change, with a student's section and parents, and a parent's children. The notifications join it with their
+// own ticket.
 import { useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
@@ -11,6 +11,8 @@ import { Button } from '../../../ui/button.tsx';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { useToast } from '../../../ui/toast.tsx';
+import type { EnrollmentAction } from '../enrollment/enrollment-sheet.tsx';
+import { StudentSections } from '../enrollment/student-sections.tsx';
 import { LazySheet } from '../lazy-sheet.tsx';
 import { PageTitle, useKeptFocus } from '../page-title.tsx';
 import { useRead } from '../queries.tsx';
@@ -29,6 +31,7 @@ import {
 } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
 
+const loadEnrollment = () => loadChunk(() => import('../enrollment/enrollment-sheet.tsx'));
 const loadGuardians = () => loadChunk(() => import('./guardian-sheets.tsx'));
 const loadSheets = () => loadChunk(() => import('./account-sheets.tsx'));
 /**
@@ -62,6 +65,7 @@ export function PersonPage({
   const { state, reload } = useRead<Person>(`person:${personId}`, () => readPerson(api, personId));
   const [action, setAction] = useState<AccountAction | null>(null);
   const [guardianAction, setGuardianAction] = useState<GuardianAction | null>(null);
+  const [enrollment, setEnrollment] = useState<EnrollmentAction | null>(null);
   const [keptRole, setKeptRole] = useState<string | null>(null);
   const pageRef = useKeptFocus(state.status === 'ready' ? state.data : null);
 
@@ -98,6 +102,7 @@ export function PersonPage({
   const end = (how: AccountEnd): void => {
     setAction(null);
     setGuardianAction(null);
+    setEnrollment(null);
     // Also when the admin went back meanwhile: the slip is shown wherever they are.
     if (how === 'slip') history.push(ADD_PATH);
     if (how === 'slip' || how === 'closed') return;
@@ -157,6 +162,7 @@ export function PersonPage({
         </ul>
         {keptRole === null ? null : <InlineAlert tone="error">{keptRole}</InlineAlert>}
       </section>
+      {student ? <StudentSections stays={person.enrollments} onAction={setEnrollment} /> : null}
       {student ? (
         <section aria-labelledby="person-guardians" className="flex flex-col gap-2">
           <h2 id="person-guardians" className="text-lg font-semibold">
@@ -224,6 +230,17 @@ export function PersonPage({
             </>
           )}
         </section>
+      )}
+      {enrollment === null ? null : (
+        <LazySheet
+          load={loadEnrollment}
+          sheetProps={{ api, student: person, action: enrollment, onEnd: end }}
+          onChunkFailure={onChunkFailure}
+          onFailed={() => {
+            setEnrollment(null);
+            toast(strings.errorScreen.title);
+          }}
+        />
       )}
       {guardianAction === null ? null : (
         <LazySheet

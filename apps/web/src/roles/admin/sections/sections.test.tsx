@@ -12,12 +12,12 @@ import { fakeInstall } from '../../../testing/install.ts';
 import { createMemoryHistory } from '../../../testing/memory-history.ts';
 import { settle } from '../../../testing/settle.ts';
 import { ToastProvider } from '../../../ui/toast.tsx';
+import { formatDay } from '../days.ts';
 import AdminLayout from '../layout.tsx';
 import { peopleStrings } from '../people/strings.ts';
 import { adminStrings } from '../strings.ts';
 import type { SectionList, SectionPage, Slot } from './sections-api.ts';
 import { sectionStrings as text } from './strings.ts';
-import { formatDay } from './times.ts';
 
 const id = (n: number) => n.toString(16).padStart(32, '0');
 const SECTION = id(1);
@@ -177,8 +177,9 @@ describe('the list', () => {
   it('says when each section meets and which one has no teacher, and keeps the archived apart', async () => {
     const { history } = await setup('/sections', {
       sections: [
-        listed(1, NAME, { timetable: { ...NO_TIMES, current: four(0, 1, 3) } }),
+        listed(1, NAME, { students: 24, timetable: { ...NO_TIMES, current: four(0, 1, 3) } }),
         listed(2, 'شعبة النور', {
+          students: 3,
           timetable: { ...NO_TIMES, upcoming: { from: '2027-01-05', slots: four(2) } },
         }),
         listed(3, 'شعبة الهدى', { teachers: 0 }),
@@ -190,9 +191,9 @@ describe('the list', () => {
         .getAllByRole('listitem')
         .map((row) => row.textContent);
     expect(rows()).toEqual([
-      `${NAME}الأحد والاثنين والأربعاء، 16:00`,
-      'شعبة النورالثلاثاء، 16:00',
-      `شعبة الهدى${text.noTimes}${text.needsTeacher}`,
+      `${NAME}24 طالبًا · الأحد والاثنين والأربعاء، 16:00`,
+      'شعبة النور3 طلاب · الثلاثاء، 16:00',
+      `شعبة الهدىبلا طلاب · ${text.noTimes}${text.needsTeacher}`,
     ]);
     expect(await violations(screen.getByRole('main'))).toEqual([]);
     await click(main().getByRole('link', { name: text.archivedCount(1) }));

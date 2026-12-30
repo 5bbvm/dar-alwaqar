@@ -1,14 +1,18 @@
-// One section's page (T1.2, screen 29): its times, its teachers, and what an admin may change. Its students
-// and its meetings join it with their own tickets. An archived section is only read.
-import { useState } from 'react';
+// One section's page (T1.2, T1.4, screens 29 and 49): its times, its teachers, its students, and what an admin
+// may change. Its meetings join it with their own ticket. An archived section is only read.
+import { useRef, useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { loadChunk } from '../../../platform/pwa/chunk.ts';
 import { Link } from '../../../platform/router/react.tsx';
 import { Button } from '../../../ui/button.tsx';
+import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { useToast } from '../../../ui/toast.tsx';
+import { formatDay, today } from '../days.ts';
+import { enrollmentStrings } from '../enrollment/strings.ts';
+import { when } from '../enrollment/student-sections.tsx';
 import { LazySheet } from '../lazy-sheet.tsx';
 import { PageTitle, useKeptFocus } from '../page-title.tsx';
 import type { AccountEnd } from '../people/account-sheets.tsx';
@@ -18,7 +22,7 @@ import { adminStrings } from '../strings.ts';
 import type { SectionAction } from './section-sheets.tsx';
 import { readSection, type SectionPage as Section, type Slot } from './sections-api.ts';
 import { sectionStrings } from './strings.ts';
-import { formatDay, hoursOf, meetings } from './times.ts';
+import { hoursOf, meetings } from './times.ts';
 
 const loadSheets = () => loadChunk(() => import('./section-sheets.tsx'));
 
@@ -36,6 +40,9 @@ export function SectionPage({
     readSection(api, sectionId),
   );
   const [action, setAction] = useState<SectionAction | null>(null);
+  /** The admin asked to archive a section that has students. */
+  const [kept, setKept] = useState(false);
+  const studentsRef = useRef<HTMLHeadingElement>(null);
   const pageRef = useKeptFocus(state.status === 'ready' ? state.data : null);
 
   if (state.status === 'loading') return <Skeleton />;
@@ -48,10 +55,16 @@ export function SectionPage({
     );
   }
   const section = state.data;
-  const { name, gender, groupLink, teachers, timetable } = section;
+  const { name, gender, groupLink, teachers, students, timetable } = section;
+  const now = today();
+  /** Who must leave first: a student whose last day is today already does. */
+  const staying = students.filter(({ endsOn }) => endsOn === null).length;
   const active = section.status === 'active';
   const { current, upcoming } = timetable;
-  const open = (next: SectionAction) => (): void => setAction(next);
+  const open = (next: SectionAction) => (): void => {
+    setKept(false);
+    setAction(next);
+  };
   const end = (how: AccountEnd): void => {
     setAction(null);
     if (how === 'closed') return;
@@ -144,8 +157,49 @@ export function SectionPage({
           </Button>
         </section>
       ) : null}
+      {active || students.length > 0 ? (
+        <section aria-labelledby="section-students" className="flex flex-col gap-2">
+          <h2
+            id="section-students"
+            ref={studentsRef}
+            tabIndex={-1}
+            className="text-lg font-semibold outline-none"
+          >
+            {enrollmentStrings.studentsTitle(
+              students.filter(({ startsOn }) => startsOn <= now).length,
+            )}
+          </h2>
+          {students.length === 0 ? null : (
+            <ul className="flex flex-col gap-2">
+              {students.map((student) => (
+                <li key={student.personId}>
+                  <Link
+                    to={`/people/${student.personId}`}
+                    className="flex min-h-14 flex-col justify-center rounded-card border border-line bg-surface-raised px-3 py-2"
+                  >
+                    <bdi className="font-semibold wrap-anywhere">{student.fullName}</bdi>
+                    <span className="text-sm text-ink-muted">{when(student, now)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+      {kept && staying > 0 ? (
+        <>
+          <InlineAlert tone="error">{enrollmentStrings.inUse(staying)}</InlineAlert>
+          <Button block variant="secondary" onClick={() => studentsRef.current?.focus()}>
+            {enrollmentStrings.showStudents}
+          </Button>
+        </>
+      ) : null}
       {active ? (
-        <Button block variant="dangerOutline" onClick={open({ kind: 'archive' })}>
+        <Button
+          block
+          variant="dangerOutline"
+          onClick={staying > 0 ? () => setKept(true) : open({ kind: 'archive' })}
+        >
           {sectionStrings.archive}
         </Button>
       ) : null}

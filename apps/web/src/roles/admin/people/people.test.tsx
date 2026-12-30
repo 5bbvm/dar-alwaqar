@@ -123,6 +123,7 @@ describe('the lists', () => {
         search: '',
         awaitingFirstSignIn: false,
         withoutGuardian: false,
+        withoutSection: false,
         offset: 0,
       },
     ]);
@@ -191,7 +192,7 @@ describe('the lists', () => {
     await click(button(peopleStrings.more));
     expect(sent.at(-1)?.body?.offset).toBe(50);
     expect(names()).toHaveLength(51);
-    expect(document.activeElement?.textContent).toBe('طالب 50');
+    expect(document.activeElement?.textContent).toContain('طالب 50');
     expect(main().queryByRole('button', { name: peopleStrings.more })).toBeNull();
   });
 

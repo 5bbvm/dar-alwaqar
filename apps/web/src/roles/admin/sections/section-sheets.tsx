@@ -8,6 +8,7 @@ import { Button } from '../../../ui/button.tsx';
 import { Sheet } from '../../../ui/sheet.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import { checkLink } from '../contact.ts';
+import { enrollmentStrings } from '../enrollment/strings.ts';
 import {
   type AccountEnd,
   ConfirmSheet,
@@ -89,6 +90,8 @@ export default function SectionSheet({
           body={sectionStrings.archiveBody}
           submit={sectionStrings.archiveConfirm}
           variant="danger"
+          // Someone was put in it since the page was read; closing the question reads it again.
+          refusals={{ section_in_use: enrollmentStrings.inUseNow }}
           action={() => archiveSection(api, sectionId, version)}
           onEnd={onEnd}
         />

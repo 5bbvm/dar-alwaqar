@@ -48,11 +48,13 @@ export function KindSheet({
               </span>
               <span>
                 <span className="block font-semibold">{adminStrings.roleNames[kind]}</span>
-                {kind === 'student' ? null : (
-                  <span className="block text-sm text-ink-muted">
-                    {kind === 'admin' ? peopleStrings.adminHint : peopleStrings.kindHint}
-                  </span>
-                )}
+                <span className="block text-sm text-ink-muted">
+                  {kind === 'student'
+                    ? peopleStrings.studentHint
+                    : kind === 'admin'
+                      ? peopleStrings.adminHint
+                      : peopleStrings.kindHint}
+                </span>
               </span>
             </button>
           </li>

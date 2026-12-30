@@ -36,4 +36,20 @@ export const directoryAccessCases: readonly RouteAccessCases[] = [
       { kind: 'foreign', role: 'admin', request: { path: '/api/admin/people/{erased}' } },
     ],
   },
+  {
+    route: 'GET /api/admin/sections',
+    cases: [{ kind: 'allowed', role: 'admin', status: 200 }],
+  },
+  {
+    route: 'GET /api/admin/sections/{sectionId}',
+    cases: [
+      {
+        kind: 'own',
+        role: 'admin',
+        request: { path: '/api/admin/sections/{section}' },
+        status: 200,
+      },
+      { kind: 'foreign', role: 'admin', request: { path: '/api/admin/sections/{erased}' } },
+    ],
+  },
 ];

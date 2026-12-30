@@ -213,6 +213,9 @@ export function problemMessage(code: ProblemCode): string {
     case 'last_role':
     case 'role_in_use':
     case 'guardian_unavailable':
+    case 'name_taken':
+    case 'schedule_overlap':
+    case 'teacher_unavailable':
     case 'internal_error':
       return strings.errors.unexpected;
     default:

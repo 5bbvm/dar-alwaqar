@@ -49,6 +49,33 @@ export const INCLUDED_TABLES = [
   },
   { name: 'students', columns: ['person_id', 'created_at'] },
   { name: 'guardianships', columns: ['student_id', 'guardian_id', 'created_at'] },
+  {
+    name: 'sections',
+    columns: [
+      'id',
+      'name',
+      'gender',
+      'group_link',
+      'status',
+      'version',
+      'created_at',
+      'updated_at',
+      'archived_at',
+    ],
+  },
+  {
+    name: 'section_schedule',
+    columns: [
+      'id',
+      'section_id',
+      'weekday',
+      'starts_minute',
+      'ends_minute',
+      'valid_from',
+      'valid_to',
+    ],
+  },
+  { name: 'section_teachers', columns: ['section_id', 'teacher_id', 'created_at'] },
   { name: 'account_roles', columns: ['person_id', 'role'] },
   { name: 'retired_login_codes', columns: ['code'] },
   {

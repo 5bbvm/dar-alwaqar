@@ -151,6 +151,26 @@ function source(people = 120, upTo = NAMES.length): DatabaseSync {
       NOW,
     );
   }
+  if (upTo <= NAMES.indexOf('0013_sections.sql')) return db;
+  const section = 'INSERT INTO sections VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
+  run(
+    section,
+    hex(11),
+    'Synthetic Section',
+    'male',
+    'https://example.com/g',
+    'active',
+    3,
+    1,
+    NOW,
+    null,
+  );
+  run(section, hex(12), 'Synthetic Section', 'female', null, 'archived', 2, 1, NOW, NOW);
+  // An edit: the same hours before a day and from it on, so the overlap trigger sees them together.
+  const slot = 'INSERT INTO section_schedule VALUES (?, ?, 0, 960, 1050, ?, ?)';
+  run(slot, hex(21), hex(11), '2027-01-01', '2027-02-01');
+  run(slot, hex(20), hex(11), '2027-02-01', null);
+  run('INSERT INTO section_teachers VALUES (?, ?, ?)', hex(11), hex(1), NOW);
   return db;
 }
 

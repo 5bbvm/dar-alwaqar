@@ -61,6 +61,13 @@ describe('the staging data fixes', () => {
     expect(all('accounts')).toHaveLength(1);
   });
 
+  it('0008 is refused by the overlap trigger, and by nothing else', () => {
+    const db = migrated();
+    expect(() => db.exec(fix('0008_schedule_overlap_refused.sql'))).toThrow(
+      'section_schedule overlaps',
+    );
+  });
+
   it('0007 checks the computed column and leaves nothing behind', () => {
     const db = migrated();
     const objects = () => db.prepare('SELECT name FROM sqlite_master ORDER BY name').all();

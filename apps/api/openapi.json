@@ -171,6 +171,32 @@
           }
         ]
       },
+      "ArchiveSectionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
+      "AssignTeacherRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptClashes": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "acceptClashes"
+        ],
+        "type": "object"
+      },
       "BackupDownloadRequest": {
         "properties": {
           "key": {
@@ -259,6 +285,41 @@
           "fullName",
           "gender",
           "roles"
+        ],
+        "type": "object"
+      },
+      "CreateSectionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "gender": {
+            "enum": [
+              "male",
+              "female"
+            ],
+            "type": "string"
+          },
+          "groupLink": {
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sectionId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sectionId",
+          "name",
+          "gender",
+          "groupLink"
         ],
         "type": "object"
       },
@@ -1452,6 +1513,365 @@
         ],
         "type": "object"
       },
+      "SectionClashResult": {
+        "properties": {
+          "clashes": {
+            "items": {
+              "properties": {
+                "endsMinute": {
+                  "maximum": 1440,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "sectionName": {
+                  "type": "string"
+                },
+                "startsMinute": {
+                  "maximum": 1439,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "teacherId": {
+                  "type": "string"
+                },
+                "teacherName": {
+                  "type": "string"
+                },
+                "weekday": {
+                  "maximum": 6,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "teacherId",
+                "teacherName",
+                "sectionName",
+                "weekday",
+                "startsMinute",
+                "endsMinute"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "saved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "saved",
+          "clashes"
+        ],
+        "type": "object"
+      },
+      "SectionList": {
+        "properties": {
+          "sections": {
+            "items": {
+              "properties": {
+                "gender": {
+                  "enum": [
+                    "male",
+                    "female"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "sectionId": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "active",
+                    "archived"
+                  ],
+                  "type": "string"
+                },
+                "teachers": {
+                  "type": "integer"
+                },
+                "timetable": {
+                  "properties": {
+                    "current": {
+                      "items": {
+                        "properties": {
+                          "endsMinute": {
+                            "type": "integer"
+                          },
+                          "startsMinute": {
+                            "type": "integer"
+                          },
+                          "weekday": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "weekday",
+                          "startsMinute",
+                          "endsMinute"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "earliestStart": {
+                      "type": "string"
+                    },
+                    "upcoming": {
+                      "properties": {
+                        "from": {
+                          "type": "string"
+                        },
+                        "slots": {
+                          "items": {
+                            "properties": {
+                              "endsMinute": {
+                                "type": "integer"
+                              },
+                              "startsMinute": {
+                                "type": "integer"
+                              },
+                              "weekday": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "weekday",
+                              "startsMinute",
+                              "endsMinute"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "slots"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "current",
+                    "upcoming",
+                    "earliestStart"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "sectionId",
+                "name",
+                "gender",
+                "status",
+                "timetable",
+                "teachers"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sections"
+        ],
+        "type": "object"
+      },
+      "SectionPage": {
+        "properties": {
+          "gender": {
+            "enum": [
+              "male",
+              "female"
+            ],
+            "type": "string"
+          },
+          "groupLink": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "sectionId": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "archived"
+            ],
+            "type": "string"
+          },
+          "teachers": {
+            "items": {
+              "properties": {
+                "fullName": {
+                  "type": "string"
+                },
+                "personId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "personId",
+                "fullName"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "timetable": {
+            "properties": {
+              "current": {
+                "items": {
+                  "properties": {
+                    "endsMinute": {
+                      "type": "integer"
+                    },
+                    "startsMinute": {
+                      "type": "integer"
+                    },
+                    "weekday": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "weekday",
+                    "startsMinute",
+                    "endsMinute"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "earliestStart": {
+                "type": "string"
+              },
+              "upcoming": {
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "slots": {
+                    "items": {
+                      "properties": {
+                        "endsMinute": {
+                          "type": "integer"
+                        },
+                        "startsMinute": {
+                          "type": "integer"
+                        },
+                        "weekday": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "weekday",
+                        "startsMinute",
+                        "endsMinute"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "from",
+                  "slots"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "current",
+              "upcoming",
+              "earliestStart"
+            ],
+            "type": "object"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sectionId",
+          "name",
+          "gender",
+          "status",
+          "timetable",
+          "groupLink",
+          "version",
+          "teachers"
+        ],
+        "type": "object"
+      },
+      "SectionScheduleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptClashes": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": "string"
+          },
+          "slots": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "endsMinute": {
+                  "maximum": 1440,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "startsMinute": {
+                  "maximum": 1439,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "weekday": {
+                  "maximum": 6,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "weekday",
+                "startsMinute",
+                "endsMinute"
+              ],
+              "type": "object"
+            },
+            "maxItems": 14,
+            "minItems": 1,
+            "type": "array"
+          },
+          "version": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "from",
+          "slots",
+          "acceptClashes"
+        ],
+        "type": "object"
+      },
       "SecurityNoticePage": {
         "properties": {
           "more": {
@@ -2610,6 +3030,42 @@
         ],
         "type": "object"
       },
+      "UpdateSectionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "gender": {
+            "enum": [
+              "male",
+              "female"
+            ],
+            "type": "string"
+          },
+          "groupLink": {
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "version": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "gender",
+          "groupLink",
+          "version"
+        ],
+        "type": "object"
+      },
       "VitalsReport": {
         "additionalProperties": false,
         "properties": {
@@ -3463,6 +3919,322 @@
           }
         },
         "summary": "Correct a person's name or gender, from the version last read"
+      }
+    },
+    "/api/admin/sections": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SectionList"
+                }
+              }
+            },
+            "description": "The sections, by name"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Every section, with its schedule"
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Create a section, without a schedule or a teacher yet"
+      }
+    },
+    "/api/admin/sections/{sectionId}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sectionId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SectionPage"
+                }
+              }
+            },
+            "description": "The section, its schedule and its teachers"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "One section's page"
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sectionId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Change a section's name, gender or group link"
+      }
+    },
+    "/api/admin/sections/{sectionId}/archive": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sectionId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveSectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Archived"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Archive a section, for good"
+      }
+    },
+    "/api/admin/sections/{sectionId}/schedule": {
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sectionId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SectionScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SectionClashResult"
+                }
+              }
+            },
+            "description": "Saved, or the clashes to accept first"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Replace a section's weekly schedule from a day on"
+      }
+    },
+    "/api/admin/sections/{sectionId}/teachers/{teacherId}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sectionId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "teacherId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Not assigned, now or already"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Remove a teacher from a section, which ends their access at once"
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sectionId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "teacherId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignTeacherRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SectionClashResult"
+                }
+              }
+            },
+            "description": "Saved, or the clashes to accept first"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Assign a teacher to a section, after a recent password"
       }
     },
     "/api/admin/settings": {

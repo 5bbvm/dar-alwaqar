@@ -55,9 +55,9 @@ export function isStructuredDetails(schema: z.ZodType): boolean {
 /**
  * What an entry is about. Validated by zod, not by a CHECK, so a new type needs no table rebuild.
  * `component` is a part of the system itself (T0.8e, D-109, maintainer's answer 13); `settings` is
- * the center's settings (T1.1).
+ * the center's settings (T1.1); `section` is a section, by its own ID (T1.2).
  */
-export const SUBJECT_TYPES = ['person', 'component', 'settings'] as const;
+export const SUBJECT_TYPES = ['person', 'component', 'settings', 'section'] as const;
 export type SubjectType = (typeof SUBJECT_TYPES)[number];
 
 /**
@@ -139,6 +139,25 @@ export const AUDIT_ACTIONS = {
     subjectType: 'person',
     details: details({ guardianId: detail.id() }),
   },
+  /** The sections (T1.2). A teacher's entries hold both IDs, for the same reason. */
+  'section.created': { notice: false, subjectType: 'section', details: details({}) },
+  'section.updated': {
+    notice: false,
+    subjectType: 'section',
+    details: details({ fields: detail.enumList(['name', 'gender', 'groupLink']) }),
+  },
+  'section.schedule_changed': { notice: false, subjectType: 'section', details: details({}) },
+  'section.teacher_assigned': {
+    notice: false,
+    subjectType: 'section',
+    details: details({ teacherId: detail.id() }),
+  },
+  'section.teacher_removed': {
+    notice: false,
+    subjectType: 'section',
+    details: details({ teacherId: detail.id() }),
+  },
+  'section.archived': { notice: false, subjectType: 'section', details: details({}) },
   'account.password_reset': { notice: false, subjectType: 'person', details: details({}) },
   'account.disabled': { notice: false, subjectType: 'person', details: details({}) },
   'account.enabled': { notice: false, subjectType: 'person', details: details({}) },

@@ -6,7 +6,7 @@ This document defines the core entities, their relationships and the rules that 
 
 - **User:** a person who can log in. A user holds one or more roles: admin, teacher, parent, student. Accounts are issued by the center and identified by a center-issued login code.
 - **Student:** a child enrolled at the center. May or may not have their own user account. Linked to one or more parents (guardians).
-- **Section (شعبة):** the only unit of organization below the center. Has a weekly schedule and one or more teachers.
+- **Section (شعبة):** the only unit of organization below the center. Has a weekly schedule, a gender, an optional group link and its teachers (none at first).
 - **Center settings:** the center's own phone and group link, one record. Both may be empty. Every change notifies all admins.
 - **Enrollment:** a student's membership in a section over a date range.
 - **Session:** a meeting of one section on one date.
@@ -16,7 +16,7 @@ This document defines the core entities, their relationships and the rules that 
 - **Assignment:** the student's current next assignment, as short free text. Replacing it keeps the previous one in the history.
 - **Exam:** a nomination for an exam level, then scheduling with an examining teacher, then a result, then a certificate if the student passed.
 - **Notification:** a message in a user's inbox, optionally also delivered as a push notification.
-- **Audit entry:** a record of a sensitive action. Append-only. Its subject is a person, or for the system's own notices a component, a part of the system with a fixed ID (D-109). A nightly digest chain over the log shows a rewritten old entry.
+- **Audit entry:** a record of a sensitive action. Append-only. Its subject is a person, a section, the center's settings, or for the system's own notices a component, a part of the system with a fixed ID (D-109). A nightly digest chain over the log shows a rewritten old entry.
 - **Admin second factor (D-098):** an admin's MFA state (`active`, `recovering` or `awaiting_first_enrolment`), their passkeys and TOTP authenticator, their recovery or enrolment codes, their short-lived sign-in steps, and their notice mark (the last security notice they have seen).
 
 ## Invariants
@@ -27,6 +27,9 @@ This document defines the core entities, their relationships and the rules that 
 - Only someone with an active account and the parent role can be linked to a student as a parent, and the role cannot be taken away while a link exists. A disabled parent keeps the link but cannot sign in. Unlinking ends the access at once (D-126).
 - Notes and assignments about a child are stored encrypted, and read only by the section's teachers, admins and the child's current guardians (D-119).
 - A record can be corrected by its teacher only within the correction window (48 hours, D-116). After that, only an admin can correct it. Every correction is audited.
+- A section's schedule changes from tomorrow at the earliest (its first one may start today), and hours that were in force are only ended, so a past week always reads the same. The meetings of one section never overlap. One teacher in two sections at one time is allowed once the admin accepts it (D-128).
+- Only someone with an active account and the teacher role can be assigned to a section, and the role cannot be taken away while they teach. Removing the assignment ends the access at once (D-128).
+- An archived section has no teachers and no schedule from the next day on. It stays readable, cannot be changed or reopened, and gives its name back; active names are unique (D-128).
 - Sections are archived, never deleted. A person's data can be anonymised or hard-deleted under the retention policy (D-070). Audit and history records reference people by ID only, never by copied personal data, so neither operation breaks audit integrity or leaves personal data in the history.
 - A certificate exists only for a published, passing exam result, and cannot be changed after it is issued.
 - An admin's MFA becomes `active` only with both a passkey and a TOTP authenticator (guarded in SQL at activation), and factors are removed only by a recovery, a peer reset or the break-glass command, each of which leaves `active` in the same batch, or together with the admin role (D-127). `awaiting_first_enrolment` is written only by the maintenance commands and opens enrolment only while the forced password change is still owed. Codes are single use; an enrolment code expires after 72 hours. A sign-in step never grants a session by itself. A notice mark only moves forward.

@@ -1032,6 +1032,344 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every section, with its schedule */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The sections, by name */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SectionList"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a section, without a schedule or a teacher yet */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateSectionRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sections/{sectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One section's page */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The section, its schedule and its teachers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SectionPage"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /** Change a section's name, gender or group link */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateSectionRequest"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sections/{sectionId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive a section, for good */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ArchiveSectionRequest"];
+                };
+            };
+            responses: {
+                /** @description Archived */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sections/{sectionId}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a section's weekly schedule from a day on */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SectionScheduleRequest"];
+                };
+            };
+            responses: {
+                /** @description Saved, or the clashes to accept first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SectionClashResult"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sections/{sectionId}/teachers/{teacherId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Assign a teacher to a section, after a recent password */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                    teacherId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AssignTeacherRequest"];
+                };
+            };
+            responses: {
+                /** @description Saved, or the clashes to accept first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SectionClashResult"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Remove a teacher from a section, which ends their access at once */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                    teacherId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not assigned, now or already */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/settings": {
         parameters: {
             query?: never;
@@ -2090,6 +2428,12 @@ export type components = {
             enrolmentCode: string;
             enrolmentCodeExpiresAt: number;
         };
+        ArchiveSectionRequest: {
+            version: number;
+        };
+        AssignTeacherRequest: {
+            acceptClashes: boolean;
+        };
         BackupDownloadRequest: {
             key: string;
         };
@@ -2107,6 +2451,13 @@ export type components = {
             gender: "male" | "female";
             personId: string;
             roles: ("teacher" | "parent")[];
+        };
+        CreateSectionRequest: {
+            /** @enum {string} */
+            gender: "male" | "female";
+            groupLink: string | null;
+            name: string;
+            sectionId: string;
         };
         CreateStudentRequest: {
             fullName: string;
@@ -2352,6 +2703,84 @@ export type components = {
         SameNameRequest: {
             fullName: string;
         };
+        SectionClashResult: {
+            clashes: {
+                endsMinute: number;
+                sectionName: string;
+                startsMinute: number;
+                teacherId: string;
+                teacherName: string;
+                weekday: number;
+            }[];
+            saved: boolean;
+        };
+        SectionList: {
+            sections: {
+                /** @enum {string} */
+                gender: "male" | "female";
+                name: string;
+                sectionId: string;
+                /** @enum {string} */
+                status: "active" | "archived";
+                teachers: number;
+                timetable: {
+                    current: {
+                        endsMinute: number;
+                        startsMinute: number;
+                        weekday: number;
+                    }[];
+                    earliestStart: string;
+                    upcoming: {
+                        from: string;
+                        slots: {
+                            endsMinute: number;
+                            startsMinute: number;
+                            weekday: number;
+                        }[];
+                    } | null;
+                };
+            }[];
+        };
+        SectionPage: {
+            /** @enum {string} */
+            gender: "male" | "female";
+            groupLink: string | null;
+            name: string;
+            sectionId: string;
+            /** @enum {string} */
+            status: "active" | "archived";
+            teachers: {
+                fullName: string;
+                personId: string;
+            }[];
+            timetable: {
+                current: {
+                    endsMinute: number;
+                    startsMinute: number;
+                    weekday: number;
+                }[];
+                earliestStart: string;
+                upcoming: {
+                    from: string;
+                    slots: {
+                        endsMinute: number;
+                        startsMinute: number;
+                        weekday: number;
+                    }[];
+                } | null;
+            };
+            version: number;
+        };
+        SectionScheduleRequest: {
+            acceptClashes: boolean;
+            from: string;
+            slots: {
+                endsMinute: number;
+                startsMinute: number;
+                weekday: number;
+            }[];
+            version: number;
+        };
         SecurityNoticePage: {
             more: boolean;
             notices: ({
@@ -2586,6 +3015,13 @@ export type components = {
             fullName: string;
             /** @enum {string} */
             gender: "male" | "female";
+            version: number;
+        };
+        UpdateSectionRequest: {
+            /** @enum {string} */
+            gender: "male" | "female";
+            groupLink: string | null;
+            name: string;
             version: number;
         };
         VitalsReport: {

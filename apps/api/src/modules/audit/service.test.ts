@@ -51,7 +51,7 @@ const passwordChanged = (subjectId: string): AuditEntryInput => ({
 });
 
 describe('the action registry', () => {
-  it('registers only actions with an emitter, each about a person or, for the system, a component', () => {
+  it('registers only actions with an emitter, each about the subject its name says', () => {
     expect(Object.keys(AUDIT_ACTIONS).sort()).toEqual([
       'account.created',
       'account.disabled',
@@ -81,6 +81,12 @@ describe('the action registry', () => {
       'person.anonymised',
       'person.deleted',
       'person.updated',
+      'section.archived',
+      'section.created',
+      'section.schedule_changed',
+      'section.teacher_assigned',
+      'section.teacher_removed',
+      'section.updated',
       'service.alert',
       'service.errors',
       'session.role_switched',
@@ -88,7 +94,11 @@ describe('the action registry', () => {
       'student.created',
     ]);
     // A component is the subject of the system's own notices only (D-109, answer 13).
-    const others: Record<string, string> = { service: 'component', settings: 'settings' };
+    const others: Record<string, string> = {
+      service: 'component',
+      settings: 'settings',
+      section: 'section',
+    };
     for (const [action, { subjectType }] of Object.entries(AUDIT_ACTIONS)) {
       expect(subjectType, action).toBe(others[action.split('.')[0] ?? ''] ?? 'person');
     }

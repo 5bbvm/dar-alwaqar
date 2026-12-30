@@ -6,6 +6,7 @@ import { guardianshipsErasureFixture } from '../modules/enrollment/erasure.fixtu
 import { erasureRequestsFixture } from '../modules/erasure/erasure.fixture.workerd.ts';
 import { mfaErasureFixture } from '../modules/mfa/erasure.fixture.workerd.ts';
 import { studentsErasureFixture } from '../modules/people/erasure.fixture.workerd.ts';
+import { sectionTeachersErasureFixture } from '../modules/sections/erasure.fixture.workerd.ts';
 import type { ErasureFixture } from './erasure-fixture.ts';
 
 export const ERASURE_FIXTURES: readonly ErasureFixture[] = [
@@ -16,4 +17,5 @@ export const ERASURE_FIXTURES: readonly ErasureFixture[] = [
   studentsErasureFixture,
   // After the students: a link needs the student's row.
   guardianshipsErasureFixture,
+  sectionTeachersErasureFixture,
 ];

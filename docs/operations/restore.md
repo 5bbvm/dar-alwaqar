@@ -32,11 +32,13 @@ WHERE occurred_at > <restore point> AND action IN ('account.created', 'account.p
                      'account.role_granted', 'account.role_revoked', 'admin.roles_changed', 'admin.renamed', 'person.updated',
                      'admin.added', 'admin.reissued', 'admin.removed', 'admin.disabled', 'admin.enabled',
                      'student.created', 'guardian.linked', 'guardian.unlinked',
+                     'section.created', 'section.updated', 'section.schedule_changed', 'section.archived',
+                     'section.teacher_assigned', 'section.teacher_removed',
                      'settings.updated')
 ORDER BY occurred_at;
 ```
 
-The entry of a role change names the role; a corrected name or gender is not in the log, only that it changed, so ask the admin who changed it. If the database is lost, ask the admins what they changed since the backup.
+The entry of a role change names the role; a corrected name or gender and a section's hours are not in the log, only that they changed, so ask the admin who changed them. If the database is lost, ask the admins what they changed since the backup.
 
 ### Step 3, by Time Travel
 

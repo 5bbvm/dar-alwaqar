@@ -12,7 +12,15 @@ import {
   listPeople,
   studentIds,
 } from '../people/index.ts';
-import type { ListPeopleRequest, PeopleList, PersonPage, SameName } from './model.ts';
+import { findSection, listSections, type SectionView } from '../sections/index.ts';
+import type {
+  ListPeopleRequest,
+  PeopleList,
+  PersonPage,
+  SameName,
+  SectionList,
+  SectionPage,
+} from './model.ts';
 
 type Deps = Pick<AppDeps, 'db'>;
 
@@ -114,6 +122,43 @@ export async function sameName(deps: Deps, fullName: string): Promise<SameName> 
       children: children(id),
       roles: [...(roles.get(id) ?? [])],
     })),
+  };
+}
+
+const timetableOf = ({ timetable: { current, upcoming, earliestStart } }: SectionView) => ({
+  current: [...current],
+  upcoming: upcoming === null ? null : { from: upcoming.from, slots: [...upcoming.slots] },
+  earliestStart,
+});
+
+export async function sectionList(deps: Deps): Promise<SectionList> {
+  const sections = await listSections(deps);
+  return {
+    sections: sections.map((section) => ({
+      sectionId: section.id,
+      name: section.name,
+      gender: section.gender,
+      status: section.status,
+      timetable: timetableOf(section),
+      teachers: section.teacherIds.length,
+    })),
+  };
+}
+
+export async function sectionPage(deps: Deps, sectionId: string): Promise<SectionPage> {
+  const section = await findSection(deps, sectionId);
+  if (section === null) throw new AppError(404, 'not_found');
+  const { name, gender, status, groupLink, version, teacherIds } = section;
+  const names = await namesOf(deps, teacherIds);
+  return {
+    sectionId,
+    name,
+    gender,
+    status,
+    groupLink,
+    version,
+    timetable: timetableOf(section),
+    teachers: teacherIds.map((id) => ({ personId: id, fullName: names.get(id) ?? '' })),
   };
 }
 

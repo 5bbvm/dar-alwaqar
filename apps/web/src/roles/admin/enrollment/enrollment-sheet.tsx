@@ -153,7 +153,7 @@ function JoinSheet({ api, student, stay, onEnd }: Props & { readonly stay: Stay 
           >
             <DayField
               label={stay === null ? enrollmentStrings.from : enrollmentStrings.startingOn}
-              help={enrollmentStrings.fromHelp}
+              {...(stay === null ? { help: enrollmentStrings.fromHelp } : {})}
               value={startsOn}
               range={range}
               error={checked ? dayError : undefined}

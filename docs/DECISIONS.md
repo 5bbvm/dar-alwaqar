@@ -1909,3 +1909,18 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 **Measured on 2026-12-30,** on a developer's computer against SQLite. The export of 200,000 rows with 300-character notes (60 MB, 16 parts) took 115 reads and at most 90 MB of memory above the start, SQLite's own rows included; it also ran with the heap held at 100 MB. The same rows are parsed, imported and compared in about 3 seconds and 248 requests, so about a minute and a quarter at the remote pace plus the database's own time. The recovery time is 4 hours. **Not proven on Cloudflare yet:** the restore drill does that (D-116). It is not tried on staging with this many rows, because the audit log cannot be emptied again.
 
 **Revert:** revert part 2 and deploy: the export writes version 1 again, which fails above 5 MB. Keep part 1 as long as a backup of version 2 exists. An API from before part 2, for example after a rollback, sees only version 1: it reports a missing backup although there is one.
+
+## D-131: Taking access away again after a restore (T2.0b; applies D-119, amends D-104 answer 14, D-107 and D-110)
+
+- **Status:** accepted (approved in the package, D-119).
+- **Context:** a restore brings back every link, role, account and password that was taken away since. An unlinked parent would see the child again, and a leaked password would work again. Until now, admins repeated those changes by hand after opening.
+- **Two commands of the account holder.** `access:save` runs while the service is closed and the old database still answers. `access:reapply` runs after `erasures:reconcile` and before the sign-in reset. The Worker's job `restore.access` carries the list out, only while closed.
+- **No restore point is typed (T1).** `access:save` copies every entry about access, and `access:reapply` takes those the restored log no longer holds. Entries are compared whole, not by ID, because the restored log uses the lost IDs again.
+- **The final state decides,** per link, assignment, role, account status and password, by audit ID. The commands only take away. Whatever was given since stays on the runbook's manual list.
+- **Replaced passwords:** the account is disabled, and its stored password is also marked as an expired temporary one (T1), so enabling the account does not bring the old password back. An account that holds the admin role is skipped: it never gets a session without a second factor, which the sign-in reset removes. Roles go first, so someone who is no longer an admin is not skipped.
+- **An only role** cannot be taken (an account keeps one), so the account is disabled instead (T1).
+- **The last active admin is never taken away.** The condition is inside the change's own batch, and the command names the person and does not end well.
+- **Separate functions, not optional callers.** The admins' changes require a caller with a live session. The job has none, so `accounts`, `sections` and `enrollment` export narrow functions that only take away, instead of making that condition optional. The entries use the existing actions, with no actor.
+- **One statement stores the list** (table `access_requests`, migration 0015), so the Worker never sees part of it. At most 500 changes; a longer list means stop and ask. A list unfinished after an hour expires, and rows go after a day.
+- **Every audit action is classified** as giving or taking access, or neither: a test fails for a new one until someone decides.
+- **Residual:** a lost database leaves no copy, so only the admins' memory remains. A backup taken before migration 0015 is brought up to date by `migrate` first.

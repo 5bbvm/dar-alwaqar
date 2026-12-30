@@ -176,7 +176,9 @@ export type LogEvent =
       readonly erasureRequest: string;
       readonly outcome: string;
     }
-  | { readonly event: 'erasure.requests_not_migrated' };
+  | { readonly event: 'erasure.requests_not_migrated' }
+  // The access taken away again after a restore (D-131): a count only.
+  | { readonly event: 'restore.access_taken_away'; readonly changes: number };
 
 /** Why a login did not succeed. The response to the client is the same for the credential reasons. */
 export type LoginFailureReason =
@@ -254,6 +256,7 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'erasure.ledger_unwritten': ['waiting', 'oldestAgeMs'],
   'erasure.request_finished': ['erasureRequest', 'outcome'],
   'erasure.requests_not_migrated': [],
+  'restore.access_taken_away': ['changes'],
 };
 
 const LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error'];

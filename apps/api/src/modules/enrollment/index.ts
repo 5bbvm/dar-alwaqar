@@ -14,4 +14,5 @@ export {
   createRoleUse,
   guardianLinks,
   type Link,
+  unlinkAgain,
 } from './service/guardians.ts';

@@ -29,3 +29,4 @@ export {
   type SecondFactorSession,
   type SignInAccount,
 } from './service/sessions.ts';
+export { disableAgain, refusePasswordAgain, revokeRoleAgain } from './service/take-away.ts';

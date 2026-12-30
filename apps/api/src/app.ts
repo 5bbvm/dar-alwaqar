@@ -30,6 +30,7 @@ import {
 } from './modules/mfa/index.ts';
 import { createAlertJob, observabilityModule } from './modules/observability/index.ts';
 import { createErasureService, createStudentsErasure } from './modules/people/index.ts';
+import { createAccessRequestsErasure, createAccessRequestsJob } from './modules/restore/index.ts';
 import { createSectionsModule, createSectionTeachersErasure } from './modules/sections/index.ts';
 import { settingsModule } from './modules/settings/index.ts';
 import type { AppConfig } from './platform/config/schema.ts';
@@ -89,6 +90,7 @@ export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[
     createAuditErasure(),
     createMfaErasure(deps),
     createErasureRequestsErasure(),
+    createAccessRequestsErasure(),
     // Before the students: links and enrolments refer to the student's row, which a hard delete removes.
     createGuardianshipsErasure(deps),
     createEnrollmentsErasure(deps),
@@ -116,6 +118,7 @@ export function createJobs(
   return [
     createLedgerJob(deps, ledger),
     createErasureRequestsJob(deps, ledger, { erasure: createErasure(deps) }),
+    createAccessRequestsJob(deps),
     createFreshnessJob(deps),
     createDigestCheckJob(deps),
     createAccountsCleanup(deps),

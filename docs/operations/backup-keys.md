@@ -21,7 +21,7 @@ No one else holds a copy. Holders are identified by role only in this document.
 ## Generating a key pair (once per environment, and at rotation)
 
 1. On the maintainer's own trusted computer, generate the pair with `age-keygen` (version 1.3 or later). Keep its default kind, a post-quantum key, whose public key starts with `age1pq1` and is about 2,000 characters long. Do this outside the repository folder.
-2. Store the private key in the password manager immediately. Name the entry by environment and the date it was generated, and note the key's **fingerprint** in it, which every backup of format 2 names (D-130): `printf %s '<public key>' | sha256sum | cut -c1-16` (Git Bash).
+2. Store the private key in the password manager immediately. Name the entry by environment and the date it was generated, and note the key's **fingerprint** in it, which every backup of format 2 names (D-130): `printf %s '<public key>' | sha256sum | cut -c1-16` (Git Bash). **For a key that exists already,** run it once on the `BACKUP_RECIPIENT` of that environment in `apps/api/wrangler.jobs.jsonc`, and add the result to the key's entry.
 3. Prepare the secondary copy, seal it, and hand it to the center director in person. Record the handover date in the password-manager entry, without the key.
 4. Set the public key as `BACKUP_RECIPIENT` for that environment in `apps/api/wrangler.jobs.jsonc`, merge and deploy. While it says `unset`, no backup is made, and a production deploy is refused.
 5. Securely delete any file containing the private key from disk.

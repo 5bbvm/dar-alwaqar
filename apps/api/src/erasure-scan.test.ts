@@ -204,7 +204,7 @@ describe.each([
         actor_id: planted.actorId,
         subject_id: planted.subjectId,
         details:
-          '{"participants":["accounts","audit","mfa","erasure","guardianships","enrollments","section-teachers","students"]}',
+          '{"participants":["accounts","audit","mfa","erasure","restore","guardianships","enrollments","section-teachers","students"]}',
       },
     ]);
     // The audit table holds IDs only: no name, code or hash ever reached it.
@@ -251,6 +251,9 @@ describe('anonymise versus hard delete of subject history', () => {
       'audit_log.subject_id',
       // A finished request: an opaque ID, deleted after a day (D-107).
       'erasure_requests.person_id',
+      // As above, of a restore (D-131).
+      'access_requests.person_id',
+      'access_requests.other_id',
       'zz_test_attendance.marked_by',
     ]);
     expect(hits.filter((hit) => !allowed.has(`${hit.table}.${hit.column}`))).toEqual([]);
@@ -260,6 +263,8 @@ describe('anonymise versus hard delete of subject history', () => {
       [
         'audit_log.actor_id',
         'audit_log.subject_id',
+        'access_requests.other_id',
+        'access_requests.person_id',
         'erasure_requests.person_id',
         'people.id',
         'zz_test_attendance.marked_by',

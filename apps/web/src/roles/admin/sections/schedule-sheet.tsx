@@ -60,6 +60,7 @@ export function ScheduleSheet({
   const [clashes, setClashes] = useState<readonly Clash[]>([]);
   /** Cancelled sessions the new times leave out: shown on their own, after the clashes (screen 55). */
   const [voided, setVoided] = useState<readonly VoidedSession[]>([]);
+  const asking = voided.length > 0;
   const [checked, setChecked] = useState(false);
   const voidedRef = useRef<HTMLDivElement>(null);
   const submitRef = useRef<HTMLDivElement>(null);
@@ -94,15 +95,16 @@ export function ScheduleSheet({
           endsMinute: endsMinute ?? 0,
         })),
         acceptClashes: clashes.length > 0,
-        acceptVoided: voided.length > 0,
+        acceptVoided: asking,
       }),
     (result) => {
       if (result.saved) onEnd('saved');
-      // Asked one after the other: the clashes stay accepted while the second question is on screen.
-      else if (result.clashes.length > 0) setClashes(result.clashes);
+      // Asked one after the other: the clashes stay accepted while the second question is on screen. One that
+      // came up since then is shown on the form before anything is accepted.
       else {
-        releaseFocus();
-        setVoided(result.voided);
+        if ((result.clashes.length === 0) !== asking) releaseFocus();
+        if (result.clashes.length > 0) setClashes(result.clashes);
+        setVoided(result.clashes.length > 0 ? [] : result.voided);
       }
     },
     onEnd,
@@ -113,7 +115,6 @@ export function ScheduleSheet({
     },
   );
   // The question takes the form's place, and the form the question's: the focus goes along.
-  const asking = voided.length > 0;
   const asked = useRef(false);
   useEffect(() => {
     if (asking) voidedRef.current?.focus();

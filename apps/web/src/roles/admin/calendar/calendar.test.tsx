@@ -93,7 +93,7 @@ async function setup(
     status = 'active',
   }: {
     closures?: () => Closure[] | Response;
-    planned?: () => PlannedSession[] | Response;
+    planned?: () => PlannedSession[] | Response | Promise<PlannedSession[]>;
     write?: (sent: Sent) => Response | null;
     status?: SectionPage['status'];
   } = {},
@@ -112,7 +112,7 @@ async function setup(
     if (one.method === 'GET') {
       if (one.path === 'closures') return listed('closures', closures());
       if (one.path === 'sections') return listed('sections', []);
-      if (one.path.endsWith('/class-sessions')) return listed('sessions', planned());
+      if (one.path.endsWith('/class-sessions')) return listed('sessions', await planned());
       return Response.json({ ...section, status });
     }
     const answer = write(one);
@@ -215,7 +215,12 @@ describe('the closures', () => {
           formatDay(addDays(today(), 366)),
         ),
       ],
-      [text.from, first, text.to, text.endsFirst],
+      [
+        text.from,
+        first,
+        text.to,
+        enrollmentStrings.dayOutside(formatDay(first), formatDay(addDays(first, 119))),
+      ],
       [text.to, addDays(first, -1), text.to, text.endsFirst],
       [text.to, addDays(first, 120), text.to, text.tooLong],
     ];
@@ -351,10 +356,14 @@ describe('a section’s sessions', () => {
   it('get an extra one once its day and hours are right, and the page reads both again', async () => {
     const { writes, reads } = await setup(page);
     await press(text.extra);
-    expect(screen.getByRole('dialog', { name: text.extraTitle(section.name) })).toBeTruthy();
+    expect(
+      screen.getByRole('dialog', { name: text.extraTitle(isolate(section.name)) }),
+    ).toBeTruthy();
     const day = addDays(today(), 3);
     const steps: readonly (readonly [string, string, string])[] = [
       [text.date, '', text.date],
+      // The page would not show it.
+      [text.date, addDays(today(), -1), text.date],
       [text.date, day, sectionStrings.from],
       [sectionStrings.from, '10:00', sectionStrings.to],
       [sectionStrings.to, '10:00', sectionStrings.to],
@@ -431,16 +440,21 @@ describe('a section’s sessions', () => {
   ] as const)(
     'are %s after a question that names the session',
     async (_, one, path, named, button, code, refusal) => {
-      let list = [one];
+      let list: PlannedSession[] = [one];
       let refuse = true;
       const { writes } = await setup(page, {
         planned: () => list,
         write: () => {
           if (refuse) return problem(409, code);
-          list = [{ ...one, cancelled: !one.cancelled }];
+          // A regular session that is not cancelled any more is an ordinary one again: not in the list.
+          list = one.cancelled ? [] : [{ ...one, cancelled: true }];
           return none();
         },
       });
+      // As a real press does: the sheet gives the focus back to the button.
+      main()
+        .getByRole('button', { name: named(sessionName(one)) })
+        .focus();
       await press(named(sessionName(one)));
       expect(dialog().getByText(sessionName(one))).toBeTruthy();
       expect(await violations(screen.getByRole('dialog'))).toEqual([]);
@@ -455,15 +469,39 @@ describe('a section’s sessions', () => {
         body: { sectionId: SECTION, heldOn, startsMinute },
       });
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(
-        main().getByRole('button', {
-          name: one.cancelled
-            ? text.cancelNamed(sessionName(one))
-            : text.undoNamed(sessionName(one)),
-        }),
-      ).toBeTruthy();
+      const region = within(main().getByRole('region', { name: text.sessions }));
+      if (one.cancelled) {
+        expect(region.queryByRole('listitem')).toBeNull();
+        expect(focused()).toBe(region.getByRole('heading'));
+      } else {
+        expect(region.getByRole('button', { name: text.undoNamed(sessionName(one)) })).toBeTruthy();
+      }
     },
   );
+
+  it('are read again after a change, also when their first reading still runs', async () => {
+    let release: (list: PlannedSession[]) => void = () => undefined;
+    const slow = new Promise<PlannedSession[]>((resolve) => {
+      release = resolve;
+    });
+    let first = true;
+    await setup(page, {
+      planned: () => {
+        if (!first) return [EXTRA];
+        first = false;
+        return slow;
+      },
+    });
+    await press(text.extra);
+    fill(text.date, addDays(today(), 3));
+    fill(sectionStrings.from, '10:00');
+    fill(sectionStrings.to, '11:30');
+    await confirm(text.add);
+    release([]);
+    await settle();
+    const region = within(main().getByRole('region', { name: text.sessions }));
+    expect(region.getAllByRole('listitem')).toHaveLength(1);
+  });
 });
 
 describe('new times', () => {
@@ -521,6 +559,29 @@ describe('new times', () => {
       [true, true],
     ]);
     expect(reads(`sections/${SECTION}/class-sessions`)).toBe(2);
+  });
+
+  it('show a clash that came up while the question was open, before it can be accepted', async () => {
+    const answers = [answer([], VOIDED), answer([CLASH], []), answer([], VOIDED), answer([], [])];
+    const { writes } = await setup(`/sections/${SECTION}`, {
+      write: () => answers.shift() ?? null,
+    });
+    await press(sectionStrings.editTimes);
+    await confirm(sectionStrings.saveTimes);
+    expect(dialog().getByText(sectionStrings.voidedTitle)).toBeTruthy();
+    await confirm(sectionStrings.saveTimes);
+    expect(dialog().queryByText(sectionStrings.voidedTitle)).toBeNull();
+    expect(dialog().getByText(new RegExp(CLASH.teacherName))).toBeTruthy();
+    expect(focused()).toBe(dialog().getByRole('button', { name: sectionStrings.saveAnyway }));
+    await confirm(sectionStrings.saveAnyway);
+    await confirm(sectionStrings.saveTimes);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(writes().map(({ body }) => [body?.['acceptClashes'], body?.['acceptVoided']])).toEqual([
+      [false, false],
+      [false, true],
+      [true, false],
+      [true, true],
+    ]);
   });
 
   it('are refused over an extra session', async () => {

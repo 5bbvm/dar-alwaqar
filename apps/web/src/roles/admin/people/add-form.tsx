@@ -131,7 +131,8 @@ export function AddForm({
     if (problem !== undefined) return nameRef.current?.focus();
     if (gender === null) return genderRef.current?.querySelector('button')?.focus();
     if (wrongDay !== undefined) return dayRef.current?.focus();
-    if (sectionGone.current && section === null) {
+    // With no section left to choose, the page says so in the field's place, and nothing is asked.
+    if (sectionGone.current && section === null && sectionRef.current !== null) {
       sectionGone.current = false;
       setSectionError(enrollmentStrings.sectionMissing);
       return sectionRef.current?.focus();

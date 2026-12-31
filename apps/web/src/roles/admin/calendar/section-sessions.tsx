@@ -2,6 +2,7 @@
 import type { Api } from '../../../platform/api/client.ts';
 import { Button } from '../../../ui/button.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
+import { useKeptFocus } from '../page-title.tsx';
 import { LoadFailure } from '../people/parts.tsx';
 import { useRead } from '../queries.tsx';
 import { hoursOf } from '../sections/times.ts';
@@ -26,10 +27,12 @@ export function SectionSessions({
   const { state, reload } = useRead<PlannedSessions>(plannedKey(sectionId), () =>
     readPlanned(api, sectionId),
   );
+  // An undone cancellation leaves the list, and its button with it.
+  const partRef = useKeptFocus(state.status === 'ready' ? state.data : null, 'h2');
   const sessions = state.status === 'ready' ? state.data.sessions : [];
   return (
-    <section aria-labelledby="section-sessions" className="flex flex-col gap-2">
-      <h2 id="section-sessions" className="text-lg font-semibold">
+    <section ref={partRef} aria-labelledby="section-sessions" className="flex flex-col gap-2">
+      <h2 id="section-sessions" tabIndex={-1} className="text-lg font-semibold outline-none">
         {calendarStrings.sessions}
       </h2>
       {state.status === 'loading' ? <Skeleton /> : null}

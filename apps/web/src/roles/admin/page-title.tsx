@@ -4,16 +4,17 @@ import { type ReactNode, useEffect, useRef } from 'react';
 
 /**
  * A change can take away the button that asked for it: the focus goes to the page's heading then, not
- * nowhere. The ref goes around the page; `data` is what it shows, null while it loads.
+ * nowhere. The ref goes around the page, or a part of it with its own heading; `data` is what it shows, null
+ * while it loads.
  */
-export function useKeptFocus(data: object | null) {
+export function useKeptFocus(data: object | null, heading: 'h1' | 'h2' = 'h1') {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const { activeElement, body } = document;
     if (data !== null && (activeElement === null || activeElement === body)) {
-      ref.current?.querySelector('h1')?.focus();
+      ref.current?.querySelector(heading)?.focus();
     }
-  }, [data]);
+  }, [data, heading]);
   return ref;
 }
 

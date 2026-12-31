@@ -7,9 +7,10 @@ import { isolate } from '../../../platform/i18n/format.ts';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import { ChangeForm } from '../change-form.tsx';
+import { formatDay, today } from '../days.ts';
 import { DayField, dayRange, outside } from '../enrollment/section-choice.tsx';
 import { enrollmentStrings } from '../enrollment/strings.ts';
-import { type AccountEnd, ConfirmSheet, joined, useChange } from '../people/account-sheets.tsx';
+import { type AccountEnd, ConfirmSheet, useChange } from '../people/account-sheets.tsx';
 import { checkName } from '../people/full-name.ts';
 import { newPersonId } from '../people/people-api.ts';
 import { sectionStrings } from '../sections/strings.ts';
@@ -122,11 +123,15 @@ function ClosureSheet({ api, onEnd }: Props) {
   const startError = outside(startsOn, range);
   const last = isCalendarDate(startsOn) ? addDays(startsOn, CLOSURE_DAYS - 1) : range.last;
   const endError =
-    endsOn < startsOn
-      ? calendarStrings.endsFirst
-      : endsOn > last
-        ? calendarStrings.tooLong
-        : undefined;
+    startError !== undefined
+      ? undefined // One thing at a time: what the last day may be follows from the first.
+      : endsOn === ''
+        ? enrollmentStrings.dayOutside(formatDay(startsOn), formatDay(last))
+        : endsOn < startsOn
+          ? calendarStrings.endsFirst
+          : endsOn > last
+            ? calendarStrings.tooLong
+            : undefined;
 
   const change = useChange(
     api,
@@ -187,8 +192,7 @@ function ClosureSheet({ api, onEnd }: Props) {
               label={calendarStrings.to}
               value={endsOn}
               range={{ first: startsOn, last }}
-              // One thing at a time: what the last day may be follows from the first.
-              error={checked && startError === undefined ? endError : undefined}
+              error={checked ? endError : undefined}
               locked={locked}
               inputRef={endRef}
               onChange={edit(setEndsOn)}
@@ -220,7 +224,8 @@ function ExtraSheet({
   const startsRef = useRef<HTMLInputElement>(null);
   const endsRef = useRef<HTMLInputElement>(null);
 
-  const range = dayRange(DAYS_AHEAD);
+  // The page lists the sessions from today on: an earlier one could not be taken back there (until T2.3).
+  const range = dayRange(DAYS_AHEAD, today());
   const dayError = outside(heldOn, range);
   const startsMinute = parseMinute(starts);
   const endsMinute = parseEnd(ends);
@@ -256,7 +261,7 @@ function ExtraSheet({
   };
   return (
     <ChangeForm
-      title={calendarStrings.extraTitle(joined(section.name))}
+      title={calendarStrings.extraTitle(isolate(section.name))}
       submit={calendarStrings.add}
       change={change}
       valid={() => {
@@ -288,7 +293,9 @@ function ExtraSheet({
               value={starts}
               readOnly={locked}
               error={checked && startsMinute === undefined ? hoursError : undefined}
-              onChange={(event) => edit(setStarts)(event.target.value)}
+              onChange={(event) => {
+                if (!locked) edit(setStarts)(event.target.value);
+              }}
             />
             <TextField
               label={sectionStrings.to}
@@ -297,7 +304,9 @@ function ExtraSheet({
               value={ends}
               readOnly={locked}
               error={checked && startsMinute !== undefined ? hoursError : undefined}
-              onChange={(event) => edit(setEnds)(event.target.value)}
+              onChange={(event) => {
+                if (!locked) edit(setEnds)(event.target.value);
+              }}
             />
           </div>
           <p className="text-ink-muted">{calendarStrings.extraEffect}</p>

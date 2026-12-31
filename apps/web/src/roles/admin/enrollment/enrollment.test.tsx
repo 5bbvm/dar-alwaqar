@@ -91,6 +91,8 @@ interface Server {
   readonly parents?: readonly unknown[];
   readonly sectionsFail?: () => boolean;
   readonly gone?: () => boolean;
+  /** No section is active any more. */
+  readonly noneLeft?: () => boolean;
 }
 
 async function setup(
@@ -101,6 +103,7 @@ async function setup(
     parents = [],
     sectionsFail = () => false,
     gone = () => false,
+    noneLeft = () => false,
   }: Server = {},
 ) {
   const writes: Sent[] = [];
@@ -118,7 +121,9 @@ async function setup(
     if (at === 'sections') {
       if (sectionsFail()) return problem(500, 'internal_error');
       return Response.json({
-        sections: sections.filter(({ sectionId }) => sectionId !== FAJR || !gone()),
+        sections: noneLeft()
+          ? []
+          : sections.filter(({ sectionId }) => sectionId !== FAJR || !gone()),
       });
     }
     if (at.endsWith('/class-sessions')) return Response.json({ sessions: [] });
@@ -602,9 +607,11 @@ describe('a new student', () => {
 });
 
 describe('a new student whose section was refused', () => {
-  const refused = async () => {
+  const refused = async (after: 'some left' | 'none left' | 'not read' = 'some left') => {
     let first = true;
     const { writes } = await setup('/people', {
+      noneLeft: () => !first && after === 'none left',
+      sectionsFail: () => !first && after === 'not read',
       write: () => {
         if (!first) return none();
         first = false;
@@ -628,6 +635,18 @@ describe('a new student whose section was refused', () => {
     expect(writes).toHaveLength(2);
     expect(writes[1]?.body).not.toHaveProperty('enrollment');
   });
+
+  it.each(['none left', 'not read'] as const)(
+    'is saved without one when there is nothing to choose from: %s',
+    async (after) => {
+      const writes = await refused(after);
+      expect(main().getByText(text.studentSection)).toBeTruthy();
+      expect(main().queryByLabelText(text.name)).toBeNull();
+      await press(peopleStrings.saveStudent);
+      expect(writes).toHaveLength(2);
+      expect(writes[1]?.body).not.toHaveProperty('enrollment');
+    },
+  );
 
   it('is not asked again after choosing, also after choosing none', async () => {
     const writes = await refused();

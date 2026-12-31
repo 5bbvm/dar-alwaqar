@@ -90,6 +90,90 @@
         ],
         "type": "object"
       },
+      "AdminHome": {
+        "properties": {
+          "activeSections": {
+            "type": "integer"
+          },
+          "enrolledStudents": {
+            "type": "integer"
+          },
+          "parents": {
+            "type": "integer"
+          },
+          "studentsWithoutSection": {
+            "type": "integer"
+          },
+          "teachers": {
+            "type": "integer"
+          },
+          "today": {
+            "properties": {
+              "closure": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "day": {
+                "type": "string"
+              },
+              "sessions": {
+                "items": {
+                  "properties": {
+                    "cancelled": {
+                      "type": "boolean"
+                    },
+                    "endsMinute": {
+                      "type": "integer"
+                    },
+                    "sectionId": {
+                      "type": "string"
+                    },
+                    "sectionName": {
+                      "type": "string"
+                    },
+                    "startsMinute": {
+                      "type": "integer"
+                    },
+                    "teachers": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "sectionId",
+                    "sectionName",
+                    "startsMinute",
+                    "endsMinute",
+                    "cancelled",
+                    "teachers"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "day",
+              "closure",
+              "sessions"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "enrolledStudents",
+          "studentsWithoutSection",
+          "parents",
+          "teachers",
+          "activeSections",
+          "today"
+        ],
+        "type": "object"
+      },
       "AdminList": {
         "additionalProperties": false,
         "properties": {
@@ -4231,6 +4315,33 @@
           }
         },
         "summary": "Remove a closure, which brings its sessions back"
+      }
+    },
+    "/api/admin/home": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminHome"
+                }
+              }
+            },
+            "description": "The numbers, and every session of today"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "The center's numbers and today's sessions"
       }
     },
     "/api/admin/mfa/reset": {

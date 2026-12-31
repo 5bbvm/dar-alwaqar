@@ -33,7 +33,7 @@ export function usePath(): string {
 }
 
 /** A plain left click without modifiers is handled in the app; anything else is the browser's. */
-const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
+export const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
 export function Link({

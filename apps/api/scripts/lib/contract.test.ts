@@ -42,6 +42,7 @@ describe('buildContract', () => {
       '/api/admin/class-sessions/restore',
       '/api/admin/closures',
       '/api/admin/closures/{closureId}',
+      '/api/admin/home',
       '/api/admin/mfa/reset',
       '/api/admin/notices',
       '/api/admin/notices/seen',

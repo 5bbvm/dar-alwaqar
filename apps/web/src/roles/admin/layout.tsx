@@ -1,14 +1,15 @@
 // The admin layout (T0.7 design §4): four destinations, on the rail and as tabs. Exams, reports and announcements
 // join when they are built (D-119). Loaded only when the active role is admin.
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { type Destination, RoleShell } from '../../features/shell/role-shell.tsx';
 import type { RoleLayoutProps } from '../../features/shell/types.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { loadChunk } from '../../platform/pwa/chunk.ts';
-import { RouterProvider } from '../../platform/router/react.tsx';
+import { RouterProvider, usePath } from '../../platform/router/react.tsx';
 import { useAdmins, useNotices } from './admin-data.ts';
 import { Backups } from './backups.tsx';
 import { CenterSettings } from './center-settings.tsx';
+import { AdminHome } from './home/home.tsx';
 import { LazyPage } from './lazy-page.tsx';
 import { MembersSection } from './members/section.tsx';
 import { NoticesPanel } from './notices.tsx';
@@ -60,6 +61,12 @@ function AdminShell(props: RoleLayoutProps) {
   // One copy of the security data for the bell, the notices page and the settings (T0.7b).
   const { admins, reloadAdmins, ensureAdmins } = useAdmins(api);
   const notices = useNotices(api);
+  // The home opens the students in no section. In memory only, like every choice of the people's lists.
+  const [withoutSection, setWithoutSection] = useState(false);
+  const onHomeShown = useCallback(() => setWithoutSection(false), []);
+  const path = usePath();
+  // The people page keeps its own copy, so leaving it, or never reaching it, makes the next visit show everyone.
+  if (withoutSection && path !== '/' && path !== '/people') setWithoutSection(false);
   return (
     <RouterProvider history={history}>
       <RoleShell
@@ -80,6 +87,15 @@ function AdminShell(props: RoleLayoutProps) {
           ),
         }}
         pages={{
+          '/': {
+            content: (
+              <AdminHome
+                api={api}
+                onShown={onHomeShown}
+                onWithoutSection={() => setWithoutSection(true)}
+              />
+            ),
+          },
           '/sections': {
             ownTitle: true,
             content: (
@@ -101,6 +117,7 @@ function AdminShell(props: RoleLayoutProps) {
                   api,
                   slips,
                   selfId: user.personId,
+                  withoutSection,
                   onAdminsChanged: () => void reloadAdmins(),
                   onChunkFailure,
                 }}

@@ -3,6 +3,10 @@ import type { RouteAccessCases } from '../../testing/access-matrix.ts';
 
 export const directoryAccessCases: readonly RouteAccessCases[] = [
   {
+    route: 'GET /api/admin/home',
+    cases: [{ kind: 'allowed', role: 'admin', status: 200 }],
+  },
+  {
     route: 'POST /api/admin/people/search',
     cases: [
       {

@@ -127,6 +127,38 @@ export const SectionPageSchema = z
   .openapi('SectionPage');
 export type SectionPage = z.infer<typeof SectionPageSchema>;
 
+export const AdminHomeSchema = z
+  .object({
+    /** Students in a section, today or from tomorrow. */
+    enrolledStudents: z.number().int(),
+    /** The students the list's own filter finds: in no section, today or from tomorrow. */
+    studentsWithoutSection: z.number().int(),
+    /** As many as in the lists, disabled accounts included. */
+    parents: z.number().int(),
+    teachers: z.number().int(),
+    /** Those not archived. */
+    activeSections: z.number().int(),
+    today: z.object({
+      /** `YYYY-MM-DD` at the center. */
+      day: z.string(),
+      /** The closure's name, if the center is closed. */
+      closure: z.string().nullable(),
+      /** By their start, then by the section's name. */
+      sessions: z.array(
+        z.object({
+          sectionId: z.string(),
+          sectionName: z.string(),
+          startsMinute: z.number().int(),
+          endsMinute: z.number().int(),
+          cancelled: z.boolean(),
+          teachers: z.array(z.string()),
+        }),
+      ),
+    }),
+  })
+  .openapi('AdminHome');
+export type AdminHome = z.infer<typeof AdminHomeSchema>;
+
 const RelativeSchema = z.object({ personId: z.string(), fullName: z.string() });
 
 export const PersonPageSchema = z

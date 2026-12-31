@@ -1943,3 +1943,14 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **Audit:** `closure.created`, `closure.removed`, `class_session.added`, `class_session.cancelled` and `class_session.restored`, about the closure or the section, with the days. The plan called the last three `session.…`, which already means a sign-in session (T1).
 - **Later:** a teacher cancelling their own session comes with the teacher's pages (T2.2), because teacher access is always reviewed alone. The refusal of a transfer or an ending on or before a day with attendance, and the later end of an erased student's enrolment, come with the attendance table (T2.2), not with T2.1 as D-129 says: until then no such day exists.
 - **Revert:** revert the pull request and deploy. The two tables stay and are ignored; backups taken meanwhile hold them, so keep the importer's part.
+
+## D-133: The admin's home (T1.5; applies D-119)
+
+- **Status:** accepted (approved in the package, D-119).
+- **One request,** `GET /api/admin/home`, in `directory`: ten reads in two rounds, whatever the center's size. It names today's teachers, and no student or parent.
+- **Every student is in one of two groups (T1):** in a section today or from tomorrow, or in none. The second is the filter of the students' list, so the number and the list it opens agree.
+- **Parents and teachers count as in their lists (T1),** disabled accounts included. Someone erased is counted nowhere.
+- **Today's sessions come from the calendar's own rule** (`sessionsOn`, D-132): `readDayAtCenter` gives them for every section with two reads.
+- **The page is in the layout's own chunk (T1),** not a lazy one: it is the first page an admin sees, and a chunk of its own would load before the request could start.
+- **The home opens the students in no section** through the layout's memory, never the address, as every choice of the people's lists.
+- **Missing attendance** joins it with T2.3, and the state of each session's attendance with T2.2.

@@ -15,6 +15,11 @@ export interface SectionView extends Section {
   readonly teacherIds: readonly string[];
 }
 
+export interface ListedSection extends SectionView {
+  /** Its dated slots that have not ended by today, for the calendar (T1.5). */
+  readonly slots: readonly SectionSlot[];
+}
+
 /** A condition for another module's batch: the section exists and is not archived (T1.4). */
 export const activeSection = (deps: Deps, sectionId: string): BatchStatement =>
   createSectionsRepository(deps.db).active(sectionId);
@@ -47,7 +52,7 @@ export async function sectionNames(deps: Deps): Promise<ReadonlyMap<string, stri
 }
 
 /** Every section, archived ones too, by name. Three reads, whatever their number. */
-export async function listSections(deps: Deps, now: number = Date.now()): Promise<SectionView[]> {
+export async function listSections(deps: Deps, now: number = Date.now()): Promise<ListedSection[]> {
   const repo = createSectionsRepository(deps.db);
   const today = centerDate(now);
   const [sections, slots, teachers] = await Promise.all([
@@ -64,6 +69,7 @@ export async function listSections(deps: Deps, now: number = Date.now()): Promis
   return sections.map((section) => ({
     ...section,
     timetable: timetable(rows.get(section.id) ?? [], today),
+    slots: rows.get(section.id) ?? [],
     teacherIds: taught.get(section.id) ?? [],
   }));
 }

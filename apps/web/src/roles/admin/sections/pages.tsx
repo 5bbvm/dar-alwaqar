@@ -1,13 +1,22 @@
-// The sections' pages behind one address prefix (T1.2): the list, the archived ones, and one section.
+// The sections' pages behind one address prefix (T1.2): the list, the archived ones, one section, and
+// the closures (T2.1).
 import { type ReactNode, useEffect, useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { loadChunk } from '../../../platform/pwa/chunk.ts';
 import { usePath, useRouter } from '../../../platform/router/react.tsx';
 import { useToast } from '../../../ui/toast.tsx';
+import { ClosuresPage } from '../calendar/closures-page.tsx';
 import { LazySheet } from '../lazy-sheet.tsx';
 import type { AccountEnd } from '../people/account-sheets.tsx';
-import { ARCHIVED_PATH, SECTIONS_PATH, SectionListPage } from './list-page.tsx';
+import { adminStrings } from '../strings.ts';
+import {
+  ARCHIVED_PATH,
+  CLOSURES_PATH,
+  PlainLink,
+  SECTIONS_PATH,
+  SectionListPage,
+} from './list-page.tsx';
 import { SectionPage } from './section-page.tsx';
 
 const SECTION_PATH = /^\/sections\/([0-9a-f]{32})$/;
@@ -34,8 +43,8 @@ export default function SectionPages({
   // The form belongs to the list it was opened on.
   if (adding && path !== SECTIONS_PATH) setAdding(false);
   useEffect(() => {
-    if (sectionId === undefined && !list) history.replace(SECTIONS_PATH);
-  }, [sectionId, list, history]);
+    if (sectionId === undefined && !list && path !== CLOSURES_PATH) history.replace(SECTIONS_PATH);
+  }, [sectionId, list, path, history]);
 
   if (sectionId !== undefined) {
     return (
@@ -46,6 +55,14 @@ export default function SectionPages({
           sectionId={sectionId}
           onChunkFailure={onChunkFailure}
         />
+      </Column>
+    );
+  }
+  if (path === CLOSURES_PATH) {
+    return (
+      <Column>
+        <ClosuresPage api={api} onChunkFailure={onChunkFailure} />
+        <PlainLink to={SECTIONS_PATH}>{adminStrings.back}</PlainLink>
       </Column>
     );
   }

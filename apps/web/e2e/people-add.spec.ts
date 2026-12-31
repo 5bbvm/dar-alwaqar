@@ -1,9 +1,12 @@
-// Adding people, their login slips, changing their accounts (T1.3a), the sections they teach (T1.2) and the
-// students in them (T1.4), on Chrome against the real API: what only a real browser shows. Back, the browser's own question before a page goes, printing, and the temporary password
-// opening the account it was printed for. One admin and one page for the whole run; axe needs the CSP
+// Adding people, their login slips, changing their accounts (T1.3a), the sections they teach (T1.2), the
+// students in them (T1.4) and the calendar (T2.1), on Chrome against the real API: what only a real browser
+// shows. Back, the browser's own question before a page goes, printing, and the temporary password opening
+// the account it was printed for. One admin and one page for the whole run; axe needs the CSP
 // bypassed, so csp.spec.ts makes a slip under it.
+import { addDays } from '@dar-alwaqar/shared';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
+import { calendarStrings } from '../src/roles/admin/calendar/strings.ts';
 import { enrollmentStrings } from '../src/roles/admin/enrollment/strings.ts';
 import { memberStrings } from '../src/roles/admin/members/strings.ts';
 import { peopleStrings } from '../src/roles/admin/people/strings.ts';
@@ -12,6 +15,7 @@ import { mfaStrings } from '../src/roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../src/roles/admin/strings.ts';
 import { account } from './support/accounts.ts';
 import { axeViolations, scrollsSideways, smallTargets } from './support/audit.ts';
+import { today, weekdayAndDay } from './support/days.ts';
 import {
   changePassword,
   enrolBoth,
@@ -636,5 +640,99 @@ test.describe
       await button(enrollmentStrings.endConfirm).click();
       await expect(main.getByText(enrollmentStrings.againTomorrow)).toBeVisible();
       await audit('a student on the last day');
+    });
+
+    test('16. the center closes for days, and a section gets, loses and regains sessions', async () => {
+      test.slow(); // Every sheet is audited at three widths.
+      const first = 'شعبة تجريبية 1';
+      const closure = 'عطلة تجريبية';
+      const main = page.getByRole('main');
+      const button = (name: string) => dialog().getByRole('button', { name, exact: true });
+      const field = (label: string) => dialog().getByLabel(label, { exact: true });
+      const day = (ahead: number) => addDays(today(), ahead);
+      const sections = () => navigation(page).getByRole('link', { name: strings.tabs.sections });
+
+      await sections().click();
+      await main.getByRole('link', { name: sectionStrings.closures }).click();
+      await expect(main.getByText(calendarStrings.noClosures)).toBeVisible();
+      await audit('no closures');
+      await press(calendarStrings.add);
+      await field(calendarStrings.label).fill(closure);
+      await field(calendarStrings.from).fill(day(30));
+      await field(calendarStrings.to).fill(day(33));
+      await audit('a new closure');
+      await button(calendarStrings.add).click();
+      await expect(row(closure)).toBeVisible();
+      await press(calendarStrings.add);
+      await field(calendarStrings.label).fill(closure);
+      await field(calendarStrings.from).fill(day(33));
+      await field(calendarStrings.to).fill(day(33));
+      await button(calendarStrings.add).click();
+      await expect(dialog().getByText(calendarStrings.closureOverlap)).toBeVisible();
+      await audit('a closure over another one');
+      await button(strings.shell.cancel).click();
+      await audit('the closures');
+
+      await sections().click();
+      await main.getByRole('link', { name: first }).click();
+      const addExtra = async (heldOn: string) => {
+        await press(calendarStrings.extra);
+        await field(calendarStrings.date).fill(heldOn);
+        await field(sectionStrings.from).fill('10:00');
+        await field(sectionStrings.to).fill('11:30');
+      };
+      await addExtra(day(31));
+      await button(calendarStrings.add).click();
+      await expect(dialog().getByText(calendarStrings.closed)).toBeVisible();
+      await field(calendarStrings.date).fill(day(8));
+      await audit('an extra session');
+      await button(calendarStrings.add).click();
+      const extra = main.getByRole('listitem').filter({ hasText: weekdayAndDay(day(8)) });
+      await expect(extra).toContainText(calendarStrings.extra);
+      await audit('a section with an extra session');
+      await extra.getByRole('button').click();
+      await audit('the question before cancelling a session');
+      await button(calendarStrings.cancel).click();
+      await expect(extra).toContainText(calendarStrings.cancelled);
+      await extra.getByRole('button').click();
+      await audit('the question before undoing it');
+      await button(calendarStrings.undo).click();
+      await expect(extra).not.toContainText(calendarStrings.cancelled);
+
+      // A session of the weekly schedule is cancelled on pages that come later (T2.2, T2.3).
+      const monday = [7, 8, 9, 10, 11, 12, 13]
+        .map(day)
+        .find((one) => new Date(one).getUTCDay() === 1) as string;
+      const answered = await page.evaluate(async (heldOn) => {
+        const sectionId = location.pathname.split('/').at(-1);
+        const response = await fetch('/api/admin/class-sessions/cancel', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ sectionId, heldOn, startsMinute: 960 }),
+        });
+        return response.status;
+      }, monday);
+      expect(answered).toBe(204);
+      await sections().click();
+      await main.getByRole('link', { name: first }).click();
+      const cancelled = main.getByRole('listitem').filter({ hasText: weekdayAndDay(monday) });
+      await expect(cancelled.filter({ hasText: calendarStrings.cancelled })).toBeVisible();
+      await audit('a section with a cancelled session');
+      await press(sectionStrings.editTimes);
+      await field(sectionStrings.from).fill('17:00');
+      await field(sectionStrings.to).fill('18:30');
+      await button(sectionStrings.saveTimes).click();
+      await expect(dialog().getByText(weekdayAndDay(monday))).toBeVisible();
+      await audit('the question about a void cancellation');
+      await button(sectionStrings.saveTimes).click();
+      await expect(dialog()).toHaveCount(0);
+      await expect(cancelled.filter({ hasText: calendarStrings.cancelled })).toHaveCount(0);
+
+      await sections().click();
+      await main.getByRole('link', { name: sectionStrings.closures }).click();
+      await row(closure).getByRole('button').click();
+      await audit('the question before removing a closure');
+      await button(calendarStrings.remove).click();
+      await expect(main.getByText(calendarStrings.noClosures)).toBeVisible();
     });
   });

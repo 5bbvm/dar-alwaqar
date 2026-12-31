@@ -5,6 +5,8 @@ export type SectionList = Schemas['SectionList'];
 export type SectionPage = Schemas['SectionPage'];
 export type Slot = SectionPage['timetable']['current'][number];
 export type ClashResult = Schemas['SectionClashResult'];
+export type ScheduleResult = Schemas['SectionScheduleResult'];
+export type VoidedSession = ScheduleResult['voided'][number];
 export type Clash = ClashResult['clashes'][number];
 
 type Requests = Pick<Api, 'request'>;
@@ -103,15 +105,15 @@ export async function saveSchedule(
   api: Requests,
   sectionId: string,
   body: Schemas['SectionScheduleRequest'],
-): Promise<ApiResult<ClashResult>> {
-  const result = await api.request<ClashResult>((client, init) =>
+): Promise<ApiResult<ScheduleResult>> {
+  const result = await api.request<ScheduleResult>((client, init) =>
     client.PUT('/api/admin/sections/{sectionId}/schedule', { ...init, ...at(sectionId), body }),
   );
   const same = ({ timetable: { current, upcoming, earliestStart } }: SectionPage): boolean =>
     upcoming === null
       ? body.from < earliestStart && sameSlots(current, body.slots)
       : upcoming.from === body.from && sameSlots(upcoming.slots, body.slots);
-  return unlessDone(api, sectionId, result, same, { saved: true, clashes: [] });
+  return unlessDone(api, sectionId, result, same, { saved: true, clashes: [], voided: [] });
 }
 
 export const assignTeacher = (

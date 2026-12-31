@@ -1,16 +1,13 @@
 // Changing a student's section (T1.4, screens 26 and 47): enrolling, transferring and ending. Loaded when the
 // first of them opens. What a try whose answer was lost has done is read from the student's file.
 import { addDays } from '@dar-alwaqar/shared';
-import { type FormEvent, type ReactNode, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Api, ApiResult } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
-import { strings } from '../../../platform/i18n/strings.ts';
-import { Button, type ButtonVariant } from '../../../ui/button.tsx';
-import { Sheet } from '../../../ui/sheet.tsx';
-import { today } from '../days.ts';
-import { type AccountEnd, CurrentData, useChange } from '../people/account-sheets.tsx';
+import { ChangeForm } from '../change-form.tsx';
+import { formatDay, today } from '../days.ts';
+import { type AccountEnd, useChange } from '../people/account-sheets.tsx';
 import { newPersonId, type PersonPage } from '../people/people-api.ts';
-import { FlowMessage } from '../reauth-flow.tsx';
 import { endStay, enroll, refusedWith, type Stay, transfer } from './enrollment-api.ts';
 import {
   type ChosenSection,
@@ -46,58 +43,6 @@ const REFUSALS = {
   validation_failed: enrollmentStrings.dayRefused,
 };
 
-function ChangeForm({
-  title,
-  submit,
-  variant = 'primary',
-  api,
-  action,
-  valid,
-  onEnd,
-  children,
-}: {
-  readonly title: string;
-  readonly submit: string;
-  readonly variant?: ButtonVariant;
-  readonly api: Props['api'];
-  readonly action: () => Promise<ApiResult<null>>;
-  /** Shows what is missing and moves the focus there, or answers that nothing is. */
-  readonly valid: () => boolean;
-  readonly onEnd: Props['onEnd'];
-  readonly children: (locked: boolean) => ReactNode;
-}) {
-  const { flow, stale, cancel } = useChange(api, action, () => onEnd('saved'), onEnd, REFUSALS);
-  const send = (event: FormEvent): void => {
-    event.preventDefault();
-    if (valid()) void flow.confirm();
-  };
-  return (
-    <Sheet title={title} onClose={cancel} busy={flow.busy}>
-      <form noValidate onSubmit={send} className="flex flex-col gap-4">
-        {children(flow.busy || stale)}
-        <FlowMessage flow={flow} />
-        {stale ? (
-          <CurrentData onEnd={onEnd} />
-        ) : (
-          <Button
-            block
-            type="submit"
-            variant={variant}
-            busy={flow.busy}
-            busyLabel={submit}
-            disabled={flow.waiting}
-          >
-            {submit}
-          </Button>
-        )}
-      </form>
-      <Button block variant="secondary" disabled={flow.busy} onClick={cancel}>
-        {strings.shell.cancel}
-      </Button>
-    </Sheet>
-  );
-}
-
 /** Enrolling, or transferring from `stay`: a section and the first day in it. */
 function JoinSheet({ api, student, stay, onEnd }: Props & { readonly stay: Stay | null }) {
   // One ID per form, so a repeated request never writes a second enrolment.
@@ -125,14 +70,14 @@ function JoinSheet({ api, student, stay, onEnd }: Props & { readonly stay: Stay 
     }
     return result;
   };
+  const change = useChange(api, save, () => onEnd('saved'), onEnd, REFUSALS);
   return (
     <ChangeForm
       title={
         stay === null ? enrollmentStrings.enrollTitle(name) : enrollmentStrings.transferTitle(name)
       }
       submit={stay === null ? enrollmentStrings.enrollConfirm : enrollmentStrings.transfer}
-      api={api}
-      action={save}
+      change={change}
       valid={() => {
         setChecked(true);
         if (section === null) sectionRef.current?.focus();
@@ -187,13 +132,19 @@ function EndSheet({ api, student, stay, onEnd }: Props & { readonly stay: Stay }
   const [checked, setChecked] = useState(false);
   const dayRef = useRef<HTMLInputElement>(null);
   const error = outside(last, range);
+  const change = useChange(
+    api,
+    () => endStay(api, student.personId, stay, addDays(last, 1)),
+    () => onEnd('saved'),
+    onEnd,
+    REFUSALS,
+  );
   return (
     <ChangeForm
       title={enrollmentStrings.endTitle(isolate(student.fullName), isolate(stay.sectionName))}
       submit={enrollmentStrings.endConfirm}
       variant="danger"
-      api={api}
-      action={() => endStay(api, student.personId, stay, addDays(last, 1))}
+      change={change}
       valid={() => {
         setChecked(true);
         if (error !== undefined) dayRef.current?.focus();
@@ -205,6 +156,10 @@ function EndSheet({ api, student, stay, onEnd }: Props & { readonly stay: Stay }
         <>
           <DayField
             label={enrollmentStrings.last}
+            // Offered only while the first day is recent enough for it.
+            {...(from.first === stay.startsOn
+              ? { help: enrollmentStrings.mistake(formatDay(range.first)) }
+              : {})}
             value={last}
             range={range}
             error={checked ? error : undefined}

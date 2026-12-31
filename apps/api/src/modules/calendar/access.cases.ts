@@ -49,6 +49,22 @@ export const calendarAccessCases: readonly RouteAccessCases[] = [
       { kind: 'foreign', role: 'admin', request: { path: '/api/admin/closures/{erased}' } },
     ],
   },
+  {
+    route: 'GET /api/admin/sections/{sectionId}/class-sessions',
+    cases: [
+      {
+        kind: 'own',
+        role: 'admin',
+        request: { path: '/api/admin/sections/{section}/class-sessions' },
+        status: 200,
+      },
+      {
+        kind: 'foreign',
+        role: 'admin',
+        request: { path: '/api/admin/sections/{erased}/class-sessions' },
+      },
+    ],
+  },
   onSection('', {
     sessionId: '{fresh}',
     sectionId: '{section}',

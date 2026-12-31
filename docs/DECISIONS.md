@@ -498,6 +498,7 @@ When a dependency pins a vulnerable transitive package exactly, a pnpm `override
 - **Each entry** names the advisory and the parent that pins the vulnerable version. It is removed once the parent ships a fixed version.
 - **Checks.** The override must keep `pnpm check` green.
 - **First use:** `ws` 8.23.0 for GHSA-37g9-w4hg-h9qr (high). miniflare 5.20261127.0-beta pins `ws` 8.21.0, and miniflare is used only in dev tooling, through wrangler and the test plugin. Removed with wrangler 4.176.0, whose miniflare asks for `ws` 8.23.1.
+- **In use since 2027-01-01:** `ws` 8.23.4 for GHSA-25qv-j4h4-x525 and GHSA-w7p6-25gg-jppr (high), because miniflare 5.20261216.0 pins 8.23.1. It is used only in dev tooling.
 
 ## D-066: Batch autonomy with decision tiers (replaces per-ticket approval) (amended by D-104 and D-116)
 

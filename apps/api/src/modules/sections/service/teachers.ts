@@ -106,6 +106,36 @@ export async function removeTeacher(
   });
 }
 
+/**
+ * Removes a teacher whom a restore brought back (T2.0b, D-131), whatever became of the section. Only the
+ * restore module's job calls it, while the service is closed.
+ */
+export async function removeTeacherAgain(
+  deps: Deps,
+  scope: Scope,
+  target: SectionTeacher,
+  now: number,
+): Promise<'done' | 'unchanged'> {
+  const { sectionId, teacherId } = target;
+  const repo = createSectionsRepository(deps.db);
+  const removed = await repo.commit([
+    auditEntry(
+      scope,
+      {
+        action: 'section.teacher_removed',
+        actorId: null,
+        subjectId: sectionId,
+        occurredAt: now,
+        details: { teacherId },
+      },
+      { subject: repo.sectionWhile(sectionId, repo.assigned(target)) },
+    ),
+    repo.unassign(target),
+    repo.touch(sectionId, now),
+  ]);
+  return removed ? 'done' : 'unchanged';
+}
+
 /** A condition for another module's batch: the person teaches no section, so the role can go. */
 export const teachesNothing = (deps: Deps, teacherId: string): BatchStatement =>
   createSectionsRepository(deps.db).teachesNothing(teacherId);

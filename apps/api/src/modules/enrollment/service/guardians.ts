@@ -87,6 +87,34 @@ export async function setGuardian(
   throw new AppError(409, 'stale_version');
 }
 
+/**
+ * Removes a link that a restore brought back (T2.0b, D-131). Only the restore module's job calls it, while the
+ * service is closed.
+ */
+export async function unlinkAgain(
+  deps: Deps,
+  scope: Scope,
+  link: Link,
+  now: number,
+): Promise<'done' | 'unchanged'> {
+  const repo = createEnrollmentRepository(deps.db);
+  const removed = await repo.commit([
+    auditEntry(
+      scope,
+      {
+        action: 'guardian.unlinked',
+        actorId: null,
+        subjectId: link.studentId,
+        occurredAt: now,
+        details: { guardianId: link.guardianId },
+      },
+      { subject: repo.personWhile(link.studentId, repo.linked(link)) },
+    ),
+    repo.unlink(link),
+  ]);
+  return removed ? 'done' : 'unchanged';
+}
+
 /** The links of these people, as the child or as the parent; without IDs, every link. */
 export const guardianLinks = (
   deps: Deps,

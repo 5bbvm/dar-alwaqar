@@ -313,6 +313,20 @@ describe('disabling and enabling', () => {
     ]);
   });
 
+  it('lets an admin reset a disabled account first, and enable it afterwards (D-131)', async () => {
+    const who = await admin();
+    const target = await fx.account({ roles: ['parent'] });
+    expect((await post(who, `/${target.personId}/disable`)).status).toBe(204);
+    const reset = await post(who, `/${target.personId}/reset-password`);
+    expect(reset.status).toBe(200);
+    const slip = await slipOf(reset);
+    expect(await accountOf(target.personId)).toMatchObject({ status: 'disabled' });
+    expect((await fx.login(slip.loginCode, slip.temporaryPassword)).status).toBe(401);
+    expect((await post(who, `/${target.personId}/enable`)).status).toBe(204);
+    expect((await fx.login(slip.loginCode, PASSWORD)).status).toBe(401);
+    expect((await fx.login(slip.loginCode, slip.temporaryPassword)).status).toBe(200);
+  });
+
   it('writes nothing when the caller is signed out in the meantime', async () => {
     const [who, race] = [await admin(), racing()];
     const target = await fx.account({ roles: ['teacher'] });

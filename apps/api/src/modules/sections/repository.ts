@@ -165,6 +165,10 @@ export function createSectionsRepository(db: Database) {
       sql`INSERT INTO section_teachers (section_id, teacher_id, created_at)
           VALUES (${sectionId}, ${teacherId}, ${now})`,
 
+    assigned: ({ sectionId, teacherId }: SectionTeacher): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM section_teachers
+                  WHERE section_id = ${sectionId} AND teacher_id = ${teacherId})`,
+
     unassign: ({ sectionId, teacherId }: SectionTeacher): SqlStatement =>
       sql`DELETE FROM section_teachers
           WHERE section_id = ${sectionId} AND teacher_id = ${teacherId}`,

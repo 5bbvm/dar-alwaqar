@@ -6,12 +6,12 @@ How to bring an environment's database back to an earlier state. It holds no nam
 
 ## Who does what
 
-| Step                                                     | Who                                                                                       |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Closing and opening (deploys)                            | Merged under D-112; the deploy runs as in `deploy.md`                                     |
-| `data.yml` (Time Travel, migrate, fix)                   | Anyone who can dispatch it; on production, the maintainer approves                        |
-| `erasures:reconcile`, `backup:import`, `break-glass:mfa` | The account holder, in their own terminal, with a D1-only token made for that run (D-106) |
-| A new database, the dashboard                            | The account holder                                                                        |
+| Step                                                                                      | Who                                                                                       |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Closing and opening (deploys)                                                             | Merged under D-112; the deploy runs as in `deploy.md`                                     |
+| `data.yml` (Time Travel, migrate, fix)                                                    | Anyone who can dispatch it; on production, the maintainer approves                        |
+| `erasures:reconcile`, `access:save`, `access:reapply`, `backup:import`, `break-glass:mfa` | The account holder, in their own terminal, with a D1-only token made for that run (D-106) |
+| A new database, the dashboard                                                             | The account holder                                                                        |
 
 ## Choosing the kind
 
@@ -30,7 +30,7 @@ The order is `erasure.md` § After a restore, steps 1 to 9. This runbook fills i
 SELECT occurred_at, action, subject_id, details FROM audit_log
 WHERE occurred_at > <restore point> AND action IN ('account.created', 'account.password_changed', 'account.password_reset', 'account.disabled', 'account.enabled',
                      'account.role_granted', 'account.role_revoked', 'admin.roles_changed', 'admin.renamed', 'person.updated',
-                     'admin.added', 'admin.reissued', 'admin.removed', 'admin.disabled', 'admin.enabled',
+                     'admin.added', 'admin.reissued', 'admin.removed', 'admin.disabled', 'admin.enabled', 'mfa.break_glass',
                      'student.created', 'guardian.linked', 'guardian.unlinked',
                      'section.created', 'section.updated', 'section.schedule_changed', 'section.archived',
                      'section.teacher_assigned', 'section.teacher_removed',
@@ -78,9 +78,34 @@ Within **6 hours** of the reconciliation in step 5: `data.yml` → `fix` → `ap
 
 Admins then sign in with their password only to be refused. After opening (step 9), the account holder resets one admin face to face with `break-glass:mfa` (`mfa-break-glass.md`). That admin enrols, then resets each of the others from the app.
 
-### Before step 9: repeat what the restore undid
+### Access that a restore gives back
 
-From the list made before step 1, admins repeat each change after opening, before telling anyone the service is back: change the passwords that were changed again (or force a change at next sign-in), disable the accounts that were disabled, remove the roles that were removed, create again the accounts that were lost, and check the center's phone and group link. If the list is longer than ten changes, stop and ask first.
+A restore brings back access that was taken away since: a parent unlinked from a child, a removed teacher or admin, a disabled account, an old password. `access:save` (step 2) and `access:reapply` (step 6) take it away again before the service opens (D-131).
+
+- **Only the final state counts:** someone unlinked and linked again stays linked.
+- **Replaced passwords:** the old password opens nothing, and the account is disabled. After opening, an admin **resets the password first, then enables the account**, and hands over the new slip. Enabling alone is not enough. **Enable only an account that should be open:** one that was disabled on purpose stays disabled (the list made before step 1 shows those changes). A disabled account that still holds the admin role usually belongs to someone whose access was taken away. Only if they are to be an admin again does another admin enable it, and then the account holder runs `break-glass:mfa`, which gives a new password. Otherwise see "An account that lost its only role" below.
+- **An active admin whose password was replaced** is named with their ID, and keeps the old password. It opens nothing until they enrol a second factor again, and then it works. So that admin **changes the password right after enrolling, before anything else.** Whoever is reset with `break-glass:mfa` gets a new password anyway.
+- **An account that lost its only role** is disabled, because an account always keeps one. It still holds the old role, so **before enabling it, an admin gives it the right role and takes the old one away.** Reset its password too if it is on the list above. To find every account the app disabled here, run this in the D1 console, with the time you started `access:reapply` in epoch milliseconds: `SELECT DISTINCT subject_id FROM audit_log WHERE occurred_at > <that time> AND actor_id IS NULL AND action IN ('account.disabled', 'admin.disabled')`.
+- **A copy made too late.** If `access:save` ran after the restore, its copy knows nothing of what was lost, and `access:reapply` stops and says so. While Time Travel still reaches the time before the restore: go back to it with the bookmark in the job summary, run `access:save` with a new file, and restore again. If either says that no comparison finished in the last 6 hours, run `erasures:reconcile` first and stop at its first question. Type the phrase only if you are sure that the copy was made first and that nobody changed anything after the restore point.
+- **Wait for the command to end before opening.** If it says "not finished within an hour", run it again.
+- **A section archived since** is open again, without its teachers. A student transferred or ended since is back in the old section, and its teacher sees them, so both are first on the list below.
+- **If `access:save` says that it cannot read an entry,** nothing was saved. Do not restore: stop and ask.
+- **It can be repeated.** What is already gone is counted under "Nothing to take away any more".
+
+What it lists one by one needs a person:
+
+| It says                                                 | What to do                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kept, because no other active admin would remain        | This person's admin access had been taken away, and every admin who came after is missing from the copy. After step 7 they cannot sign in, so nothing is open. **Stop and ask the maintainer** before opening. The usual way: `break-glass:mfa` for this person with the center's director present, who watches them add the right admin and then sees that admin remove them |
+| Kept, because the person still has a child or a section | The log and the copy disagree. Note the person ID, and have an admin remove the link and the role first thing after opening. Everything else may go on                                                                                                                                                                                                                        |
+| An active admin whose password was replaced since       | Nothing before opening: the run still ends well. That admin changes the password right after enrolling, before anything else                                                                                                                                                                                                                                                  |
+| Refused                                                 | The text says why. Correct it and run the same command again                                                                                                                                                                                                                                                                                                                  |
+
+**Delete the file** once the service is open and checked.
+
+### Before step 9: repeat what else the restore undid
+
+From the list made before step 1, admins repeat each remaining change after opening, before telling anyone the service is back: first enter transfers and endings again and archive the sections that were archived, then create again the accounts that were lost, link the parents and assign the teachers who were added, and check the center's phone and group link. Access that was taken away is already gone again, by `access:reapply`. If the database was lost there was no copy, so the admins' memory is the only source for that too: disable the accounts, remove the roles, links and teachers, and reset the passwords they remember. If the list is longer than ten changes, stop and ask first.
 
 ## Drills (staging only, once each, D-104 answer 14)
 
@@ -95,14 +120,14 @@ The next audit digest should match after both sessions, because each restore goe
 ### Session 1: Time Travel, the erasure and the sign-in reset
 
 1. **Before closing,** run two data fixes. `apps/api/data-fixes/staging/0006_stops_at_first_failure.sql` **must fail** with "malformed JSON"; **[holder]** in the D1 console, `SELECT count(*) FROM retired_login_codes WHERE code = '00000006'` must give 0, which proves that a failed fix leaves nothing behind. Then `apps/api/data-fixes/staging/0005_synthetic_erasure_subject.sql` must succeed. It adds a synthetic person for this drill only; the smoke suite's member (`0001`) must never be erased. Wait two minutes, note the UTC time as the **restore point**, and wait two more.
-2. **[holder]** Erase that person with `erase:person --remote staging` (person ID `5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a02`, `anonymise`). The name shown must end with «للمسح». Wait for the result.
+2. **[holder]** In the app, as the drill's admin: unlink one synthetic parent from a child, and reset one synthetic parent's password. Both are after the restore point. Then erase the first person with `erase:person --remote staging` (person ID `5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a02`, `anonymise`). The name shown must end with «للمسح». Wait for the result.
 3. Close staging (`erasure.md` step 1). The smoke test must say "the service is closed".
 4. **The reset must refuse itself:** run `apps/api/data-fixes/closed/0001_signin_reset_after_restore.sql` now, before any preview. It must fail with "malformed JSON". **[holder]** In the D1 console, `SELECT count(*) FROM mfa_state WHERE phase = 'active'` gives the same number as before the run.
-5. **[holder]** Run `erasures:reconcile --remote staging`. It must find no difference.
+5. **[holder]** Run `erasures:reconcile --remote staging`. It must find no difference. Then run `access:save`, with a new file outside the repository.
 6. Run `time-travel` with the restore point. Copy the bookmarks from the job summary. **[holder]** In the console, the person's `status` is `active` again.
 7. **Undo it.** **[holder]** Run `erasures:reconcile` and press Enter at its first question: it must show one person to erase again, then say "Not confirmed". Then run `time-travel` with the bookmark after "To undo, restore to". **[holder]** The person's `status` is `anonymised` again: the newer rows are back.
 8. **Restore again,** with the restore point, and run `migrate`. If the restore is refused because step 5 is more than 6 hours ago, run `erasures:reconcile` first: it says "No difference".
-9. **[holder]** Run `erasures:reconcile` and let it erase the one person. It must end with "Every erasure in the ledger holds in the database again".
+9. **[holder]** Run `erasures:reconcile` and let it erase the one person. It must end with "Every erasure in the ledger holds in the database again". Then run `access:reapply` with the file. It must show the link and the password, end with `done`, and when run again count two under "Nothing to take away any more".
 10. Run the sign-in reset again. It must succeed. **[holder]** In the console, `sessions`, `mfa_codes` and `mfa_passkeys` are empty, and `audit_log` has one `mfa.cleared_after_restore` entry per admin.
 11. **[holder]** Run `erasures:reconcile`: "No difference".
 12. Open staging. **The smoke test's sign-in must fail,** because the CI admin has no second factor: that is the expected result. **[holder]** Run `break-glass:mfa --remote staging` for that admin, enrol again, set the new password and app secret in `staging-smoke` (`cloudflare-account.md`), wait a minute (an app code works only once), then use "Re-run failed jobs" on that run. It must pass. Merge nothing until it does.

@@ -9,4 +9,8 @@ export {
   type SectionView,
   sectionNames,
 } from './service/read.ts';
-export { createSectionTeachersErasure, teachesNothing } from './service/teachers.ts';
+export {
+  createSectionTeachersErasure,
+  removeTeacherAgain,
+  teachesNothing,
+} from './service/teachers.ts';

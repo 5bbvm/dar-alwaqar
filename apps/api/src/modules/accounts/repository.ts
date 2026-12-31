@@ -155,6 +155,10 @@ const liveAdmin = (callerId: string, callerSessionKey: string): SqlStatement =>
                    WHERE s.id_hash = ${callerSessionKey} AND s.person_id = ${callerId}))`;
 
 export function createAccountsRepository(db: Database) {
+  const otherActiveAdmin = (personId: string): SqlStatement =>
+    sql`EXISTS (SELECT 1 FROM accounts a
+                JOIN account_roles r ON r.person_id = a.person_id AND r.role = 'admin'
+                WHERE a.status = 'active' AND a.person_id <> ${personId})`;
   const accountWhere = async (where: SqlStatement): Promise<StoredAccount | null> => {
     const rows = await db.all(
       sql`SELECT a.person_id AS personId, a.login_code AS loginCode, a.password_hash AS passwordHash,
@@ -208,6 +212,16 @@ export function createAccountsRepository(db: Database) {
       sql`EXISTS (SELECT 1 FROM accounts a
                   JOIN account_roles r ON r.person_id = a.person_id AND r.role = 'admin'
                   WHERE a.status = 'active')`,
+
+    /** An active admin besides this person. */
+    otherActiveAdmin,
+
+    /** The person is no active admin, or not the only one. */
+    notTheLastAdmin: (personId: string): SqlStatement =>
+      sql`(NOT EXISTS (SELECT 1 FROM accounts a
+                       JOIN account_roles r ON r.person_id = a.person_id AND r.role = 'admin'
+                       WHERE a.person_id = ${personId} AND a.status = 'active')
+           OR ${otherActiveAdmin(personId)})`,
 
     /** The active account with this login code and its roles; an account with no role is unknown. */
     findByLoginCode: (code: string) => accountWhere(sql`a.login_code = ${code}`),
@@ -350,6 +364,14 @@ export function createAccountsRepository(db: Database) {
       sql`UPDATE login_throttle SET consecutive_failures = 0, delay_until = 0, updated_at = ${now}
           WHERE code_hmac = ${codeHmac}`,
     ],
+
+    /** Neither the stored password nor a session opens anything, until an admin sets a new one (T2.0b). */
+    refusePassword: (personId: string, now: number): SqlStatement =>
+      sql`UPDATE accounts SET must_change_password = 1, temporary_password_expires_at = ${now}
+          WHERE person_id = ${personId}`,
+    passwordRefused: (personId: string, now: number): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM accounts WHERE person_id = ${personId}
+                    AND must_change_password = 1 AND temporary_password_expires_at <= ${now})`,
 
     /** Disables or enables the account; every session ends either way. */
     setStatus: (personId: string, status: AccountStatus, now: number): SqlStatement[] => [

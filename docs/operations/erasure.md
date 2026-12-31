@@ -64,6 +64,8 @@ If you closed from the dashboard, the Worker's jobs are off and this cannot run.
 SELECT id, status, erased_at FROM people WHERE status <> 'active';
 ```
 
+**Then, as the last thing before restoring, run `access:save --file <new file outside the repository> --remote <env>`.** It copies the audit log's entries about access: links, teachers, roles, disabled accounts and changed passwords. Without this copy, step 6 cannot take away again what was taken away since the restore point. The file holds IDs and no names. If you closed from the dashboard, it asks for a phrase, because nothing else proves that the service is closed. If the database no longer answers, there is no copy: use the admins' memory (`restore.md`).
+
 **3. Restore the database:** by Time Travel or from an export, as `restore.md` describes.
 
 **4. Bring the copy up to date:** `data.yml` → `migrate`. If you closed from the dashboard, then deploy with `SERVICE_MODE` closed in both files, **before any other change**. Check that the app answers closed and that the cron triggers of both Workers are back.
@@ -84,6 +86,8 @@ If you kept a list in step 2, everyone on it must now be erased or in the ledger
 Then type the number of people to erase again. An empty ledger, missing entries and no remaining admin each need a phrase of their own. The app erases 20 people per run, every five minutes.
 
 **6. Continue only when it ends with "Every erasure in the ledger holds in the database again" or "No difference".** If no admin remains, run `bootstrap:admin` now. If it stops without a result, use `erasures:status`, then run it again. Repeating it is safe.
+
+**Then run `access:reapply --file <the same file> --remote <env>`.** It shows how much the restore undid, asks for a typed number, and the app takes that access away again. Go on only when it ends with `done` or `nothing` in its operations-log line. The one exception is `unfinished` with nothing listed but "still has a child or a section" or an active admin whose password was replaced. For everything it lists, see `restore.md`, § Access that a restore gives back.
 
 **7. Reset sign-in:** within 6 hours of step 5, run the data fix `0001_signin_reset_after_restore.sql` through `data.yml`, once (`restore.md`). It ends every session and clears the admins' second factors.
 

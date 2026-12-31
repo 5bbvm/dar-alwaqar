@@ -141,7 +141,6 @@ const inOrder = (slots: readonly DatedSlot[]): Slot[] =>
     .map(({ weekday, startsMinute, endsMinute }) => ({ weekday, startsMinute, endsMinute }))
     .sort((a, b) => a.weekday - b.weekday || a.startsMinute - b.startsMinute);
 
-/** What a section's rows mean on this day. */
 /** Every slot once `slots` hold from this day: what waits is dropped and what is in force ends then. */
 export function rescheduled(
   rows: readonly DatedSlot[],
@@ -158,6 +157,7 @@ export function rescheduled(
   ];
 }
 
+/** What a section's rows mean on this day. */
 export function timetable(rows: readonly DatedSlot[], today: string, archived = false): Timetable {
   const started = rows.filter((row) => row.validFrom <= today);
   const inForce = started.filter((row) => row.validTo === null || row.validTo > today);

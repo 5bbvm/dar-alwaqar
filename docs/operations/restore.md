@@ -107,7 +107,7 @@ What it lists one by one needs a person:
 
 ### Before step 9: repeat what else the restore undid
 
-From the list made before step 1, admins repeat each remaining change after opening, before telling anyone the service is back: first enter transfers and endings again and archive the sections that were archived, then create again the accounts that were lost, link the parents and assign the teachers who were added, enter the closures and the extra and cancelled sessions, and check the center's phone and group link. Access that was taken away is already gone again, by `access:reapply`. If the database was lost there was no copy, so the admins' memory is the only source for that too: disable the accounts, remove the roles, links and teachers, and reset the passwords they remember. If the list is longer than ten changes, stop and ask first.
+From the list made before step 1, admins repeat each remaining change after opening, before telling anyone the service is back: first enter transfers and endings again and archive the sections that were archived, then create again the accounts that were lost, link the parents and assign the teachers who were added, enter the sections' hours, then the closures, then the extra and cancelled sessions (new hours remove a cancellation whose time they drop), and check the center's phone and group link. Access that was taken away is already gone again, by `access:reapply`. If the database was lost there was no copy, so the admins' memory is the only source for that too: disable the accounts, remove the roles, links and teachers, and reset the passwords they remember. If the list is longer than ten changes, stop and ask first.
 
 ## Drills (staging only, once each, D-104 answer 14)
 

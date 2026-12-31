@@ -1934,7 +1934,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **A section's version is the lock (T1).** Every change of one session checks the version it read and moves it. So the schedule cannot move under the change, and a schedule edit that did not see it is refused.
 - **A cancelled session keeps its time (T1):** no extra session can take it, so undoing the cancellation stays possible. Once a new schedule has dropped that time, an extra session may take it.
 - **Limits (T1):** a closure or an extra session may be entered 30 days late and a year ahead; a closure lasts 120 days at most, so a mistyped year is refused.
-- **A new schedule** is refused over an extra session. The cancelled sessions it makes void are named first, with what takes their place, and saved once the admin accepts.
+- **A new schedule** is refused over an extra session. The cancelled sessions it makes void are named first, with what takes their place, and saved once the admin accepts. One under a closure is removed without being named, because that day had no session to lose; if the closure goes later, the day has the new schedule's sessions.
 - **A closure over attendance** answers with the first such day and saves nothing (T1): the screen names it.
 - **Archiving a section** drops its extra sessions from the next day on. Its past sessions stay, and none can be cancelled or restored any more (T1).
 - **Audit:** `closure.created`, `closure.removed`, `class_session.added`, `class_session.cancelled` and `class_session.restored`, about the closure or the section, with the days. The plan called the last three `session.…`, which already means a sign-in session (T1).

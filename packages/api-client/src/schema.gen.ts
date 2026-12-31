@@ -1501,6 +1501,53 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/sections/{sectionId}/class-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A section's extra and cancelled sessions from today on */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The sessions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlannedClassSessions"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/sections/{sectionId}/schedule": {
         parameters: {
             query?: never;
@@ -3140,6 +3187,15 @@ export type components = {
             personId: string;
             student: boolean;
             version: number;
+        };
+        PlannedClassSessions: {
+            sessions: {
+                cancelled: boolean;
+                endsMinute: number;
+                extra: boolean;
+                heldOn: string;
+                startsMinute: number;
+            }[];
         };
         Problem: {
             code: string;

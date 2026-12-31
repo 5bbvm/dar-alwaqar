@@ -51,6 +51,7 @@ describe('buildContract', () => {
       '/api/admin/sections',
       '/api/admin/sections/{sectionId}',
       '/api/admin/sections/{sectionId}/archive',
+      '/api/admin/sections/{sectionId}/class-sessions',
       '/api/admin/sections/{sectionId}/schedule',
       '/api/admin/sections/{sectionId}/teachers/{teacherId}',
       '/api/admin/settings',

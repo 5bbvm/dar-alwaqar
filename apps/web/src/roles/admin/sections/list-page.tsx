@@ -1,11 +1,12 @@
-// The sections, and the archived ones apart (T1.2, T1.4, screens 28, 36 and 37). The closures join them with
-// their own ticket.
+// The sections, and the archived ones apart (T1.2, T1.4, screens 28, 36 and 37), with the way to
+// the closures (T2.1).
 import type { Api } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Link } from '../../../platform/router/react.tsx';
 import { Button } from '../../../ui/button.tsx';
 import { EmptyState } from '../../../ui/empty-state.tsx';
-import { LayoutGrid } from '../../../ui/icons.ts';
+import { Icon } from '../../../ui/icon.tsx';
+import { CalendarDays, LayoutGrid } from '../../../ui/icons.ts';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { enrollmentStrings } from '../enrollment/strings.ts';
 import { PageTitle } from '../page-title.tsx';
@@ -18,6 +19,7 @@ import { formatMinute, meetings } from './times.ts';
 
 export const SECTIONS_PATH = '/sections';
 export const ARCHIVED_PATH = '/sections/archived';
+export const CLOSURES_PATH = '/sections/closures';
 
 type Listed = SectionList['sections'][number];
 
@@ -62,6 +64,15 @@ export function SectionListPage({
           ))}
         </ul>
       )}
+      {archived || state.status !== 'ready' ? null : (
+        <Link
+          to={CLOSURES_PATH}
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-card border border-line-strong bg-surface-raised px-5 font-semibold active:bg-surface"
+        >
+          <Icon icon={CalendarDays} />
+          {sectionStrings.closures}
+        </Link>
+      )}
       {archived ? (
         <PlainLink to={SECTIONS_PATH}>{adminStrings.back}</PlainLink>
       ) : old === 0 ? null : (
@@ -71,7 +82,7 @@ export function SectionListPage({
   );
 }
 
-function PlainLink({ to, children }: { readonly to: string; readonly children: string }) {
+export function PlainLink({ to, children }: { readonly to: string; readonly children: string }) {
   return (
     <Link
       to={to}

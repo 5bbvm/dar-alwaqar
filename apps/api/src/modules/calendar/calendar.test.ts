@@ -292,6 +292,32 @@ it('never adds an extra session over attendance', async () => {
   expect(await stored()).toEqual([`${MEETS} 600 scheduled submitted 1`]);
 });
 
+it('lists the extra and cancelled sessions from today on, and nothing a closure hides', async () => {
+  const list = async () =>
+    (
+      (await (await call('GET', `sections/${sectionId}/class-sessions`)).json()) as {
+        sessions: unknown;
+      }
+    ).sessions;
+  expect(await list()).toEqual([]);
+  await cancel(day(-7));
+  await cancel(MEETS);
+  await cancel(day(14));
+  await restore(day(14));
+  await add(day(0), 600);
+  await add(day(-1), 600);
+  await add(MEETS, 600);
+  await cancel(MEETS, 600);
+  const extra = { startsMinute: 600, endsMinute: 660, extra: true };
+  expect(await list()).toEqual([
+    { heldOn: day(0), ...extra, cancelled: false },
+    { heldOn: MEETS, ...extra, cancelled: true },
+    { heldOn: MEETS, startsMinute: START, endsMinute: END, extra: false, cancelled: true },
+  ]);
+  await close(MEETS);
+  expect(await list()).toEqual([{ heldOn: day(0), ...extra, cancelled: false }]);
+});
+
 describe('cancelling and restoring', () => {
   it('a session is cancelled once and restored once, with an entry each', async () => {
     for (let round = 0; round < 2; round += 1) expect(await outcome(cancel(MEETS))).toBe('204');

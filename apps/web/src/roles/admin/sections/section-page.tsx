@@ -1,5 +1,5 @@
-// One section's page (T1.2, T1.4, screens 29 and 49): its times, its teachers, its students, and what an admin
-// may change. Its meetings join it with their own ticket. An archived section is only read.
+// One section's page (T1.2, T1.4, screens 29 and 49): its times, its teachers, its students, its extra
+// and cancelled sessions (T2.1), and what an admin may change. An archived section is only read.
 import { useRef, useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
@@ -10,6 +10,9 @@ import { Button } from '../../../ui/button.tsx';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { useToast } from '../../../ui/toast.tsx';
+import type { CalendarAction } from '../calendar/calendar-sheets.tsx';
+import { loadCalendarSheets } from '../calendar/closures-page.tsx';
+import { plannedKey, SectionSessions } from '../calendar/section-sessions.tsx';
 import { formatDay, today } from '../days.ts';
 import { enrollmentStrings } from '../enrollment/strings.ts';
 import { when } from '../enrollment/student-sections.tsx';
@@ -17,7 +20,7 @@ import { LazySheet } from '../lazy-sheet.tsx';
 import { PageTitle, useKeptFocus } from '../page-title.tsx';
 import type { AccountEnd } from '../people/account-sheets.tsx';
 import { LoadFailure } from '../people/parts.tsx';
-import { useRead } from '../queries.tsx';
+import { useRead, useReload } from '../queries.tsx';
 import { adminStrings } from '../strings.ts';
 import type { SectionAction } from './section-sheets.tsx';
 import { readSection, type SectionPage as Section, type Slot } from './sections-api.ts';
@@ -40,6 +43,8 @@ export function SectionPage({
     readSection(api, sectionId),
   );
   const [action, setAction] = useState<SectionAction | null>(null);
+  const [planning, setPlanning] = useState<CalendarAction | null>(null);
+  const reloadPlanned = useReload(plannedKey(sectionId));
   /** The admin asked to archive a section that has students. */
   const [kept, setKept] = useState(false);
   const studentsRef = useRef<HTMLHeadingElement>(null);
@@ -67,9 +72,12 @@ export function SectionPage({
   };
   const end = (how: AccountEnd): void => {
     setAction(null);
+    setPlanning(null);
     if (how === 'closed') return;
     if (how === 'saved') toast(adminStrings.saved);
+    // Both: a new session moves the section's version, and new times remove sessions.
     void reload();
+    reloadPlanned();
   };
 
   return (
@@ -186,6 +194,16 @@ export function SectionPage({
           )}
         </section>
       ) : null}
+      {active ? (
+        <SectionSessions
+          api={api}
+          section={section}
+          onAction={(next) => {
+            setKept(false);
+            setPlanning(next);
+          }}
+        />
+      ) : null}
       {kept && staying > 0 ? (
         <>
           <InlineAlert tone="error">{enrollmentStrings.inUse(staying)}</InlineAlert>
@@ -203,6 +221,17 @@ export function SectionPage({
           {sectionStrings.archive}
         </Button>
       ) : null}
+      {planning === null ? null : (
+        <LazySheet
+          load={loadCalendarSheets}
+          sheetProps={{ api, action: planning, onEnd: end }}
+          onChunkFailure={onChunkFailure}
+          onFailed={() => {
+            setPlanning(null);
+            toast(strings.errorScreen.title);
+          }}
+        />
+      )}
       {action === null ? null : (
         <LazySheet
           load={loadSheets}

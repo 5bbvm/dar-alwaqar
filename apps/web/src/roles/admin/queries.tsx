@@ -91,13 +91,13 @@ export function useRead<T>(
   return { state: { status: 'ready', data }, reload };
 }
 
-/** Sends a read on screen again, from outside the part that shows it. */
+/** Sends a read on screen again, from outside the part that shows it; a running one is dropped, as above. */
 export function useReload(key: string): () => void {
   const client = useQueryClient();
-  return useCallback(
-    () => void client.refetchQueries({ queryKey: [key], exact: true }),
-    [client, key],
-  );
+  return useCallback(() => {
+    const query = { queryKey: [key], exact: true };
+    void client.cancelQueries(query).then(() => client.refetchQueries(query));
+  }, [client, key]);
 }
 
 export interface PagedRead<T> {

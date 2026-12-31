@@ -57,6 +57,7 @@ const AUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
   'GET /api/admin/closures': 'admin none',
   'POST /api/admin/closures': 'admin none',
   'DELETE /api/admin/closures/{closureId}': 'admin policy',
+  'GET /api/admin/sections/{sectionId}/class-sessions': 'admin policy',
   'POST /api/admin/class-sessions': 'admin policy',
   'POST /api/admin/class-sessions/cancel': 'admin policy',
   'POST /api/admin/class-sessions/restore': 'admin policy',

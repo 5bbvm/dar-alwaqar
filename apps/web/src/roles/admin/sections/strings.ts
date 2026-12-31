@@ -3,6 +3,7 @@ export const sectionStrings = {
   add: 'إضافة',
   addSection: 'إضافة شعبة',
   empty: 'لا توجد شعب بعد.',
+  closures: 'العطل',
   archivedCount: (count: number) => `الشعب المؤرشفة: ${count}`,
   archivedTitle: 'الشعب المؤرشفة',
   archived: 'مؤرشفة',
@@ -47,6 +48,14 @@ export const sectionStrings = {
   endsFirst: 'يجب أن يكون وقت النهاية بعد وقت البداية.',
   dateInvalid: 'لا يمكن أن تبدأ المواعيد في هذا التاريخ.',
   overlap: 'تتداخل هذه المواعيد مع موعد آخر للشعبة نفسها.',
+  meetsExtra:
+    'تتداخل هذه المواعيد مع حصة إضافية للشعبة. يلزم إلغاؤها أولًا أو اختيار وقت آخر. إذا لم تظهر في صفحة الشعبة، فهي في يوم عطلة، ويلزم حذف العطلة قبل إلغائها.',
+  /** Cancelled sessions the new times leave out (T2.1, screen 55). */
+  voidedTitle: 'حفظ المواعيد الجديدة؟',
+  voided: (session: string, instead: string) =>
+    instead === ''
+      ? `كانت حصة ${session} ملغاة. لا يشملها الموعد الجديد.`
+      : `كانت حصة ${session} ملغاة. لا يشملها الموعد الجديد، وستظهر حصة ${instead} في اليوم نفسه كحصة عادية.`,
   clash: (teacher: string, section: string, day: string, hours: string) =>
     `${teacher} لديه ${section} يوم ${day} ${hours}.`,
   clashHint: 'يمكن الحفظ بعد التأكيد.',

@@ -72,6 +72,10 @@ export function AddForm({
   const range = dayRange();
   const reloadSections = useSectionsReload();
   const [startsOn, setStartsOn] = useState(range.last);
+  /** The chosen section was refused: the next save asks for another one, and the one after goes without. */
+  const sectionGone = useRef(false);
+  const [sectionError, setSectionError] = useState<string | undefined>();
+  const sectionRef = useRef<HTMLSelectElement>(null);
   const [dayError, setDayError] = useState<string | undefined>();
   const dayRef = useRef<HTMLInputElement>(null);
   const [same, setSame] = useState<readonly SamePerson[]>([]);
@@ -103,6 +107,7 @@ export function AddForm({
     } else if (failure.kind === 'problem' && failure.code === 'section_unavailable') {
       setMessage({ text: enrollmentStrings.studentSection });
       setSection(null);
+      sectionGone.current = true;
       reloadSections();
     } else if (failure.kind === 'problem' && failure.code === 'validation_failed') {
       // The name and the day were both checked here: the server does not say which of them it refused.
@@ -122,9 +127,16 @@ export function AddForm({
     setDayError(wrongDay);
     setMessage(null);
     setSame([]);
+    setSectionError(undefined);
     if (problem !== undefined) return nameRef.current?.focus();
     if (gender === null) return genderRef.current?.querySelector('button')?.focus();
     if (wrongDay !== undefined) return dayRef.current?.focus();
+    // With no section left to choose, the page says so in the field's place, and nothing is asked.
+    if (sectionGone.current && section === null && sectionRef.current !== null) {
+      sectionGone.current = false;
+      setSectionError(enrollmentStrings.sectionMissing);
+      return sectionRef.current?.focus();
+    }
     setBusy(true);
     try {
       // Held from the first question on, so nobody is created after the admin left.
@@ -256,8 +268,15 @@ export function AddForm({
               label={enrollmentStrings.name}
               empty={enrollmentStrings.none}
               value={section}
+              error={sectionError}
               locked={busy}
-              onChoose={setSection}
+              selectRef={sectionRef}
+              onChoose={(chosen) => {
+                setSection(chosen);
+                setSectionError(undefined);
+                // Any choice is an answer, also «بلا شعبة».
+                sectionGone.current = false;
+              }}
             >
               {section === null ? null : (
                 <DayField

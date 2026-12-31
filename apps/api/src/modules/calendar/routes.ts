@@ -10,9 +10,16 @@ import {
   ClosureResultSchema,
   ClosuresSchema,
   CreateClosureRequestSchema,
+  PlannedSessionsSchema,
+  SectionParamsSchema,
   SessionKeySchema,
 } from './model.ts';
-import { addSession, cancelSession, restoreSession } from './service/class-sessions.ts';
+import {
+  addSession,
+  cancelSession,
+  listPlanned,
+  restoreSession,
+} from './service/class-sessions.ts';
 import { addClosure, listClosures, removeClosure } from './service/closures.ts';
 
 const onSection = { roles: ['admin'], ownership: ownershipPolicy('sections.known') } as const;
@@ -59,6 +66,20 @@ export const removeClosureRoute = defineRoute({
   summary: 'Remove a closure, which brings its sessions back',
   request: { params: ClosureParamsSchema },
   responses: { 204: { description: 'Removed' } },
+});
+
+export const plannedSessionsRoute = defineRoute({
+  method: 'get',
+  path: '/api/admin/sections/{sectionId}/class-sessions',
+  access: onSection,
+  summary: "A section's extra and cancelled sessions from today on",
+  request: { params: SectionParamsSchema },
+  responses: {
+    200: {
+      description: 'The sessions',
+      content: { 'application/json': { schema: PlannedSessionsSchema } },
+    },
+  },
 });
 
 export const addSessionRoute = defineRoute({
@@ -110,6 +131,10 @@ export const calendarModule: ApiModule = {
       const { closureId } = c.req.valid('param');
       await removeClosure(deps, c.var.scope, requirePrincipal(c), closureId);
       return c.body(null, 204);
+    });
+    app.openapi(plannedSessionsRoute, async (c) => {
+      c.header('Cache-Control', 'no-store');
+      return c.json({ sessions: await listPlanned(deps, c.req.valid('param').sectionId) }, 200);
     });
     app.openapi(addSessionRoute, async (c) => {
       await addSession(deps, c.var.scope, requirePrincipal(c), c.req.valid('json'));

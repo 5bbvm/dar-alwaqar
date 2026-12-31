@@ -446,6 +446,15 @@ describe('a new schedule', () => {
     expect(await stored()).toEqual([]);
   });
 
+  it('names the regular session that takes a cancelled extra one’s time', async () => {
+    await cancel(MEETS);
+    await add(MEETS, 600);
+    await cancel(MEETS, 600);
+    expect(await (await reschedule(600)).json()).toMatchObject({
+      voided: [{ heldOn: MEETS, startsMinute: START, instead: [600] }],
+    });
+  });
+
   it('is refused when a session was cancelled in the meantime: nobody saw what it voids', async () => {
     const app = racingApp(() => cancel(MEETS));
     expect(await outcome(reschedule(1020, { app }))).toBe('409 stale_version');

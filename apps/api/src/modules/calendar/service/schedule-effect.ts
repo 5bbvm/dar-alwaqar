@@ -13,13 +13,16 @@ export const createScheduleEffect: ScheduleEffect = (deps) => ({
     if (last === undefined) return { overlapsExtra: false, voided: [], statements: [] };
     const closures = await repo.closuresIn(from, last);
     let overlapsExtra = false;
-    /** Rows that mean nothing under the new schedule. Kept, they would come back with a later one. */
+    /**
+     * Rows that mean nothing under the new schedule. Kept, they would come back with a later one. The
+     * statement spares those with attendance.
+     */
     const gone = new Set<SessionRow>();
     for (const row of rows) {
       const slots = slotsOn(row.heldOn, after);
       if (row.kind === 'scheduled') {
         const kept = slots.some(({ startsMinute }) => startsMinute === row.startsMinute);
-        if (!kept && row.status !== 'submitted') gone.add(row);
+        if (!kept) gone.add(row);
       } else if (slots.some((slot) => overlaps(slot, row))) {
         if (row.status === 'cancelled') gone.add(row);
         else overlapsExtra = true;

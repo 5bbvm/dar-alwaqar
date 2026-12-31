@@ -148,6 +148,34 @@ describe('the students in no section', () => {
     expect(searches.at(-1)).toMatchObject({ list: 'students', withoutSection: false });
   });
 
+  it.each([
+    ['another page', '/settings'],
+    ['the home', '/'],
+  ])('are not chosen later, after leaving for %s before the list opened', async (_name, away) => {
+    const { history, searches } = await shows({});
+    // Two steps, and no wait between them: the page's code has not arrived yet.
+    act(() => {
+      fireEvent.click(main().getByRole('link', { name: text.showWithoutSection }));
+    });
+    act(() => history.push(away));
+    expect(searches).toEqual([]);
+    await act(async () => history.push('/people'));
+    await main().findByRole('button', { name: enrollmentStrings.none });
+    expect(searches).toMatchObject([{ withoutSection: false }]);
+  });
+
+  it('are not chosen here by opening the list in another tab', async () => {
+    const { history, searches } = await shows({});
+    const link = main().getByRole('link', { name: text.showWithoutSection });
+    await act(async () => {
+      fireEvent.click(link, { ctrlKey: true });
+    });
+    expect(history.path()).toBe('/');
+    await act(async () => history.push('/people'));
+    await main().findByRole('button', { name: enrollmentStrings.none });
+    expect(searches).toMatchObject([{ withoutSection: false }]);
+  });
+
   it('are not mentioned when there are none', async () => {
     await shows({ studentsWithoutSection: 0 });
     expect(main().queryByRole('link', { name: text.showWithoutSection })).toBeNull();
@@ -198,7 +226,10 @@ it('can be read again after a failure', async () => {
     );
   });
   failing = false;
-  await click(main().getByRole('button', { name: strings.errors.retry }));
-  expect(await main().findByRole('region', { name: text.today })).toBeTruthy();
+  const retry = main().getByRole('button', { name: strings.errors.retry });
+  retry.focus();
+  await click(retry);
+  const heading = await main().findByRole('heading', { name: text.today });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
   expect(reads()).toBe(2);
 });

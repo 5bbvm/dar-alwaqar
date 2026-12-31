@@ -5,7 +5,7 @@ import { type Destination, RoleShell } from '../../features/shell/role-shell.tsx
 import type { RoleLayoutProps } from '../../features/shell/types.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { loadChunk } from '../../platform/pwa/chunk.ts';
-import { RouterProvider } from '../../platform/router/react.tsx';
+import { RouterProvider, usePath } from '../../platform/router/react.tsx';
 import { useAdmins, useNotices } from './admin-data.ts';
 import { Backups } from './backups.tsx';
 import { CenterSettings } from './center-settings.tsx';
@@ -63,7 +63,10 @@ function AdminShell(props: RoleLayoutProps) {
   const notices = useNotices(api);
   // The home opens the students in no section. In memory only, like every choice of the people's lists.
   const [withoutSection, setWithoutSection] = useState(false);
-  const onViewTaken = useCallback(() => setWithoutSection(false), []);
+  const onHomeShown = useCallback(() => setWithoutSection(false), []);
+  const path = usePath();
+  // The people page keeps its own copy, so leaving it, or never reaching it, makes the next visit show everyone.
+  if (withoutSection && path !== '/' && path !== '/people') setWithoutSection(false);
   return (
     <RouterProvider history={history}>
       <RoleShell
@@ -85,7 +88,13 @@ function AdminShell(props: RoleLayoutProps) {
         }}
         pages={{
           '/': {
-            content: <AdminHome api={api} onWithoutSection={() => setWithoutSection(true)} />,
+            content: (
+              <AdminHome
+                api={api}
+                onShown={onHomeShown}
+                onWithoutSection={() => setWithoutSection(true)}
+              />
+            ),
           },
           '/sections': {
             ownTitle: true,
@@ -109,7 +118,6 @@ function AdminShell(props: RoleLayoutProps) {
                   slips,
                   selfId: user.personId,
                   withoutSection,
-                  onViewTaken,
                   onAdminsChanged: () => void reloadAdmins(),
                   onChunkFailure,
                 }}

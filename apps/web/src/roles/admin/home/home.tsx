@@ -1,12 +1,14 @@
 // The admin's home (T1.5, screen 16): the center's numbers, the students in no section and today's sessions, from
 // one request. In the layout's own chunk: it is the first page an admin sees.
+import { useEffect } from 'react';
 import type { Api, ApiResult, Schemas } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
-import { Link } from '../../../platform/router/react.tsx';
+import { isPlainClick, Link } from '../../../platform/router/react.tsx';
 import { Button } from '../../../ui/button.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { enrollmentStrings } from '../enrollment/strings.ts';
 import { MessageAlert } from '../notices.tsx';
+import { useKeptFocus } from '../page-title.tsx';
 import { useRead } from '../queries.tsx';
 import { formatMinute } from '../sections/times.ts';
 import { homeStrings } from './strings.ts';
@@ -18,13 +20,19 @@ const readHome = (api: Pick<Api, 'request'>): Promise<ApiResult<Home>> =>
 
 export function AdminHome({
   api,
+  onShown,
   onWithoutSection,
 }: {
   readonly api: Pick<Api, 'request'>;
+  /** The home is on screen: what was chosen on an earlier visit no longer counts. */
+  readonly onShown: () => void;
   /** The people page is about to open, for the students in no section. */
   readonly onWithoutSection: () => void;
 }) {
   const { state, reload } = useRead<Home>('home', () => readHome(api));
+  useEffect(onShown, [onShown]);
+  // The button that asked again is gone once the answer is here.
+  const pageRef = useKeptFocus(state.status === 'ready' ? state.data : null, 'h2');
   if (state.status === 'loading') return <Skeleton />;
   if (state.status === 'failed') {
     return (
@@ -45,7 +53,7 @@ export function AdminHome({
     [data.activeSections, homeStrings.sections],
   ] as const;
   return (
-    <div className="mt-4 flex max-w-205 flex-col gap-4">
+    <div ref={pageRef} className="mt-4 flex max-w-205 flex-col gap-4">
       <ul className="grid grid-cols-4 gap-2">
         {numbers.map(([count, noun]) => (
           <li
@@ -66,7 +74,10 @@ export function AdminHome({
           <Link
             to="/people"
             aria-label={homeStrings.showWithoutSection}
-            onClick={onWithoutSection}
+            // Another tab shows everyone: the choice is only in this one's memory.
+            onClick={(event) => {
+              if (isPlainClick(event)) onWithoutSection();
+            }}
             className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center font-semibold text-primary"
           >
             {homeStrings.show}
@@ -81,7 +92,7 @@ export function AdminHome({
 function Today({ today: { closure, sessions } }: { readonly today: Home['today'] }) {
   return (
     <section aria-labelledby="today" className="flex flex-col gap-2">
-      <h2 id="today" className="text-lg font-semibold">
+      <h2 id="today" tabIndex={-1} className="text-lg font-semibold outline-none">
         {homeStrings.today}
       </h2>
       {closure === null ? null : (

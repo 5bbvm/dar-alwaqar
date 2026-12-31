@@ -11,10 +11,13 @@ import type { Deps } from './change.ts';
 
 export interface SectionView extends Section {
   readonly timetable: Timetable;
-  /** Its dated slots that have not ended before today, for the calendar (T1.5). */
-  readonly slots: readonly SectionSlot[];
   /** In the order they were assigned. */
   readonly teacherIds: readonly string[];
+}
+
+export interface ListedSection extends SectionView {
+  /** Its dated slots that have not ended by today, for the calendar (T1.5). */
+  readonly slots: readonly SectionSlot[];
 }
 
 /** A condition for another module's batch: the section exists and is not archived (T1.4). */
@@ -49,7 +52,7 @@ export async function sectionNames(deps: Deps): Promise<ReadonlyMap<string, stri
 }
 
 /** Every section, archived ones too, by name. Three reads, whatever their number. */
-export async function listSections(deps: Deps, now: number = Date.now()): Promise<SectionView[]> {
+export async function listSections(deps: Deps, now: number = Date.now()): Promise<ListedSection[]> {
   const repo = createSectionsRepository(deps.db);
   const today = centerDate(now);
   const [sections, slots, teachers] = await Promise.all([
@@ -86,7 +89,6 @@ export async function findSection(
   return {
     ...section,
     timetable: timetable(slots, centerDate(now), section.status === 'archived'),
-    slots,
     teacherIds: teachers.map(({ teacherId }) => teacherId),
   };
 }

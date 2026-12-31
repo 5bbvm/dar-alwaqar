@@ -283,6 +283,12 @@ describe('an extra session', () => {
   });
 });
 
+it('never deletes attendance to make room for an extra session', async () => {
+  const app = racingApp(() => submit(MEETS, 600));
+  expect((await add(MEETS, 600, app)).status).toBe(500);
+  expect(await stored()).toEqual([`${MEETS} 600 scheduled submitted 1`]);
+});
+
 describe('cancelling and restoring', () => {
   it('a session is cancelled once and restored once, with an entry each', async () => {
     for (let round = 0; round < 2; round += 1) expect(await outcome(cancel(MEETS))).toBe('204');
@@ -371,13 +377,19 @@ describe('a new schedule', () => {
     expect(await outcome(reschedule(630))).toBe('200');
   });
 
-  it('is refused when the extra session came in the meantime', async () => {
-    const app = racingApp(() => add(MEETS, 600));
-    expect(await outcome(reschedule(630, { app }))).toBe('409 stale_version');
+  it('is refused when an extra session came, or came back, in the meantime', async () => {
+    const added = racingApp(() => add(MEETS, 600));
+    expect(await outcome(reschedule(630, { app: added }))).toBe('409 stale_version');
+    await cancel(MEETS, 600);
+    const restored = racingApp(() => restore(MEETS, 600));
+    expect(await outcome(reschedule(630, { app: restored }))).toBe('409 stale_version');
   });
 
   it('names the cancelled sessions it makes void, and what takes their place, until accepted', async () => {
     await cancel(MEETS);
+    // A cancelled extra session takes nothing's place.
+    await add(MEETS, 600);
+    await cancel(MEETS, 600);
     await cancel(day(14));
     await close(day(14));
     const asked = await reschedule(1020);
@@ -387,7 +399,7 @@ describe('a new schedule', () => {
       clashes: [],
       voided: [{ heldOn: MEETS, startsMinute: START, instead: [1020] }],
     });
-    expect(await versionOf()).toBe(1);
+    expect(await versionOf()).toBe(2);
     const accepted = await reschedule(1020, { acceptVoided: true });
     expect(await accepted.json()).toEqual({ saved: true, clashes: [], voided: [] });
     // They are void already: the next edit does not name them again.

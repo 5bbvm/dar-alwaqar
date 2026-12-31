@@ -106,13 +106,11 @@ export function createCalendarRepository(db: Database) {
     unknownSession: (id: string): SqlStatement =>
       sql`NOT EXISTS (SELECT 1 FROM class_sessions WHERE id = ${id})`,
 
-    /** Nothing is stored about the session, or its row has this status. */
-    sessionIs: (
-      { sectionId, heldOn, startsMinute }: SessionKey,
-      status: 'open' | 'cancelled',
-    ): SqlStatement =>
-      sql`coalesce((SELECT status FROM class_sessions WHERE section_id = ${sectionId}
-                      AND held_on = ${heldOn} AND starts_minute = ${startsMinute}), 'open') = ${status}`,
+    /** Nothing is stored about the session, or only that it is open. */
+    stillOpen: ({ sectionId, heldOn, startsMinute }: SessionKey): SqlStatement =>
+      sql`NOT EXISTS (SELECT 1 FROM class_sessions
+                      WHERE section_id = ${sectionId} AND held_on = ${heldOn}
+                        AND starts_minute = ${startsMinute} AND status <> 'open')`,
 
     /** A new row, in place of a cancelled one whose slot is gone. */
     addSession: (

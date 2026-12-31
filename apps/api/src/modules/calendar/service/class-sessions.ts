@@ -127,7 +127,7 @@ export async function cancelSession(
       auditEntry(scope, about('class_session.cancelled', caller, key, now), {
         subject: repo.subjectWhile(
           key.sectionId,
-          repo.all([...unchanged(deps, repo, key, day), repo.sessionIs(key, 'open'), live]),
+          repo.all([...unchanged(deps, repo, key, day), repo.stillOpen(key), live]),
         ),
       }),
       repo.cancelSession(randomId(), key, session.endsMinute, now),
@@ -159,11 +159,12 @@ export async function restoreSession(
     ) {
       throw new AppError(409, 'session_not_restorable');
     }
+    // Whoever restored it first moved the version.
     return [
       auditEntry(scope, about('class_session.restored', caller, key, now), {
         subject: repo.subjectWhile(
           key.sectionId,
-          repo.all([...unchanged(deps, repo, key, day), repo.sessionIs(key, 'cancelled'), live]),
+          repo.all([...unchanged(deps, repo, key, day), live]),
         ),
       }),
       repo.restoreSession(row.id),

@@ -19,6 +19,27 @@ export interface SectionView extends Section {
 export const activeSection = (deps: Deps, sectionId: string): BatchStatement =>
   createSectionsRepository(deps.db).active(sectionId);
 
+/** A section's version and every slot it ever had, or null (T2.1). */
+export async function sectionSchedule(
+  deps: Deps,
+  sectionId: string,
+): Promise<(Pick<Section, 'status' | 'version'> & { readonly slots: SectionSlot[] }) | null> {
+  const repo = createSectionsRepository(deps.db);
+  // The section first: a change between the two readings then shows in the batch's version check.
+  const section = await repo.find(sectionId);
+  if (section === null) return null;
+  const { status, version } = section;
+  return { status, version, slots: await repo.slotsOf(sectionId) };
+}
+
+/** A condition for another module's batch: nothing about the section changed since this version. */
+export const sectionAtVersion = (deps: Deps, sectionId: string, version: number): BatchStatement =>
+  createSectionsRepository(deps.db).atVersion(sectionId, version);
+
+/** For another module's batch: something of the section changed that a schedule edit must have seen. */
+export const touchSection = (deps: Deps, sectionId: string, now: number): BatchStatement =>
+  createSectionsRepository(deps.db).touch(sectionId, now);
+
 /** The name of every section, archived ones too. */
 export async function sectionNames(deps: Deps): Promise<ReadonlyMap<string, string>> {
   const sections = await createSectionsRepository(deps.db).list();

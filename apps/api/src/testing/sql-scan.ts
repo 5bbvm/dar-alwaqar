@@ -149,6 +149,8 @@ export function tableOwner(table: string): string | null {
   if (['sections', 'section_schedule', 'section_teachers'].includes(table)) {
     return 'modules/sections/repository.ts';
   }
+  if (['center_closures', 'class_sessions'].includes(table))
+    return 'modules/calendar/repository.ts';
   if (table === 'center_settings') return 'modules/settings/repository.ts';
   return null;
 }

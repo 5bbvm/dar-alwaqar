@@ -81,6 +81,21 @@ const READS: Readonly<Record<IncludedTable, TableRead>> = {
       sql`SELECT * FROM enrollments WHERE id > ${id} ORDER BY id LIMIT ${limit}`,
     state: sql`SELECT count(*) AS n, count(ended_at) AS e, max(created_at) AS t, max(ended_at) AS u FROM enrollments`,
   },
+  center_closures: {
+    key: ['id'],
+    start: [''],
+    page: ([id = ''], limit) =>
+      sql`SELECT * FROM center_closures WHERE id > ${id} ORDER BY id LIMIT ${limit}`,
+    // Never changed, only added and removed: both leave an audit entry too.
+    state: sql`SELECT count(*) AS n, max(created_at) AS t FROM center_closures`,
+  },
+  class_sessions: {
+    key: ['id'],
+    start: [''],
+    page: ([id = ''], limit) =>
+      sql`SELECT * FROM class_sessions WHERE id > ${id} ORDER BY id LIMIT ${limit}`,
+    state: sql`SELECT count(*) AS n, sum(version) AS v, max(created_at) AS t, max(submitted_at) AS u FROM class_sessions`,
+  },
   account_roles: {
     key: ['person_id', 'role'],
     start: ['', ''],

@@ -113,6 +113,19 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
         sql`INSERT INTO enrollments (id, student_id, section_id, starts_on, created_at)
             VALUES (${enrollment}, ${enrolled}, ${stayed}, ${today}, 1)`,
       ]);
+      const [meeting, closure] = [randomId(), randomId()];
+      await fixture.db.commit([
+        sql`INSERT INTO sections (id, name, gender, status, version, created_at, updated_at)
+            VALUES (${meeting}, ${`Synthetic ${meeting}`}, 'male', 'active', 1, 1, 1)`,
+        sql`INSERT INTO section_schedule
+              (id, section_id, weekday, starts_minute, ends_minute, valid_from, valid_to)
+            VALUES (${randomId()}, ${meeting}, CAST(strftime('%w', ${today}) AS INTEGER), 960, 1050,
+              ${today}, NULL)`,
+        // Another case may have closed the center on a day this one needs.
+        sql`DELETE FROM center_closures`,
+        sql`INSERT INTO center_closures (id, starts_on, ends_on, label, created_at)
+            VALUES (${closure}, '2000-01-01', '2000-01-01', 'Synthetic', 1)`,
+      ]);
       const vars = {
         self: who?.personId ?? randomId(),
         other: other.personId,
@@ -124,6 +137,8 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
         section,
         enrolled,
         enrollment,
+        meeting,
+        closure,
         today,
         tomorrow: addDays(today, 1),
         fresh: randomId(),

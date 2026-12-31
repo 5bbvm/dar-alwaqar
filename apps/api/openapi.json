@@ -56,6 +56,40 @@
         ],
         "type": "object"
       },
+      "AddClassSessionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "endsMinute": {
+            "maximum": 1440,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "heldOn": {
+            "type": "string"
+          },
+          "sectionId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "sessionId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "startsMinute": {
+            "maximum": 1439,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sessionId",
+          "sectionId",
+          "heldOn",
+          "startsMinute",
+          "endsMinute"
+        ],
+        "type": "object"
+      },
       "AdminList": {
         "additionalProperties": false,
         "properties": {
@@ -248,6 +282,81 @@
         ],
         "type": "object"
       },
+      "ClassSessionKey": {
+        "additionalProperties": false,
+        "properties": {
+          "heldOn": {
+            "type": "string"
+          },
+          "sectionId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "startsMinute": {
+            "maximum": 1439,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sectionId",
+          "heldOn",
+          "startsMinute"
+        ],
+        "type": "object"
+      },
+      "ClosureResult": {
+        "properties": {
+          "saved": {
+            "type": "boolean"
+          },
+          "submittedOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "saved",
+          "submittedOn"
+        ],
+        "type": "object"
+      },
+      "Closures": {
+        "properties": {
+          "closures": {
+            "items": {
+              "properties": {
+                "closureId": {
+                  "type": "string"
+                },
+                "endsOn": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "startsOn": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "closureId",
+                "startsOn",
+                "endsOn",
+                "label"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "closures"
+        ],
+        "type": "object"
+      },
       "CreateAccountRequest": {
         "additionalProperties": false,
         "properties": {
@@ -285,6 +394,33 @@
           "fullName",
           "gender",
           "roles"
+        ],
+        "type": "object"
+      },
+      "CreateClosureRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "closureId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "endsOn": {
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "startsOn": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "closureId",
+          "startsOn",
+          "endsOn",
+          "label"
         ],
         "type": "object"
       },
@@ -1957,6 +2093,9 @@
           "acceptClashes": {
             "type": "boolean"
           },
+          "acceptVoided": {
+            "type": "boolean"
+          },
           "from": {
             "type": "string"
           },
@@ -2002,6 +2141,84 @@
           "from",
           "slots",
           "acceptClashes"
+        ],
+        "type": "object"
+      },
+      "SectionScheduleResult": {
+        "properties": {
+          "clashes": {
+            "items": {
+              "properties": {
+                "endsMinute": {
+                  "maximum": 1440,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "sectionName": {
+                  "type": "string"
+                },
+                "startsMinute": {
+                  "maximum": 1439,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "teacherId": {
+                  "type": "string"
+                },
+                "teacherName": {
+                  "type": "string"
+                },
+                "weekday": {
+                  "maximum": 6,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "teacherId",
+                "teacherName",
+                "sectionName",
+                "weekday",
+                "startsMinute",
+                "endsMinute"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "saved": {
+            "type": "boolean"
+          },
+          "voided": {
+            "items": {
+              "properties": {
+                "heldOn": {
+                  "type": "string"
+                },
+                "instead": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "startsMinute": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "heldOn",
+                "startsMinute",
+                "instead"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "saved",
+          "clashes",
+          "voided"
         ],
         "type": "object"
       },
@@ -3795,6 +4012,189 @@
         "summary": "The newest nightly backup, or null when there is none"
       }
     },
+    "/api/admin/class-sessions": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddClassSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Added"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Add an extra session to a section"
+      }
+    },
+    "/api/admin/class-sessions/cancel": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassSessionKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cancelled, now or already"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Cancel a session that has no attendance"
+      }
+    },
+    "/api/admin/class-sessions/restore": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassSessionKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Not cancelled, now or already"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Undo the cancellation of a session"
+      }
+    },
+    "/api/admin/closures": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Closures"
+                }
+              }
+            },
+            "description": "The closures"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "The days without classes, the latest first"
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateClosureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosureResult"
+                }
+              }
+            },
+            "description": "Saved, or the first day that has attendance"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Add days without classes"
+      }
+    },
+    "/api/admin/closures/{closureId}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "closureId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Remove a closure, which brings its sessions back"
+      }
+    },
     "/api/admin/mfa/reset": {
       "post": {
         "requestBody": {
@@ -4255,11 +4655,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SectionClashResult"
+                  "$ref": "#/components/schemas/SectionScheduleResult"
                 }
               }
             },
-            "description": "Saved, or the clashes to accept first"
+            "description": "Saved, or what to accept first"
           },
           "default": {
             "content": {

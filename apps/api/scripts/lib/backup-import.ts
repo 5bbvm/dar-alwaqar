@@ -208,6 +208,41 @@ export const BACKUP_TABLES: readonly TableSpec[] = [
         : sql`SELECT id, student_id, section_id, starts_on, ends_on, created_at, ended_at FROM enrollments WHERE id > ${v(after, 0)} ORDER BY id LIMIT ${limit}`,
   },
   {
+    name: 'center_closures',
+    since: '0016_calendar.sql',
+    columns: ['id', 'starts_on', 'ends_on', 'label', 'created_at'],
+    key: [0],
+    insert: (rows) =>
+      sql`INSERT INTO center_closures (id, starts_on, ends_on, label, created_at) SELECT e.value ->> 0, e.value ->> 1, e.value ->> 2, e.value ->> 3, e.value ->> 4 FROM json_each(${rows}) AS e WHERE NOT EXISTS (SELECT 1 FROM center_closures WHERE id = e.value ->> 0)`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT id, starts_on, ends_on, label, created_at FROM center_closures ORDER BY id LIMIT ${limit}`
+        : sql`SELECT id, starts_on, ends_on, label, created_at FROM center_closures WHERE id > ${v(after, 0)} ORDER BY id LIMIT ${limit}`,
+  },
+  {
+    name: 'class_sessions',
+    since: '0016_calendar.sql',
+    columns: [
+      'id',
+      'section_id',
+      'held_on',
+      'starts_minute',
+      'ends_minute',
+      'kind',
+      'status',
+      'submitted_at',
+      'version',
+      'created_at',
+    ],
+    key: [0],
+    insert: (rows) =>
+      sql`INSERT INTO class_sessions (id, section_id, held_on, starts_minute, ends_minute, kind, status, submitted_at, version, created_at) SELECT e.value ->> 0, e.value ->> 1, e.value ->> 2, e.value ->> 3, e.value ->> 4, e.value ->> 5, e.value ->> 6, e.value ->> 7, e.value ->> 8, e.value ->> 9 FROM json_each(${rows}) AS e WHERE NOT EXISTS (SELECT 1 FROM class_sessions WHERE id = e.value ->> 0)`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT id, section_id, held_on, starts_minute, ends_minute, kind, status, submitted_at, version, created_at FROM class_sessions ORDER BY id LIMIT ${limit}`
+        : sql`SELECT id, section_id, held_on, starts_minute, ends_minute, kind, status, submitted_at, version, created_at FROM class_sessions WHERE id > ${v(after, 0)} ORDER BY id LIMIT ${limit}`,
+  },
+  {
     name: 'account_roles',
     columns: ['person_id', 'role'],
     key: [0, 1],

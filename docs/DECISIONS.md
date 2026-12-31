@@ -1925,3 +1925,18 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **Every audit action is classified** as giving or taking access, or neither: a test fails for a new one until someone decides.
 - **Residual:** a lost database leaves no copy, so only the admins' memory remains. A backup taken before migration 0015 is brought up to date by `migrate` first. Transfers and endings stay on the manual list, as approved: until they are entered again, a former section's teacher sees the student. Archiving needs nothing of its own, because it records each teacher's removal.
 - **Revert:** revert the pull request and deploy. The table `access_requests` may stay, empty: nothing else reads it. After a restore, admins then repeat every change by hand, as before.
+
+## D-132: The calendar (T2.1; applies D-119)
+
+- **Status:** accepted (approved in the package, D-119).
+- **Sessions are derived.** One function, `sessionsOf` in the `calendar` module, turns a section's schedule, the closures and the stored rows into its sessions. Attendance, the home page and the missing list all use it. A property test compares it with a naive model over 300 random calendars.
+- **A row speaks for its day and its start time (T1).** A new schedule is compared with the whole timetable it replaces, from the first day that changes. In the same batch it removes the rows it makes meaningless, never one with attendance: sessions whose time is gone, and cancelled extra sessions whose time it takes. So no old cancellation comes back later.
+- **A section's version is the lock (T1).** Every change of one session checks the version it read and moves it. So the schedule cannot move under the change, and a schedule edit that did not see it is refused.
+- **A cancelled session keeps its time (T1):** no extra session can take it, so undoing the cancellation stays possible. Once a new schedule has dropped that time, an extra session may take it.
+- **Limits (T1):** a closure or an extra session may be entered 30 days late and a year ahead; a closure lasts 120 days at most, so a mistyped year is refused.
+- **A new schedule** is refused over an extra session. The cancelled sessions it makes void are named first, with what takes their place, and saved once the admin accepts. One under a closure is removed without being named, because that day had no session to lose; if the closure goes later, the day has the new schedule's sessions.
+- **A closure over attendance** answers with the first such day and saves nothing (T1): the screen names it.
+- **Archiving a section** drops its extra sessions from the next day on. Its past sessions stay, and none can be cancelled or restored any more (T1).
+- **Audit:** `closure.created`, `closure.removed`, `class_session.added`, `class_session.cancelled` and `class_session.restored`, about the closure or the section, with the days. The plan called the last three `session.…`, which already means a sign-in session (T1).
+- **Later:** the list of a section's extra and cancelled sessions, for the admin, comes with the screens. A teacher cancelling their own session comes with the teacher's pages (T2.2), because teacher access is always reviewed alone. The refusal of a transfer or an ending on or before a day with attendance, and the later end of an erased student's enrolment, come with the attendance table (T2.2), not with T2.1 as D-129 says: until then no such day exists.
+- **Revert:** revert the pull request and deploy. The two tables stay and are ignored; backups taken meanwhile hold them, so keep the importer's part.

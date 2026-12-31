@@ -61,6 +61,8 @@ export const ScheduleRequestSchema = z
       .max(MAX_SLOTS),
     /** Save although a teacher of the section teaches another one at that time (Q9). */
     acceptClashes: z.boolean(),
+    /** Save although a cancelled session loses its place (T2.1). Not sent by an app from before it. */
+    acceptVoided: z.boolean().optional(),
   })
   .openapi('SectionScheduleRequest');
 export type ScheduleRequest = z.infer<typeof ScheduleRequestSchema>;
@@ -86,6 +88,25 @@ export const ClashResultSchema = z
   })
   .openapi('SectionClashResult');
 export type ClashResult = z.infer<typeof ClashResultSchema>;
+
+const VoidedSessionSchema = z.object({
+  heldOn: z.string(),
+  startsMinute: z.number().int(),
+  /** The starts of the sessions that the new times give that day, not cancelled. */
+  instead: z.array(z.number().int()),
+});
+/** A cancelled session whose time the new schedule does not have. */
+export type VoidedSession = z.infer<typeof VoidedSessionSchema>;
+
+export const ScheduleResultSchema = z
+  .object({
+    /** False when nothing was written, because of `clashes` or `voided`: the admin decides. */
+    saved: z.boolean(),
+    clashes: z.array(ClashSchema),
+    voided: z.array(VoidedSessionSchema),
+  })
+  .openapi('SectionScheduleResult');
+export type ScheduleResult = z.infer<typeof ScheduleResultSchema>;
 
 /** A slot over a range of days: from `validFrom`, up to but not including `validTo`. */
 export interface DatedSlot extends Slot {
@@ -119,6 +140,22 @@ const inOrder = (slots: readonly DatedSlot[]): Slot[] =>
   slots
     .map(({ weekday, startsMinute, endsMinute }) => ({ weekday, startsMinute, endsMinute }))
     .sort((a, b) => a.weekday - b.weekday || a.startsMinute - b.startsMinute);
+
+/** Every slot once `slots` hold from this day: what waits is dropped and what is in force ends then. */
+export function rescheduled(
+  rows: readonly DatedSlot[],
+  today: string,
+  from: string,
+  slots: readonly DatedSlot[],
+): DatedSlot[] {
+  const started = rows.filter(({ validFrom }) => validFrom <= today);
+  return [
+    ...started.map((row) =>
+      row.validTo === null || row.validTo > today ? { ...row, validTo: from } : row,
+    ),
+    ...slots,
+  ];
+}
 
 /** What a section's rows mean on this day. */
 export function timetable(rows: readonly DatedSlot[], today: string, archived = false): Timetable {

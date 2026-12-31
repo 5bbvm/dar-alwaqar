@@ -1,4 +1,5 @@
 // Composition root: platform middleware, then the domain modules (D-062).
+
 import { OpenAPIHono } from '@hono/zod-openapi';
 import {
   createAccountsCleanup,
@@ -8,6 +9,7 @@ import {
 } from './modules/accounts/index.ts';
 import { auditModule, createAuditErasure, createDigestCheckJob } from './modules/audit/index.ts';
 import { backupModule, createFreshnessJob } from './modules/backup/index.ts';
+import { calendarModule, createScheduleEffect } from './modules/calendar/index.ts';
 import { directoryModule } from './modules/directory/index.ts';
 import {
   createEnrollmentsErasure,
@@ -73,7 +75,10 @@ export const MODULES: readonly ApiModule[] = [
   // The center's phone and group link (T1.1).
   settingsModule,
   // The sections, their schedules and teachers (T1.2); a section with students stays (T1.4).
-  createSectionsModule({ sectionUse: createSectionUse }),
+  // The calendar above them says what a new schedule does to its sessions (T2.1).
+  createSectionsModule({ sectionUse: createSectionUse, scheduleEffect: createScheduleEffect }),
+  // The closures, and the extra and cancelled sessions (T2.1).
+  calendarModule,
   // Students, their parents and their sections (T1.3a, T1.3b, T1.4).
   enrollmentModule,
   // The admins' lists and the person page: reads only, above the modules it reads (T1.3a).

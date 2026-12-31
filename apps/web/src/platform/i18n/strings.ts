@@ -219,6 +219,11 @@ export function problemMessage(code: ProblemCode): string {
     case 'section_unavailable':
     case 'enrollment_overlap':
     case 'section_in_use':
+    case 'closure_overlap':
+    case 'center_closed':
+    case 'session_overlap':
+    case 'session_submitted':
+    case 'session_not_restorable':
     case 'internal_error':
       return strings.errors.unexpected;
     default:

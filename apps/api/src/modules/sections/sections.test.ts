@@ -273,7 +273,11 @@ describe('the weekly schedule', () => {
     expect(await codeOf(await schedule(id, day(367), [FOUR]))).toEqual(
       refused(422, 'validation_failed'),
     );
-    expect(await (await schedule(id, TODAY, [FOUR])).json()).toEqual({ saved: true, clashes: [] });
+    expect(await (await schedule(id, TODAY, [FOUR])).json()).toEqual({
+      saved: true,
+      clashes: [],
+      voided: [],
+    });
     expect((await page(id)).timetable).toEqual({
       current: [FOUR],
       upcoming: null,

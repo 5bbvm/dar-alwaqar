@@ -22,7 +22,7 @@ export const calendarStrings = {
   // Removing one.
   remove: 'حذف',
   removeNamed: (label: string) => `حذف ${label}`,
-  removeTitle: (label: string) => `حذف عطلة ${label}؟`,
+  removeTitle: (label: string) => `حذف ${label}؟`,
   removeBody: 'تعود الحصص في هذه الأيام حسب مواعيد الشعب.',
   // A section's sessions.
   sessions: 'حصص',

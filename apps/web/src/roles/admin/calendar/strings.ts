@@ -25,7 +25,7 @@ export const calendarStrings = {
   removeTitle: (label: string) => `حذف ${label}؟`,
   removeBody: 'تعود الحصص في هذه الأيام حسب مواعيد الشعب.',
   // A section's sessions.
-  sessions: 'حصص',
+  sessions: 'الحصص الإضافية والملغاة',
   extra: 'حصة إضافية',
   cancelled: 'ملغاة',
   extraTitle: (section: string) => `حصة إضافية في ${section}`,

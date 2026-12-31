@@ -13,10 +13,11 @@ import {
   MAX_DAYS_AHEAD,
   MAX_DAYS_BACK,
   overlaps,
+  type PlannedSession,
   type SessionKey,
   sessionsOn,
 } from '../model.ts';
-import type { CalendarRepository } from '../repository.ts';
+import { type CalendarRepository, createCalendarRepository } from '../repository.ts';
 import { change, type Deps, invalid, type Scope } from './change.ts';
 
 interface Day {
@@ -43,6 +44,35 @@ async function readDay(
     closed: closures.length > 0,
     sessions: sessionsOn(heldOn, { slots: section.slots, closures, rows }),
   };
+}
+
+/** What differs from the weekly schedule from today on: the extra and the cancelled sessions. */
+export async function listPlanned(
+  deps: Deps,
+  sectionId: string,
+  now: number = Date.now(),
+): Promise<PlannedSession[]> {
+  const repo = createCalendarRepository(deps.db);
+  const today = centerDate(now);
+  const [section, rows] = await Promise.all([
+    sectionSchedule(deps, sectionId),
+    repo.sessionsFrom(sectionId, today),
+  ]);
+  if (section === null) throw new AppError(404, 'not_found');
+  const last = rows.at(-1)?.heldOn;
+  if (last === undefined) return [];
+  const extra = new Set(rows.filter(({ kind }) => kind === 'extra').map(({ id }) => id));
+  const calendar = { slots: section.slots, closures: await repo.closuresIn(today, last), rows };
+  return [...new Set(rows.map(({ heldOn }) => heldOn))]
+    .flatMap((day) => sessionsOn(day, calendar))
+    .map(({ heldOn, startsMinute, endsMinute, status, rowId }) => ({
+      heldOn,
+      startsMinute,
+      endsMinute,
+      extra: rowId !== null && extra.has(rowId),
+      cancelled: status === 'cancelled',
+    }))
+    .filter((session) => session.extra || session.cancelled);
 }
 
 const about = (

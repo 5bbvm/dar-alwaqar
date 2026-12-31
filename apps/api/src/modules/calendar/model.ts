@@ -74,6 +74,23 @@ export const AddSessionRequestSchema = z
   .openapi('AddClassSessionRequest');
 export type AddSessionRequest = z.infer<typeof AddSessionRequestSchema>;
 
+export const SectionParamsSchema = z.object({ sectionId: IdSchema });
+
+const PlannedSessionSchema = z.object({
+  heldOn: z.string(),
+  startsMinute: z.number().int(),
+  endsMinute: z.number().int(),
+  extra: z.boolean(),
+  cancelled: z.boolean(),
+});
+export type PlannedSession = z.infer<typeof PlannedSessionSchema>;
+export const PlannedSessionsSchema = z
+  .object({
+    /** The next one first. */
+    sessions: z.array(PlannedSessionSchema),
+  })
+  .openapi('PlannedClassSessions');
+
 /** A weekly slot over a range of days, as the sections module stores it: `validTo` is the first day after. */
 export interface DatedSlot {
   readonly weekday: number;

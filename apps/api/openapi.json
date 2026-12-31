@@ -1623,6 +1623,44 @@
         ],
         "type": "object"
       },
+      "PlannedClassSessions": {
+        "properties": {
+          "sessions": {
+            "items": {
+              "properties": {
+                "cancelled": {
+                  "type": "boolean"
+                },
+                "endsMinute": {
+                  "type": "integer"
+                },
+                "extra": {
+                  "type": "boolean"
+                },
+                "heldOn": {
+                  "type": "string"
+                },
+                "startsMinute": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "heldOn",
+                "startsMinute",
+                "endsMinute",
+                "extra",
+                "cancelled"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions"
+        ],
+        "type": "object"
+      },
       "Problem": {
         "properties": {
           "code": {
@@ -4625,6 +4663,44 @@
           }
         },
         "summary": "Archive a section, for good"
+      }
+    },
+    "/api/admin/sections/{sectionId}/class-sessions": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sectionId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedClassSessions"
+                }
+              }
+            },
+            "description": "The sessions"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "A section's extra and cancelled sessions from today on"
       }
     },
     "/api/admin/sections/{sectionId}/schedule": {

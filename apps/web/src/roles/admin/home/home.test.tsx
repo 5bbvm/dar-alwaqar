@@ -171,6 +171,12 @@ describe("today's sessions", () => {
     expect(rows().getByText(text.noSessions)).toBeTruthy();
   });
 
+  it('name the closure instead of saying that there are none', async () => {
+    await shows({ today: { ...HOME.today, closure: 'عطلة شتوية', sessions: [] } });
+    expect(rows().getByText('عطلة شتوية')).toBeTruthy();
+    expect(rows().queryByText(text.noSessions)).toBeNull();
+  });
+
   it('name the closure, and keep the session that was held', async () => {
     const held = HOME.today.sessions.slice(0, 1);
     await shows({ today: { ...HOME.today, closure: 'عطلة شتوية', sessions: held } });

@@ -122,6 +122,7 @@ describe("the Worker's jobs", () => {
     expect(jobs.map((job) => job.name)).toEqual([
       'erasure.ledger',
       'erasure.requests',
+      'restore.access',
       'backup.freshness',
       'audit.digest_check',
       'accounts.cleanup',
@@ -133,6 +134,7 @@ describe("the Worker's jobs", () => {
     expect(jobs.filter((job) => job.runsWhenClosed).map((job) => job.name)).toEqual([
       'erasure.ledger',
       'erasure.requests',
+      'restore.access',
     ]);
   });
 });

@@ -74,6 +74,8 @@ export async function saveCommand(
     }
   }
   const entries = await readAccessEntries(operator.db);
+  // Read as `reapply` will: an entry it could not read must show now, while the old database still answers.
+  accessToTakeAway(entries);
   write({ environment: operator.environment, savedAt: now(), entries });
   say(
     `${entries.length} entries about access saved. The file holds IDs and no names. Delete it at the end of the restore.\n`,

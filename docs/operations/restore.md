@@ -84,6 +84,9 @@ A restore brings back access that was taken away since: a parent unlinked from a
 
 - **Only the final state counts:** someone unlinked and linked again stays linked.
 - **Replaced passwords:** the old password opens nothing, and the account is disabled. After opening, an admin **resets the password first, then enables the account**, and hands over the new slip. Enabling alone is not enough. Admins are not on this list: the sign-in reset in step 7 stops them until `break-glass:mfa`.
+- **An account that lost its only role** is disabled, because an account always keeps one. It still holds the old role, so **before enabling it, an admin gives it the right role and takes the old one away.** To find every account the app disabled here, run this in the D1 console: `SELECT DISTINCT subject_id FROM audit_log WHERE actor_id IS NULL AND action IN ('account.disabled', 'admin.disabled')`.
+- **A section archived since** is open again, without its teachers. A student transferred or ended since is back in the old section, and its teacher sees them, so both are first on the list below.
+- **If `access:save` says that it cannot read an entry,** nothing was saved. Do not restore: stop and ask.
 - **It can be repeated.** What is already gone is counted under "Nothing to take away any more".
 
 What it lists one by one needs a person:
@@ -98,7 +101,7 @@ What it lists one by one needs a person:
 
 ### Before step 9: repeat what else the restore undid
 
-From the list made before step 1, admins repeat each remaining change after opening, before telling anyone the service is back: create again the accounts that were lost, link the parents and assign the teachers who were added, enter transfers and endings again, and check the center's phone and group link. Access that was taken away is already gone again, by `access:reapply`. If the database was lost there was no copy, so the admins' memory is the only source for that too: disable the accounts, remove the roles, links and teachers, and reset the passwords they remember. If the list is longer than ten changes, stop and ask first.
+From the list made before step 1, admins repeat each remaining change after opening, before telling anyone the service is back: first enter transfers and endings again and archive the sections that were archived, then create again the accounts that were lost, link the parents and assign the teachers who were added, and check the center's phone and group link. Access that was taken away is already gone again, by `access:reapply`. If the database was lost there was no copy, so the admins' memory is the only source for that too: disable the accounts, remove the roles, links and teachers, and reset the passwords they remember. If the list is longer than ten changes, stop and ask first.
 
 ## Drills (staging only, once each, D-104 answer 14)
 

@@ -119,6 +119,17 @@ async function restored(answers: string[], worker?: (row: Row) => string) {
 }
 
 describe('access:save', () => {
+  it('writes nothing when an entry could not be read later', async () => {
+    const from = setup();
+    from.closed();
+    from.log('account.role_revoked', MEMBER, { role: 'unheard-of' });
+    const written: SavedAccess[] = [];
+    await expect(saveCommand(from.deps, (saved) => written.push(saved))).rejects.toThrow(
+      'An entry names an unknown role.',
+    );
+    expect(written).toEqual([]);
+  });
+
   it('copies the entries about access, over several pages, and nothing else', async () => {
     const from = setup();
     from.closed();

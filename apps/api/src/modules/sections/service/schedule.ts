@@ -8,6 +8,7 @@ import { auditEntry } from '../../audit/index.ts';
 import {
   MAX_DAYS_AHEAD,
   overlapping,
+  rescheduled,
   type ScheduleRequest,
   type ScheduleResult,
   timetable,
@@ -41,12 +42,14 @@ export async function setSchedule(
       repo.teachersOf(sectionId),
     ]);
     // The page offers no earlier day: it was opened before midnight, or before the first schedule began.
-    if (from < timetable(rows, today).earliestStart) throw new AppError(409, 'stale_version');
-    const after = slots.map((slot) => ({ ...slot, validFrom: from, validTo: null }));
-    const { overlapsExtra, voided } = await effect(deps).of(sectionId, {
-      from,
+    const { earliestStart, upcoming } = timetable(rows, today);
+    if (from < earliestStart) throw new AppError(409, 'stale_version');
+    const next = slots.map((slot) => ({ ...slot, validFrom: from, validTo: null }));
+    // An edit that was waiting goes, so the days between its first one and `from` change too.
+    const { overlapsExtra, voided, statements } = await effect(deps).of(sectionId, {
+      from: upcoming !== null && upcoming.from < from ? upcoming.from : from,
       before: rows,
-      after,
+      after: rescheduled(rows, today, from, next),
     });
     if (overlapsExtra) throw new AppError(409, 'session_overlap');
     const clashes = acceptClashes
@@ -54,7 +57,7 @@ export async function setSchedule(
       : await findClashes(deps, {
           sectionId,
           teacherIds: teachers.map(({ teacherId }) => teacherId),
-          slots: after,
+          slots: next,
           today,
         });
     if (clashes.length > 0 || (voided.length > 0 && !acceptVoided)) {
@@ -81,6 +84,7 @@ export async function setSchedule(
       ),
       ...repo.endSchedule(sectionId, today, from),
       ...slots.map((slot) => repo.addSlot(randomId(), sectionId, slot, from)),
+      ...statements,
       repo.touch(sectionId, now),
     ];
   });

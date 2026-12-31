@@ -11,7 +11,14 @@ import {
   type UpdateSectionRequest,
 } from '../model.ts';
 import type { SectionFields } from '../repository.ts';
-import { change, type Deps, openSection, type Scope, type SectionUse } from './change.ts';
+import {
+  change,
+  type Deps,
+  openSection,
+  type ScheduleEffect,
+  type Scope,
+  type SectionUse,
+} from './change.ts';
 
 /** The name in one form, by the same rule as a person's; the link as the settings store theirs. */
 function valid({ name, gender, groupLink }: SectionFields): SectionFields {
@@ -92,12 +99,13 @@ export async function updateSection(
 }
 
 /**
- * Archives a section that no student is in: today's meetings stay, its schedule ends with the day, and its teachers' access ends
+ * Archives a section that no student is in: today's meetings stay, its schedule and its planned extra sessions end with the day, and its teachers' access ends
  * at once, each with an entry of its own, so a restore can repeat it (T2.0b).
  */
 export async function archiveSection(
   deps: Deps,
   use: SectionUse,
+  effect: ScheduleEffect,
   scope: Scope,
   caller: Principal,
   sectionId: string,
@@ -129,6 +137,7 @@ export async function archiveSection(
         auditEntry(scope, { ...about, action: 'section.teacher_removed', details: { teacherId } }),
       ),
       ...repo.endSchedule(sectionId, today, addDays(today, 1)),
+      ...effect(deps).ended(sectionId, addDays(today, 1)),
       repo.unassignAll(sectionId),
       repo.archive(sectionId, now),
     ];

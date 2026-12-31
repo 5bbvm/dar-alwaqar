@@ -23,15 +23,16 @@ export type SectionUse = (deps: Deps) => {
 };
 
 /**
- * What a new schedule does to the sessions the calendar above this module already knows (T2.1). Whatever
- * adds one of them moves the section's version, so the answer still holds in the batch.
+ * What a new schedule does to the sessions the calendar above this module already knows (T2.1). Every change
+ * of one moves the section's version, so the answer still holds in the batch.
  */
 export type ScheduleEffect = (deps: Deps) => {
   readonly of: (
     sectionId: string,
     schedule: {
-      /** The first day of the new slots. */
+      /** The first day whose slots may differ. */
       readonly from: string;
+      /** Every slot of the section, as stored and as it will be. */
       readonly before: readonly DatedSlot[];
       readonly after: readonly DatedSlot[];
     },
@@ -39,7 +40,11 @@ export type ScheduleEffect = (deps: Deps) => {
     /** The new slots meet an extra session. */
     readonly overlapsExtra: boolean;
     readonly voided: readonly VoidedSession[];
+    /** For the batch: removes what means nothing under the new slots. */
+    readonly statements: readonly BatchStatement[];
   }>;
+  /** For the batch that archives a section: nothing is planned from this day on. */
+  readonly ended: (sectionId: string, from: string) => readonly BatchStatement[];
 };
 
 /** One reading of the state, and one more when it changed before the write. */

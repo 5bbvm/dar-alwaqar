@@ -144,7 +144,15 @@ export const createSectionsModule = ({
     app.openapi(archiveSectionRoute, async (c) => {
       const { sectionId } = c.req.valid('param');
       const { version } = c.req.valid('json');
-      await archiveSection(deps, sectionUse, c.var.scope, requirePrincipal(c), sectionId, version);
+      await archiveSection(
+        deps,
+        sectionUse,
+        scheduleEffect,
+        c.var.scope,
+        requirePrincipal(c),
+        sectionId,
+        version,
+      );
       return c.body(null, 204);
     });
     app.openapi(setScheduleRoute, async (c) => {

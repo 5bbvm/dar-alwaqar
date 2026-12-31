@@ -1,6 +1,6 @@
 // Extra, cancelled and restored class sessions (T2.1), by an admin. The section's version holds its schedule
-// still between the reading and the write. What adds a session at new hours also moves the version, so a
-// schedule edit that did not see it is refused.
+// still between the reading and the write. Every change here moves the version too, so a schedule edit that did
+// not see it is refused.
 import { addDays, centerDate } from '@dar-alwaqar/shared';
 import { randomId } from '../../../platform/crypto/tokens.ts';
 import type { Principal } from '../../../platform/http/principal.ts';
@@ -14,7 +14,6 @@ import {
   MAX_DAYS_BACK,
   overlaps,
   type SessionKey,
-  type SessionRow,
   sessionsOn,
 } from '../model.ts';
 import type { CalendarRepository } from '../repository.ts';
@@ -22,13 +21,11 @@ import { change, type Deps, invalid, type Scope } from './change.ts';
 
 interface Day {
   readonly version: number;
-  readonly archived: boolean;
   readonly closed: boolean;
   readonly sessions: readonly ClassSession[];
-  readonly rows: readonly SessionRow[];
 }
 
-/** What the section has on this day. 404 when there is no such section. */
+/** What the section has on this day. 404 when there is no such section; an archived one is only read. */
 async function readDay(
   deps: Deps,
   repo: CalendarRepository,
@@ -40,12 +37,11 @@ async function readDay(
     repo.sessionsOf(sectionId, heldOn, heldOn),
   ]);
   if (section === null) throw new AppError(404, 'not_found');
+  if (section.status === 'archived') throw new AppError(409, 'stale_version');
   return {
     version: section.version,
-    archived: section.status === 'archived',
     closed: closures.length > 0,
     sessions: sessionsOn(heldOn, { slots: section.slots, closures, rows }),
-    rows,
   };
 }
 
@@ -90,7 +86,6 @@ export async function addSession(
     const unknown = repo.unknownSession(sessionId);
     const day = await readDay(deps, repo, request);
     if (!(await repo.holds(unknown))) throw new AppError(409, 'already_exists');
-    if (day.archived) throw new AppError(409, 'stale_version');
     if (day.closed) throw new AppError(409, 'center_closed');
     // A cancelled session keeps its time: undoing the cancellation must stay possible.
     if (day.sessions.some((session) => overlaps(session, request))) {
@@ -100,10 +95,10 @@ export async function addSession(
       auditEntry(scope, about('class_session.added', caller, request, now), {
         subject: repo.subjectWhile(
           sectionId,
-          repo.all([unknown, ...unchanged(deps, repo, request, day), live]),
+          repo.all([unknown, repo.unstored(request), ...unchanged(deps, repo, request, day), live]),
         ),
       }),
-      ...repo.addSession(request, now),
+      repo.addSession(request, now),
       touchSection(deps, sectionId, now),
     ];
   });
@@ -131,6 +126,7 @@ export async function cancelSession(
         ),
       }),
       repo.cancelSession(randomId(), key, session.endsMinute, now),
+      touchSection(deps, key.sectionId, now),
     ];
   });
 }
@@ -145,20 +141,11 @@ export async function restoreSession(
 ): Promise<void> {
   await change(deps, caller, async (repo, live) => {
     const day = await readDay(deps, repo, key);
-    const row = day.rows.find(({ startsMinute }) => startsMinute === key.startsMinute);
-    if (row === undefined) {
-      if (day.sessions.some(({ startsMinute }) => startsMinute === key.startsMinute)) return null;
-      throw new AppError(409, 'stale_version');
-    }
-    if (row.status === 'submitted') throw new AppError(409, 'session_submitted');
-    if (row.status === 'open') return null;
-    const session = day.sessions.find(({ rowId }) => rowId === row.id);
-    if (
-      session === undefined ||
-      day.sessions.some((other) => other !== session && overlaps(other, session))
-    ) {
-      throw new AppError(409, 'session_not_restorable');
-    }
+    const session = day.sessions.find(({ startsMinute }) => startsMinute === key.startsMinute);
+    if (session === undefined) throw new AppError(409, 'session_not_restorable');
+    if (session.status === 'submitted') throw new AppError(409, 'session_submitted');
+    // Open: nothing was cancelled, or another admin restored it.
+    if (session.status === 'open' || session.rowId === null) return null;
     // Whoever restored it first moved the version.
     return [
       auditEntry(scope, about('class_session.restored', caller, key, now), {
@@ -167,7 +154,7 @@ export async function restoreSession(
           repo.all([...unchanged(deps, repo, key, day), live]),
         ),
       }),
-      repo.restoreSession(row.id),
+      repo.restoreSession(session.rowId),
       touchSection(deps, key.sectionId, now),
     ];
   });

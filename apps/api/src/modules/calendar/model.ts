@@ -119,13 +119,24 @@ type Hours = Pick<ClassSession, 'startsMinute' | 'endsMinute'>;
 export const overlaps = (a: Hours, b: Hours): boolean =>
   a.startsMinute < b.endsMinute && b.startsMinute < a.endsMinute;
 
+/** The slots in force on a day. */
+export const slotsOn = (day: string, slots: readonly DatedSlot[]): DatedSlot[] => {
+  const weekday = weekdayOf(day);
+  return slots.filter(
+    (slot) =>
+      slot.weekday === weekday &&
+      slot.validFrom <= day &&
+      (slot.validTo === null || day < slot.validTo),
+  );
+};
+
 const covers = (day: string) => (closure: DayRange) =>
   closure.startsOn <= day && day <= closure.endsOn;
 
 /**
  * The sessions of one section on one day, by their start. A submitted one always counts, with the hours it
  * was held at. The others exist while the center is open and a slot, or an extra row, gives them; a row for a
- * slot that is gone means nothing until a schedule brings that time back.
+ * slot that is gone means nothing (a new schedule removes it).
  */
 export function sessionsOn(
   day: string,
@@ -141,12 +152,8 @@ export function sessionsOn(
     sessions.set(startsMinute, { heldOn: day, startsMinute, endsMinute, status, rowId });
   };
   if (!closures.some(covers(day))) {
-    const weekday = weekdayOf(day);
     for (const row of stored.values()) if (row.kind === 'extra') put(row);
-    for (const slot of slots) {
-      const inForce = slot.validFrom <= day && (slot.validTo === null || day < slot.validTo);
-      if (inForce && slot.weekday === weekday) put(slot);
-    }
+    for (const slot of slotsOn(day, slots)) put(slot);
   }
   for (const row of stored.values()) if (row.status === 'submitted') put(row);
   return [...sessions.values()].sort((a, b) => a.startsMinute - b.startsMinute);

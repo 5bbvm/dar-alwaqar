@@ -112,18 +112,30 @@ export function createCalendarRepository(db: Database) {
                       WHERE section_id = ${sectionId} AND held_on = ${heldOn}
                         AND starts_minute = ${startsMinute} AND status <> 'open')`,
 
-    /** A new row, in place of a cancelled one whose slot is gone. */
+    /** Nothing is stored about the session. */
+    unstored: ({ sectionId, heldOn, startsMinute }: SessionKey): SqlStatement =>
+      sql`NOT EXISTS (SELECT 1 FROM class_sessions
+                      WHERE section_id = ${sectionId} AND held_on = ${heldOn}
+                        AND starts_minute = ${startsMinute})`,
+
+    /** Removes what a new schedule made meaningless. Never attendance. */
+    forget: (ids: readonly string[]): SqlStatement =>
+      sql`DELETE FROM class_sessions
+          WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)})) AND status <> 'submitted'`,
+
+    /** Removes what was planned for an archived section. Never attendance. */
+    forgetFrom: (sectionId: string, day: string): SqlStatement =>
+      sql`DELETE FROM class_sessions
+          WHERE section_id = ${sectionId} AND held_on >= ${day} AND status <> 'submitted'`,
+
     addSession: (
       { sessionId, sectionId, heldOn, startsMinute, endsMinute }: AddSessionRequest,
       now: number,
-    ): SqlStatement[] => [
-      sql`DELETE FROM class_sessions WHERE section_id = ${sectionId} AND held_on = ${heldOn}
-            AND starts_minute = ${startsMinute} AND status <> 'submitted'`,
+    ): SqlStatement =>
       sql`INSERT INTO class_sessions (id, section_id, held_on, starts_minute, ends_minute, kind, status,
             submitted_at, version, created_at)
           VALUES (${sessionId}, ${sectionId}, ${heldOn}, ${startsMinute}, ${endsMinute}, 'extra', 'open',
             NULL, 1, ${now})`,
-    ],
 
     cancelSession: (
       id: string,

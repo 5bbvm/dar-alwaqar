@@ -53,3 +53,9 @@ WHEN NEW.id <> OLD.id OR NEW.section_id <> OLD.section_id OR NEW.held_on <> OLD.
 BEGIN
   SELECT RAISE(ABORT, 'class_sessions keep their session');
 END;
+
+CREATE TRIGGER class_sessions_keep_attendance BEFORE UPDATE ON class_sessions
+WHEN OLD.status = 'submitted' AND NEW.status = 'cancelled'
+BEGIN
+  SELECT RAISE(ABORT, 'class_sessions with attendance are not cancelled');
+END;

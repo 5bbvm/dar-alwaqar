@@ -244,7 +244,7 @@ describe('an extra session', () => {
     expect(await outcome(add(MEETS, START - 60))).toBe('204');
   });
 
-  it('takes the place of a cancelled one whose time is gone', async () => {
+  it('may take the time of a cancelled one once the schedule dropped it', async () => {
     await cancel(MEETS);
     await reschedule(1200, { acceptVoided: true });
     expect(await outcome(add(MEETS, START))).toBe('204');
@@ -257,6 +257,9 @@ describe('an extra session', () => {
     const id = randomId();
     await add(day(3), 600, undefined, id);
     expect(await outcome(add(day(4), 600, undefined, id))).toBe('409 already_exists');
+    const same = randomId();
+    const repeated = racingApp(() => add(day(5), 600, undefined, same));
+    expect(await outcome(add(day(4), 600, repeated, same))).toBe('409 already_exists');
     await db.run(
       sql`UPDATE sections SET status = 'archived', archived_at = 1 WHERE id = ${sectionId}`,
     );
@@ -283,9 +286,9 @@ describe('an extra session', () => {
   });
 });
 
-it('never deletes attendance to make room for an extra session', async () => {
+it('never adds an extra session over attendance', async () => {
   const app = racingApp(() => submit(MEETS, 600));
-  expect((await add(MEETS, 600, app)).status).toBe(500);
+  expect(await outcome(add(MEETS, 600, app))).toBe('409 session_overlap');
   expect(await stored()).toEqual([`${MEETS} 600 scheduled submitted 1`]);
 });
 
@@ -319,7 +322,7 @@ describe('cancelling and restoring', () => {
       [day(-63), START],
     ] as const) {
       expect(await outcome(cancel(heldOn, start))).toBe('409 stale_version');
-      expect(await outcome(restore(heldOn, start))).toBe('409 stale_version');
+      expect(await outcome(restore(heldOn, start))).toBe('409 session_not_restorable');
     }
     await close(MEETS);
     expect(await outcome(cancel(MEETS))).toBe('409 stale_version');
@@ -399,11 +402,59 @@ describe('a new schedule', () => {
       clashes: [],
       voided: [{ heldOn: MEETS, startsMinute: START, instead: [1020] }],
     });
-    expect(await versionOf()).toBe(2);
+    const version = await versionOf();
+    await reschedule(1020);
+    expect(await versionOf()).toBe(version);
     const accepted = await reschedule(1020, { acceptVoided: true });
     expect(await accepted.json()).toEqual({ saved: true, clashes: [], voided: [] });
-    // They are void already: the next edit does not name them again.
-    expect(await (await reschedule(1100)).json()).toMatchObject({ saved: true });
+    // They are gone, also for a schedule that brings the time back.
+    expect(await stored()).toEqual([`${MEETS} 600 extra cancelled 2`]);
+    expect(await (await reschedule(START)).json()).toMatchObject({ saved: true });
+    expect(await outcome(restore(MEETS))).toBe('204');
+    expect(await stored()).toEqual([`${MEETS} 600 extra cancelled 2`]);
+  });
+
+  it('that waits still gives its days, so replacing it by a later one is checked from its first', async () => {
+    // 16:00 now, 10:00 from tomorrow: 15:30 is free on MEETS, until the 10:00 schedule goes.
+    await reschedule(600);
+    await add(MEETS, 930);
+    expect(await outcome(reschedule(600, { from: day(14) }))).toBe('409 session_overlap');
+    await cancel(MEETS, 930);
+    await cancel(MEETS, 600);
+    const asked = await reschedule(600, { from: day(14) });
+    expect(await asked.json()).toEqual({
+      saved: false,
+      clashes: [],
+      voided: [{ heldOn: MEETS, startsMinute: 600, instead: [START] }],
+    });
+    expect(await stored()).toHaveLength(2);
+    await reschedule(600, { from: day(14), acceptVoided: true });
+    expect(await stored()).toEqual([]);
+  });
+
+  it('takes the time of a cancelled extra session as a regular one', async () => {
+    await add(MEETS, 600);
+    await cancel(MEETS, 600);
+    expect(await (await reschedule(600)).json()).toMatchObject({ saved: true });
+    expect(await stored()).toEqual([]);
+    await cancel(MEETS, 600);
+    await restore(MEETS, 600);
+    expect(await stored()).toEqual([`${MEETS} 600 scheduled open 2`]);
+    expect(await outcome(reschedule(600))).toBe('200');
+    // Restored, it is no cancellation to name, and it goes with its slot.
+    expect(await (await reschedule(1020)).json()).toMatchObject({ saved: true });
+    expect(await stored()).toEqual([]);
+  });
+
+  it('is refused when a session was cancelled in the meantime: nobody saw what it voids', async () => {
+    const app = racingApp(() => cancel(MEETS));
+    expect(await outcome(reschedule(1020, { app }))).toBe('409 stale_version');
+  });
+
+  it('never removes attendance', async () => {
+    await submit(MEETS);
+    expect(await outcome(reschedule(1020))).toBe('200');
+    expect(await stored()).toEqual([`${MEETS} ${START} scheduled submitted 1`]);
   });
 
   it('says nothing about a cancelled session it keeps, or one before its first day', async () => {
@@ -411,6 +462,28 @@ describe('a new schedule', () => {
     expect(await (await reschedule(START)).json()).toMatchObject({ saved: true });
     const later = await reschedule(1020, { from: addDays(MEETS, 1) });
     expect(await later.json()).toMatchObject({ saved: true });
+  });
+});
+
+describe('archiving a section', () => {
+  const archive = async () =>
+    call('POST', `sections/${sectionId}/archive`, { version: await versionOf() });
+
+  it('drops what was planned from tomorrow on, and keeps the past and attendance', async () => {
+    await cancel(day(-7));
+    await add(day(0), 1300);
+    await add(day(1), 600);
+    await submit(day(2));
+    expect(await outcome(archive())).toBe('204');
+    expect((await stored()).map((text) => text.slice(0, 10))).toEqual([day(-7), day(0), day(2)]);
+  });
+
+  it('leaves its sessions as they are from then on', async () => {
+    await cancel(day(-7));
+    const racing = racingApp(archive);
+    expect(await outcome(add(day(1), 600, racing))).toBe('409 stale_version');
+    expect(await outcome(cancel(day(-14)))).toBe('409 stale_version');
+    expect(await outcome(restore(day(-7)))).toBe('409 stale_version');
   });
 });
 
@@ -440,6 +513,7 @@ describe('the database’s second line', () => {
     ['a session that moves', 'class_sessions keep their session'],
     ['two sessions that start together', 'UNIQUE constraint failed'],
     ['attendance without its time', 'CHECK constraint failed'],
+    ['cancelling a session with attendance', 'class_sessions with attendance are not cancelled'],
   ])('refuses %s', async (name, message) => {
     await close(day(3), day(5));
     await submit(MEETS);
@@ -448,6 +522,7 @@ describe('the database’s second line', () => {
       'a changed closure': sql`UPDATE center_closures SET label = 'x'`,
       'a session that moves': sql`UPDATE class_sessions SET held_on = ${day(1)}`,
       'two sessions that start together': sql`INSERT INTO class_sessions VALUES (${randomId()}, ${sectionId}, ${MEETS}, ${START}, ${END}, 'extra', 'open', NULL, 1, 1)`,
+      'cancelling a session with attendance': sql`UPDATE class_sessions SET status = 'cancelled', submitted_at = NULL`,
       'attendance without its time': sql`UPDATE class_sessions SET submitted_at = NULL`,
     }[name];
     if (statements === undefined) throw new Error('No statement.');

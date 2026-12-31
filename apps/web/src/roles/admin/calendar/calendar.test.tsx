@@ -221,6 +221,12 @@ describe('the closures', () => {
         text.to,
         enrollmentStrings.dayOutside(formatDay(first), formatDay(addDays(first, 119))),
       ],
+      [
+        text.to,
+        '20270-01-01',
+        text.to,
+        enrollmentStrings.dayOutside(formatDay(first), formatDay(addDays(first, 119))),
+      ],
       [text.to, addDays(first, -1), text.to, text.endsFirst],
       [text.to, addDays(first, 120), text.to, text.tooLong],
     ];

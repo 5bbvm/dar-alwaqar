@@ -1,6 +1,6 @@
 // What an admin changes in the calendar (T2.1, screens 31, 40 and 54): closures, and a section's extra and
 // cancelled sessions. Loaded when the first of them opens.
-import { addDays } from '@dar-alwaqar/shared';
+import { addDays, isCalendarDate } from '@dar-alwaqar/shared';
 import { useRef, useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
@@ -125,7 +125,7 @@ function ClosureSheet({ api, onEnd }: Props) {
   const endError =
     startError !== undefined
       ? undefined // One thing at a time: what the last day may be follows from the first.
-      : endsOn === ''
+      : !isCalendarDate(endsOn) // Empty, or a year of five digits, as in `outside`.
         ? enrollmentStrings.dayOutside(formatDay(startsOn), formatDay(last))
         : endsOn < startsOn
           ? calendarStrings.endsFirst

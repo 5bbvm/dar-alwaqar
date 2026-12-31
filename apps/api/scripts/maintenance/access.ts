@@ -51,9 +51,11 @@ try {
   }
   const file = outside(typed);
   // Everything that can be refused without a secret is refused before one is typed.
-  if (name === 'save' && statSync(file, { throwIfNoEntry: false }) !== undefined) {
+  const exists = statSync(file, { throwIfNoEntry: false }) !== undefined;
+  if (name === 'save' && exists) {
     throw new AccessListError('The file exists already. Choose a new name.');
   }
+  if (name === 'reapply' && !exists) throw new AccessListError('The file does not exist.');
   const saved = name === 'reapply' ? parseSaved(readFileSync(file, 'utf8')) : null;
   const { persistTo, remote } = operatorArgs(rest);
   const operator = await openOperator({

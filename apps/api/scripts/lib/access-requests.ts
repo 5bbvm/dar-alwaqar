@@ -10,7 +10,9 @@ import {
   type AccessEntry,
   type AccessItem,
   accessToTakeAway,
+  type NewestEntry,
   parseEntry,
+  parseNewest,
   type SavedAccess,
   undoneEntries,
 } from './access-list.ts';
@@ -28,6 +30,7 @@ const POLL_MS = 15_000;
 /** Covers five runs, one killed run and the wait for the first. */
 const WAIT_MS = 40 * MINUTE;
 const CLOSED_PHRASE = 'THE SERVICE IS CLOSED';
+const RESTORED_PHRASE = 'RESTORED AFTER THE COPY';
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const dbNow = sql`CAST(strftime('%s', 'now') AS INTEGER) * 1000`;
@@ -46,6 +49,24 @@ export async function readAccessEntries(db: MaintenanceDb): Promise<AccessEntry[
     after = entries.at(-1)?.id ?? after;
     if (rows.length < PAGE) return entries;
   }
+}
+
+async function newestEntry(db: MaintenanceDb): Promise<NewestEntry | null> {
+  const [row] = await db.query(
+    sql`SELECT id, occurred_at AS at, request_id AS requestId FROM audit_log ORDER BY id DESC LIMIT 1`,
+  );
+  return row === undefined ? null : parseNewest(row);
+}
+
+/** Whether the log still holds everything the copy saw: no restore since, or none that lost an entry. */
+async function lostNothing(db: MaintenanceDb, newest: NewestEntry | null): Promise<boolean> {
+  if (newest === null) return true;
+  const { id, at, requestId } = newest;
+  const rows = await db.query(
+    sql`SELECT 1 AS found FROM audit_log
+        WHERE id = ${id} AND occurred_at = ${at} AND request_id = ${requestId}`,
+  );
+  return rows.length > 0;
 }
 
 /** The Worker compares with the erasure ledger only while the service is closed: a fresh result proves it. */
@@ -76,7 +97,8 @@ export async function saveCommand(
   const entries = await readAccessEntries(operator.db);
   // Read as `reapply` will: an entry it could not read must show now, while the old database still answers.
   accessToTakeAway(entries);
-  write({ environment: operator.environment, savedAt: now(), entries });
+  const newest = await newestEntry(operator.db);
+  write({ environment: operator.environment, savedAt: now(), newest, entries });
   say(
     `${entries.length} entries about access saved. The file holds IDs and no names. Delete it at the end of the restore.\n`,
   );
@@ -124,10 +146,13 @@ interface Progress {
 }
 
 /** What needs a person: shown one by one, with the IDs the runbook asks for. */
+const ADMIN_PASSWORD = 'admin_password';
 const PROBLEMS: Readonly<Record<string, string>> = {
   last_admin:
     'Kept, because no other active admin would remain. This access had been taken away: see restore.md before opening',
   in_use: 'Kept, because the person still has a child or a section',
+  [ADMIN_PASSWORD]:
+    'An active admin whose password was replaced since. The old one works again once they enrol, so they must change it first (restore.md)',
   malformed: 'Refused: this version of the app does not know it',
   expired: 'Refused: not finished within an hour. Is the app deployed and running?',
   service_open: 'Refused: the service is open',
@@ -153,7 +178,8 @@ async function report(deps: CommandDeps, { states }: Progress): Promise<boolean>
     const text = PROBLEMS[String(state)] ?? String(state);
     say(`${text}: ${action}${role === null ? '' : ` ${role}`}, person ${personId}\n`);
   }
-  return problems.length === 0;
+  // An admin's password is a task for after opening, and opens nothing until then.
+  return problems.every(({ state }) => state === ADMIN_PASSWORD);
 }
 
 export async function reapplyCommand(
@@ -173,6 +199,14 @@ export async function reapplyCommand(
   }
   if (!(await closedLately(db))) {
     return stop('Run erasures:reconcile first, while the service is closed (erasure.md).');
+  }
+  if (await lostNothing(db, saved.newest)) {
+    say(
+      'This database still holds the newest entry of the copy. Either it was not restored after access:save, or nothing at all was logged since the restore point. If the copy was made after the restore, it is useless: stop, and read restore.md about a copy made too late.\n',
+    );
+    if ((await ask(`Type "${RESTORED_PHRASE}" to continue: `)).trim() !== RESTORED_PHRASE) {
+      return stop('Not confirmed; nothing was stored. The service must stay closed.');
+    }
   }
   const undone = undoneEntries(saved.entries, await readAccessEntries(db));
   const items = accessToTakeAway(undone);

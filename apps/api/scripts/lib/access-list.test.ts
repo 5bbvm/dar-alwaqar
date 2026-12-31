@@ -153,6 +153,7 @@ describe('the file', () => {
     const saved = {
       environment: 'staging',
       savedAt: 7,
+      newest: { id: 9, at: 6, requestId: C },
       entries: [entry('guardian.unlinked', A, { guardianId: B })],
     };
     expect(parseSaved(savedText(saved))).toEqual(saved);
@@ -160,10 +161,16 @@ describe('the file', () => {
 
   it.each([
     ['no JSON', '{'],
-    ['another version', '{"v":2,"environment":"staging","savedAt":1,"entries":[]}'],
-    ['no entries', '{"v":1,"environment":"staging","savedAt":1}'],
+    ['another version', '{"v":2,"environment":"staging","savedAt":1,"newest":null,"entries":[]}'],
+    ['no entries', '{"v":1,"environment":"staging","savedAt":1,"newest":null}'],
+    ['no newest entry', '{"v":1,"environment":"staging","savedAt":1,"entries":[]}'],
   ])('is refused: %s', (_name, content) => {
     expect(() => parseSaved(content)).toThrow('not a file that access:save wrote');
+  });
+
+  it('is refused when its newest entry is none', () => {
+    const content = '{"v":1,"environment":"staging","savedAt":1,"newest":{"id":1},"entries":[]}';
+    expect(() => parseSaved(content)).toThrow('The newest entry does not have the expected form.');
   });
 
   it.each([

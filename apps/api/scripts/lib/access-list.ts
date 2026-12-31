@@ -130,9 +130,17 @@ export function accessToTakeAway(undone: readonly AccessEntry[]): AccessItem[] {
 
 // ---- The local file ----
 
+/** The newest audit entry of any action: a database that still holds it was not restored since the copy. */
+export interface NewestEntry {
+  readonly id: number;
+  readonly at: number;
+  readonly requestId: string;
+}
+
 export interface SavedAccess {
   readonly environment: string;
   readonly savedAt: number;
+  readonly newest: NewestEntry | null;
   readonly entries: readonly AccessEntry[];
 }
 
@@ -163,6 +171,16 @@ export function parseEntry(value: unknown): AccessEntry {
   return isObject(parsed) ? { id, at, action, subject, details } : refuse();
 }
 
+export function parseNewest(value: unknown): NewestEntry {
+  if (isObject(value)) {
+    const { id, at, requestId } = value;
+    if (isCount(id) && isCount(at) && typeof requestId === 'string' && HEX_ID.test(requestId)) {
+      return { id, at, requestId };
+    }
+  }
+  throw new AccessListError('The newest entry does not have the expected form.');
+}
+
 export const savedText = (saved: SavedAccess): string => `${JSON.stringify({ v: 1, ...saved })}\n`;
 
 export function parseSaved(content: string): SavedAccess {
@@ -177,6 +195,7 @@ export function parseSaved(content: string): SavedAccess {
     value['v'] !== 1 ||
     typeof value['environment'] !== 'string' ||
     !isCount(value['savedAt']) ||
+    value['newest'] === undefined ||
     !Array.isArray(value['entries'])
   ) {
     throw new AccessListError('This is not a file that access:save wrote.');
@@ -184,6 +203,7 @@ export function parseSaved(content: string): SavedAccess {
   return {
     environment: value['environment'],
     savedAt: value['savedAt'],
+    newest: value['newest'] === null ? null : parseNewest(value['newest']),
     entries: value['entries'].map(parseEntry),
   };
 }

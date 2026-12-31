@@ -210,6 +210,20 @@ describe('taking access away again', () => {
     expect(await entriesOf(request)).toMatchObject([{ action: 'account.password_reset' }]);
   });
 
+  it('refuses the password of someone who was only an admin, whose account keeps that role', async () => {
+    await person(['admin']);
+    const [goes, off] = [await person(['admin']), await person(['admin'], { status: 'disabled' })];
+    const removed = await ask('revoke_role', goes, { role: 'admin' });
+    const requests = [await ask('refuse_password', goes), await ask('refuse_password', off)];
+    await run();
+    expect(await stateOf(removed)).toBe('done');
+    expect(await Promise.all(requests.map(stateOf))).toEqual(['done', 'done']);
+    for (const id of [goes, off]) {
+      expect(await account(id)).toEqual({ status: 'disabled', mustChange: 1, expiresAt: NOW });
+      expect(await rolesOf(id)).toEqual(['admin']);
+    }
+  });
+
   it('leaves an admin’s password, but not that of someone who is no admin any more', async () => {
     const [stays, goes] = [await person(['admin']), await person(['admin', 'parent'])];
     const kept = await ask('refuse_password', stays);
@@ -217,7 +231,7 @@ describe('taking access away again', () => {
     const removed = await ask('revoke_role', goes, { role: 'admin' });
     await run();
     expect([await stateOf(kept), await stateOf(refused), await stateOf(removed)]).toEqual([
-      'unchanged',
+      'admin_password',
       'done',
       'done',
     ]);

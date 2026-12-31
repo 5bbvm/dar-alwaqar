@@ -87,7 +87,7 @@ Then type the number of people to erase again. An empty ledger, missing entries 
 
 **6. Continue only when it ends with "Every erasure in the ledger holds in the database again" or "No difference".** If no admin remains, run `bootstrap:admin` now. If it stops without a result, use `erasures:status`, then run it again. Repeating it is safe.
 
-**Then run `access:reapply --file <the same file> --remote <env>`.** It shows how much the restore undid, asks for a typed number, and the app takes that access away again. Go on only when it ends with `done` or `nothing` in its operations-log line. For anything it lists by name of the problem, see `restore.md`, § Access that a restore gives back.
+**Then run `access:reapply --file <the same file> --remote <env>`.** It shows how much the restore undid, asks for a typed number, and the app takes that access away again. Go on only when it ends with `done` or `nothing` in its operations-log line. The one exception is `unfinished` with nothing listed but "still has a child or a section". For everything it lists, see `restore.md`, § Access that a restore gives back.
 
 **7. Reset sign-in:** within 6 hours of step 5, run the data fix `0001_signin_reset_after_restore.sql` through `data.yml`, once (`restore.md`). It ends every session and clears the admins' second factors.
 

@@ -25,6 +25,8 @@ export const ACCESS_STATES = [
   'last_admin',
   /** The role stays, because the person still has a child or a section. */
   'in_use',
+  /** An active admin's replaced password: it opens nothing until they enrol again, so they must change it. */
+  'admin_password',
   // Refused.
   'malformed',
   'service_open',

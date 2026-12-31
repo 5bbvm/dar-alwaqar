@@ -16,7 +16,7 @@ import type { RoleUse } from './context.ts';
 
 type Deps = Pick<AppDeps, 'db'>;
 
-export type TakenAway = 'done' | 'unchanged' | 'last_admin' | 'in_use';
+export type TakenAway = 'done' | 'unchanged' | 'last_admin' | 'in_use' | 'admin_password';
 
 /** One reading of the state, and one more when it changed before the write. */
 const ATTEMPTS = 2;
@@ -139,7 +139,9 @@ export async function revokeRoleAgain(
 /**
  * The password in the restored copy was replaced since, perhaps because someone else knew it. It opens
  * nothing any more, and the account is disabled until an admin resets it: enabling it alone is not enough.
- * Not an admin's: without a second factor, which the sign-in reset removes, their password opens nothing.
+ * An active admin keeps it, and is named instead: it opens nothing until they enrol a second factor again,
+ * and then they must change it. A disabled one does not: they may lose the admin role before being enabled,
+ * and the password would open their account alone.
  */
 export async function refusePasswordAgain(
   deps: Deps,
@@ -150,13 +152,18 @@ export async function refusePasswordAgain(
   const repo = createAccountsRepository(deps.db);
   return takeAway(repo, personId, async (account) => {
     const { roles, status, version } = account;
-    if (roles.includes('admin')) return 'unchanged';
+    const isAdmin = roles.includes('admin');
+    if (isAdmin && status === 'active') return 'admin_password';
     const refused = await repo.holds(repo.passwordRefused(personId, now));
     if (refused && status === 'disabled') return 'unchanged';
     const entry = { actorId: null, subjectId: personId, occurredAt: now, details: {} } as const;
     const subject = repo.accountWhile(
       personId,
-      repo.all([repo.hasVersion(personId, version), repo.lacksRole(personId, 'admin')]),
+      // The version holds the status too, so a disabled admin is still disabled.
+      repo.all([
+        repo.hasVersion(personId, version),
+        ...(isAdmin ? [] : [repo.lacksRole(personId, 'admin')]),
+      ]),
     );
     return [
       auditEntry(scope, { ...entry, action: 'account.password_reset' }, { subject }),

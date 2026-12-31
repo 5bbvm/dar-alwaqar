@@ -202,12 +202,45 @@ describe('access:reapply', () => {
   });
 
   it('explains every state that is not a success', async () => {
-    const settled = ['pending', 'done', 'unchanged'];
+    const settled = ['pending', 'done', 'unchanged', 'admin_password'];
     for (const state of ACCESS_STATES.filter((name) => !settled.includes(name))) {
       const { saved, after } = await restored(['TAKE AWAY 2'], () => state);
       expect(await reapplyCommand(after.deps, saved)).toBe('stopped');
       expect(after.said()).toMatch(/(Kept|Refused)[^\n]*: unlink_guardian, person/);
     }
+  });
+
+  it('names an active admin whose password was replaced, and ends well', async () => {
+    const { saved, after } = await restored(['TAKE AWAY 2'], ({ action }) =>
+      action === 'refuse_password' ? 'admin_password' : 'done',
+    );
+    expect(await reapplyCommand(after.deps, saved)).toBe('ok');
+    expect(after.said()).toMatch(new RegExp(`they must change it first[^\\n]*person ${PARENT}`));
+    expect(after.said()).toContain('access-reapply staging done run');
+  });
+
+  it('does not end well with a copy made after the restore, or before any', async () => {
+    const answers: string[] = [];
+    const { after } = await restored(answers);
+    const late = await save(after);
+    expect(await reapplyCommand(after.deps, late)).toBe('stopped');
+    expect(after.said()).toContain('about a copy made too late');
+    expect(after.said()).not.toContain('No access to take away again');
+    // Also once the closed service has logged more.
+    after.log('person.updated', MEMBER);
+    expect(await reapplyCommand(after.deps, late)).toBe('stopped');
+    // Nothing was logged since the restore point: only a person can tell.
+    answers.push('RESTORED AFTER THE COPY');
+    expect(await reapplyCommand(after.deps, late)).toBe('ok');
+    expect(after.said()).toContain('No access to take away again');
+  });
+
+  it('asks the same of a copy of an empty log', async () => {
+    const empty = setup();
+    empty.closed();
+    const saved = await save(empty);
+    expect(saved.newest).toBeNull();
+    expect(await reapplyCommand(empty.deps, saved)).toBe('stopped');
   });
 
   it('says that nothing is left when the restore undid no access', async () => {

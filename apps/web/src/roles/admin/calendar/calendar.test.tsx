@@ -418,6 +418,20 @@ describe('a section’s sessions', () => {
     expect(new Set(writes().map(({ body }) => body?.['sessionId'])).size).toBe(1);
   });
 
+  it('take an edit after a lost answer for another session', async () => {
+    const answers = [null, none()];
+    const { writes } = await setup(page, { write: () => answers.shift() ?? null });
+    await press(text.extra);
+    fill(text.date, addDays(today(), 3));
+    fill(sectionStrings.from, '10:00');
+    fill(sectionStrings.to, '11:00');
+    await confirm(text.add);
+    fill(sectionStrings.to, '11:30');
+    await confirm(text.add);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(new Set(writes().map(({ body }) => body?.['sessionId'])).size).toBe(2);
+  });
+
   it.each([
     [
       'cancelled',

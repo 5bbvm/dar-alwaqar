@@ -12,7 +12,7 @@ export function useKeptFocus(data: object | null, heading: 'h1' | 'h2' = 'h1') {
   useEffect(() => {
     const { activeElement, body } = document;
     if (data !== null && (activeElement === null || activeElement === body)) {
-      ref.current?.querySelector(heading)?.focus();
+      ref.current?.querySelector<HTMLElement>(heading)?.focus({ preventScroll: true });
     }
   }, [data, heading]);
   return ref;

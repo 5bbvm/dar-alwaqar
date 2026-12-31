@@ -1,6 +1,6 @@
 // What an admin changes in the calendar (T2.1, screens 31, 40 and 54): closures, and a section's extra and
 // cancelled sessions. Loaded when the first of them opens.
-import { addDays, isCalendarDate } from '@dar-alwaqar/shared';
+import { addDays } from '@dar-alwaqar/shared';
 import { useRef, useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
@@ -121,7 +121,7 @@ function ClosureSheet({ api, onEnd }: Props) {
         : undefined;
   const range = dayRange(DAYS_AHEAD);
   const startError = outside(startsOn, range);
-  const last = isCalendarDate(startsOn) ? addDays(startsOn, CLOSURE_DAYS - 1) : range.last;
+  const last = startError === undefined ? addDays(startsOn, CLOSURE_DAYS - 1) : range.last;
   const endError =
     startError !== undefined
       ? undefined // One thing at a time: what the last day may be follows from the first.

@@ -1,6 +1,6 @@
 // The section and the first day in it (T1.4, screens 22 and 26): what a new student, enrolling and
 // transferring share.
-import { addDays } from '@dar-alwaqar/shared';
+import { addDays, isCalendarDate } from '@dar-alwaqar/shared';
 import type { ReactNode, Ref } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
 import { Skeleton } from '../../../ui/skeleton.tsx';
@@ -28,8 +28,8 @@ export function dayRange(ahead = 0, earliest = ''): DayRange {
 }
 
 export const outside = (day: string, { first, last }: DayRange): string | undefined =>
-  // An empty field is before every day.
-  day < first || day > last
+  // An empty field, or a year of five digits, is no day at all.
+  !isCalendarDate(day) || day < first || day > last
     ? enrollmentStrings.dayOutside(formatDay(first), formatDay(last))
     : undefined;
 

@@ -468,6 +468,9 @@ describe('ending a mistake', () => {
   ])('%s', async (_, since, said) => {
     await setup(PAGE, { page: () => student([stay(1, FAJR, day(since), null)]) });
     await press(text.end);
+    // The line with any day in it, then with the right one.
+    const line = new RegExp(text.mistake('.+'));
+    expect(dialog().queryByText(line) !== null).toBe(said);
     expect(dialog().queryByText(text.mistake(formatDay(day(since - 1)))) !== null).toBe(said);
   });
 });

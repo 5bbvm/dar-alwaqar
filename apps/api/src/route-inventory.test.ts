@@ -31,6 +31,7 @@ const AUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
   'DELETE /api/admin/accounts/{personId}/roles/{role}': 'admin policy',
   'PUT /api/admin/people/{personId}': 'admin policy',
   'GET /api/admin/people/{personId}': 'admin policy',
+  'GET /api/admin/home': 'admin none',
   'POST /api/admin/people/search': 'admin none',
   'POST /api/admin/people/same-name': 'admin none',
   'GET /api/admin/admins': 'admin none',

@@ -1947,7 +1947,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 ## D-133: The admin's home (T1.5; applies D-119)
 
 - **Status:** accepted (approved in the package, D-119).
-- **One request,** `GET /api/admin/home`, in `directory`: nine reads in two rounds, whatever the center's size. It names today's teachers, and no student or parent.
+- **One request,** `GET /api/admin/home`, in `directory`: ten reads in two rounds, whatever the center's size. It names today's teachers, and no student or parent.
 - **Every student is in one of two groups (T1):** in a section today or from tomorrow, or in none. The second is the filter of the students' list, so the number and the list it opens agree.
 - **Parents and teachers count as in their lists (T1),** disabled accounts included. Someone erased is counted nowhere.
 - **Today's sessions come from the calendar's own rule** (`sessionsOn`, D-132): `readDayAtCenter` gives them for every section with two reads.

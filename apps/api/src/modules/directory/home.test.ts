@@ -215,13 +215,15 @@ describe("today's sessions", () => {
   });
 });
 
-it('takes nine reads after the session, whatever the size, and writes nothing', async () => {
+it('takes ten reads after the session, whatever the size, and writes nothing', async () => {
   const recorder = recordingDatabase(sharedDb);
   const { app } = createFixture(TEST_ACCOUNTS, [], { appDb: recorder.db });
   await section([{ startsMinute: 960 }]);
+  // Alone in the database, the admin is nobody the page names, and that read is skipped.
+  await student();
   await home(app);
   const reads = recorder.reads.filter((text) => !/FROM\s+sessions/.test(text));
-  expect(reads).toHaveLength(9);
+  expect(reads).toHaveLength(10);
   expect(recorder.writes).toEqual([]);
 });
 

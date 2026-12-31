@@ -14,13 +14,29 @@ import type { AccessAction } from './model.ts';
 
 const d1 = env.DB;
 const NOW = Date.now();
-const run = (options: { mode?: 'open' | 'closed'; now?: number; perRun?: number } = {}) => {
+const run = (
+  options: { mode?: 'open' | 'closed'; now?: number; perRun?: number; db?: typeof db } = {},
+) => {
   const trace = startTrace('cron', newTraceId());
   const scope = { trace, logger: createLogger({ minLevel: 'info', trace, sink: () => {} }) };
   return createAccessRequestsJob(
-    { db, config: testConfig({ serviceMode: options.mode ?? 'closed' }) },
+    { db: options.db ?? db, config: testConfig({ serviceMode: options.mode ?? 'closed' }) },
     options.perRun === undefined ? {} : { perRun: options.perRun },
   ).run(scope, options.now ?? NOW);
+};
+/** The database, with something else happening once between a change's reading and its write. */
+const dbWhere = (happens: () => Promise<unknown>): typeof db => {
+  let happened = false;
+  return {
+    ...db,
+    commit: async (statements) => {
+      if (!happened && statements.some(({ text }) => text.includes('INSERT INTO audit_log'))) {
+        happened = true;
+        await happens();
+      }
+      return db.commit(statements);
+    },
+  };
 };
 const person = async (roles: readonly Role[], options: Partial<SeedOptions> = {}) =>
   (await seedAccount(db, { passwordHash: 'unused', roles, ...options })).personId;
@@ -234,6 +250,33 @@ describe('taking access away again', () => {
     expect(await stateOf(last)).toBe('last_admin');
   });
 
+  it('keeps the last admin’s role when they hold another one too', async () => {
+    const only = await person(['admin', 'parent']);
+    const request = await ask('revoke_role', only, { role: 'admin' });
+    await run();
+    expect(await stateOf(request)).toBe('last_admin');
+    expect(await rolesOf(only)).toEqual(['admin', 'parent']);
+  });
+
+  it.each([
+    ['disable_account', null],
+    ['revoke_role', 'admin'],
+  ] as const)('keeps an admin who becomes the last one during %s', async (action, role) => {
+    const [stays, leaves] = [await person(['admin', 'parent']), await person(['admin'])];
+    const request = await ask(action, stays, { role });
+    await run({
+      db: dbWhere(() =>
+        d1
+          .prepare("UPDATE accounts SET status = 'disabled' WHERE person_id = ?")
+          .bind(leaves)
+          .run(),
+      ),
+    });
+    expect(await stateOf(request)).toBe('last_admin');
+    expect(await account(stays)).toMatchObject({ status: 'active' });
+    expect(await rolesOf(stays)).toEqual(['admin', 'parent']);
+  });
+
   it('ends the sessions of everyone whose account it changes', async () => {
     const people = [await person(['parent']), await person(['parent', 'teacher'])] as const;
     for (const personId of people) await seedSession(db, { personId, role: 'parent' });
@@ -298,15 +341,30 @@ describe('the list', () => {
       await ask('unlink_guardian', both, { otherId: await link(both) }),
       await ask('unlink_guardian', both, { otherId: await link(both) }),
     ];
-    const role = await ask('revoke_role', both, { role: 'parent' });
+    const roles = [
+      await ask('revoke_role', both, { role: 'parent' }),
+      await ask('revoke_role', await person(['parent', 'teacher']), { role: 'parent' }),
+    ];
+    const states = async () => [
+      (await Promise.all(links.map(stateOf))).sort(),
+      (await Promise.all(roles.map(stateOf))).sort(),
+    ];
     await run({ perRun: 1 });
-    const states = async () => (await Promise.all([...links, role].map(stateOf))).sort();
-    expect(await states()).toEqual(['done', 'pending', 'pending']);
-    expect(await stateOf(role)).toBe('pending');
+    expect(await states()).toEqual([
+      ['done', 'pending'],
+      ['pending', 'pending'],
+    ]);
     await run({ perRun: 1 });
-    expect(await stateOf(role)).toBe('pending');
+    expect(await states()).toEqual([
+      ['done', 'done'],
+      ['pending', 'pending'],
+    ]);
     await run({ perRun: 1 });
-    expect(await states()).toEqual(['done', 'done', 'done']);
+    await run({ perRun: 1 });
+    expect(await states()).toEqual([
+      ['done', 'done'],
+      ['done', 'done'],
+    ]);
   });
 
   it('stops before the next kind when a change fails, and finishes it later', async () => {

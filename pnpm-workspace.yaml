@@ -17,9 +17,6 @@ overrides:
   # GHSA-25qv-j4h4-x525 and GHSA-w7p6-25gg-jppr (high): miniflare 5.20261216.0 (wrangler, dev tooling)
   # pins ws 8.23.1.
   ws: 8.23.4
-  # GHSA-2xrw-5p2q-h55j (high): @redocly/openapi-core 1.34.24 (openapi-typescript, dev tooling) pins
-  # js-yaml 4.3.2.
-  js-yaml: 4.3.3
 # Fail if a package version loses provenance or trust evidence an earlier version had.
 trustPolicy: no-downgrade
 # Transitive dependencies may not come from git or tarball URLs (default, stated explicitly).

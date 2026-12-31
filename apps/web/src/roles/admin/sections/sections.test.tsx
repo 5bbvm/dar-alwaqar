@@ -120,6 +120,7 @@ async function setup(
       if (one.path === 'sections') {
         return typeof sections === 'function' ? sections() : Response.json({ sections });
       }
+      if (one.path.endsWith('/class-sessions')) return Response.json({ sessions: [] });
       const answer = page();
       return answer instanceof Response ? answer : Response.json(answer);
     }
@@ -451,7 +452,13 @@ describe('the times', () => {
       {
         method: 'PUT',
         path: `sections/${SECTION}/schedule`,
-        body: { version: 3, from: '2027-01-05', slots: four(0, 3), acceptClashes: false },
+        body: {
+          version: 3,
+          from: '2027-01-05',
+          slots: four(0, 3),
+          acceptClashes: false,
+          acceptVoided: false,
+        },
       },
     ]);
     expect(screen.queryByRole('dialog')).toBeNull();

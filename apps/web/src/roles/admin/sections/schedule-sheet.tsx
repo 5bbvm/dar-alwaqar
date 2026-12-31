@@ -1,6 +1,6 @@
 // The weekly times of a section (T1.2, screen 30): the days, one pair of hours, and the first day they hold.
 // Today's meetings never change, so the first day offered is tomorrow, or today for a first schedule.
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
@@ -8,11 +8,13 @@ import { Button } from '../../../ui/button.tsx';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { Sheet } from '../../../ui/sheet.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
+import { sessionName } from '../calendar/session-words.ts';
 import { formatDay } from '../days.ts';
 import { type AccountEnd, CurrentData, useChange } from '../people/account-sheets.tsx';
 import { Chip } from '../people/parts.tsx';
-import { FlowMessage } from '../reauth-flow.tsx';
-import { type Clash, type SectionPage, saveSchedule } from './sections-api.ts';
+import { FlowMessage, releaseFocus } from '../reauth-flow.tsx';
+import { adminStrings } from '../strings.ts';
+import { type Clash, type SectionPage, saveSchedule, type VoidedSession } from './sections-api.ts';
 import { sectionStrings } from './strings.ts';
 import { formatMinute, hoursOf, parseEnd, parseMinute } from './times.ts';
 
@@ -56,7 +58,11 @@ export function ScheduleSheet({
   const [ends, setEnds] = useState(first === undefined ? '' : formatMinute(first.endsMinute));
   const [from, setFrom] = useState(upcoming?.from ?? earliestStart);
   const [clashes, setClashes] = useState<readonly Clash[]>([]);
+  /** Cancelled sessions the new times leave out: shown on their own, after the clashes (screen 55). */
+  const [voided, setVoided] = useState<readonly VoidedSession[]>([]);
   const [checked, setChecked] = useState(false);
+  const voidedRef = useRef<HTMLDivElement>(null);
+  const submitRef = useRef<HTMLDivElement>(null);
   const daysRef = useRef<HTMLFieldSetElement>(null);
   const startsRef = useRef<HTMLInputElement>(null);
   const endsRef = useRef<HTMLInputElement>(null);
@@ -88,14 +94,32 @@ export function ScheduleSheet({
           endsMinute: endsMinute ?? 0,
         })),
         acceptClashes: clashes.length > 0,
+        acceptVoided: voided.length > 0,
       }),
     (result) => {
       if (result.saved) onEnd('saved');
-      else setClashes(result.clashes);
+      // Asked one after the other: the clashes stay accepted while the second question is on screen.
+      else if (result.clashes.length > 0) setClashes(result.clashes);
+      else {
+        releaseFocus();
+        setVoided(result.voided);
+      }
     },
     onEnd,
-    { schedule_overlap: sectionStrings.overlap, validation_failed: sectionStrings.dateInvalid },
+    {
+      schedule_overlap: sectionStrings.overlap,
+      session_overlap: sectionStrings.meetsExtra,
+      validation_failed: sectionStrings.dateInvalid,
+    },
   );
+  // The question takes the form's place, and the form the question's: the focus goes along.
+  const asking = voided.length > 0;
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asking) voidedRef.current?.focus();
+    else if (asked.current) submitRef.current?.querySelector('button')?.focus();
+    asked.current = asking;
+  }, [asking]);
   const locked = flow.busy || stale;
   /** What was accepted belongs to the hours it was shown for. */
   const edit =
@@ -123,6 +147,47 @@ export function ScheduleSheet({
   };
   const submit = clashes.length > 0 ? sectionStrings.saveAnyway : sectionStrings.saveTimes;
 
+  if (asking) {
+    return (
+      <Sheet title={sectionStrings.voidedTitle} onClose={cancel} busy={flow.busy}>
+        <div ref={voidedRef} tabIndex={-1} className="flex flex-col gap-2 outline-none">
+          {voided.map((session) => (
+            <p key={sessionName(session)}>
+              {sectionStrings.voided(
+                sessionName(session),
+                session.instead.map(formatMinute).join(sectionStrings.and),
+              )}
+            </p>
+          ))}
+        </div>
+        <FlowMessage flow={flow} />
+        {stale ? (
+          <CurrentData onEnd={onEnd} />
+        ) : (
+          <Button
+            block
+            busy={flow.busy}
+            busyLabel={sectionStrings.saveTimes}
+            disabled={flow.waiting}
+            onClick={() => void flow.confirm()}
+          >
+            {sectionStrings.saveTimes}
+          </Button>
+        )}
+        <Button
+          block
+          variant="secondary"
+          disabled={flow.busy}
+          onClick={() => {
+            releaseFocus();
+            setVoided([]);
+          }}
+        >
+          {adminStrings.back}
+        </Button>
+      </Sheet>
+    );
+  }
   return (
     <Sheet title={sectionStrings.timesOf(isolate(section.name))} onClose={cancel} busy={flow.busy}>
       <form noValidate onSubmit={send} className="flex flex-col gap-4">
@@ -181,9 +246,11 @@ export function ScheduleSheet({
         {stale ? (
           <CurrentData onEnd={onEnd} />
         ) : (
-          <Button block type="submit" busy={flow.busy} busyLabel={submit} disabled={flow.waiting}>
-            {submit}
-          </Button>
+          <div ref={submitRef}>
+            <Button block type="submit" busy={flow.busy} busyLabel={submit} disabled={flow.waiting}>
+              {submit}
+            </Button>
+          </div>
         )}
       </form>
       <Button block variant="secondary" disabled={flow.busy} onClick={cancel}>

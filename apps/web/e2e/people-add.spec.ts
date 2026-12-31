@@ -8,6 +8,7 @@ import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
 import { calendarStrings } from '../src/roles/admin/calendar/strings.ts';
 import { enrollmentStrings } from '../src/roles/admin/enrollment/strings.ts';
+import { homeStrings } from '../src/roles/admin/home/strings.ts';
 import { memberStrings } from '../src/roles/admin/members/strings.ts';
 import { peopleStrings } from '../src/roles/admin/people/strings.ts';
 import { sectionStrings } from '../src/roles/admin/sections/strings.ts';
@@ -734,5 +735,44 @@ test.describe
       await audit('the question before removing a closure');
       await button(calendarStrings.remove).click();
       await expect(main.getByText(calendarStrings.noClosures)).toBeVisible();
+    });
+
+    test('17. the home counts the center, opens the students in no section, and shows today', async () => {
+      const first = 'شعبة تجريبية 1';
+      const waiting = 'طالب تجريبي 23';
+      const main = page.getByRole('main');
+      const home = () => navigation(page).getByRole('link', { name: strings.tabs.home });
+      const button = (name: string) => dialog().getByRole('button', { name, exact: true });
+      const field = (label: string) => dialog().getByLabel(label, { exact: true });
+
+      await people().click();
+      await openForm('student');
+      await page.getByLabel(peopleStrings.fullName).fill(waiting);
+      await press(peopleStrings.genders.male);
+      await press(peopleStrings.saveStudent);
+      await expect(row(waiting)).toBeVisible();
+
+      await navigation(page).getByRole('link', { name: strings.tabs.sections }).click();
+      await main.getByRole('link', { name: first }).click();
+      await press(calendarStrings.extra);
+      await field(calendarStrings.date).fill(today());
+      await field(sectionStrings.from).fill('00:10');
+      await field(sectionStrings.to).fill('00:20');
+      await button(calendarStrings.add).click();
+      await expect(dialog()).toHaveCount(0);
+
+      await home().click();
+      const session = main.getByRole('listitem').filter({ hasText: '00:10' });
+      await expect(session).toContainText(first);
+      await audit('the home');
+
+      await main.getByRole('link', { name: homeStrings.showWithoutSection }).click();
+      await expect(row(waiting)).toBeVisible();
+      await expect(
+        main.getByRole('button', { name: enrollmentStrings.none, exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true');
+      await home().click();
+      await session.getByRole('link').click();
+      await expect(page.getByRole('heading', { level: 1, name: first })).toBeVisible();
     });
   });

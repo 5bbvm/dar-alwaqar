@@ -38,12 +38,18 @@ export default function PeoplePages({
   api,
   slips,
   selfId,
+  withoutSection,
+  onViewTaken,
   onAdminsChanged,
   onChunkFailure,
 }: {
   readonly api: Pick<Api, 'request' | 'reauth'>;
   readonly slips: SlipStore;
   readonly selfId: string;
+  /** Opened from the home for the students in no section (T1.5). */
+  readonly withoutSection: boolean;
+  /** Told once the page has it, so the next visit starts with everyone. */
+  readonly onViewTaken: () => void;
   readonly onAdminsChanged: () => void;
   readonly onChunkFailure: () => boolean;
 }) {
@@ -51,7 +57,8 @@ export default function PeoplePages({
   const history = useRouter();
   const toast = useToast();
   const state = useSyncExternalStore(slips.subscribe, slips.get);
-  const [view, setView] = useState<ListView>(ALL_STUDENTS);
+  const [view, setView] = useState<ListView>({ ...ALL_STUDENTS, withoutSection });
+  useEffect(onViewTaken, [onViewTaken]);
   const [choosing, setChoosing] = useState(false);
   /** The page the admin's sheet was opened on: it never follows the admin to another one. */
   const [addingAt, setAddingAt] = useState<string | null>(null);

@@ -11,6 +11,8 @@ import type { Deps } from './change.ts';
 
 export interface SectionView extends Section {
   readonly timetable: Timetable;
+  /** Its dated slots that have not ended before today, for the calendar (T1.5). */
+  readonly slots: readonly SectionSlot[];
   /** In the order they were assigned. */
   readonly teacherIds: readonly string[];
 }
@@ -64,6 +66,7 @@ export async function listSections(deps: Deps, now: number = Date.now()): Promis
   return sections.map((section) => ({
     ...section,
     timetable: timetable(rows.get(section.id) ?? [], today),
+    slots: rows.get(section.id) ?? [],
     teacherIds: taught.get(section.id) ?? [],
   }));
 }
@@ -83,6 +86,7 @@ export async function findSection(
   return {
     ...section,
     timetable: timetable(slots, centerDate(now), section.status === 'archived'),
+    slots,
     teacherIds: teachers.map(({ teacherId }) => teacherId),
   };
 }

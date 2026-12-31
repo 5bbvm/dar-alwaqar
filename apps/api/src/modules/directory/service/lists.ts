@@ -1,24 +1,24 @@
 // The admins' lists and the person page (T1.3a). Who belongs to a list comes from the module that knows it,
 // as IDs; the names, the search and the page come from people, in one statement.
 import { centerDate, type Role } from '@dar-alwaqar/shared';
-import { AppError } from '../../platform/http/problem.ts';
-import type { AppDeps } from '../../platform/http/types.ts';
-import { accountsWithRole, accountView, rolesOf } from '../accounts/index.ts';
+import { AppError } from '../../../platform/http/problem.ts';
+import type { AppDeps } from '../../../platform/http/types.ts';
+import { accountsWithRole, accountView, rolesOf } from '../../accounts/index.ts';
 import {
   type Enrollment,
   enrollmentsFrom,
   enrollmentsOf,
   guardianLinks,
   type Link,
-} from '../enrollment/index.ts';
+} from '../../enrollment/index.ts';
 import {
   findEditablePerson,
   findSameName,
   getPersonNames,
   listPeople,
   studentIds,
-} from '../people/index.ts';
-import { findSection, listSections, type SectionView, sectionNames } from '../sections/index.ts';
+} from '../../people/index.ts';
+import { findSection, listSections, type SectionView, sectionNames } from '../../sections/index.ts';
 import type {
   ListPeopleRequest,
   PeopleList,
@@ -26,7 +26,7 @@ import type {
   SameName,
   SectionList,
   SectionPage,
-} from './model.ts';
+} from '../model.ts';
 
 type Deps = Pick<AppDeps, 'db'>;
 

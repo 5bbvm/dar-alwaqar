@@ -96,6 +96,15 @@ export function createCalendarRepository(db: Database) {
         SessionRowSchema,
       ),
 
+    /** Every section's rows on one day (T1.5). */
+    sessionsOnDay: (day: string): Promise<(SessionRow & { readonly sectionId: string })[]> =>
+      db.all(
+        sql`SELECT section_id AS sectionId, id, held_on AS heldOn, starts_minute AS startsMinute,
+              ends_minute AS endsMinute, kind, status
+            FROM class_sessions WHERE held_on = ${day}`,
+        SessionRowSchema.extend({ sectionId: z.string() }),
+      ),
+
     /** Every row from this day on. */
     sessionsFrom: (sectionId: string, from: string): Promise<SessionRow[]> =>
       db.all(

@@ -709,6 +709,270 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/class-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an extra session to a section */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddClassSessionRequest"];
+                };
+            };
+            responses: {
+                /** @description Added */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/class-sessions/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a session that has no attendance */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClassSessionKey"];
+                };
+            };
+            responses: {
+                /** @description Cancelled, now or already */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/class-sessions/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo the cancellation of a session */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClassSessionKey"];
+                };
+            };
+            responses: {
+                /** @description Not cancelled, now or already */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/closures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The days without classes, the latest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The closures */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Closures"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add days without classes */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateClosureRequest"];
+                };
+            };
+            responses: {
+                /** @description Saved, or the first day that has attendance */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClosureResult"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/closures/{closureId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a closure, which brings its sessions back */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    closureId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/mfa/reset": {
         parameters: {
             query?: never;
@@ -1261,13 +1525,13 @@ export type paths = {
                 };
             };
             responses: {
-                /** @description Saved, or the clashes to accept first */
+                /** @description Saved, or what to accept first */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SectionClashResult"];
+                        "application/json": components["schemas"]["SectionScheduleResult"];
                     };
                 };
                 /** @description An error, as RFC 9457 problem details */
@@ -2551,6 +2815,13 @@ export type components = {
             gender: "male" | "female";
             personId: string;
         };
+        AddClassSessionRequest: {
+            endsMinute: number;
+            heldOn: string;
+            sectionId: string;
+            sessionId: string;
+            startsMinute: number;
+        };
         AdminList: {
             admins: {
                 fullName: string;
@@ -2594,12 +2865,35 @@ export type components = {
         ChangePasswordRequest: {
             newPassword: string;
         };
+        ClassSessionKey: {
+            heldOn: string;
+            sectionId: string;
+            startsMinute: number;
+        };
+        ClosureResult: {
+            saved: boolean;
+            submittedOn: string | null;
+        };
+        Closures: {
+            closures: {
+                closureId: string;
+                endsOn: string;
+                label: string;
+                startsOn: string;
+            }[];
+        };
         CreateAccountRequest: {
             fullName: string;
             /** @enum {string} */
             gender: "male" | "female";
             personId: string;
             roles: ("teacher" | "parent")[];
+        };
+        CreateClosureRequest: {
+            closureId: string;
+            endsOn: string;
+            label: string;
+            startsOn: string;
         };
         CreateSectionRequest: {
             /** @enum {string} */
@@ -2951,6 +3245,7 @@ export type components = {
         };
         SectionScheduleRequest: {
             acceptClashes: boolean;
+            acceptVoided?: boolean;
             from: string;
             slots: {
                 endsMinute: number;
@@ -2958,6 +3253,22 @@ export type components = {
                 weekday: number;
             }[];
             version: number;
+        };
+        SectionScheduleResult: {
+            clashes: {
+                endsMinute: number;
+                sectionName: string;
+                startsMinute: number;
+                teacherId: string;
+                teacherName: string;
+                weekday: number;
+            }[];
+            saved: boolean;
+            voided: {
+                heldOn: string;
+                instead: number[];
+                startsMinute: number;
+            }[];
         };
         SecurityNoticePage: {
             more: boolean;

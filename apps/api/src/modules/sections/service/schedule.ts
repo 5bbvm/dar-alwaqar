@@ -6,25 +6,26 @@ import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
 import { auditEntry } from '../../audit/index.ts';
 import {
-  type ClashResult,
   MAX_DAYS_AHEAD,
   overlapping,
   type ScheduleRequest,
+  type ScheduleResult,
   timetable,
 } from '../model.ts';
-import { change, type Deps, openSection, type Scope } from './change.ts';
+import { change, type Deps, openSection, type ScheduleEffect, type Scope } from './change.ts';
 import { findClashes } from './clashes.ts';
 
-const SAVED: ClashResult = { saved: true, clashes: [] };
+const SAVED: ScheduleResult = { saved: true, clashes: [], voided: [] };
 
 export async function setSchedule(
   deps: Deps,
+  effect: ScheduleEffect,
   scope: Scope,
   caller: Principal,
   sectionId: string,
-  { version, from, slots, acceptClashes }: ScheduleRequest,
+  { version, from, slots, acceptClashes, acceptVoided = false }: ScheduleRequest,
   now: number = Date.now(),
-): Promise<ClashResult> {
+): Promise<ScheduleResult> {
   const today = centerDate(now);
   if (from > addDays(today, MAX_DAYS_AHEAD)) {
     throw new AppError(422, 'validation_failed', {
@@ -41,18 +42,26 @@ export async function setSchedule(
     ]);
     // The page offers no earlier day: it was opened before midnight, or before the first schedule began.
     if (from < timetable(rows, today).earliestStart) throw new AppError(409, 'stale_version');
-    if (!acceptClashes) {
-      const clashes = await findClashes(deps, {
-        sectionId,
-        teacherIds: teachers.map(({ teacherId }) => teacherId),
-        slots: slots.map((slot) => ({ ...slot, validFrom: from, validTo: null })),
-        today,
-      });
-      if (clashes.length > 0) {
-        result = { saved: false, clashes };
-        return null;
-      }
+    const after = slots.map((slot) => ({ ...slot, validFrom: from, validTo: null }));
+    const { overlapsExtra, voided } = await effect(deps).of(sectionId, {
+      from,
+      before: rows,
+      after,
+    });
+    if (overlapsExtra) throw new AppError(409, 'session_overlap');
+    const clashes = acceptClashes
+      ? []
+      : await findClashes(deps, {
+          sectionId,
+          teacherIds: teachers.map(({ teacherId }) => teacherId),
+          slots: after,
+          today,
+        });
+    if (clashes.length > 0 || (voided.length > 0 && !acceptVoided)) {
+      result = { saved: false, clashes, voided: acceptVoided ? [] : [...voided] };
+      return null;
     }
+    result = SAVED;
     return [
       auditEntry(
         scope,

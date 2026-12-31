@@ -307,7 +307,9 @@ describe('the nightly backup', () => {
 
   it('sees a real write to every included table, also one that adds no row', async () => {
     const ids = Array.from({ length: 8 }, () => randomId());
-    const [person, guardian, section, slot, stay, other] = ids.map((id) => `'${id}'`);
+    const [person, guardian, section, slot, stay, other, closure, held] = ids.map(
+      (id) => `'${id}'`,
+    );
     const writes: readonly (readonly [IncludedTable, string])[] = [
       [
         'people',
@@ -357,6 +359,19 @@ describe('the nightly backup', () => {
       [
         'enrollments',
         `UPDATE enrollments SET ends_on = '2027-02-01', ended_at = 1 WHERE id = ${stay}`,
+      ],
+      [
+        'center_closures',
+        `INSERT INTO center_closures VALUES (${closure}, '2027-01-01', '2027-01-02', 'Synthetic', 1)`,
+      ],
+      ['center_closures', `DELETE FROM center_closures WHERE id = ${closure}`],
+      [
+        'class_sessions',
+        `INSERT INTO class_sessions VALUES (${held}, ${section}, '2027-01-03', 960, 1050, 'scheduled', 'cancelled', NULL, 1, 1)`,
+      ],
+      [
+        'class_sessions',
+        `UPDATE class_sessions SET status = 'open', version = version + 1 WHERE id = ${held}`,
       ],
       ['retired_login_codes', "INSERT INTO retired_login_codes (code) VALUES ('00000002')"],
       [

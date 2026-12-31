@@ -84,6 +84,22 @@ export const INCLUDED_TABLES = [
     name: 'enrollments',
     columns: ['id', 'student_id', 'section_id', 'starts_on', 'ends_on', 'created_at', 'ended_at'],
   },
+  { name: 'center_closures', columns: ['id', 'starts_on', 'ends_on', 'label', 'created_at'] },
+  {
+    name: 'class_sessions',
+    columns: [
+      'id',
+      'section_id',
+      'held_on',
+      'starts_minute',
+      'ends_minute',
+      'kind',
+      'status',
+      'submitted_at',
+      'version',
+      'created_at',
+    ],
+  },
   { name: 'account_roles', columns: ['person_id', 'role'] },
   { name: 'retired_login_codes', columns: ['code'] },
   {

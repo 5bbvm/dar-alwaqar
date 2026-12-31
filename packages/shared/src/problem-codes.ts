@@ -41,6 +41,13 @@ export const PROBLEM_CODES = [
   'section_unavailable',
   'enrollment_overlap',
   'section_in_use',
+  // The calendar (T2.1): days already closed, a session on a closed day, two sessions at one time, one that
+  // has its attendance, and a cancellation that cannot be undone.
+  'closure_overlap',
+  'center_closed',
+  'session_overlap',
+  'session_submitted',
+  'session_not_restorable',
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];

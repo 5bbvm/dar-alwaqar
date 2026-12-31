@@ -60,6 +60,10 @@
     {
       "name": "0015_access_requests.sql",
       "sha256": "8b42b0f09809b55cf485597783997774dade7c1baeca7d79372d9ca712e972d0"
+    },
+    {
+      "name": "0016_calendar.sql",
+      "sha256": "00e2549790391618072eeda5020b33fb1d735f133252f743814950bf17a7b300"
     }
   ]
 }

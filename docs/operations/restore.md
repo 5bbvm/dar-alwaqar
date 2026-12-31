@@ -35,11 +35,13 @@ WHERE occurred_at > <restore point> AND action IN ('account.created', 'account.p
                      'section.created', 'section.updated', 'section.schedule_changed', 'section.archived',
                      'section.teacher_assigned', 'section.teacher_removed',
                      'enrollment.started', 'enrollment.transferred', 'enrollment.ended',
+                     'closure.created', 'closure.removed',
+                     'class_session.added', 'class_session.cancelled', 'class_session.restored',
                      'settings.updated')
 ORDER BY occurred_at;
 ```
 
-The entry of a role change names the role; a student's section change names the sections and the day, so it can be entered again as it was (the app takes a day up to 30 days back); a corrected name or gender and a section's hours are not in the log, only that they changed, so ask the admin who changed them. If the database is lost, ask the admins what they changed since the backup.
+The entry of a role change names the role; a student's section change names the sections and the day, so it can be entered again as it was (the app takes a day up to 30 days back); a closure and an extra or cancelled session name their days, and the start in minutes from midnight; a closure's label, an extra session's end, a corrected name or gender and a section's hours are not in the log, only that they changed, so ask the admin who changed them. If the database is lost, ask the admins what they changed since the backup.
 
 ### Step 3, by Time Travel
 
@@ -105,7 +107,7 @@ What it lists one by one needs a person:
 
 ### Before step 9: repeat what else the restore undid
 
-From the list made before step 1, admins repeat each remaining change after opening, before telling anyone the service is back: first enter transfers and endings again and archive the sections that were archived, then create again the accounts that were lost, link the parents and assign the teachers who were added, and check the center's phone and group link. Access that was taken away is already gone again, by `access:reapply`. If the database was lost there was no copy, so the admins' memory is the only source for that too: disable the accounts, remove the roles, links and teachers, and reset the passwords they remember. If the list is longer than ten changes, stop and ask first.
+From the list made before step 1, admins repeat each remaining change after opening, before telling anyone the service is back: first enter transfers and endings again and archive the sections that were archived, then create again the accounts that were lost, link the parents and assign the teachers who were added, enter the closures and the extra and cancelled sessions, and check the center's phone and group link. Access that was taken away is already gone again, by `access:reapply`. If the database was lost there was no copy, so the admins' memory is the only source for that too: disable the accounts, remove the roles, links and teachers, and reset the passwords they remember. If the list is longer than ten changes, stop and ask first.
 
 ## Drills (staging only, once each, D-104 answer 14)
 

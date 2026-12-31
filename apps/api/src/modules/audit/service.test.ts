@@ -69,6 +69,11 @@ describe('the action registry', () => {
       'admin.renamed',
       'admin.roles_changed',
       'backup.downloaded',
+      'class_session.added',
+      'class_session.cancelled',
+      'class_session.restored',
+      'closure.created',
+      'closure.removed',
       'enrollment.ended',
       'enrollment.started',
       'enrollment.transferred',
@@ -101,6 +106,8 @@ describe('the action registry', () => {
       service: 'component',
       settings: 'settings',
       section: 'section',
+      class_session: 'section',
+      closure: 'closure',
     };
     for (const [action, { subjectType }] of Object.entries(AUDIT_ACTIONS)) {
       expect(subjectType, action).toBe(others[action.split('.')[0] ?? ''] ?? 'person');

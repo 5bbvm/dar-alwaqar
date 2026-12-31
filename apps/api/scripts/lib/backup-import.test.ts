@@ -187,6 +187,14 @@ function source(people = 120, upTo = NAMES.length): DatabaseSync {
   run(stay, hex(32), hex(3), hex(12), '2027-01-01', '2027-02-01', 1, NOW);
   run(stay, hex(31), hex(3), hex(12), '2027-02-01', '2027-02-01', 1, NOW);
   run(stay, hex(30), hex(3), hex(11), '2027-02-01', null, 1, null);
+  if (upTo <= NAMES.indexOf('0016_calendar.sql')) return db;
+  const closure = 'INSERT INTO center_closures VALUES (?, ?, ?, ?, ?)';
+  run(closure, hex(41), '2027-03-09', '2027-03-12', 'Synthetic closure', 1);
+  run(closure, hex(40), '2027-01-17', '2027-01-17', 'Synthetic day', NOW);
+  const session = 'INSERT INTO class_sessions VALUES (?, ?, ?, 960, 1050, ?, ?, ?, ?, 1)';
+  run(session, hex(52), hex(11), '2027-01-03', 'scheduled', 'cancelled', null, 1);
+  run(session, hex(51), hex(11), '2027-01-09', 'extra', 'open', null, 1);
+  run(session, hex(50), hex(11), '2027-01-10', 'scheduled', 'submitted', NOW, 2);
   return db;
 }
 

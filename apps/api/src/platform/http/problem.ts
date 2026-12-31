@@ -37,6 +37,11 @@ export const PROBLEM_TITLES: { readonly [K in ProblemCode]: string } = {
   section_unavailable: 'Section unavailable',
   enrollment_overlap: 'Already in a section on these days',
   section_in_use: 'The section has students',
+  closure_overlap: 'Those days are closed already',
+  center_closed: 'The center is closed on that day',
+  session_overlap: 'The section has a session at that time',
+  session_submitted: 'The session has its attendance',
+  session_not_restorable: 'The cancellation cannot be undone',
   guardian_unavailable: 'Not an active parent account',
 };
 

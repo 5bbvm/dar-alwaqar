@@ -57,9 +57,9 @@ export function isStructuredDetails(schema: z.ZodType): boolean {
 /**
  * What an entry is about. Validated by zod, not by a CHECK, so a new type needs no table rebuild.
  * `component` is a part of the system itself (T0.8e, D-109, maintainer's answer 13); `settings` is
- * the center's settings (T1.1); `section` is a section, by its own ID (T1.2).
+ * the center's settings (T1.1); `section` is a section (T1.2) and `closure` a closure (T2.1), by its own ID.
  */
-export const SUBJECT_TYPES = ['person', 'component', 'settings', 'section'] as const;
+export const SUBJECT_TYPES = ['person', 'component', 'settings', 'section', 'closure'] as const;
 export type SubjectType = (typeof SUBJECT_TYPES)[number];
 
 /**
@@ -180,6 +180,32 @@ export const AUDIT_ACTIONS = {
     details: details({ teacherId: detail.id() }),
   },
   'section.archived': { notice: false, subjectType: 'section', details: details({}) },
+  /** The calendar (T2.1). The days, so a restore can be put right; a closure's label is not copied. */
+  'closure.created': {
+    notice: false,
+    subjectType: 'closure',
+    details: details({ startsOn: detail.day(), endsOn: detail.day() }),
+  },
+  'closure.removed': {
+    notice: false,
+    subjectType: 'closure',
+    details: details({ startsOn: detail.day(), endsOn: detail.day() }),
+  },
+  'class_session.added': {
+    notice: false,
+    subjectType: 'section',
+    details: details({ heldOn: detail.day(), startsMinute: detail.int() }),
+  },
+  'class_session.cancelled': {
+    notice: false,
+    subjectType: 'section',
+    details: details({ heldOn: detail.day(), startsMinute: detail.int() }),
+  },
+  'class_session.restored': {
+    notice: false,
+    subjectType: 'section',
+    details: details({ heldOn: detail.day(), startsMinute: detail.int() }),
+  },
   'account.password_reset': { notice: false, subjectType: 'person', details: details({}) },
   'account.disabled': { notice: false, subjectType: 'person', details: details({}) },
   'account.enabled': { notice: false, subjectType: 'person', details: details({}) },

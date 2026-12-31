@@ -3,6 +3,7 @@ import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
 import type { AppDeps, RequestScope } from '../../../platform/http/types.ts';
 import { liveAdmin } from '../../accounts/index.ts';
+import type { DatedSlot, VoidedSession } from '../model.ts';
 import {
   type BatchStatement,
   createSectionsRepository,
@@ -19,6 +20,26 @@ export type Scope = Pick<RequestScope, 'trace'>;
  */
 export type SectionUse = (deps: Deps) => {
   readonly empty: (sectionId: string) => BatchStatement;
+};
+
+/**
+ * What a new schedule does to the sessions the calendar above this module already knows (T2.1). Whatever
+ * adds one of them moves the section's version, so the answer still holds in the batch.
+ */
+export type ScheduleEffect = (deps: Deps) => {
+  readonly of: (
+    sectionId: string,
+    schedule: {
+      /** The first day of the new slots. */
+      readonly from: string;
+      readonly before: readonly DatedSlot[];
+      readonly after: readonly DatedSlot[];
+    },
+  ) => Promise<{
+    /** The new slots meet an extra session. */
+    readonly overlapsExtra: boolean;
+    readonly voided: readonly VoidedSession[];
+  }>;
 };
 
 /** One reading of the state, and one more when it changed before the write. */

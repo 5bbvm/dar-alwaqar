@@ -55,6 +55,10 @@ export function createSectionsRepository(db: Database) {
       sql`EXISTS (SELECT 1 FROM sections
                   WHERE id = ${sectionId} AND status = 'active' AND version = ${version})`,
 
+    /** Active or archived. */
+    atVersion: (sectionId: string, version: number): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM sections WHERE id = ${sectionId} AND version = ${version})`,
+
     active: (sectionId: string): SqlStatement =>
       sql`EXISTS (SELECT 1 FROM sections WHERE id = ${sectionId} AND status = 'active')`,
 

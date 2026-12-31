@@ -9,11 +9,12 @@ import {
   ClashResultSchema,
   CreateSectionRequestSchema,
   ScheduleRequestSchema,
+  ScheduleResultSchema,
   SectionParamsSchema,
   SectionTeacherParamsSchema,
   UpdateSectionRequestSchema,
 } from './model.ts';
-import type { SectionUse } from './service/change.ts';
+import type { ScheduleEffect, SectionUse } from './service/change.ts';
 import { setSchedule } from './service/schedule.ts';
 import { archiveSection, createSection, updateSection } from './service/sections.ts';
 import { assignTeacher, removeTeacher } from './service/teachers.ts';
@@ -86,7 +87,12 @@ export const setScheduleRoute = defineRoute({
     params: SectionParamsSchema,
     body: { required: true, content: { 'application/json': { schema: ScheduleRequestSchema } } },
   },
-  responses: clashResult,
+  responses: {
+    200: {
+      description: 'Saved, or what to accept first',
+      content: { 'application/json': { schema: ScheduleResultSchema } },
+    },
+  },
 });
 
 export const assignTeacherRoute = defineRoute({
@@ -116,9 +122,14 @@ export const removeTeacherRoute = defineRoute({
 export interface SectionsOptions {
   /** Wired by `app.ts`. Required: a missing one would let a section with students be archived. */
   readonly sectionUse: SectionUse;
+  /** Wired by `app.ts` (T2.1). Required: a missing one would put a schedule over an extra session. */
+  readonly scheduleEffect: ScheduleEffect;
 }
 
-export const createSectionsModule = ({ sectionUse }: SectionsOptions): ApiModule => ({
+export const createSectionsModule = ({
+  sectionUse,
+  scheduleEffect,
+}: SectionsOptions): ApiModule => ({
   name: 'sections',
   register(app: ApiApp, deps: AppDeps) {
     app.openapi(createSectionRoute, async (c) => {
@@ -141,7 +152,14 @@ export const createSectionsModule = ({ sectionUse }: SectionsOptions): ApiModule
       const { sectionId } = c.req.valid('param');
       const caller = requirePrincipal(c);
       return c.json(
-        await setSchedule(deps, c.var.scope, caller, sectionId, c.req.valid('json')),
+        await setSchedule(
+          deps,
+          scheduleEffect,
+          c.var.scope,
+          caller,
+          sectionId,
+          c.req.valid('json'),
+        ),
         200,
       );
     });

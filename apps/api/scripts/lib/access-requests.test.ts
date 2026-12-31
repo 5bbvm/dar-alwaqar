@@ -235,6 +235,14 @@ describe('access:reapply', () => {
     expect(after.said()).toContain('No access to take away again');
   });
 
+  it('is not misled by a new entry with the number and the time of the lost one', async () => {
+    const { after } = await restored([]);
+    const { newest, ...late } = await save(after);
+    if (newest === null) throw new Error('The log has entries.');
+    const lost = { ...late, newest: { ...newest, requestId: hex(98) } };
+    expect(await reapplyCommand(after.deps, lost)).toBe('ok');
+  });
+
   it('asks the same of a copy of an empty log', async () => {
     const empty = setup();
     empty.closed();

@@ -1,13 +1,12 @@
 // Adding people, their login slips, changing their accounts (T1.3a), the sections they teach (T1.2), the
-// students in them (T1.4) and the calendar (T2.1), on Chrome against the real API: what only a real browser shows. Back, the browser's own question before a page goes, printing, and the temporary password
-// opening the account it was printed for. One admin and one page for the whole run; axe needs the CSP
+// students in them (T1.4) and the calendar (T2.1), on Chrome against the real API: what only a real browser
+// shows. Back, the browser's own question before a page goes, printing, and the temporary password opening
+// the account it was printed for. One admin and one page for the whole run; axe needs the CSP
 // bypassed, so csp.spec.ts makes a slip under it.
 import { addDays } from '@dar-alwaqar/shared';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { strings } from '../src/platform/i18n/strings.ts';
-import { weekdayAndDay } from '../src/roles/admin/calendar/session-words.ts';
 import { calendarStrings } from '../src/roles/admin/calendar/strings.ts';
-import { today } from '../src/roles/admin/days.ts';
 import { enrollmentStrings } from '../src/roles/admin/enrollment/strings.ts';
 import { memberStrings } from '../src/roles/admin/members/strings.ts';
 import { peopleStrings } from '../src/roles/admin/people/strings.ts';
@@ -16,6 +15,7 @@ import { mfaStrings } from '../src/roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../src/roles/admin/strings.ts';
 import { account } from './support/accounts.ts';
 import { axeViolations, scrollsSideways, smallTargets } from './support/audit.ts';
+import { today, weekdayAndDay } from './support/days.ts';
 import {
   changePassword,
   enrolBoth,

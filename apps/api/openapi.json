@@ -98,6 +98,9 @@
           "enrolledStudents": {
             "type": "integer"
           },
+          "now": {
+            "type": "integer"
+          },
           "parents": {
             "type": "integer"
           },
@@ -173,6 +176,7 @@
           }
         },
         "required": [
+          "now",
           "enrolledStudents",
           "studentsWithoutSection",
           "parents",

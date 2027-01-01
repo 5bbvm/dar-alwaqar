@@ -1,6 +1,6 @@
 // The rule for a day an admin types (T1.4, T2.1).
 import { expect, it } from 'vitest';
-import { formatDay } from '../days.ts';
+import { formatDay } from '../../../platform/i18n/days.ts';
 import { outside } from './section-choice.tsx';
 import { enrollmentStrings } from './strings.ts';
 

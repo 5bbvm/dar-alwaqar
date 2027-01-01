@@ -1,6 +1,7 @@
 // «المركز» on the settings page (T1.1, screen 32): the phone and the group link parents see. Both may be empty.
 // Every save is a notice to every admin, and never overwrites what another admin saved meanwhile (D-120).
 import { type FormEvent, useRef, useState } from 'react';
+import { failureMessage, MessageAlert } from '../../features/shell/failure.tsx';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import type { Api, ApiResult, Schemas } from '../../platform/api/client.ts';
 import { strings } from '../../platform/i18n/strings.ts';
@@ -10,8 +11,7 @@ import { Skeleton } from '../../ui/skeleton.tsx';
 import { TextField } from '../../ui/text-field.tsx';
 import { useToast } from '../../ui/toast.tsx';
 import { checkLink, checkPhone } from './contact.ts';
-import { MessageAlert } from './notices.tsx';
-import { failureMessage, useRead } from './queries.tsx';
+import { useRead } from './queries.tsx';
 import { adminStrings } from './strings.ts';
 
 type Settings = Schemas['CenterSettings'];

@@ -27,4 +27,7 @@ export const homeStrings = {
   noSessions: 'لا توجد حصص اليوم.',
   closed: 'اليوم عطلة:',
   cancelled: 'ملغاة',
+  submitted: 'أُرسل الحضور',
+  notStarted: 'لم تبدأ',
+  absent: (count: number) => `غائب: ${count}`,
 } as const;

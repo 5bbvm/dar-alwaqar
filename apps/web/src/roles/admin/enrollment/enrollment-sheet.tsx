@@ -3,9 +3,9 @@
 import { addDays } from '@dar-alwaqar/shared';
 import { useRef, useState } from 'react';
 import type { Api, ApiResult } from '../../../platform/api/client.ts';
+import { formatDay, today } from '../../../platform/i18n/days.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { ChangeForm } from '../change-form.tsx';
-import { formatDay, today } from '../days.ts';
 import { type AccountEnd, useChange } from '../people/account-sheets.tsx';
 import { newPersonId, type PersonPage } from '../people/people-api.ts';
 import { endStay, enroll, refusedWith, type Stay, transfer } from './enrollment-api.ts';
@@ -42,6 +42,8 @@ const REFUSALS = {
   enrollment_overlap: enrollmentStrings.overlap,
   validation_failed: enrollmentStrings.dayRefused,
 };
+const JOIN_REFUSALS = { ...REFUSALS, attendance_recorded: enrollmentStrings.transferMarked };
+const END_REFUSALS = { ...REFUSALS, attendance_recorded: enrollmentStrings.endMarked };
 
 /** Enrolling, or transferring from `stay`: a section and the first day in it. */
 function JoinSheet({ api, student, stay, onEnd }: Props & { readonly stay: Stay | null }) {
@@ -70,7 +72,7 @@ function JoinSheet({ api, student, stay, onEnd }: Props & { readonly stay: Stay 
     }
     return result;
   };
-  const change = useChange(api, save, () => onEnd('saved'), onEnd, REFUSALS);
+  const change = useChange(api, save, () => onEnd('saved'), onEnd, JOIN_REFUSALS);
   return (
     <ChangeForm
       title={
@@ -137,7 +139,7 @@ function EndSheet({ api, student, stay, onEnd }: Props & { readonly stay: Stay }
     () => endStay(api, student.personId, stay, addDays(last, 1)),
     () => onEnd('saved'),
     onEnd,
-    REFUSALS,
+    END_REFUSALS,
   );
   return (
     <ChangeForm

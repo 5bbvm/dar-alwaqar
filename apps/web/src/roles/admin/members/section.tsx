@@ -1,6 +1,8 @@
 // «أعضاء الإدارة» on the settings page (T0.7b design 4.7, T1.3c, screen 32): every admin, and what another one
 // may change about them. The sheets load when they open, so the admin's first load stays small.
 import { useState } from 'react';
+import { MessageAlert } from '../../../features/shell/failure.tsx';
+import { LazySheet } from '../../../features/shell/lazy-sheet.tsx';
 import type { ShellMessage } from '../../../features/shell/types.ts';
 import type { Api } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
@@ -11,8 +13,6 @@ import { Button } from '../../../ui/button.tsx';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { useToast } from '../../../ui/toast.tsx';
-import { LazySheet } from '../lazy-sheet.tsx';
-import { MessageAlert } from '../notices.tsx';
 import { ADD_PATH } from '../slip-guard.tsx';
 import type { SlipStore } from '../slips.ts';
 import { adminStrings } from '../strings.ts';

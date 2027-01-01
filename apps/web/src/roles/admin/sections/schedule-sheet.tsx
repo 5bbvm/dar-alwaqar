@@ -2,6 +2,7 @@
 // Today's meetings never change, so the first day offered is tomorrow, or today for a first schedule.
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
+import { formatDay, formatMinute } from '../../../platform/i18n/days.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Button } from '../../../ui/button.tsx';
@@ -9,14 +10,13 @@ import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { Sheet } from '../../../ui/sheet.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import { sessionName } from '../calendar/session-words.ts';
-import { formatDay } from '../days.ts';
 import { type AccountEnd, CurrentData, useChange } from '../people/account-sheets.tsx';
 import { Chip } from '../people/parts.tsx';
 import { FlowMessage, releaseFocus } from '../reauth-flow.tsx';
 import { adminStrings } from '../strings.ts';
 import { type Clash, type SectionPage, saveSchedule, type VoidedSession } from './sections-api.ts';
 import { sectionStrings } from './strings.ts';
-import { formatMinute, hoursOf, parseEnd, parseMinute } from './times.ts';
+import { hoursOf, parseEnd, parseMinute } from './times.ts';
 
 /** Which sections the teacher has at that time. Announced when it appears. */
 export function Clashes({ clashes }: { readonly clashes: readonly Clash[] }) {

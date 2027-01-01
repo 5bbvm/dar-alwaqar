@@ -1,13 +1,13 @@
 // The sections' pages behind one address prefix (T1.2): the list, the archived ones, one section, and
 // the closures (T2.1).
 import { type ReactNode, useEffect, useState } from 'react';
+import { LazySheet } from '../../../features/shell/lazy-sheet.tsx';
 import type { Api } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { loadChunk } from '../../../platform/pwa/chunk.ts';
 import { usePath, useRouter } from '../../../platform/router/react.tsx';
 import { useToast } from '../../../ui/toast.tsx';
 import { ClosuresPage } from '../calendar/closures-page.tsx';
-import { LazySheet } from '../lazy-sheet.tsx';
 import type { AccountEnd } from '../people/account-sheets.tsx';
 import { adminStrings } from '../strings.ts';
 import {

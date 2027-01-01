@@ -149,6 +149,8 @@ export interface Destination {
   readonly empty: string;
   /** The destination's page also answers every address below its path, such as one person's page. */
   readonly nested?: boolean;
+  /** Where the addresses of its other pages begin, when that is not its own path: the home's is '/' (T2.2). */
+  readonly below?: string;
 }
 
 /** A destination's real page. */
@@ -212,7 +214,8 @@ type Page = { readonly title: string | null; readonly body: ReactNode };
 
 const holds = (destination: Destination, path: string): boolean =>
   destination.path === path ||
-  (destination.nested === true && path.startsWith(`${destination.path}/`));
+  (destination.nested === true && path.startsWith(`${destination.path}/`)) ||
+  (destination.below !== undefined && path.startsWith(`${destination.below}/`));
 
 export function RoleShell({
   user,

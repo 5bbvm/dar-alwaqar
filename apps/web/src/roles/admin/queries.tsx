@@ -11,24 +11,9 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useState } from 'react';
+import { failureMessage, type Loaded } from '../../features/shell/failure.tsx';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import type { ApiFailure, ApiResult } from '../../platform/api/client.ts';
-import { problemMessage, strings } from '../../platform/i18n/strings.ts';
-
-/** What a failed read or action shows: the code's message, with the request ID when unexpected. */
-export function failureMessage(failure: ApiFailure): ShellMessage {
-  if (failure.kind === 'network') return { text: strings.errors.offline };
-  if (failure.code === undefined) {
-    return { text: strings.errors.unexpected, requestId: failure.requestId };
-  }
-  const text = problemMessage(failure.code);
-  return text === strings.errors.unexpected ? { text, requestId: failure.requestId } : { text };
-}
-
-export type Loaded<T> =
-  | { readonly status: 'loading' }
-  | { readonly status: 'ready'; readonly data: T }
-  | { readonly status: 'failed'; readonly message: ShellMessage };
 
 /** Carries the API's typed failure through the library, which expects a rejected promise. */
 class ReadError extends Error {

@@ -96,7 +96,7 @@ const endOf = async (studentId: string) =>
   )?.day;
 
 type App = typeof fx.app;
-/** An app that lets `before` happen right before its first batch: the other request that got there first. */
+/** A database that lets `before` happen right before its first batch: the other request that got there first. */
 const racingDb = (before: () => Promise<unknown>): Database => {
   let pending: (() => Promise<unknown>) | null = before;
   const appDb: Database = {

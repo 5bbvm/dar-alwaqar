@@ -37,8 +37,8 @@ describe('the error boundaries', () => {
   it('are the three known ones', () => {
     expect(found.map(({ file }) => file).sort()).toEqual([
       'app/app.tsx',
+      'features/shell/lazy-sheet.tsx',
       'features/shell/role-shell.tsx',
-      'roles/admin/lazy-sheet.tsx',
     ]);
   });
 

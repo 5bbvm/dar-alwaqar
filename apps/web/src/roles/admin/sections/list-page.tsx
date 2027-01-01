@@ -1,6 +1,10 @@
 // The sections, and the archived ones apart (T1.2, T1.4, screens 28, 36 and 37), with the way to
 // the closures (T2.1).
+
+import { LoadFailure } from '../../../features/shell/failure.tsx';
+import { PageTitle } from '../../../features/shell/page-title.tsx';
 import type { Api } from '../../../platform/api/client.ts';
+import { formatMinute } from '../../../platform/i18n/days.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Link } from '../../../platform/router/react.tsx';
 import { Button } from '../../../ui/button.tsx';
@@ -9,14 +13,11 @@ import { Icon } from '../../../ui/icon.tsx';
 import { CalendarDays, LayoutGrid } from '../../../ui/icons.ts';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { enrollmentStrings } from '../enrollment/strings.ts';
-import { PageTitle } from '../page-title.tsx';
-import { LoadFailure } from '../people/parts.tsx';
 import { useRead } from '../queries.tsx';
 import { adminStrings } from '../strings.ts';
 import { readSections, type SectionList } from './sections-api.ts';
 import { sectionStrings } from './strings.ts';
-import { formatMinute, meetings } from './times.ts';
-
+import { meetings } from './times.ts';
 export const SECTIONS_PATH = '/sections';
 export const ARCHIVED_PATH = '/sections/archived';
 export const CLOSURES_PATH = '/sections/closures';

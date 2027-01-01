@@ -41,6 +41,17 @@ const dayMonthFormat = new Intl.DateTimeFormat(LOCALE, {
 /** A date without its year, for one whose year follows. */
 export const formatDayMonth = (value: Date): string => dayMonthFormat.format(value);
 
+const weekdayFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', timeZone: TIMEZONE });
+export const formatWeekday = (value: Date): string => weekdayFormat.format(value);
+
+const timeFormat = new Intl.DateTimeFormat(LOCALE, {
+  timeStyle: 'short',
+  hourCycle: 'h23',
+  timeZone: TIMEZONE,
+});
+/** The 24-hour time in the centre's timezone, e.g. 09:14. */
+export const formatTime = (value: Date): string => timeFormat.format(value);
+
 const dateTimeFormat = new Intl.DateTimeFormat(LOCALE, {
   dateStyle: 'short',
   timeStyle: 'short',

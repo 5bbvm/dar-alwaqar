@@ -924,7 +924,9 @@ test.describe
       };
       const session = (from: string) => main.getByRole('listitem').filter({ hasText: from });
 
-      // A student who came after the attendance was sent, and a second session that nobody recorded.
+      // A student who came after the attendance was sent, and a second session that nobody recorded. It was
+      // yesterday, so it has begun at any hour of the day, and the student was in the section since then.
+      const yesterday = addDays(today(), -1);
       await people().click();
       await openForm('student');
       await page.getByLabel(peopleStrings.fullName).fill(late);
@@ -932,11 +934,12 @@ test.describe
       await page
         .getByLabel(enrollmentStrings.name, { exact: true })
         .selectOption({ label: section });
+      await page.getByLabel(enrollmentStrings.from).fill(yesterday);
       await press(peopleStrings.saveStudent);
       await expect(row(late)).toContainText(section);
       await toSection();
       await press(calendarStrings.extra);
-      await field(calendarStrings.date).fill(today());
+      await field(calendarStrings.date).fill(yesterday);
       await field(sectionStrings.from).fill('00:21');
       await field(sectionStrings.to).fill('00:31');
       await button(calendarStrings.add).click();

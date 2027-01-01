@@ -36,7 +36,7 @@ export function AdminHome({
   readonly onWithoutSection: () => void;
 }) {
   const { state, reload } = useRead<Home>('home', () => readHome(api));
-  useMissing(api);
+  const missing = useMissing(api);
   useEffect(onShown, [onShown]);
   // The button that asked again is gone once the answer is here.
   const pageRef = useKeptFocus(state.status === 'ready' ? state.data : null, 'h2');
@@ -92,7 +92,7 @@ export function AdminHome({
         </div>
       )}
       <Today today={data.today} now={Date.now() + data.aheadMs} />
-      <MissingAttendance api={api} />
+      <MissingAttendance api={api} state={missing.state} reload={missing.reload} />
     </div>
   );
 }

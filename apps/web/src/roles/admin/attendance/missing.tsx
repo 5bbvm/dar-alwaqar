@@ -14,12 +14,15 @@ import { pastStrings as text } from './strings.ts';
 
 type Reads = { readonly api: Pick<Api, 'request'> };
 
-/** Asked for by the home too, so it is on its way while the numbers are. */
+/** Asked for by the home, once, so it is on its way while the numbers are. */
 export const useMissing = (api: Reads['api']) =>
   useRead<Missing>('missing', () => readMissing(api, 'recent'));
 
-export function MissingAttendance({ api }: Reads) {
-  const { state, reload } = useMissing(api);
+export function MissingAttendance({
+  api,
+  state,
+  reload,
+}: Reads & Pick<ReturnType<typeof useMissing>, 'state' | 'reload'>) {
   const [all, setAll] = useState(false);
   const partRef = useKeptFocus(state.status === 'ready' ? state.data : null, 'h2');
   // No heading that goes away again.

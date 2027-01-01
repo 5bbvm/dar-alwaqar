@@ -92,7 +92,7 @@ const HOME: Schemas['AdminHome'] = {
   today: { day: '2027-01-20', closure: null, sessions: [] },
 };
 
-type Answer = Response | (() => Response);
+type Answer = Response | (() => Response | Promise<Response>);
 /** By method and address; the last one given counts. */
 let answers: Map<string, Answer>;
 let sent: { readonly call: string; readonly body: unknown }[];
@@ -253,8 +253,22 @@ describe('the missing attendance on the home', () => {
   });
 
   it('is asked for together with the numbers', async () => {
-    answers.delete('GET /api/admin/home');
+    let arrive: (response: Response) => void = () => undefined;
+    const home = new Promise<Response>((resolve) => {
+      arrive = resolve;
+    });
+    answers.set('GET /api/admin/home', () => home);
+    answers.set(
+      'GET /api/admin/missing-attendance?range=recent',
+      json({ sessions: [missing()], older: 0 }),
+    );
     await open('/');
+    expect(calls('GET /api/admin/missing-attendance')).toHaveLength(1);
+    expect(main().queryByText(text.missing)).toBeNull();
+    // The list was here first: it is shown, and not asked for again.
+    await act(async () => arrive(Response.json(HOME)));
+    await settle();
+    expect(main().getByText(text.missing)).toBeTruthy();
     expect(calls('GET /api/admin/missing-attendance')).toHaveLength(1);
   });
 

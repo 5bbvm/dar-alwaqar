@@ -4,26 +4,18 @@ import { randomId } from '../../../platform/crypto/tokens.ts';
 import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
 import type { RequestScope } from '../../../platform/http/types.ts';
-import { liveAs } from '../../accounts/index.ts';
 import { auditEntry } from '../../audit/index.ts';
-import {
-  isOpenAt,
-  type SessionInSection,
-  type SessionKey,
-  stillToSubmit,
-  submitSession,
-  windowOf,
-} from '../../calendar/index.ts';
+import { type SessionKey, stillToSubmit, submitSession, windowOf } from '../../calendar/index.ts';
 import { enrolledOn } from '../../enrollment/index.ts';
 import { activeAmong } from '../../people/index.ts';
-import { teachesSection } from '../../sections/index.ts';
 import type { SubmitAttendanceRequest } from '../model.ts';
 import {
   type AttendanceRepository,
   type BatchStatement,
   createAttendanceRepository,
 } from '../repository.ts';
-import { type Deps, ownSession, rosterHash, rosterOf } from './read.ts';
+import { type Actor, type ActorIn, type Deps, sessionFor, stillMay } from './actor.ts';
+import { rosterHash, rosterOf } from './read.ts';
 
 /** One reading of the state, and one more when it changed before the write. */
 const ATTEMPTS = 2;
@@ -48,20 +40,19 @@ async function plan(
   deps: Deps,
   scope: Pick<RequestScope, 'trace'>,
   repo: AttendanceRepository,
-  caller: Principal,
-  live: BatchStatement,
+  actor: Actor,
   key: SessionKey,
   request: SubmitAttendanceRequest,
   now: number,
 ): Promise<BatchStatement[] | null> {
-  const found: SessionInSection = await ownSession(deps, repo, caller, key);
+  const found = await sessionFor(deps, repo, actor, key);
   const { session } = found;
   // Before the time is checked: a repeated request may arrive late.
   if (session.status === 'submitted') {
     if (await alreadySaved(repo, session.rowId ?? '', request)) return null;
     throw new AppError(409, 'session_submitted');
   }
-  if (session.status === 'cancelled' || !isOpenAt(windowOf(session), now)) {
+  if (session.status === 'cancelled' || !actor.inTime(windowOf(session), now)) {
     throw new AppError(409, 'session_not_open');
   }
   const { students, hash } = await rosterOf(deps, key);
@@ -79,8 +70,7 @@ async function plan(
   const onlyIf = repo.all([
     ...stillToSubmit(deps, key, found),
     repo.exactly(activeAmong(deps, enrolledOn(deps, key.sectionId, key.heldOn)), ids),
-    teachesSection(deps, key.sectionId, caller.personId),
-    live,
+    ...stillMay(actor),
   ]);
   const sessionId = session.rowId ?? randomId();
   return [
@@ -88,7 +78,7 @@ async function plan(
       scope,
       {
         action: 'attendance.submitted',
-        actorId: caller.personId,
+        actorId: actor.caller.personId,
         subjectId: key.sectionId,
         occurredAt: now,
         details: { heldOn: key.heldOn, startsMinute: key.startsMinute },
@@ -107,17 +97,18 @@ async function plan(
 export async function submitAttendance(
   deps: Deps,
   scope: Pick<RequestScope, 'trace'>,
+  actorIn: ActorIn,
   caller: Principal,
   key: SessionKey,
   request: SubmitAttendanceRequest,
   now: number = Date.now(),
 ): Promise<void> {
   const repo = createAttendanceRepository(deps.db);
-  const live = liveAs(deps, caller, 'teacher');
+  const actor = actorIn(deps, caller, key.sectionId);
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-    const statements = await plan(deps, scope, repo, caller, live, key, request, now);
+    const statements = await plan(deps, scope, repo, actor, key, request, now);
     if (statements === null || (await repo.commit(statements))) return;
-    if (!(await repo.holds(live))) throw new AppError(401, 'unauthenticated');
+    if (!(await repo.holds(actor.live))) throw new AppError(401, 'unauthenticated');
   }
   throw new AppError(409, 'stale_version');
 }

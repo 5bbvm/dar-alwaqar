@@ -850,6 +850,162 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One session, with its students and what was submitted */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                    heldOn: string;
+                    startsMinute: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The session and its students */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SessionAttendance"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Submit the attendance: the exceptions, and everyone else as present */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                    heldOn: string;
+                    startsMinute: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SubmitAttendanceRequest"];
+                };
+            };
+            responses: {
+                /** @description The session and its students */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SessionAttendance"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance/{studentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Correct one student's status */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                    heldOn: string;
+                    startsMinute: number | null;
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CorrectAttendanceRequest"];
+                };
+            };
+            responses: {
+                /** @description The session and its students */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SessionAttendance"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/admin/closures": {
         parameters: {
             query?: never;
@@ -1061,6 +1217,53 @@ export type paths = {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/missing-attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sessions whose attendance is missing, or misses a student */
+        get: {
+            parameters: {
+                query?: {
+                    range?: "recent" | "older";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The sessions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MissingAttendance"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1572,6 +1775,55 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["PlannedClassSessions"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sections/{sectionId}/past-class-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A section's previous sessions, the latest first */
+        get: {
+            parameters: {
+                query?: {
+                    before?: string;
+                };
+                header?: never;
+                path: {
+                    sectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The sessions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PastClassSessions"];
                     };
                 };
                 /** @description An error, as RFC 9457 problem details */
@@ -2897,7 +3149,7 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Today's sessions, and the earlier ones that wait for their attendance */
+        /** Today's sessions, and the earlier ones the teacher can still act on */
         get: {
             parameters: {
                 query?: never;
@@ -3084,6 +3336,60 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance/{studentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Correct one student's status */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                    heldOn: string;
+                    startsMinute: number | null;
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CorrectAttendanceRequest"];
+                };
+            };
+            responses: {
+                /** @description The session and its students */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SessionAttendance"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
 };
 export type webhooks = Record<string, never>;
 export type components = {
@@ -3188,6 +3494,11 @@ export type components = {
                 label: string;
                 startsOn: string;
             }[];
+        };
+        CorrectAttendanceRequest: {
+            /** @enum {string} */
+            status: "present" | "absent" | "late" | "excused";
+            version: number | null;
         };
         CreateAccountRequest: {
             fullName: string;
@@ -3311,6 +3622,17 @@ export type components = {
         MfaTotpCodeRequest: {
             code: string;
         };
+        MissingAttendance: {
+            older: number;
+            sessions: {
+                endsMinute: number;
+                heldOn: string;
+                sectionId: string;
+                sectionName: string;
+                startsMinute: number;
+                withoutStatus: number;
+            }[];
+        };
         PasskeyAssertionRequest: {
             credential: {
                 /** @enum {string|null} */
@@ -3391,6 +3713,23 @@ export type components = {
             timeout: number;
             /** @enum {string} */
             userVerification: "required";
+        };
+        PastClassSessions: {
+            older: string | null;
+            sectionName: string;
+            sessions: {
+                absent: number;
+                endsMinute: number;
+                excused: number;
+                heldOn: string;
+                late: number;
+                missing: boolean;
+                startsMinute: number;
+                /** @enum {string} */
+                state: "open" | "submitted" | "cancelled";
+                students: number;
+                withoutStatus: number;
+            }[];
         };
         PendingLogin: {
             factors: ("totp" | "passkey" | "code")[];
@@ -3807,6 +4146,7 @@ export type components = {
                 /** @enum {string|null} */
                 status: "present" | "absent" | "late" | "excused" | null;
                 studentId: string;
+                version: number | null;
             }[];
             submittedAt: number | null;
         };
@@ -3831,6 +4171,18 @@ export type components = {
             day: string;
             now: number;
             pending: {
+                closesAt: number;
+                endsMinute: number;
+                heldOn: string;
+                opensAt: number;
+                sectionId: string;
+                sectionName: string;
+                startsMinute: number;
+                /** @enum {string} */
+                state: "open" | "submitted" | "cancelled";
+                students: number;
+            }[];
+            sent: {
                 closesAt: number;
                 endsMinute: number;
                 heldOn: string;

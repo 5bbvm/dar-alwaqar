@@ -33,11 +33,15 @@ interface Day {
   readonly sessions: readonly ClassSession[];
 }
 
-/** What the section has on this day. 404 when there is no such section; an archived one is only read. */
+/**
+ * What the section has on this day. 404 when there is no such section. An archived one keeps its past: nothing is
+ * added to it, but a class it had can still be marked as not held, or as held after all (T2.3).
+ */
 async function readDay(
   deps: Deps,
   repo: CalendarRepository,
   { sectionId, heldOn }: SessionKey,
+  archivedToo = false,
 ): Promise<Day> {
   const [section, closures, rows] = await Promise.all([
     sectionSchedule(deps, sectionId),
@@ -45,7 +49,7 @@ async function readDay(
     repo.sessionsOf(sectionId, heldOn, heldOn),
   ]);
   if (section === null) throw new AppError(404, 'not_found');
-  if (section.status === 'archived') throw new AppError(409, 'stale_version');
+  if (section.status === 'archived' && !archivedToo) throw new AppError(409, 'stale_version');
   return {
     version: section.version,
     closed: closures.length > 0,
@@ -157,7 +161,7 @@ const cancel =
       for (const condition of allowed) {
         if (!(await repo.holds(condition))) throw new AppError(404, 'not_found');
       }
-      const day = await readDay(deps, repo, key);
+      const day = await readDay(deps, repo, key, true);
       const session = day.sessions.find(({ startsMinute }) => startsMinute === key.startsMinute);
       // The page was opened before a closure or another schedule.
       if (session === undefined) throw new AppError(409, 'stale_version');
@@ -192,7 +196,7 @@ export async function restoreSession(
   now: number = Date.now(),
 ): Promise<void> {
   await change(deps, caller, async (repo, live) => {
-    const day = await readDay(deps, repo, key);
+    const day = await readDay(deps, repo, key, true);
     const session = day.sessions.find(({ startsMinute }) => startsMinute === key.startsMinute);
     if (session === undefined) throw new AppError(409, 'session_not_restorable');
     if (session.status === 'submitted') throw new AppError(409, 'session_submitted');

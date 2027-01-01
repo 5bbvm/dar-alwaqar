@@ -3,7 +3,7 @@
 import type { ErasureParticipant } from '../../../platform/erasure/participant.ts';
 import type { AttendanceUse } from '../../enrollment/index.ts';
 import { createAttendanceRepository } from '../repository.ts';
-import type { Deps } from './read.ts';
+import type { Deps } from './actor.ts';
 
 export const createAttendanceUse: AttendanceUse = (deps) => {
   const { noneFrom, dayAfterLast } = createAttendanceRepository(deps.db);

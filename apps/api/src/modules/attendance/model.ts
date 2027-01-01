@@ -34,6 +34,17 @@ export const SubmitAttendanceRequestSchema = z
   .openapi('SubmitAttendanceRequest');
 export type SubmitAttendanceRequest = z.infer<typeof SubmitAttendanceRequestSchema>;
 
+export const StudentInSessionParamsSchema = SessionParamsSchema.extend({ studentId: IdSchema });
+
+export const CorrectAttendanceRequestSchema = z
+  .strictObject({
+    status: z.enum(STATUSES),
+    /** As read with the list; null for a student who has no status yet. */
+    version: z.number().int().min(1).nullable(),
+  })
+  .openapi('CorrectAttendanceRequest');
+export type CorrectAttendanceRequest = z.infer<typeof CorrectAttendanceRequestSchema>;
+
 /** When the answer was made, so a device with a wrong clock still knows what is open. */
 const now = z.number().int();
 
@@ -67,6 +78,8 @@ export const TeacherSessionsSchema = z
     today: z.array(ListedSessionSchema),
     /** Earlier sessions whose attendance is missing and can still be sent, the oldest first. */
     pending: z.array(ListedSessionSchema),
+    /** Earlier sessions whose attendance was sent and can still be corrected, the oldest first. */
+    sent: z.array(ListedSessionSchema),
   })
   .openapi('TeacherSessions');
 export type TeacherSessions = z.infer<typeof TeacherSessionsSchema>;
@@ -81,8 +94,10 @@ export const SessionAttendanceSchema = z
       z.object({
         studentId: z.string(),
         fullName: z.string(),
-        /** Null until the attendance is submitted. */
+        /** Null until the attendance is submitted; for an admin, also when the student was enrolled late. */
         status: z.enum(STATUSES).nullable(),
+        /** What a correction is made from; null without a status. */
+        version: z.number().int().nullable(),
       }),
     ),
     /** What to send with the attendance; null when none can be sent. */
@@ -90,3 +105,62 @@ export const SessionAttendanceSchema = z
   })
   .openapi('SessionAttendance');
 export type SessionAttendance = z.infer<typeof SessionAttendanceSchema>;
+
+/** A session that waits for someone: nothing was submitted, or some of its students have no status. */
+const MissingSessionSchema = z.object({
+  sectionId: z.string(),
+  sectionName: z.string(),
+  heldOn: z.string(),
+  startsMinute: z.number().int(),
+  endsMinute: z.number().int(),
+  /** 0 when nothing was submitted at all. */
+  withoutStatus: z.number().int(),
+});
+export type MissingSession = z.infer<typeof MissingSessionSchema>;
+
+export const MissingAttendanceQuerySchema = z.object({
+  /** `older`: those before the last 14 days. */
+  range: z.enum(['recent', 'older']).default('recent'),
+});
+
+export const MissingAttendanceSchema = z
+  .object({
+    /** The latest first, and no more than 100 of the older ones. */
+    sessions: z.array(MissingSessionSchema),
+    /** How many there are before the last 14 days. */
+    older: z.number().int(),
+  })
+  .openapi('MissingAttendance');
+export type MissingAttendance = z.infer<typeof MissingAttendanceSchema>;
+
+export const SectionParamsSchema = z.object({ sectionId: IdSchema });
+export const PastSessionsQuerySchema = z.object({
+  /** Only sessions before this day: the previous answer's `older`. */
+  before: z.string().refine(isCalendarDate).optional(),
+});
+
+export const PastSessionsSchema = z
+  .object({
+    sectionName: z.string(),
+    /** The latest first. */
+    sessions: z.array(
+      z.object({
+        heldOn: z.string(),
+        startsMinute: z.number().int(),
+        endsMinute: z.number().int(),
+        state: z.enum(['open', 'submitted', 'cancelled']),
+        /** How many students the section had on that day. */
+        students: z.number().int(),
+        absent: z.number().int(),
+        late: z.number().int(),
+        excused: z.number().int(),
+        withoutStatus: z.number().int(),
+        /** Nothing was submitted, and the class ended more than two hours ago. */
+        missing: z.boolean(),
+      }),
+    ),
+    /** What to ask for next, or null when these are the first ones. */
+    older: z.string().nullable(),
+  })
+  .openapi('PastClassSessions');
+export type PastSessions = z.infer<typeof PastSessionsSchema>;

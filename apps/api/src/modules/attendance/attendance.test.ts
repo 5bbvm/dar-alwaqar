@@ -1,4 +1,4 @@
-// Attendance through the real routes (T2.2, D-134), in workerd: what a teacher sees, when they may submit, and
+// Attendance through the real routes (T2.2, T2.3, D-134, D-135), in workerd: who sees, submits and corrects, and
 // every other request that can get there first. A race is made certain, not likely: the other write runs right
 // before the guarded batch. The clock is fixed, because the window is counted from it. Synthetic data only.
 import { addDays, centerTime } from '@dar-alwaqar/shared';
@@ -10,7 +10,12 @@ import { sql } from '../../platform/db/sql.ts';
 import { createFixture, sharedDb, TEST_ACCOUNTS } from '../../testing/accounts-fixture.workerd.ts';
 import { erasureService, realParticipants } from '../../testing/erasure-scenario.workerd.ts';
 import { recordingDatabase, seedSession, send } from '../../testing/harness.ts';
-import { SessionAttendanceSchema, TeacherSessionsSchema } from './model.ts';
+import {
+  MissingAttendanceSchema,
+  PastSessionsSchema,
+  SessionAttendanceSchema,
+  TeacherSessionsSchema,
+} from './model.ts';
 
 const fx = createFixture();
 const { db } = fx;
@@ -23,6 +28,7 @@ const at = (heldOn: string, minute: number) => vi.setSystemTime(centerTime(heldO
 let teacher = '';
 let token = '';
 let admin = '';
+let adminId = '';
 let sectionId = '';
 /** In the section for a month. */
 let students: string[] = [];
@@ -34,13 +40,13 @@ beforeEach(async () => {
     sql`DELETE FROM center_closures`,
     sql`DELETE FROM attendance`,
     sql`DELETE FROM class_sessions`,
+    // What is missing is asked over the whole center.
+    sql`DELETE FROM enrollments`,
   ]);
   teacher = (await fx.account({ roles: ['teacher'] })).personId;
   token = await seedSession(db, { personId: teacher, role: 'teacher' });
-  admin = await seedSession(db, {
-    personId: (await fx.account({ roles: ['admin'] })).personId,
-    role: 'admin',
-  });
+  adminId = (await fx.account({ roles: ['admin'] })).personId;
+  admin = await seedSession(db, { personId: adminId, role: 'admin' });
   sectionId = await section();
   students = [];
   for (const name of ['Synthetic C', 'Synthetic A', 'Synthetic B']) {
@@ -68,7 +74,12 @@ async function section(teacherId = teacher): Promise<string> {
 }
 async function student(
   fullName = 'Synthetic Student',
-  { from = day(-30), to = null }: { from?: string; to?: string | null } = {},
+  {
+    from = day(-30),
+    to = null,
+    entered = 1,
+    section: into = sectionId,
+  }: { from?: string; to?: string | null; entered?: number; section?: string } = {},
 ): Promise<string> {
   const id = randomId();
   await db.commit([
@@ -76,7 +87,7 @@ async function student(
         VALUES (${id}, ${fullName}, 'male', 'active', 1, 1)`,
     sql`INSERT INTO students (person_id, created_at) VALUES (${id}, 1)`,
     sql`INSERT INTO enrollments (id, student_id, section_id, starts_on, ends_on, created_at, ended_at)
-        VALUES (${randomId()}, ${id}, ${sectionId}, ${from}, ${to}, 1, ${to === null ? null : 1})`,
+        VALUES (${randomId()}, ${id}, ${into}, ${from}, ${to}, ${entered}, ${to === null ? null : 1})`,
   ]);
   return id;
 }
@@ -119,11 +130,14 @@ interface Options {
   readonly of?: string;
   readonly app?: App;
   readonly as?: string;
+  /** The admin's address of the same session, with the admin signed in. */
+  readonly admin?: boolean;
 }
-const pathOf = ({ heldOn = TODAY, start = START, of = sectionId }: Options) =>
-  `/api/teacher/class-sessions/${of}/${heldOn}/${start}`;
+const pathOf = ({ heldOn = TODAY, start = START, of = sectionId, admin: byAdmin }: Options) =>
+  `/api/${byAdmin ? 'admin' : 'teacher'}/class-sessions/${of}/${heldOn}/${start}`;
+const tokenOf = (options: Options) => options.as ?? (options.admin ? admin : token);
 const open = (options: Options = {}) =>
-  send(options.app ?? fx.app, pathOf(options), { token: options.as ?? token });
+  send(options.app ?? fx.app, pathOf(options), { token: tokenOf(options) });
 async function roster(options: Options = {}) {
   const response = await open(options);
   expect(response.status).toBe(200);
@@ -136,10 +150,23 @@ async function submit(exceptions: Exceptions = [], options: Options & { hash?: s
   const hash = options.hash ?? (await roster(options)).rosterHash;
   return send(options.app ?? fx.app, `${pathOf(options)}/attendance`, {
     method: 'PUT',
-    token: options.as ?? token,
+    token: tokenOf(options),
     body: { rosterHash: hash, exceptions },
   });
 }
+const correct = (
+  studentId: string,
+  status: string,
+  version: number | null = 1,
+  options: Options = {},
+) =>
+  send(options.app ?? fx.app, `${pathOf(options)}/attendance/${studentId}`, {
+    method: 'PATCH',
+    token: tokenOf(options),
+    body: { status, version },
+  });
+const erase = (personId: string, mode: 'anonymise' | 'hard_delete' = 'anonymise') =>
+  erasureService(realParticipants).run({ personId, mode, actorId: null });
 const teacherCancels = (options: Options = {}) =>
   send(options.app ?? fx.app, '/api/teacher/class-sessions/cancel', {
     method: 'POST',
@@ -194,12 +221,12 @@ const rows = async () =>
       z.object({ text: z.string() }),
     )
   ).map(({ text }) => text);
-const audited = async () =>
+const audited = async (subject = sectionId) =>
   (
     await db.all(
       sql`SELECT actor_id AS actor, action, details FROM audit_log
-          WHERE subject_id = ${sectionId} ORDER BY id`,
-      z.object({ actor: z.string(), action: z.string(), details: z.string() }),
+          WHERE subject_id = ${subject} ORDER BY id`,
+      z.object({ actor: z.string().nullable(), action: z.string(), details: z.string() }),
     )
   ).map(({ actor, action, details }) => [actor, action, JSON.parse(details)]);
 
@@ -210,12 +237,12 @@ async function list(app: App = fx.app) {
   return TeacherSessionsSchema.parse(await response.json());
 }
 const brief = async () => {
-  const { today, pending } = await list();
+  const { today, pending, sent } = await list();
   const text = (sessions: typeof today) =>
     sessions.map(({ heldOn, startsMinute, state, students: n }) =>
       [heldOn, startsMinute, state, n].join(' '),
     );
-  return { today: text(today), pending: text(pending) };
+  return { today: text(today), pending: text(pending), sent: text(sent) };
 };
 
 describe('the list of sessions', () => {
@@ -225,6 +252,7 @@ describe('the list of sessions', () => {
       today: [`${TODAY} 960 open 3`],
       // Two days ago at 17:30 plus 48 hours is today at 17:30.
       pending: [`${day(-2)} 960 open 3`, `${day(-1)} 960 open 3`],
+      sent: [],
     });
     at(TODAY, END);
     expect((await brief()).pending).toEqual([`${day(-1)} 960 open 3`]);
@@ -240,11 +268,18 @@ describe('the list of sessions', () => {
     ]);
   });
 
-  it('leaves out what was sent or not held earlier, and keeps today’s', async () => {
+  it('leaves out what was not held earlier, and lists what was sent apart', async () => {
     expect((await submit([], { heldOn: day(-1) })).status).toBe(200);
     expect((await teacherCancels({ heldOn: day(-2) })).status).toBe(204);
     expect((await submit()).status).toBe(200);
-    expect(await brief()).toEqual({ today: [`${TODAY} 960 submitted 3`], pending: [] });
+    expect(await brief()).toEqual({
+      today: [`${TODAY} 960 submitted 3`],
+      pending: [],
+      sent: [`${day(-1)} 960 submitted 3`],
+    });
+    // It can be corrected for 48 hours.
+    at(day(1), END);
+    expect((await brief()).sent).toEqual([`${TODAY} 960 submitted 3`]);
   });
 
   it('keeps a session whose schedule ended since, with its own hours', async () => {
@@ -254,6 +289,7 @@ describe('the list of sessions', () => {
     expect(await brief()).toEqual({
       today: [],
       pending: [`${day(-2)} 960 open 3`, `${day(-1)} 960 open 3`],
+      sent: [],
     });
   });
 
@@ -279,6 +315,7 @@ describe('the list of sessions', () => {
     expect(await brief()).toEqual({
       today: [`${TODAY} 960 open 4`],
       pending: [`${day(-2)} 960 open 4`, `${day(-1)} 960 open 4`],
+      sent: [],
     });
   });
 
@@ -293,6 +330,7 @@ describe('the list of sessions', () => {
       closure: 'Synthetic closure',
       today: [],
       pending: [],
+      sent: [],
     });
   });
 
@@ -301,7 +339,7 @@ describe('the list of sessions', () => {
     expect((await list()).today.map((session) => session.sectionId)).toEqual([sectionId]);
     expect(other).not.toBe(sectionId);
     await db.run(sql`DELETE FROM section_teachers WHERE section_id = ${sectionId}`);
-    expect(await brief()).toEqual({ today: [], pending: [] });
+    expect(await brief()).toEqual({ today: [], pending: [], sent: [] });
   });
 
   it('takes six reads after the session, whatever the number of sections', async () => {
@@ -484,6 +522,409 @@ describe('submitting', () => {
   });
 });
 
+describe('correcting', () => {
+  const corrected = (from: string, to: string, heldOn = TODAY) => [
+    'attendance.corrected',
+    { sectionId, heldOn, startsMinute: START, from, to },
+  ];
+
+  it('changes one student’s status and version, with its entry about the student', async () => {
+    const [first = ''] = students;
+    await submit([{ studentId: first, status: 'absent' }]);
+    const response = await correct(first, 'late');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const view = SessionAttendanceSchema.parse(await response.json());
+    expect(view.students.map(({ status, version }) => [status, version])).toEqual([
+      ['present', 1],
+      ['present', 1],
+      ['late', 2],
+    ]);
+    expect(await marks()).toEqual([`${TODAY} 0 late`, `${TODAY} 1 present`, `${TODAY} 2 present`]);
+    expect(await audited(first)).toEqual([[teacher, ...corrected('absent', 'late')]]);
+    expect(await rows()).toEqual([`${TODAY} 960-1050 scheduled submitted 1`]);
+  });
+
+  it('is the teacher’s until 48 hours after the class, and the admin’s after that too', async () => {
+    const [first = ''] = students;
+    await submit();
+    vi.setSystemTime(centerTime(day(2), END) - 1);
+    expect(await outcome(correct(first, 'absent', 1))).toBe('200');
+    vi.setSystemTime(centerTime(day(2), END));
+    expect(await outcome(correct(first, 'late', 2))).toBe('409 session_not_open');
+    expect(await marks()).toContain(`${TODAY} 0 absent`);
+    at(day(300), 0);
+    const as = await seedSession(db, { personId: adminId, role: 'admin' });
+    expect(await outcome(correct(first, 'late', 2, { admin: true, as }))).toBe('200');
+    expect(await audited(first)).toEqual([
+      [teacher, ...corrected('present', 'absent')],
+      [adminId, ...corrected('absent', 'late')],
+    ]);
+  });
+
+  it('answers a repeated request as the first, also after the time, and refuses a stale one', async () => {
+    const [first = ''] = students;
+    await submit();
+    await correct(first, 'absent', 1);
+    at(day(9), 0);
+    for (const version of [1, 2]) {
+      expect(await outcome(correct(first, 'absent', version))).toBe('200');
+    }
+    at(TODAY, END);
+    for (const [status, version] of [
+      ['late', 1],
+      ['late', null],
+      ['absent', null],
+      ['absent', 3],
+    ] as const) {
+      expect(await outcome(correct(first, status, version))).toBe('409 stale_version');
+    }
+    expect(await audited(first)).toHaveLength(1);
+    expect(await marks()).toContain(`${TODAY} 0 absent`);
+  });
+
+  it('is refused before the attendance was sent, in another section, and for someone not on the list', async () => {
+    const [first = '', second = ''] = students;
+    expect(await outcome(correct(first, 'late'))).toBe('409 stale_version');
+    await submit();
+    const other = await section((await fx.account({ roles: ['teacher'] })).personId);
+    expect(await outcome(correct(first, 'late', 1, { of: other }))).toBe('404 not_found');
+    const joined = await student('Synthetic new', { from: day(1) });
+    await erase(second);
+    for (const version of [1, null]) {
+      for (const who of [joined, second, randomId()]) {
+        expect(await outcome(correct(who, 'late', version))).toBe('404 not_found');
+        expect(await outcome(correct(who, 'late', version, { admin: true }))).toBe('404 not_found');
+      }
+    }
+    for (const [status, version] of [
+      ['gone', 1],
+      ['late', 0],
+      ['late', 1.5],
+    ] as const) {
+      expect(await outcome(correct(first, status, version))).toBe('400 validation_failed');
+    }
+    expect(await marks()).toHaveLength(3);
+  });
+
+  it('lets an admin, and no teacher, add the status of a student who was enrolled late', async () => {
+    await submit();
+    const late = await student('Synthetic late', { from: day(-3), entered: Date.now() + 1 });
+    students.push(late);
+    expect((await roster()).students).toHaveLength(3);
+    expect(await outcome(correct(late, 'present', null))).toBe('404 not_found');
+    const { students: seen } = await roster({ admin: true });
+    expect(seen.map(({ fullName, status, version }) => [fullName, status, version])).toEqual([
+      ['Synthetic A', 'present', 1],
+      ['Synthetic B', 'present', 1],
+      ['Synthetic C', 'present', 1],
+      ['Synthetic late', null, null],
+    ]);
+    expect(await outcome(correct(late, 'excused', 1, { admin: true }))).toBe('409 stale_version');
+    for (const _again of [1, 2]) {
+      expect(await outcome(correct(late, 'excused', null, { admin: true }))).toBe('200');
+    }
+    expect(await marks()).toContain(`${TODAY} 3 excused`);
+    expect(await audited(late)).toEqual([[adminId, ...corrected('none', 'excused')]]);
+    expect((await roster()).students).toHaveLength(4);
+  });
+
+  it.each<[string, () => Promise<unknown>, string, string]>([
+    ['the same correction', () => correct(students[0] ?? '', 'late'), '200', 'late'],
+    [
+      'another correction',
+      () => correct(students[0] ?? '', 'absent', 1, { admin: true }),
+      '409 stale_version',
+      'absent',
+    ],
+    ['an erasure', () => erase(students[0] ?? ''), '404 not_found', 'present'],
+    [
+      'the removal of the teacher',
+      () => db.run(sql`DELETE FROM section_teachers WHERE section_id = ${sectionId}`),
+      '404 not_found',
+      'present',
+    ],
+    [
+      'a disabled account',
+      () => db.run(sql`UPDATE accounts SET status = 'disabled' WHERE person_id = ${teacher}`),
+      '401 unauthenticated',
+      'present',
+    ],
+    [
+      'a sign-out',
+      () => db.run(sql`DELETE FROM sessions WHERE person_id = ${teacher}`),
+      '401 unauthenticated',
+      'present',
+    ],
+  ])('writes nothing after %s that came first', async (_name, before, answer, status) => {
+    const [first = ''] = students;
+    await submit();
+    expect(await outcome(correct(first, 'late', 1, { app: racingApp(before) }))).toBe(answer);
+    expect(await marks()).toContain(`${TODAY} 0 ${status}`);
+    const entries = (await audited(first)).filter(
+      ([, action]) => action === 'attendance.corrected',
+    );
+    expect(entries).toHaveLength(status === 'present' ? 0 : 1);
+  });
+
+  it.each<[string, (late: string) => Promise<unknown>, string, string[]]>([
+    ['the ending of the stay', (late) => end(late, TODAY), '404 not_found', []],
+    ['an erasure', (late) => erase(late), '404 not_found', []],
+    [
+      'another admin',
+      (late) => correct(late, 'absent', null, { admin: true }),
+      '409 stale_version',
+      ['absent'],
+    ],
+    [
+      'a sign-out',
+      () => db.run(sql`DELETE FROM sessions WHERE person_id = ${adminId}`),
+      '401 unauthenticated',
+      [],
+    ],
+  ])('adds no status after %s that came first', async (_name, before, answer, left) => {
+    await submit();
+    const late = await student('Synthetic late', { from: TODAY, entered: Date.now() + 1 });
+    const app = racingApp(() => before(late));
+    expect(await outcome(correct(late, 'present', null, { admin: true, app }))).toBe(answer);
+    const stored = await db.all(
+      sql`SELECT status FROM attendance WHERE student_id = ${late}`,
+      z.object({ status: z.string() }),
+    );
+    expect(stored.map(({ status }) => status)).toEqual(left);
+  });
+});
+
+describe('an admin’s attendance', () => {
+  it('reads and submits a session of any section and day, once it has begun', async () => {
+    const heldOn = day(-20);
+    const [first = ''] = students;
+    const other = await section((await fx.account({ roles: ['teacher'] })).personId);
+    expect((await roster({ admin: true, of: other })).rosterHash).toBeNull();
+    const hash = (await roster({ admin: true, heldOn })).rosterHash ?? '';
+    const absent = [{ studentId: first, status: 'absent' }];
+    expect(await outcome(submit(absent, { heldOn, hash }))).toBe('409 session_not_open');
+    expect(await outcome(submit(absent, { admin: true, heldOn, hash }))).toBe('200');
+    expect(await marks()).toContain(`${heldOn} 0 absent`);
+    expect(await audited()).toEqual([
+      [adminId, 'attendance.submitted', { heldOn, startsMinute: START }],
+    ]);
+    vi.setSystemTime(centerTime(TODAY, START) - 1);
+    expect(await roster({ admin: true })).toMatchObject({ students: [], rosterHash: null });
+    expect(await outcome(submit([], { admin: true, hash }))).toBe('409 session_not_open');
+    expect(await outcome(open({ admin: true, of: randomId() }))).toBe('404 not_found');
+  });
+
+  it('comes second to a teacher’s, and is refused to an admin who was signed out', async () => {
+    const late = { studentId: students[0] ?? '', status: 'late' };
+    const app = racingApp(() => submit([late]));
+    expect(await outcome(submit([], { admin: true, app }))).toBe('409 session_submitted');
+    const signedOut = racingApp(() =>
+      db.run(sql`DELETE FROM sessions WHERE person_id = ${adminId}`),
+    );
+    const refused = submit([], { admin: true, heldOn: day(-1), app: signedOut });
+    expect(await outcome(refused)).toBe('401 unauthenticated');
+    expect(await rows()).toHaveLength(1);
+  });
+});
+
+describe('what is missing', () => {
+  async function missing(range = '', app: App = fx.app) {
+    const response = await send(app, `/api/admin/missing-attendance${range}`, { token: admin });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    return MissingAttendanceSchema.parse(await response.json());
+  }
+  const days = async (range = '') => (await missing(range)).sessions.map(({ heldOn }) => heldOn);
+
+  it('lists two weeks from two hours after each class, the latest first, and counts the older', async () => {
+    const recent = Array.from({ length: 14 }, (_, index) => day(-1 - index));
+    vi.setSystemTime(centerTime(TODAY, END + 120) - 1);
+    expect(await missing()).toMatchObject({
+      sessions: recent.map((heldOn) => ({
+        sectionId,
+        sectionName: `Synthetic ${sectionId}`,
+        heldOn,
+        startsMinute: START,
+        endsMinute: END,
+        withoutStatus: 0,
+      })),
+      // The students are there for 30 days; the section, for 60.
+      older: 16,
+    });
+    vi.setSystemTime(centerTime(TODAY, END + 120));
+    expect(await days()).toEqual([TODAY, ...recent]);
+    const older = await missing('?range=older');
+    expect(older.sessions.map(({ heldOn }) => heldOn)).toEqual(
+      Array.from({ length: 16 }, (_, index) => day(-15 - index)),
+    );
+    expect(older.older).toBe(16);
+  });
+
+  it('leaves out what was sent, not held or closed, and days with nobody in the section', async () => {
+    await submit([], { admin: true, heldOn: day(-1) });
+    await asAdmin('POST', 'class-sessions/cancel', {
+      sectionId,
+      heldOn: day(-2),
+      startsMinute: START,
+    });
+    await db.run(
+      sql`INSERT INTO center_closures VALUES (${randomId()}, ${day(-40)}, ${day(-4)}, 'Synthetic', 1)`,
+    );
+    const empty = await section();
+    await erase(await student('Synthetic erased', { section: empty }));
+    expect(await missing()).toMatchObject({
+      sessions: [{ sectionId, heldOn: day(-3) }],
+      older: 0,
+    });
+  });
+
+  it('keeps the classes an archived section had, which can still be settled', async () => {
+    for (const who of students) await end(who, day(-10));
+    const { version } = await db
+      .first(
+        sql`SELECT version FROM sections WHERE id = ${sectionId}`,
+        z.object({ version: z.number() }),
+      )
+      .then((row) => row ?? { version: 0 });
+    expect(await outcome(asAdmin('POST', `sections/${sectionId}/archive`, { version }))).toBe(
+      '204',
+    );
+    expect(await days()).toEqual([day(-11), day(-12), day(-13), day(-14)]);
+    expect(await outcome(submit([], { admin: true, heldOn: day(-11) }))).toBe('200');
+    const key = { sectionId, heldOn: day(-12), startsMinute: START };
+    expect(await outcome(asAdmin('POST', 'class-sessions/cancel', key))).toBe('204');
+    expect(await days()).toEqual([day(-13), day(-14)]);
+    expect(await outcome(asAdmin('POST', 'class-sessions/restore', key))).toBe('204');
+    expect(await days()).toEqual([day(-12), day(-13), day(-14)]);
+  });
+
+  it('says how many were enrolled after the attendance was sent, also before the two weeks', async () => {
+    for (const heldOn of [day(-1), day(-20)]) await submit([], { admin: true, heldOn });
+    const before = await missing();
+    const late = await student('Synthetic late', { from: day(-25), entered: Date.now() + 1 });
+    await student('Synthetic later', { from: day(-1), entered: Date.now() + 1 });
+    const after = await missing();
+    expect(after.sessions[0]).toMatchObject({ heldOn: day(-1), withoutStatus: 2 });
+    expect(after.sessions).toHaveLength(before.sessions.length + 1);
+    expect(after.older).toBe(before.older + 1);
+    await correct(late, 'present', null, { admin: true, heldOn: day(-1) });
+    await correct(late, 'present', null, { admin: true, heldOn: day(-20) });
+    expect((await missing()).sessions[0]).toMatchObject({ heldOn: day(-1), withoutStatus: 1 });
+    expect((await missing()).older).toBe(before.older);
+  });
+
+  it('lists 100 of the older ones and counts them all', async () => {
+    for (let index = 0; index < 3; index += 1) {
+      await student('Synthetic early', { from: day(-60), section: await section() });
+    }
+    const { sessions, older } = await missing('?range=older');
+    expect(older).toBe(16 + 3 * 46);
+    expect(sessions).toHaveLength(100);
+    expect(
+      await outcome(send(fx.app, '/api/admin/missing-attendance?range=x', { token: admin })),
+    ).toBe('400 validation_failed');
+  });
+
+  it('is empty without students, and takes seven reads at the most', async () => {
+    await submit();
+    await student('Synthetic late', { entered: Date.now() + 1 });
+    at(TODAY, END + 120);
+    // The first request also notes that the session is in use.
+    await missing();
+    const recorder = recordingDatabase(sharedDb);
+    await missing('', createFixture(TEST_ACCOUNTS, [], { appDb: recorder.db }).app);
+    expect(recorder.reads.filter((text) => !/FROM\s+sessions/.test(text))).toHaveLength(7);
+    expect(recorder.writes).toEqual([]);
+    await db.commit([sql`DELETE FROM attendance`, sql`DELETE FROM enrollments`]);
+    expect(await missing()).toEqual({ sessions: [], older: 0 });
+  });
+});
+
+describe('a section’s previous sessions', () => {
+  async function past(before?: string) {
+    const query = before === undefined ? '' : `?before=${before}`;
+    const response = await send(
+      fx.app,
+      `/api/admin/sections/${sectionId}/past-class-sessions${query}`,
+      {
+        token: admin,
+      },
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    return PastSessionsSchema.parse(await response.json());
+  }
+
+  it('says what became of each, the latest first', async () => {
+    const [first = '', second = '', third = ''] = students;
+    await submit(
+      [
+        { studentId: first, status: 'absent' },
+        { studentId: second, status: 'late' },
+        { studentId: third, status: 'excused' },
+      ],
+      { heldOn: day(-1) },
+    );
+    await teacherCancels({ heldOn: day(-2) });
+    await student('Synthetic late', { from: day(-1), entered: Date.now() + 1 });
+    await erase(first);
+    const nothing = { absent: 0, late: 0, excused: 0, withoutStatus: 0 };
+    const { sectionName, sessions } = await past();
+    expect(sectionName).toBe(`Synthetic ${sectionId}`);
+    expect(sessions.slice(0, 4)).toEqual(
+      [
+        // On now.
+        { ...nothing, heldOn: TODAY, state: 'open', students: 3, missing: false },
+        {
+          ...nothing,
+          heldOn: day(-1),
+          state: 'submitted',
+          students: 3,
+          late: 1,
+          excused: 1,
+          withoutStatus: 1,
+          missing: false,
+        },
+        { ...nothing, heldOn: day(-2), state: 'cancelled', students: 2, missing: false },
+        { ...nothing, heldOn: day(-3), state: 'open', students: 2, missing: true },
+      ].map((session) => ({ ...session, startsMinute: START, endsMinute: END })),
+    );
+  });
+
+  it('comes in pages of whole days until the first class', async () => {
+    await asAdmin('POST', 'class-sessions', {
+      sessionId: randomId(),
+      sectionId,
+      heldOn: day(-19),
+      startsMinute: 600,
+      endsMinute: 660,
+    });
+    const one = await past();
+    expect(one.sessions.map(({ heldOn }) => heldOn)).toEqual([
+      ...Array.from({ length: 20 }, (_, index) => day(-index)),
+      day(-19),
+    ]);
+    expect(one.older).toBe(day(-19));
+    const two = await past(day(-19));
+    expect(two.sessions[0]?.heldOn).toBe(day(-20));
+    const three = await past(two.older ?? '');
+    const four = await past(three.older ?? '');
+    expect(four.sessions.map(({ heldOn, missing }) => [heldOn, missing])).toEqual([
+      [day(-60), false],
+    ]);
+    expect(four.older).toBeNull();
+  });
+
+  it('is empty for a section without a schedule, and not found for an unknown one', async () => {
+    await db.run(sql`DELETE FROM section_schedule WHERE section_id = ${sectionId}`);
+    expect(await past()).toMatchObject({ sessions: [], older: null });
+    sectionId = randomId();
+    const unknown = `/api/admin/sections/${sectionId}/past-class-sessions`;
+    expect(await outcome(send(fx.app, unknown, { token: admin }))).toBe('404 not_found');
+  });
+});
+
 describe('two at once', () => {
   const nothingWritten = async () => expect(await marks()).toEqual([]);
 
@@ -640,8 +1081,6 @@ describe('a student with attendance', () => {
   it('is erased from the next day on, and stays in the backup’s order of things', async () => {
     const [first = '', second = '', third = ''] = students;
     await submit([{ studentId: first, status: 'absent' }], { heldOn: day(-1) });
-    const erase = (personId: string, mode: 'anonymise' | 'hard_delete') =>
-      erasureService(realParticipants).run({ personId, mode, actorId: null });
     await erase(first, 'anonymise');
     expect(await endOf(first)).toBe(TODAY);
     await submit();

@@ -1,26 +1,21 @@
-// What a teacher reads (T2.2): the sessions of their sections, and one of them with its students. Every read
-// starts from the sections they are assigned to now.
+// What is read about sessions (T2.2, T2.3): a teacher's own sessions, starting from the sections they are assigned
+// to now, and one session with its students, for its teacher or an admin.
 import { addDays, centerDate } from '@dar-alwaqar/shared';
 import { sha256Hex } from '../../../platform/crypto/digest.ts';
 import type { Principal } from '../../../platform/http/principal.ts';
-import { AppError } from '../../../platform/http/problem.ts';
-import type { AppDeps } from '../../../platform/http/types.ts';
 import {
-  findSession,
   isOpenAt,
   readDaysAtCenter,
-  type SessionInSection,
   type SessionKey,
   WINDOW_DAYS_BACK,
   windowOf,
 } from '../../calendar/index.ts';
 import { enrollmentsFrom, studentsOn } from '../../enrollment/index.ts';
 import { activeAmong, getPersonNames, getPersonStatuses } from '../../people/index.ts';
-import { sectionsTaughtBy, teachesSection } from '../../sections/index.ts';
+import { sectionsTaughtBy } from '../../sections/index.ts';
 import type { ListedSession, SessionAttendance, TeacherSessions } from '../model.ts';
-import { type AttendanceRepository, createAttendanceRepository } from '../repository.ts';
-
-export type Deps = Pick<AppDeps, 'db'>;
+import { createAttendanceRepository } from '../repository.ts';
+import { type ActorIn, type Deps, sessionFor } from './actor.ts';
 
 /** Today's sessions, and the earlier ones that still wait for their attendance. */
 export async function teacherSessions(
@@ -64,6 +59,7 @@ export async function teacherSessions(
     )
     // The sections come by name, and the sort keeps their order.
     .sort((one, other) => one.opensAt - other.opensAt);
+  const waiting = sessions.filter((session) => session.heldOn < today && isOpenAt(session, now));
   return {
     now,
     day: today,
@@ -72,32 +68,12 @@ export async function teacherSessions(
       null,
     today: sessions.filter(({ heldOn }) => heldOn === today),
     // With nobody in the section there is nothing to send.
-    pending: sessions.filter(
-      (session) =>
-        session.heldOn < today &&
-        session.state === 'open' &&
-        session.students > 0 &&
-        isOpenAt(session, now),
-    ),
+    pending: waiting.filter(({ state, students }) => state === 'open' && students > 0),
+    sent: waiting.filter(({ state }) => state === 'submitted'),
   };
 }
 
-/** The same 404 for a session of another teacher's section and for one that does not exist. */
-export async function ownSession(
-  deps: Deps,
-  repo: AttendanceRepository,
-  caller: Principal,
-  key: SessionKey,
-): Promise<SessionInSection> {
-  const [taught, found] = await Promise.all([
-    repo.holds(teachesSection(deps, key.sectionId, caller.personId)),
-    findSession(deps, key),
-  ]);
-  if (!taught || found === null) throw new AppError(404, 'not_found');
-  return found;
-}
-
-/** Whom the teacher can mark: the section's students on that day, without those who were erased. */
+/** Who can be marked: the section's students on that day, without those who were erased. */
 export async function rosterOf(deps: Deps, { sectionId, heldOn }: SessionKey) {
   const students = await getPersonNames(deps, await studentsOn(deps, sectionId, heldOn));
   return { students, hash: await rosterHash(students.map(({ id }) => id)) };
@@ -109,15 +85,17 @@ export const rosterHash = (ids: readonly string[]): Promise<string> =>
 
 const byName = new Intl.Collator('ar');
 
-/** The session as the teacher sees it. Someone erased since has no name, and is left out. */
+/** The session with its students. Someone erased since has no name, and is left out. */
 export async function sessionAttendance(
   deps: Deps,
+  actorIn: ActorIn,
   caller: Principal,
   key: SessionKey,
   now: number = Date.now(),
 ): Promise<SessionAttendance> {
   const repo = createAttendanceRepository(deps.db);
-  const { sectionName, session, submittedAt } = await ownSession(deps, repo, caller, key);
+  const actor = actorIn(deps, caller, key.sectionId);
+  const { sectionName, session, submittedAt } = await sessionFor(deps, repo, actor, key);
   const view = {
     sectionId: key.sectionId,
     sectionName,
@@ -130,32 +108,33 @@ export async function sessionAttendance(
     submittedAt,
   };
   if (session.status === 'submitted' && session.rowId !== null) {
-    const marks = await repo.marksOf(session.rowId);
-    const status = new Map(marks.map((mark) => [mark.studentId, mark.status]));
-    const named = await getPersonNames(
-      deps,
-      marks.map(({ studentId }) => studentId),
-    );
+    const [marks, enrolled] = await Promise.all([
+      repo.marksOf(session.rowId),
+      actor.completes ? studentsOn(deps, key.sectionId, key.heldOn) : [],
+    ]);
+    const mark = new Map(marks.map((one) => [one.studentId, one]));
+    const named = await getPersonNames(deps, [...new Set([...mark.keys(), ...enrolled])]);
     return {
       ...view,
       students: named
         .map(({ id, fullName }) => ({
           studentId: id,
           fullName,
-          status: status.get(id) ?? null,
+          status: mark.get(id)?.status ?? null,
+          version: mark.get(id)?.version ?? null,
         }))
         .sort((one, other) => byName.compare(one.fullName, other.fullName)),
       rosterHash: null,
     };
   }
-  if (session.status === 'cancelled' || !isOpenAt(view, now)) {
+  if (session.status === 'cancelled' || !actor.inTime(view, now)) {
     return { ...view, students: [], rosterHash: null };
   }
   const { students, hash } = await rosterOf(deps, key);
   return {
     ...view,
     students: students
-      .map(({ id, fullName }) => ({ studentId: id, fullName, status: null }))
+      .map(({ id, fullName }) => ({ studentId: id, fullName, status: null, version: null }))
       .sort((one, other) => byName.compare(one.fullName, other.fullName)),
     rosterHash: students.length === 0 ? null : hash,
   };

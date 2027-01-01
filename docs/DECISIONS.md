@@ -1979,3 +1979,19 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
   - After a failed sending, the same choices go out with one tap. After a changed list the page names who joined and left, keeps the other choices and asks for a new confirmation, which names whoever joined again. Every answer takes the focus and comes into view.
   - A lost answer may hide a saved list, so the texts say that the sending was not confirmed, and that the attendance "is already recorded", without saying by whom.
 - **Revert:** revert the pull request and deploy. The table stays and is ignored; backups taken meanwhile hold it, so keep the importer's part. While a version from before 0017 runs, end or transfer no enrolment and erase nobody: it does not look at the attendance, and its backups hold none.
+
+## D-135: Corrections and missing attendance (T2.3; applies D-119)
+
+- **Status:** accepted (approved in the package, D-119).
+- **One way in for both roles.** Reading, submitting and correcting a session are the same code for a teacher and an admin. What differs is one small policy (`service/actor.ts`): who may open the section, until when, and who may complete a list. The admin's addresses are the teacher's under `/api/admin/class-sessions`.
+- **A correction names the version it was made from.** The batch writes only if the status is still that one, so `from` in the audit entry is true, and two corrections at once never overwrite each other. A repeated request is answered as the first, also after the 48 hours, and writes no second entry.
+- **The teacher until 48 hours after the class, an admin without a limit.** At exactly 48 hours the teacher is refused.
+- **Only an admin sees and adds a status that is missing,** for a student whose enrolment was entered after the attendance was sent. The batch checks that the student was in the section that day and was not erased.
+- **Audit:** `attendance.corrected`, about the student, with the section, the day, the start, and the status before (`none` when it was added) and after.
+- **Missing attendance is derived, never stored.** A session is missing from two hours after its end when nobody sent its attendance and somebody was in the section, or when a student on its list has no status. The list holds the last 14 days; older ones are counted, and the latest 100 of them are listed on request.
+- **Its own request (T1),** `GET /api/admin/missing-attendance`, as planned: the home's numbers stay as fast as they are, and the list arrives beside them. It reads the whole history each time, in at most seven reads. Over two synthetic years (12 sections, 300 students, 3,700 sessions) it took 22 to 35 ms in workerd, the database included, against the Worker's 80 ms of CPU.
+- **A section's previous sessions (T1):** `GET /api/admin/sections/{sectionId}/past-class-sessions`. The plan's list of addresses left it out, and its approved screen needs it.
+- **An archived section's past can be settled (T2; changes D-132):** an admin may still say that one of its classes was not held, or undo that. Otherwise a class nobody held would be missing forever. Nothing is added to an archived section.
+- **The home's answer carries the server's time (T1),** as the teacher's lists do.
+- **The teacher's list (T1)** also names the earlier sessions that were sent and can still be corrected.
+- **Revert:** revert the pull request and deploy. There is no migration.

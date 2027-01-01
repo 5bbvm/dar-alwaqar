@@ -68,6 +68,7 @@ describe('the action registry', () => {
       'admin.removed',
       'admin.renamed',
       'admin.roles_changed',
+      'attendance.corrected',
       'attendance.submitted',
       'backup.downloaded',
       'class_session.added',
@@ -110,9 +111,13 @@ describe('the action registry', () => {
       class_session: 'section',
       attendance: 'section',
       closure: 'closure',
+      // One student's status, so the entry is found and kept as theirs.
+      'attendance.corrected': 'person',
     };
     for (const [action, { subjectType }] of Object.entries(AUDIT_ACTIONS)) {
-      expect(subjectType, action).toBe(others[action.split('.')[0] ?? ''] ?? 'person');
+      expect(subjectType, action).toBe(
+        others[action] ?? others[action.split('.')[0] ?? ''] ?? 'person',
+      );
     }
   });
 

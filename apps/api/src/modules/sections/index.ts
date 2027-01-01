@@ -11,6 +11,7 @@ export {
   sectionAtVersion,
   sectionNames,
   sectionSchedule,
+  sectionsSince,
   sectionsTaughtBy,
   teachesSection,
   touchSection,

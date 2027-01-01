@@ -212,6 +212,21 @@ export const AUDIT_ACTIONS = {
     subjectType: 'section',
     details: details({ heldOn: detail.day(), startsMinute: detail.int() }),
   },
+  /**
+   * One student's status (T2.3): about the student, so it also says whom a restore gave an old status. `none`
+   * when an admin added the status of someone who was enrolled late.
+   */
+  'attendance.corrected': {
+    notice: false,
+    subjectType: 'person',
+    details: details({
+      sectionId: detail.id(),
+      heldOn: detail.day(),
+      startsMinute: detail.int(),
+      from: detail.enum(['none', 'present', 'late', 'absent', 'excused']),
+      to: detail.enum(['present', 'late', 'absent', 'excused']),
+    }),
+  },
   'account.password_reset': { notice: false, subjectType: 'person', details: details({}) },
   'account.disabled': { notice: false, subjectType: 'person', details: details({}) },
   'account.enabled': { notice: false, subjectType: 'person', details: details({}) },

@@ -435,7 +435,7 @@ describe('the attendance list', () => {
       .getByRole('alert')
       .textContent?.replace(/[\u2068\u2069]/g, '');
     expect(words).toContain(text.joined('طالب تجريبي 5'));
-    expect(words).toContain(text.left('طالب تجريبي 4'));
+    expect(words).toContain(text.gone('طالب تجريبي 4'));
     expect(pressed(2)).toEqual(['غائب']);
     put = () => Response.json(submitted());
     await submit();

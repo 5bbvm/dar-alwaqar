@@ -41,7 +41,7 @@ type Notice =
   | { readonly kind: 'offline' }
   | { readonly kind: 'failed'; readonly message: ShellMessage }
   | { readonly kind: 'by-another' }
-  | { readonly kind: 'changed'; readonly joined: string; readonly left: string };
+  | { readonly kind: 'changed'; readonly joined: string; readonly gone: string };
 
 const names = (students: readonly Student[], without: readonly Student[]): string =>
   nameList(
@@ -132,7 +132,7 @@ export function SessionPage({
         return {
           kind: 'changed',
           joined: names(after.students, before.students),
-          left: names(before.students, after.students),
+          gone: names(before.students, after.students),
         };
       }
       case 'session_submitted': {
@@ -249,8 +249,8 @@ function NoticeLine({ notice }: { readonly notice: Notice }) {
           {notice.joined === '' ? null : (
             <span className="block wrap-anywhere">{text.joined(notice.joined)}</span>
           )}
-          {notice.left === '' ? null : (
-            <span className="block wrap-anywhere">{text.left(notice.left)}</span>
+          {notice.gone === '' ? null : (
+            <span className="block wrap-anywhere">{text.gone(notice.gone)}</span>
           )}
         </InlineAlert>
       );

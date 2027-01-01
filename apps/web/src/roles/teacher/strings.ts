@@ -67,7 +67,7 @@ export const sessionStrings = {
   byAnother: 'سُجِّل حضور هذه الحصة من حساب آخر. تُعرض النتيجة المسجّلة.',
   listChanged: 'تغيّرت قائمة طلاب الشعبة، ولم يُرسل الحضور. يُرجى مراجعة القائمة ثم الإرسال من جديد.',
   joined: (names: string) => `أُضيف: ${names}`,
-  left: (names: string) => `لم يعد في القائمة: ${names}`,
+  gone: (names: string) => `لم يعد في القائمة: ${names}`,
   // A session that did not take place (screen 41).
   notHeldTitle: 'لم تُعقد هذه الحصة؟',
   notHeldBody:

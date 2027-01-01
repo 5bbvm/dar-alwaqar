@@ -135,7 +135,7 @@ function Cards({
         >
           <div className="flex items-start justify-between gap-2">
             <bdi className="min-w-0 font-semibold wrap-anywhere">{session.sectionName}</bdi>
-            <State session={session} now={now} left={onNotHeld !== undefined} />
+            <State session={session} now={now} waiting={onNotHeld !== undefined} />
           </div>
           <p className="text-sm text-ink-muted">
             {onNotHeld === undefined ? null : `${weekdayAndDay(session.heldOn)} · `}
@@ -155,11 +155,11 @@ const isOpen = ({ state, opensAt, closesAt, students }: ListedSession, now: numb
 function State({
   session,
   now,
-  left,
+  waiting,
 }: {
   readonly session: ListedSession;
   readonly now: number;
-  readonly left: boolean;
+  readonly waiting: boolean;
 }) {
   const { state, opensAt, closesAt, startsMinute, students } = session;
   if (state === 'open' && now < opensAt) {
@@ -177,7 +177,7 @@ function State({
         ? [text.sent, 'border-primary text-primary']
         : now >= closesAt
           ? [text.over, 'border-line-strong text-ink-muted']
-          : left
+          : waiting
             ? [text.hoursLeft(Math.floor((closesAt - now) / HOUR_MS)), 'border-danger text-danger']
             : [text.missing, 'border-line-strong'];
   return (

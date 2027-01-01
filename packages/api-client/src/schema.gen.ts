@@ -3728,7 +3728,7 @@ export type components = {
             }[];
         };
         CorrectAttendanceRequest: {
-            removesEvaluation?: boolean;
+            removesEvaluation?: number;
             /** @enum {string} */
             status: "present" | "absent" | "late" | "excused";
             version: number | null;
@@ -4387,7 +4387,7 @@ export type components = {
             /** @enum {string} */
             state: "open" | "submitted" | "cancelled";
             students: {
-                evaluated: boolean;
+                evaluationVersion: number | null;
                 fullName: string;
                 /** @enum {string|null} */
                 status: "present" | "absent" | "late" | "excused" | null;

@@ -112,7 +112,7 @@ export async function sessionAttendance(
   if (session.status === 'submitted' && session.rowId !== null) {
     const [marks, evaluated, enrolled] = await Promise.all([
       repo.marksOf(session.rowId),
-      evaluation(deps).studentsIn(session.rowId),
+      evaluation(deps).versionsIn(session.rowId),
       actor.completes ? studentsOn(deps, key.sectionId, key.heldOn) : [],
     ]);
     const mark = new Map(marks.map((one) => [one.studentId, one]));
@@ -125,7 +125,7 @@ export async function sessionAttendance(
           fullName,
           status: mark.get(id)?.status ?? null,
           version: mark.get(id)?.version ?? null,
-          evaluated: evaluated.has(id),
+          evaluationVersion: evaluated.get(id) ?? null,
         }))
         .sort((one, other) => byName.compare(one.fullName, other.fullName)),
       rosterHash: null,
@@ -143,7 +143,7 @@ export async function sessionAttendance(
         fullName,
         status: null,
         version: null,
-        evaluated: false,
+        evaluationVersion: null,
       }))
       .sort((one, other) => byName.compare(one.fullName, other.fullName)),
     rosterHash: students.length === 0 ? null : hash,

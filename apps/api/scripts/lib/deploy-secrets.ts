@@ -280,7 +280,7 @@ export async function addSecret(
   await store(options, { [only]: value }, { only, publicValue });
   if (!(await setSecret(options, only, value))) {
     throw new SecretsSetupError(
-      `setting ${only} was not confirmed, so it may be set. Keep this run's password-manager entry, and look whether ${options.environment} has ${only}. If it has, the entry holds its value and nothing is left to do. Only if it has not, delete the entry and run again (docs/operations/deploy.md).`,
+      `setting ${only} was not confirmed, so it may be set. Keep this run's password-manager entry, and look whether ${options.environment} has ${only}. If it has, the entry holds its value: go on with docs/operations/deploy.md as after a normal run. Only if it has not, delete the entry and run again (docs/operations/deploy.md).`,
     );
   }
   return publicValue;

@@ -44,14 +44,17 @@ export function createResealJob(deps: Deps, rows: number = RESEAL_ROWS): Schedul
           })),
         ];
         const statements: BatchStatement[] = [];
+        let altered = 0;
         for (const { row, place, move } of places) {
           try {
             statements.push(move(await seal(ring, await open(ring, row, place), place)));
           } catch {
             // One altered row does not keep the others from moving.
-            unreadable += 1;
+            altered += 1;
           }
         }
+        if (altered > 0) logger.error({ event: 'notes.unreadable', reason: 'altered', keyId });
+        unreadable += altered;
         const done = await repo.move(statements);
         moved += done;
         waiting += texts - done;

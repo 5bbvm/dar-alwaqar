@@ -478,7 +478,8 @@
         "additionalProperties": false,
         "properties": {
           "removesEvaluation": {
-            "type": "boolean"
+            "minimum": 1,
+            "type": "integer"
           },
           "status": {
             "enum": [
@@ -3643,8 +3644,11 @@
           "students": {
             "items": {
               "properties": {
-                "evaluated": {
-                  "type": "boolean"
+                "evaluationVersion": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
                 },
                 "fullName": {
                   "type": "string"
@@ -3677,7 +3681,7 @@
                 "fullName",
                 "status",
                 "version",
-                "evaluated"
+                "evaluationVersion"
               ],
               "type": "object"
             },

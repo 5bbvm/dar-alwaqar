@@ -53,8 +53,10 @@ async function plan(
   if ((mark?.version ?? null) !== version) throw new AppError(409, 'stale_version');
   const evaluations = evaluation(deps);
   const evaluated = attended(status) ? null : await evaluations.versionOf(rowId, studentId);
-  if (evaluated !== null && removesEvaluation !== true)
+  // Only the one the user saw: a colleague may have written more since.
+  if (evaluated !== null && removesEvaluation !== evaluated) {
     throw new AppError(409, 'evaluation_exists');
+  }
   const conditions = [repo.markIs(rowId, studentId, version), onList, ...stillMay(actor)];
   // An evaluation saved in between is not removed unseen.
   if (!attended(status)) conditions.push(evaluations.isAt(rowId, studentId, evaluated));

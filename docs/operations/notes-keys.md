@@ -31,8 +31,8 @@ Unlike the MFA secrets, a text does not move to the new key when someone signs i
 Each run that finds old rows logs `notes.resealed`:
 
 - `moved`: how many it moved.
-- `waiting`: how many an older key of the ring still seals. The last line says 0, and then the job is silent.
-- `unreadable`: how many it could not read. It also logs `notes.unreadable` with the key's ID: `key_unknown` means that the key is missing from the ring, so put it back; `altered` means that a row was changed from outside, which needs a closer look.
+- `waiting`: how many an older key of the ring still seals. When everything has moved, the last line says 0, with `unreadable` at 0, and then the job is silent.
+- `unreadable`: how many it could not read. They stay as they are, and the job says so on every run until they are dealt with. Fifty or more altered rows of one key can also keep the others of that key from moving: ask for a fix first. It also logs `notes.unreadable` with the key's ID: `key_unknown` means that the key is missing from the ring, so put it back; `altered` means that a row was changed from outside, which needs a closer look.
 
 ## Retiring the old key
 
@@ -43,4 +43,4 @@ SELECT note_key_id AS key_id, count(*) FROM evaluations WHERE note_key_id IS NOT
 UNION ALL SELECT key_id, count(*) FROM assignments GROUP BY key_id;
 ```
 
-Remove the old key from the ring only when it is not in the answer. Keep it in the password manager and in the envelope as long as **any** backup written before that day exists: a restored copy brings the old rows back, and they need the old key. The nightly backups are gone after 40 days, **the weekly copies outside Cloudflare only when they are deleted** (`erasure.md`). Delete those first, then the key.
+Remove the old key from the ring only when it is not in the answer. Keep it in the password manager and in the envelope as long as **any** backup written before that day exists: a restored copy brings the old rows back, and they need the old key. The nightly backups are gone after 40 days, **the weekly copies outside Cloudflare only when they are deleted** (`erasure.md`). So once their own retention is over, delete those copies, and only then the key.

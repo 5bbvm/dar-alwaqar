@@ -79,9 +79,11 @@ export async function replaceAssignment(
     if (taught === null) throw new AppError(404, 'not_found');
     const current = await repo.currentAssignment(studentId);
     const place = assignmentPlace(studentId, assignmentId);
-    // The answer to the first try was lost.
+    // The answer to the first try was lost. With another text it is a new assignment, and needs an ID of its own.
     if (current?.id === assignmentId) {
-      return { assignmentId, text: await openText(scope, ring, current, place) };
+      const saved = await openText(scope, ring, current, place);
+      if (saved !== null && saved !== text) throw new AppError(409, 'stale_version');
+      return { assignmentId, text: saved };
     }
     if ((current?.id ?? null) !== replaces) throw new AppError(409, 'stale_version');
     const unknown = repo.unknownAssignment(assignmentId);

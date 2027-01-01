@@ -67,12 +67,12 @@ export function createEvaluationRepository(db: Database) {
         EvaluationRow,
       ),
 
-    async studentsIn(sessionId: string): Promise<ReadonlySet<string>> {
+    async versionsIn(sessionId: string): Promise<ReadonlyMap<string, number>> {
       const rows = await db.all(
-        sql`SELECT student_id AS id FROM evaluations WHERE session_id = ${sessionId}`,
-        z.object({ id: z.string() }),
+        sql`SELECT student_id AS id, version FROM evaluations WHERE session_id = ${sessionId}`,
+        z.object({ id: z.string(), version: z.number().int() }),
       );
-      return new Set(rows.map(({ id }) => id));
+      return new Map(rows.map(({ id, version }) => [id, version]));
     },
 
     /** A condition: the evaluation is still the one that was read; null: there is none. */

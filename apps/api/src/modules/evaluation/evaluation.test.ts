@@ -349,14 +349,14 @@ describe('a student who is marked absent after an evaluation', () => {
   it('keeps the evaluation until the user agrees that it goes', async () => {
     await save();
     expect(await outcome(mark('absent', 1))).toBe('409 evaluation_exists');
-    expect(await outcome(mark('excused', 1, { removesEvaluation: false }))).toBe(
+    expect(await outcome(mark('excused', 1, { removesEvaluation: 2 }))).toBe(
       '409 evaluation_exists',
     );
     expect(await stored()).toHaveLength(1);
     // Late is still someone who attended.
     expect(await outcome(mark('late', 1))).toBe('200');
     expect(await stored()).toHaveLength(1);
-    expect(await outcome(mark('absent', 2, { removesEvaluation: true }))).toBe('200');
+    expect(await outcome(mark('absent', 2, { removesEvaluation: 1 }))).toBe('200');
     expect(await stored()).toEqual([]);
     expect((await audited()).map(({ action }) => action)).toEqual([
       'evaluation.saved',
@@ -371,19 +371,27 @@ describe('a student who is marked absent after an evaluation', () => {
       const answer = await send(fx.app, pathOf({}), { token });
       const text = await answer.text();
       expect(text).not.toContain('SYNTHETIC-NOTE');
-      return (JSON.parse(text) as { students: { evaluated: boolean }[] }).students.map(
-        ({ evaluated }) => evaluated,
-      );
+      return (
+        JSON.parse(text) as { students: { evaluationVersion: number | null }[] }
+      ).students.map(({ evaluationVersion }) => evaluationVersion);
     };
-    expect(await list()).toEqual([false]);
+    expect(await list()).toEqual([null]);
     await save();
-    expect(await list()).toEqual([true]);
+    expect(await list()).toEqual([1]);
   });
 
   it('never loses an evaluation that was saved meanwhile', async () => {
     const saved = racingApp(() => save());
     expect(await outcome(mark('absent', 1, {}, { app: saved }))).toBe('409 evaluation_exists');
     expect(await stored()).toHaveLength(1);
+    // Agreed to, but not to what a colleague wrote since: in the same moment, and before the page was sent.
+    const agreed = { removesEvaluation: 1 };
+    const changed = racingApp(() => save({ note: 'More', version: 1 }, { admin: true }));
+    expect(await outcome(mark('absent', 1, agreed, { app: changed }))).toBe(
+      '409 evaluation_exists',
+    );
+    expect(await outcome(mark('absent', 1, agreed))).toBe('409 evaluation_exists');
+    expect((await viewOf(read())).evaluation?.note).toBe('More');
   });
 
   it('is not evaluated when the absence got there first', async () => {
@@ -455,6 +463,10 @@ describe('the next assignment', () => {
     const first = randomId();
     await assign({ assignmentId: first });
     expect(await outcome(assign({ assignmentId: first }))).toBe('200');
+    // Changed before it was sent again: never answered as if it was saved.
+    expect(await outcome(assign({ assignmentId: first, text: 'Changed' }))).toBe(
+      '409 stale_version',
+    );
     expect(await outcome(assign())).toBe('409 stale_version');
     const other = await student(sectionId);
     expect(await outcome(assign({ assignmentId: first }, { who: other }))).toBe(
@@ -699,6 +711,7 @@ describe('moving the texts to a new key', () => {
     await run(sql`UPDATE evaluations SET note_ciphertext = 'AAAA' WHERE student_id = ${studentId}`);
     const after = rotated();
     expect(await reseal(after)).toEqual([
+      { event: 'notes.unreadable', reason: 'altered', keyId: 'n1' },
       { event: 'notes.resealed', moved: 1, waiting: 1, unreadable: 1 },
     ]);
     const lost = withKeys(`n3:${newKey()}`);
@@ -715,6 +728,8 @@ describe('a text in its stored form', () => {
     expect(cleanText('  one\r\ntwo\u2028three\tfour\u0000\u202e\u200f  ', 300)).toBe(
       'one\ntwo\nthree four',
     );
+    // The sign at the end of a verse is visible, whatever its category.
+    expect(cleanText('من \u06dd\u200f5', 300)).toBe('من \u06dd5');
     expect(cleanText('\u200f \n', 300)).toBeNull();
     expect(cleanText('x\ud800', 300)).toBeUndefined();
     // Measured after it is cleaned.

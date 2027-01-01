@@ -9,8 +9,8 @@ import { type BatchStatement, createAttendanceRepository } from '../repository.t
 import { type ActorIn, type Deps, sessionFor, stillMay } from './actor.ts';
 
 export type EvaluationUse = (deps: Deps) => {
-  /** Who was evaluated in this session. */
-  readonly studentsIn: (sessionId: string) => Promise<ReadonlySet<string>>;
+  /** The version of each evaluation in this session, by student. */
+  readonly versionsIn: (sessionId: string) => Promise<ReadonlyMap<string, number>>;
   /** The version of one student's evaluation; null without one. */
   readonly versionOf: (sessionId: string, studentId: string) => Promise<number | null>;
   /** A condition: it is still that version; null: there is still none. */

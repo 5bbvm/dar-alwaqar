@@ -40,9 +40,9 @@ const ATTEMPTS = 2;
 
 /** What attendance asks before it marks someone absent. */
 export const createEvaluationUse: EvaluationUse = (deps) => {
-  const { studentsIn, isAt, remove, find } = createEvaluationRepository(deps.db);
+  const { versionsIn, isAt, remove, find } = createEvaluationRepository(deps.db);
   return {
-    studentsIn,
+    versionsIn,
     isAt,
     remove,
     versionOf: async (sessionId, studentId) => (await find(sessionId, studentId))?.version ?? null,

@@ -76,6 +76,17 @@ export async function listSections(deps: Deps, now: number = Date.now()): Promis
   }));
 }
 
+/** Every section by name, archived ones too, with the slots that had not ended by this day (T2.3). Two reads. */
+export async function sectionsSince(
+  deps: Deps,
+  from: string,
+): Promise<(Pick<Section, 'id' | 'name'> & { readonly slots: readonly SectionSlot[] })[]> {
+  const repo = createSectionsRepository(deps.db);
+  const [sections, slots] = await Promise.all([repo.list(), repo.slotsFrom(from)]);
+  const ofSection = Map.groupBy(slots, ({ sectionId }) => sectionId);
+  return sections.map(({ id, name }) => ({ id, name, slots: ofSection.get(id) ?? [] }));
+}
+
 /** A teacher's sections by name, each with its slots from this day on (T2.2). Two reads. */
 export async function sectionsTaughtBy(
   deps: Deps,

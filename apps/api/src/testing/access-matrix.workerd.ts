@@ -147,7 +147,27 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
         sql`INSERT INTO enrollments (id, student_id, section_id, starts_on, created_at)
             VALUES (${randomId()}, ${pupil}, ${lesson}, ${today}, 1)`,
       ]);
+      // A class of the caller's whose attendance was sent, with one student.
+      const [sent, sentSession, marked] = [randomId(), randomId(), randomId()];
+      await fixture.db.commit([
+        sql`INSERT INTO people (id, full_name, gender, status, created_at, updated_at)
+            VALUES (${marked}, 'Synthetic Student', 'male', 'active', 1, 1)`,
+        sql`INSERT INTO students (person_id, created_at) VALUES (${marked}, 1)`,
+        sql`INSERT INTO sections (id, name, gender, status, version, created_at, updated_at)
+            VALUES (${sent}, ${`Synthetic ${sent}`}, 'male', 'active', 1, 1, 1)`,
+        sql`INSERT INTO section_teachers (section_id, teacher_id, created_at)
+            VALUES (${sent}, ${who?.personId ?? stranger}, 1)`,
+        sql`INSERT INTO enrollments (id, student_id, section_id, starts_on, created_at)
+            VALUES (${randomId()}, ${marked}, ${sent}, ${today}, 1)`,
+        sql`INSERT INTO class_sessions (id, section_id, held_on, starts_minute, ends_minute, kind,
+              status, submitted_at, version, created_at)
+            VALUES (${sentSession}, ${sent}, ${today}, 0, 1440, 'extra', 'submitted', 1, 1, 1)`,
+        sql`INSERT INTO attendance (session_id, student_id, status, version, updated_at)
+            VALUES (${sentSession}, ${marked}, 'present', 1, 1)`,
+      ]);
       const vars = {
+        sent,
+        marked,
         lesson,
         unowned,
         /** The list of the caller's lesson, as its page would send it. */

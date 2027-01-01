@@ -33,6 +33,7 @@ const session = {
   absent: 0,
 };
 const HOME: Home = {
+  now: centerTime('2027-01-04', 970),
   enrolledStudents: 98,
   studentsWithoutSection: 3,
   parents: 71,

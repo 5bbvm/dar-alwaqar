@@ -46,6 +46,7 @@ const student = (n: number, status: View['students'][number]['status'] = null) =
   studentId: id(n),
   fullName: `طالب تجريبي ${n}`,
   status,
+  version: status === null ? null : 1,
 });
 const view = (change: Partial<View> = {}): View => {
   const { students: _count, ...session } = listed();
@@ -88,7 +89,14 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/');
   sent = [];
   list = () =>
-    Response.json({ now: NOW, day: TODAY, closure: null, today: [listed()], pending: [] });
+    Response.json({
+      now: NOW,
+      day: TODAY,
+      closure: null,
+      today: [listed()],
+      pending: [],
+      sent: [],
+    });
   one = () => Response.json(view());
   put = () => Response.json(submitted());
   cancel = () => new Response(null, { status: 204 });
@@ -170,7 +178,15 @@ const violations = async () => {
 describe('the list of sessions', () => {
   const shows = (change: Partial<Schemas['TeacherSessions']>) => {
     list = () =>
-      Response.json({ now: NOW, day: TODAY, closure: null, today: [], pending: [], ...change });
+      Response.json({
+        now: NOW,
+        day: TODAY,
+        closure: null,
+        today: [],
+        pending: [],
+        sent: [],
+        ...change,
+      });
     return open();
   };
   const cards = () =>
@@ -259,6 +275,7 @@ describe('the list of sessions', () => {
         closure: null,
         today: [],
         pending: [],
+        sent: [],
       });
     await act(async () => vi.advanceTimersByTime(8 * 3_600_000));
     await waitFor(() => expect(main().getByText(text.noSessions)).toBeTruthy());
@@ -269,7 +286,8 @@ describe('the list of sessions', () => {
     list = offline;
     await open();
     expect(main().getByRole('alert').textContent).toBe(strings.errors.offline);
-    list = () => Response.json({ now: NOW, day: TODAY, closure: null, today: [], pending: [] });
+    list = () =>
+      Response.json({ now: NOW, day: TODAY, closure: null, today: [], pending: [], sent: [] });
     await click(button(strings.errors.retry));
     await waitFor(() => expect(main().getByText(text.noSessions)).toBeTruthy());
     // The button that asked is gone: the focus is on the heading, not nowhere.

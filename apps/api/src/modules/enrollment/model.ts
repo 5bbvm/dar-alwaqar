@@ -48,6 +48,10 @@ export const EnrollmentRow = z.object({
 /** One stay in a section: `endsOn` is the first day after it, null while it is open. */
 export type Enrollment = z.infer<typeof EnrollmentRow>;
 
+export const DatedStayRow = EnrollmentRow.extend({ createdAt: z.number().int() });
+/** A stay, and when it was entered: later than its first day when it was entered late. */
+export type DatedStay = z.infer<typeof DatedStayRow>;
+
 /** Enrolling, or the section a student is transferred to and from which day. */
 export const EnrollmentRequestSchema = z
   .strictObject({

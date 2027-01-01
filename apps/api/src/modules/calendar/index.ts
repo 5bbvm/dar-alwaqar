@@ -5,6 +5,7 @@ export {
   type ClassSession,
   isOpenAt,
   type SessionKey,
+  type SessionWindow,
   WINDOW_DAYS_BACK,
   windowOf,
 } from './model.ts';
@@ -15,5 +16,5 @@ export {
   stillToSubmit,
   submitSession,
 } from './service/attendance-port.ts';
-export { readDayAtCenter, readDaysAtCenter } from './service/day.ts';
+export { readDayAtCenter, readDaysAtCenter, readSectionUntil } from './service/day.ts';
 export { createScheduleEffect } from './service/schedule-effect.ts';

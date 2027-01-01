@@ -1,5 +1,5 @@
-// The admin's home (T1.5): the center's numbers and today's sessions, in one request. Missing attendance joins
-// it with attendance (T2.3).
+// The admin's home (T1.5): the center's numbers and today's sessions, in one request. Missing attendance is a
+// request of its own, to the attendance module (T2.3).
 import { centerDate } from '@dar-alwaqar/shared';
 import type { AppDeps } from '../../../platform/http/types.ts';
 import { accountsWithRole } from '../../accounts/index.ts';
@@ -46,6 +46,7 @@ export async function adminHome(
   const active = students.filter((id) => names.has(id));
   const enrolledStudents = active.filter((id) => enrolled.has(id)).length;
   return {
+    now,
     enrolledStudents,
     studentsWithoutSection: active.length - enrolledStudents,
     parents: known(parents),

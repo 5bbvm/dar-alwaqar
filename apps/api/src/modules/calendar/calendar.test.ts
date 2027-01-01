@@ -513,12 +513,18 @@ describe('archiving a section', () => {
     expect((await stored()).map((text) => text.slice(0, 10))).toEqual([day(-7), day(0), day(2)]);
   });
 
-  it('leaves its sessions as they are from then on', async () => {
+  it('adds nothing from then on, and still says what was held before', async () => {
     await cancel(day(-7));
     const racing = racingApp(archive);
     expect(await outcome(add(day(1), 600, racing))).toBe('409 stale_version');
-    expect(await outcome(cancel(day(-14)))).toBe('409 stale_version');
-    expect(await outcome(restore(day(-7)))).toBe('409 stale_version');
+    expect(await outcome(cancel(day(7)))).toBe('409 stale_version');
+    expect(await outcome(restore(day(7)))).toBe('409 session_not_restorable');
+    expect(await outcome(cancel(day(-14)))).toBe('204');
+    expect(await outcome(restore(day(-7)))).toBe('204');
+    expect(await stored()).toEqual([
+      `${day(-14)} ${START} scheduled cancelled 1`,
+      `${day(-7)} ${START} scheduled open 2`,
+    ]);
   });
 });
 

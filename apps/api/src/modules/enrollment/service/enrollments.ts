@@ -11,6 +11,7 @@ import { auditEntry } from '../../audit/index.ts';
 import { activeStudent } from '../../people/index.ts';
 import { activeSection, type SectionUse } from '../../sections/index.ts';
 import {
+  type DatedStay,
   type Enrollment,
   type EnrollmentRequest,
   type EnrollmentTarget,
@@ -225,6 +226,12 @@ export const enrollmentsFrom = (deps: Deps, day: string, sectionId?: string) => 
   const repo = createEnrollmentRepository(deps.db);
   return sectionId === undefined ? repo.enrollmentsFrom(day) : repo.sectionFrom(sectionId, day);
 };
+
+/** The stays that reach past this day, or every one a section had, with the time each was entered (T2.3). */
+export const staysSince = (deps: Deps, day: string): Promise<DatedStay[]> =>
+  createEnrollmentRepository(deps.db).staysSince(day);
+export const staysIn = (deps: Deps, sectionId: string): Promise<DatedStay[]> =>
+  createEnrollmentRepository(deps.db).staysIn(sectionId);
 
 /** A student's enrolments, the newest first, without those that covered no day. */
 export const enrollmentsOf = (deps: Deps, studentId: string): Promise<readonly Enrollment[]> =>

@@ -40,10 +40,14 @@ describe('buildContract', () => {
       '/api/admin/class-sessions',
       '/api/admin/class-sessions/cancel',
       '/api/admin/class-sessions/restore',
+      '/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}',
+      '/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance',
+      '/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance/{studentId}',
       '/api/admin/closures',
       '/api/admin/closures/{closureId}',
       '/api/admin/home',
       '/api/admin/mfa/reset',
+      '/api/admin/missing-attendance',
       '/api/admin/notices',
       '/api/admin/notices/seen',
       '/api/admin/people/same-name',
@@ -53,6 +57,7 @@ describe('buildContract', () => {
       '/api/admin/sections/{sectionId}',
       '/api/admin/sections/{sectionId}/archive',
       '/api/admin/sections/{sectionId}/class-sessions',
+      '/api/admin/sections/{sectionId}/past-class-sessions',
       '/api/admin/sections/{sectionId}/schedule',
       '/api/admin/sections/{sectionId}/teachers/{teacherId}',
       '/api/admin/settings',
@@ -82,6 +87,7 @@ describe('buildContract', () => {
       '/api/teacher/class-sessions/cancel',
       '/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}',
       '/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance',
+      '/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance/{studentId}',
     ]);
   });
 

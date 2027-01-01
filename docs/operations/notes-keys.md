@@ -12,9 +12,9 @@ Once per environment, before the version that stores notes is deployed:
 
 `pnpm --filter @dar-alwaqar/api deploy:secrets --env <env> --vault <bw|op> --repo <owner/name> --only NOTES_KEYS`
 
-It makes the key, stores it in the password manager as an entry of its own, and sets the GitHub secret. It refuses if the environment already has one. It changes no other secret, and nothing is deployed.
+It makes the key, stores it in the password manager as an entry of its own, and sets the GitHub secret. It refuses if the environment already has one. If it says that the secret was not confirmed, keep the entry and follow `deploy.md` (One more secret for an environment in use): **never delete the entry of a key that the environment has.** It changes no other secret, and nothing is deployed.
 
-For production, then make the sealed copy: write the ring from the password manager on paper, by hand, with the environment's name and the date. Put it in an envelope, sign across the seal, and give it to the center director. Never print or photograph it. After every change of the keys, replace the envelope and shred the old one once no backup needs its keys.
+For production, then make the sealed copy: write the ring from the password manager on paper, by hand, with the environment's name and the date. Then compare it with the password manager character by character, from the end to the beginning: a confused I and l, or O and 0, would show only on the day the paper is the last copy. Put it in an envelope, sign across the seal, give it to the center director, and note the day of the handover. Never print or photograph it. Once a year, when the backup key is unsealed (`backup-keys.md`), unseal and compare this one too, then seal it again. After every change of the keys, replace the envelope and shred the old one once no backup needs its keys.
 
 ## When to change it
 
@@ -30,4 +30,4 @@ Unlike the MFA secrets, a text does not move to the new key when someone signs i
 
 ## Retiring the old key
 
-Remove the old key from the ring only when no row uses it. Keep it in the password manager and in the envelope until the last backup that was written before that day is gone (40 days): a restored copy brings the old rows back, and they need the old key.
+Remove the old key from the ring only when no row uses it. Keep it in the password manager and in the envelope as long as **any** backup written before that day exists: a restored copy brings the old rows back, and they need the old key. The nightly backups are gone after 40 days, **the weekly copies outside Cloudflare only when they are deleted** (`erasure.md`). Delete those first, then the key.

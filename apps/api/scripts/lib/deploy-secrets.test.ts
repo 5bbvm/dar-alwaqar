@@ -211,14 +211,14 @@ describe('setUpWorkerSecrets', () => {
     const failure = setUpWorkerSecrets({ ...options, runner });
     await expect(failure).rejects.toThrow(SecretsSetupError);
     await expect(failure).rejects.toThrow(
-      "setting MFA_TOTP_KEYS failed; already set: AUTH_THROTTLE_KEY. Delete those environment secrets and this run's password-manager entry yourself",
+      'setting MFA_TOTP_KEYS was not confirmed, so it may be set; already set: AUTH_THROTTLE_KEY. Look which secrets staging has, and delete these there yourself, MFA_TOTP_KEYS included. Only when none of them is left, delete",
     );
   });
 
   it('reports "none" when the first secret fails', async () => {
     const { runner } = fakeRunner({ ...READY, 'gh secret set': { code: 1 } });
     await expect(setUpWorkerSecrets({ ...options, runner })).rejects.toThrow(
-      'setting AUTH_THROTTLE_KEY failed; already set: none',
+      'setting AUTH_THROTTLE_KEY was not confirmed, so it may be set; already set: none',
     );
   });
 
@@ -273,15 +273,15 @@ describe('addSecret', () => {
       'gh secret list': { code: 0, stdout: '[{"name":"NOTES_KEYS"}]' },
     });
     await expect(addSecret({ ...options, only: 'NOTES_KEYS', runner })).rejects.toThrow(
-      'staging already has NOTES_KEYS; refusing to replace them',
+      /staging already has NOTES_KEYS; refusing to replace them.*Check that the password manager holds its entry/,
     );
     expect(calls.map(({ command }) => command)).toEqual(['gh', 'gh']);
   });
 
-  it('says what to clean up when the secret could not be set', async () => {
+  it('keeps the entry until it is certain that the secret was not set', async () => {
     const { runner } = fakeRunner({ ...IN_USE, 'gh secret set': { code: 1 } });
     await expect(addSecret({ ...options, only: 'NOTES_KEYS', runner })).rejects.toThrow(
-      "setting NOTES_KEYS failed. Delete this run's password-manager entry",
+      "setting NOTES_KEYS was not confirmed, so it may be set. Keep this run's password-manager entry, and look whether staging has NOTES_KEYS. If it has, the entry holds its value and nothing is left to do. Only if it has not, delete the entry",
     );
   });
 
@@ -297,6 +297,12 @@ describe('addSecret', () => {
     const { runner, calls } = fakeRunner(IN_USE);
     const publicValue = await addSecret({ ...options, only: 'VAPID_PRIVATE_KEY', runner });
     const d = calls.at(-1)?.stdin ?? '';
+    // Beside its private half, and not hidden: the terminal may be closed when it is needed.
+    const item = JSON.parse(Buffer.from(calls[3]?.stdin ?? '', 'base64').toString('utf8'));
+    expect(item.fields).toEqual([
+      { name: 'VAPID_PRIVATE_KEY', value: d, type: 1 },
+      { name: 'public key, not secret', value: publicValue, type: 0 },
+    ]);
     expect(d).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const point = Buffer.from(publicValue ?? '', 'base64url');
     expect([point.length, point[0]]).toEqual([65, 4]);
@@ -310,6 +316,30 @@ describe('addSecret', () => {
     const signature = sign('sha256', data, { key: { ...jwk, d }, format: 'jwk' });
     const key = createPublicKey({ key: jwk, format: 'jwk' });
     expect(verify('sha256', data, key, signature)).toBe(true);
+  });
+
+  it('keeps the public half in a 1Password entry too', () => {
+    const { stdin } = vaultEntry(
+      'op',
+      'staging',
+      { VAPID_PRIVATE_KEY: 'synthetic-private' },
+      '2027-01-02',
+      { only: 'VAPID_PRIVATE_KEY', publicValue: 'synthetic-public' },
+    );
+    expect(JSON.parse(stdin).fields.slice(1)).toEqual([
+      {
+        id: 'vapid_private_key',
+        type: 'CONCEALED',
+        label: 'VAPID_PRIVATE_KEY',
+        value: 'synthetic-private',
+      },
+      {
+        id: 'public_key',
+        type: 'STRING',
+        label: 'public key, not secret',
+        value: 'synthetic-public',
+      },
+    ]);
   });
 
   it('pads a private key that begins with zeros', () => {

@@ -139,7 +139,7 @@ These steps run on the account holder's computer, never in CI or an agent's term
    - It needs `gh` signed in, and Bitwarden unlocked or 1Password signed in.
    - It refuses if any of the three secrets already exists in that environment. A second run would replace the MFA keys and make every stored TOTP secret and recovery code unusable. To change them, follow `mfa-keys.md`.
    - It stores the entry in the password manager first, then sets each GitHub secret from stdin. It prints names only.
-   - If it fails partway, it names the secrets already set. Delete those environment secrets, and that run's password-manager entry (its title carries the run's time), then run it again. Nothing has used them yet, and a leftover entry would hold keys that match nothing.
+   - If it fails partway, it names the secrets already set and the one that was not confirmed, which may be set too: the answer can be lost after GitHub stored it. Look with `gh secret list --env <env>`, and delete all of this run's secrets there. **Only when none of them is left,** delete that run's password-manager entry (its title carries the run's time) and run it again. Nothing has used them yet. Never delete the entry of a secret that exists: GitHub never shows it again.
 
 ### One more secret for an environment in use
 
@@ -147,9 +147,9 @@ A later feature can need a secret of its own: `NOTES_KEYS` before the teachers' 
 
 `pnpm --filter @dar-alwaqar/api deploy:secrets --env <env> --vault <bw|op> --repo <owner/name> --only <name>`
 
-- It refuses if that secret exists, and touches no other. Nothing is deployed.
-- It makes a password-manager entry of its own, then sets the GitHub secret. If setting it fails, delete that entry and run it again.
-- For `VAPID_PRIVATE_KEY` it also prints the public key. That one is not secret; it goes into the Worker's configuration with T3.2.
+- It refuses if that secret exists, and touches no other. Then check that the password manager holds its entry. Nothing is deployed.
+- It makes a password-manager entry of its own, then sets the GitHub secret. If setting it is not confirmed, **keep the entry** and look with `gh secret list --env <env>`. If the secret is there, the entry holds its value and you are done. Only if it is not there, delete the entry and run it again.
+- For `VAPID_PRIVATE_KEY` it also prints the public key and keeps it in the same entry. That one is not secret; it goes into the Worker's configuration with T3.2.
 
 ## The backups bucket
 

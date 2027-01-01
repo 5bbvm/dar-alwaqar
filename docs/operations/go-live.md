@@ -51,7 +51,8 @@ The order for bringing production up for the first time. **[holder]** marks the 
 
 1. Make a new deploy token for production: Workers Scripts Edit and D1 Edit, this account only, 90 days. Set it and the account ID in the `production` environment (`deploy.md` § Setting up an environment's secrets).
 2. Generate the Worker's secrets with `deploy:secrets --env production`.
-3. Add calendar reminders for each token's expiry.
+3. Add `NOTES_KEYS`, then `VAPID_PRIVATE_KEY`, with `--only` (`deploy.md` § One more secret for an environment in use). Make the sealed copy of `NOTES_KEYS` and hand it to the center director in person (`notes-keys.md`).
+4. Add calendar reminders for each token's expiry.
 
 `ANALYTICS_READ` comes after the first deploy (step 8).
 

@@ -101,8 +101,11 @@ export function vaultEntry(
   environment: SecretEnvironment,
   secrets: Readonly<Record<string, string>>,
   createdOn: string,
-  only?: LaterSecretName,
+  later?: { readonly only: LaterSecretName; readonly publicValue?: string | undefined },
 ): { readonly command: string; readonly args: readonly string[]; readonly stdin: string } {
+  const only = later?.only;
+  // Kept beside its private half: no tool derives it again, and it is needed only with a later ticket.
+  const open = later?.publicValue === undefined ? [] : [['public key, not secret', later.publicValue]];
   // The creation time in the title tells entries apart if a failed run is repeated (D-105).
   const title = `dar-alwaqar ${environment} ${only ?? 'Worker secrets'} ${createdOn}`;
   const loss =
@@ -117,7 +120,11 @@ export function vaultEntry(
       name: title,
       notes: note,
       secureNote: { type: 0 },
-      fields: entries.map(([name, value]) => ({ name, value, type: 1 })),
+      // Type 1 is hidden, type 0 is plain text.
+      fields: [
+        ...entries.map(([name, value]) => ({ name, value, type: 1 })),
+        ...open.map(([name, value]) => ({ name, value, type: 0 })),
+      ],
       reprompt: 1,
     };
     // `bw create item` reads the base64-encoded JSON item from stdin.
@@ -138,6 +145,7 @@ export function vaultEntry(
         label: name,
         value,
       })),
+      ...open.map(([label, value]) => ({ id: 'public_key', type: 'STRING', label, value })),
     ],
   };
   // `op item create` reads a JSON item template from stdin.
@@ -200,7 +208,7 @@ async function ready(
   const clash = names.filter((name) => present.has(name));
   if (clash.length > 0) {
     throw new SecretsSetupError(
-      `${environment} already has ${clash.join(', ')}; refusing to replace them (changing a key has runbooks of its own, docs/operations/mfa-keys.md and notes-keys.md)`,
+      `${environment} already has ${clash.join(', ')}; refusing to replace them (changing a key has runbooks of its own, docs/operations/mfa-keys.md and notes-keys.md). Check that the password manager holds its entry: GitHub never shows a secret again`,
     );
   }
   if (vault === 'bw') {
@@ -220,10 +228,10 @@ async function ready(
 const store = async (
   { environment, vault, runner, today }: SetupOptions,
   secrets: Readonly<Record<string, string>>,
-  only?: LaterSecretName,
+  later?: { readonly only: LaterSecretName; readonly publicValue?: string | undefined },
 ): Promise<void> => {
   const createdOn = today ?? new Date().toISOString().slice(0, 19);
-  const { command, args, stdin } = vaultEntry(vault, environment, secrets, createdOn, only);
+  const { command, args, stdin } = vaultEntry(vault, environment, secrets, createdOn, later);
   await mustSucceed(runner, 'storing the entry in the password manager', command, args, stdin);
 };
 
@@ -249,7 +257,7 @@ export async function setUpWorkerSecrets(options: SetupOptions): Promise<readonl
   for (const name of REQUIRED_SECRETS) {
     if (!(await setSecret(options, name, secrets[name]))) {
       throw new SecretsSetupError(
-        `setting ${name} failed; already set: ${set.length === 0 ? 'none' : set.join(', ')}. Delete those environment secrets and this run's password-manager entry yourself (its keys were never used), then run again (docs/operations/deploy.md).`,
+        `setting ${name} was not confirmed, so it may be set; already set: ${set.length === 0 ? 'none' : set.join(', ')}. Look which secrets ${environment} has, and delete these there yourself, ${name} included. Only when none of them is left, delete this run's password-manager entry (its keys were never used) and run again (docs/operations/deploy.md).`,
       );
     }
     set.push(name);
@@ -267,10 +275,10 @@ export async function addSecret(
   const { only, random } = options;
   await ready(options, [only]);
   const { value, publicValue } = generateLaterSecret(only, random);
-  await store(options, { [only]: value }, only);
+  await store(options, { [only]: value }, { only, publicValue });
   if (!(await setSecret(options, only, value))) {
     throw new SecretsSetupError(
-      `setting ${only} failed. Delete this run's password-manager entry yourself (its key was never used), then run again (docs/operations/deploy.md).`,
+      `setting ${only} was not confirmed, so it may be set. Keep this run's password-manager entry, and look whether ${environment} has ${only}. If it has, the entry holds its value and nothing is left to do. Only if it has not, delete the entry and run again (docs/operations/deploy.md).`,
     );
   }
   return publicValue;

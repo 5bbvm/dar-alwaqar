@@ -2001,7 +2001,8 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **Status:** accepted (approved in the package, D-119).
 - **`deploy:secrets --only <name>`** adds one secret to an environment in use. It refuses a name that exists and changes nothing else. A plain second run stays refused, because it would replace the MFA keys.
 - **`NOTES_KEYS`** is a key ring of its own, like the MFA rings (D-098): AES-256-GCM, 32 random bytes, the first ID is `n1`. Its runbook is `docs/operations/notes-keys.md`.
-- **`VAPID_PRIVATE_KEY`** is the private half of a P-256 key pair in base64url (RFC 8292). The public half is printed, because the configuration needs it. Both are made in one sitting, so the account holder is asked once.
+- **`VAPID_PRIVATE_KEY`** is the private half of a P-256 key pair in base64url (RFC 8292). The public half is printed, because the configuration needs it, and kept in the same password-manager entry. Both are made in one sitting, so the account holder is asked once.
+- **An unconfirmed set is not a failed one:** GitHub may have stored the value before the answer was lost, and never shows it again. So the entry stays until the account holder has seen that the secret is not there.
 - **The Worker does not read either yet.** Each becomes required with the ticket that uses it: until then a deploy works without it.
 - **The job that moves old rows to a new key comes with the tables of the notes (T2.4), not here (T2):** there is nothing to move before, and nothing to test it on.
 - **Revert:** revert the pull request. Secrets that were set stay unused until the account holder deletes them.

@@ -59,6 +59,16 @@ export function createAttendanceRepository(db: Database) {
         : sql`EXISTS (SELECT 1 FROM attendance WHERE session_id = ${sessionId}
                         AND student_id = ${studentId} AND version = ${version})`,
 
+    /** A condition: the student has one of these statuses in the session. */
+    hasStatus: (
+      sessionId: string,
+      studentId: string,
+      statuses: readonly AttendanceStatus[],
+    ): SqlStatement =>
+      sql`EXISTS (SELECT 1 FROM attendance WHERE session_id = ${sessionId}
+                    AND student_id = ${studentId}
+                    AND status IN (SELECT value FROM json_each(${JSON.stringify(statuses)})))`,
+
     /** A condition: one of the people a SELECT gives. */
     among: (id: string, people: SqlStatement): SqlStatement => sql`${id} IN (${people})`,
 

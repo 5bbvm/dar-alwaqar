@@ -26,8 +26,21 @@ For production, then make the sealed copy: write the ring from the password mana
 
 Follow "Adding a key" in `mfa-keys.md`, with `NOTES_KEYS` and IDs that begin with `n` (`n2:<new key>,n1:<old key>`). Staging first.
 
-Unlike the MFA secrets, a text does not move to the new key when someone signs in. A job of the Worker moves the old rows after the deploy, a small batch at a time. It comes with the tables of the notes (T2.4), and so does the way to see that it has finished.
+Unlike the MFA secrets, a text does not move to the new key when someone signs in. A job of the API Worker moves the old rows after the deploy: every five minutes, up to fifty notes and fifty assignments of each older key. A year of texts takes a day or two.
+
+Each run that finds old rows logs `notes.resealed`:
+
+- `moved`: how many it moved.
+- `waiting`: how many an older key of the ring still seals. The last line says 0, and then the job is silent.
+- `unreadable`: how many it could not read. It also logs `notes.unreadable` with the key's ID: `key_unknown` means that the key is missing from the ring, so put it back; `altered` means that a row was changed from outside, which needs a closer look.
 
 ## Retiring the old key
 
-Remove the old key from the ring only when no row uses it. Keep it in the password manager and in the envelope as long as **any** backup written before that day exists: a restored copy brings the old rows back, and they need the old key. The nightly backups are gone after 40 days, **the weekly copies outside Cloudflare only when they are deleted** (`erasure.md`). Delete those first, then the key.
+Count what each key still seals, in the dashboard's D1 console:
+
+```sql
+SELECT note_key_id AS key_id, count(*) FROM evaluations WHERE note_key_id IS NOT NULL GROUP BY note_key_id
+UNION ALL SELECT key_id, count(*) FROM assignments GROUP BY key_id;
+```
+
+Remove the old key from the ring only when it is not in the answer. Keep it in the password manager and in the envelope as long as **any** backup written before that day exists: a restored copy brings the old rows back, and they need the old key. The nightly backups are gone after 40 days, **the weekly copies outside Cloudflare only when they are deleted** (`erasure.md`). Delete those first, then the key.

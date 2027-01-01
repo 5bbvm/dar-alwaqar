@@ -19,6 +19,7 @@ export const REQUIRED_SECRETS = [
   'AUTH_THROTTLE_KEY',
   'MFA_TOTP_KEYS',
   'MFA_RECOVERY_KEYS',
+  'NOTES_KEYS',
 ] as const;
 
 /** The smallest throttle key: 32 bytes once decoded. */
@@ -77,25 +78,28 @@ const varsSchema = z
 
 /** Secrets: never in `wrangler.jsonc`, so only the Worker's startup validates their values. */
 /**
- * No key serves two purposes: the throttle key and every key of both rings are distinct bytes, so one
- * key never does both AES-GCM and HMAC (design §3.6). Judged only once each field is valid.
+ * No key serves two purposes: the throttle key and every key of the three rings are distinct bytes, so one
+ * key never does both AES-GCM and HMAC (design §3.6), nor opens both a sign-in secret and a note. Judged only once each field is valid.
  */
 const keysAreSeparate = (secrets: {
   AUTH_THROTTLE_KEY: string;
   MFA_TOTP_KEYS: string;
   MFA_RECOVERY_KEYS: string;
+  NOTES_KEYS: string;
 }): boolean => {
   // zod runs this even when a field failed; that field's own issue is reported, so pass here.
   if (
     !isThrottleKey(secrets.AUTH_THROTTLE_KEY) ||
     !isKeyring(secrets.MFA_TOTP_KEYS, 'aes-gcm') ||
-    !isKeyring(secrets.MFA_RECOVERY_KEYS, 'hmac')
+    !isKeyring(secrets.MFA_RECOVERY_KEYS, 'hmac') ||
+    !isKeyring(secrets.NOTES_KEYS, 'aes-gcm')
   ) {
     return true;
   }
   const keys = [
     ...parseKeyring(secrets.MFA_TOTP_KEYS, 'aes-gcm').entries.values(),
     ...parseKeyring(secrets.MFA_RECOVERY_KEYS, 'hmac').entries.values(),
+    ...parseKeyring(secrets.NOTES_KEYS, 'aes-gcm').entries.values(),
   ].map((entry) => toHex(entry.bytes));
   keys.push(toHex(fromBase64(secrets.AUTH_THROTTLE_KEY)));
   return new Set(keys).size === keys.length;
@@ -107,6 +111,7 @@ const secretsSchema = z
     // Keyrings, `id:base64,...`, first entry current (design §3.6). Separate secrets, never shared.
     MFA_TOTP_KEYS: z.string().refine((value) => isKeyring(value, 'aes-gcm')),
     MFA_RECOVERY_KEYS: z.string().refine((value) => isKeyring(value, 'hmac')),
+    NOTES_KEYS: z.string().refine((value) => isKeyring(value, 'aes-gcm')),
   })
   .refine(keysAreSeparate, { path: ['MFA_KEYS_SEPARATE'] });
 
@@ -121,6 +126,8 @@ export interface AppConfig {
   readonly mfaTotpKeys: string;
   /** The HMAC-SHA-256 keyring for recovery and enrolment codes. */
   readonly mfaRecoveryKeys: string;
+  /** The AES-256-GCM keyring that seals what teachers write about a student (D-136). */
+  readonly notesKeys: string;
 }
 
 /** The WebAuthn RP ID: the exact host of the app's origin (design §3.4). */
@@ -178,5 +185,6 @@ export function parseConfig(env: unknown): AppConfig {
     authThrottleKey: secrets.data.AUTH_THROTTLE_KEY,
     mfaTotpKeys: secrets.data.MFA_TOTP_KEYS,
     mfaRecoveryKeys: secrets.data.MFA_RECOVERY_KEYS,
+    notesKeys: secrets.data.NOTES_KEYS,
   };
 }

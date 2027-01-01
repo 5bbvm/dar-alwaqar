@@ -47,6 +47,8 @@ describe('generateWorkerSecrets', () => {
         APP_ORIGIN: 'https://app.example',
         SERVICE_MODE: 'open',
         ...secrets,
+        // A run of its own makes it (D-136).
+        NOTES_KEYS: generateLaterSecret('NOTES_KEYS').value,
       }),
     ).not.toThrow();
   });

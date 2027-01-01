@@ -12,7 +12,7 @@ This document defines the core entities, their relationships and the rules that 
 - **Closure:** days on which the center has no classes, with a label that names nobody. Both its first and its last day belong to it.
 - **Session:** a meeting of one section on one date, from one time to another. It follows from the section's schedule and the closures; something is stored only when it is cancelled, added as an extra one, or has its attendance (D-132).
 - **Attendance:** one status per student per session: present, late, absent or excused. It is submitted once, for everyone in the section on that day; its teacher can do so from the start until 48 hours after the end (D-134).
-- **Evaluation:** one per student per session. Holds grades for memorization, tajweed and behavior, plus an optional note.
+- **Evaluation:** one per student per session. Holds grades for memorization, tajweed and behavior, each optional, and an optional note; one of the four is needed (D-137).
 - **Grades (D-119):** four words, ممتاز، جيد جدًا، جيد، يحتاج متابعة.
 - **Assignment:** the student's current next assignment, as short free text. Replacing it keeps the previous one in the history.
 - **Exam:** a nomination for an exam level, then scheduling with an examining teacher, then a result, then a certificate if the student passed.
@@ -23,7 +23,8 @@ This document defines the core entities, their relationships and the rules that 
 ## Invariants
 
 - A student has at most one active enrollment at any time, and their ranges never overlap. An enrollment is only ever ended, never rewritten. A section with an open one cannot be archived (D-129). Reports attribute records to the section the student was in on that date.
-- Attendance and evaluation exist only for students enrolled in the session's section on that date.
+- Attendance and evaluation exist only for students enrolled in the session's section on that date, and an evaluation only while its student is present or late (D-137).
+- A student's next assignment is seen and replaced by the teachers of the section the student is in now, not by those they had before (D-137).
 - A teacher acts only on sections assigned to them. A parent sees only linked students. A student sees only themselves.
 - Only someone with an active account and the parent role can be linked to a student as a parent, and the role cannot be taken away while a link exists. A disabled parent keeps the link but cannot sign in. Unlinking ends the access at once (D-126).
 - Notes and assignments about a child are stored encrypted, and read only by the section's teachers, admins and the child's current guardians (D-119).

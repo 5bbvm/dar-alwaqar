@@ -68,6 +68,10 @@
     {
       "name": "0017_attendance.sql",
       "sha256": "bd17dbfd43db3af672cfa92113fc453b2297dda4a64ac3610dd348e44d2b3949"
+    },
+    {
+      "name": "0018_evaluations.sql",
+      "sha256": "c407ce762d0e42ca202a8391b9467d62d09dfd885dd50bc66cac31bcd6d36c76"
     }
   ]
 }

@@ -80,6 +80,20 @@ export type LogEvent =
       readonly ring: 'totp' | 'recovery';
       readonly keyId: string;
     }
+  // A teacher's text that cannot be read (T2.4, docs/operations/notes-keys.md): its key is not in the ring, or the
+  // row was altered. Never the text, and not whose it is.
+  | {
+      readonly event: 'notes.unreadable';
+      readonly reason: 'key_unknown' | 'altered';
+      readonly keyId: string;
+    }
+  // Old texts moved to the current key. `waiting` counts what an older key of the ring still seals.
+  | {
+      readonly event: 'notes.resealed';
+      readonly moved: number;
+      readonly waiting: number;
+      readonly unreadable: number;
+    }
   | {
       readonly event: 'auth.mfa_reset_by_peer';
       readonly actorId: string;
@@ -230,6 +244,8 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'auth.mfa_factor_staged': ['personId', 'factor'],
   'auth.mfa_enrolled': ['personId'],
   'auth.mfa_key_unknown': ['ring', 'keyId'],
+  'notes.unreadable': ['reason', 'keyId'],
+  'notes.resealed': ['moved', 'waiting', 'unreadable'],
   'auth.mfa_reset_by_peer': ['actorId', 'personId'],
   'person.erased': ['personId', 'mode', 'statements'],
   'job.completed': ['job', 'durationMs'],

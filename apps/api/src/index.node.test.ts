@@ -46,6 +46,7 @@ const validVars = (): Record<string, string> => ({
   AUTH_THROTTLE_KEY: randomBytes(32).toString('base64'),
   MFA_TOTP_KEYS: `t1:${randomBytes(32).toString('base64')}`,
   MFA_RECOVERY_KEYS: `r1:${randomBytes(32).toString('base64')}`,
+  NOTES_KEYS: `n1:${randomBytes(32).toString('base64')}`,
 });
 
 function writeConfig(

@@ -2003,6 +2003,26 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **`NOTES_KEYS`** is a key ring of its own, like the MFA rings (D-098): AES-256-GCM, 32 random bytes, the first ID is `n1`. Its runbook is `docs/operations/notes-keys.md`.
 - **`VAPID_PRIVATE_KEY`** is the private half of a P-256 key pair in base64url (RFC 8292). The public half is printed, because the configuration needs it, and kept in the same password-manager entry. Both are made in one sitting, so the account holder is asked once.
 - **An unconfirmed set is not a failed one:** GitHub may have stored the value before the answer was lost, and never shows it again. So the entry stays until the account holder has seen that the secret is not there.
-- **The Worker does not read either yet.** Each becomes required with the ticket that uses it: until then a deploy works without it.
+- **Each becomes required with the ticket that uses it:** `NOTES_KEYS` since T2.4 (D-137), the other with T3.2. Until then a deploy works without it.
 - **The job that moves old rows to a new key comes with the tables of the notes (T2.4), not here (T2):** there is nothing to move before, and nothing to test it on.
 - **Revert:** revert the pull request. Secrets that were set stay unused until the account holder deletes them.
+
+## D-137: The daily evaluation and the next assignment (T2.4; applies D-119, D-136)
+
+- **Status:** accepted (approved in the package, D-119).
+- **A module `evaluation`,** above `attendance`. Attendance asks back through a port (`EvaluationUse`): who was evaluated, and what has to go before a student is marked absent.
+- **An evaluation belongs to a status.** Its row refers to the attendance row, and the database refuses it for anyone but a present or late student, from both sides.
+- **Marking an evaluated student absent or excused** answers `evaluation_exists` until the request says that the evaluation goes (`removesEvaluation`). Then the same batch removes it, with an entry of its own, `evaluation.removed` (T1). One that was saved in between is never removed unseen.
+- **Each grade is optional,** 1 (the best) to 4, and so is the note; one of them is needed. A saved evaluation can be changed, not emptied.
+- **A reading address (T1):** `GET .../evaluations/{studentId}` for the teacher too. The plan named only the writing one, and the page cannot open a saved evaluation without it. The session's list says only who was evaluated, never a grade or a text.
+- **The texts are sealed in the Worker** with the ring `NOTES_KEYS`. The additional data names the table and the row, and for an assignment its own ID, so a text put beside another student, session or assignment does not open. Nothing about a text is logged or audited.
+- **A text that cannot be read** (its key is missing, or the row was altered) is shown as not available, and logged as `notes.unreadable` with the key's ID. The rest still opens. Saving that evaluation answers 503 and writes nothing, so a text that its key can bring back is never lost.
+- **Texts are kept in one form (T1):** line breaks stay, invisible marks and other control characters go, because phones add them around Arabic. They are removed, not refused as in a name.
+- **The assignment belongs to the student, not to the session.** Only a teacher of the section the student is in today sees and replaces it. Whoever taught them before a transfer still evaluates that day's session and no longer sees the assignment. The admin's answer leaves it out, because no screen of theirs shows it (T1).
+- **An assignment is replaced, not cleared.** The browser names the new one and the one it read, so a repeated request is known and a colleague's is never overwritten. The one before is kept.
+- **Audit:** `evaluation.saved`, `evaluation.corrected` with the changed fields, `evaluation.removed` and `assignment.replaced`: who, whose and when, never a grade or a text.
+- **The time is checked just before the write,** as for a correction (D-135).
+- **Erasing:** anonymising removes every note and assignment, and every evaluation that was a note only; the other grades stay without a name. A hard delete removes all of it.
+- **Moving texts to a new key** is a job of the API Worker every five minutes, fifty rows of each table at a time (T1). It runs there because the jobs Worker, which writes the backups, never gets this key. Without old rows it reads none. It writes only over the text it read, moves no version, and logs how many are waiting.
+- **`NOTES_KEYS` is required from here on:** without it the deploy fails and the Worker does not start. The first set-up of an environment still makes only its three keys, and the notes' key has its own run (D-136).
+- **Revert:** revert the pull request and deploy. The two tables stay and are ignored; backups taken meanwhile hold them, so keep the importer's part. While a version from before 0018 runs, erase nobody, because it leaves the texts, and a student who was evaluated cannot be marked absent.

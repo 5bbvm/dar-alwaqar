@@ -47,6 +47,7 @@ const student = (n: number, status: View['students'][number]['status'] = null) =
   fullName: `طالب تجريبي ${n}`,
   status,
   version: status === null ? null : 1,
+  evaluated: false,
 });
 const view = (change: Partial<View> = {}): View => {
   const { students: _count, ...session } = listed();

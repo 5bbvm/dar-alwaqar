@@ -143,7 +143,7 @@ These steps run on the account holder's computer, never in CI or an agent's term
 
 ### One more secret for an environment in use
 
-A later feature can need a secret of its own: `NOTES_KEYS` before the teachers' notes (T2.4), and `VAPID_PRIVATE_KEY` before the phone notifications (T3.2). Add one at a time:
+A later feature can need a secret of its own: `NOTES_KEYS` for the teachers' notes, without which nothing can be deployed since T2.4, and `VAPID_PRIVATE_KEY` before the phone notifications (T3.2). Add one at a time:
 
 `pnpm --filter @dar-alwaqar/api deploy:secrets --env <env> --vault <bw|op> --repo <owner/name> --only <name>`
 

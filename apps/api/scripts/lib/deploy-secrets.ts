@@ -7,7 +7,6 @@
 // An environment in use gets a secret that a later feature needs with `--only` (T2.3b, D-136): one new name,
 // and nothing that exists is touched.
 import { createECDH, randomBytes } from 'node:crypto';
-import { REQUIRED_SECRETS } from '../../src/platform/config/schema.ts';
 
 export const SECRET_ENVIRONMENTS = ['staging', 'production'] as const;
 export type SecretEnvironment = (typeof SECRET_ENVIRONMENTS)[number];
@@ -16,7 +15,9 @@ export type SecretEnvironment = (typeof SECRET_ENVIRONMENTS)[number];
 export const VAULTS = ['bw', 'op'] as const;
 export type Vault = (typeof VAULTS)[number];
 
-export type SecretName = (typeof REQUIRED_SECRETS)[number];
+/** What an environment's first run makes. Every later one has a run of its own (`LATER_SECRETS`, D-136). */
+export const FIRST_SECRETS = ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS'] as const;
+export type SecretName = (typeof FIRST_SECRETS)[number];
 export type WorkerSecrets = Readonly<Record<SecretName, string>>;
 
 /** Secrets that come after an environment's first set-up, one at a time. */
@@ -250,12 +251,12 @@ const setSecret = async (
  * unusable. Returns the names it set; on a failure part-way, the error names those already set.
  */
 export async function setUpWorkerSecrets(options: SetupOptions): Promise<readonly SecretName[]> {
-  await ready(options, REQUIRED_SECRETS);
+  await ready(options, FIRST_SECRETS);
   const secrets = generateWorkerSecrets(options.random);
   await store(options, secrets);
 
   const set: SecretName[] = [];
-  for (const name of REQUIRED_SECRETS) {
+  for (const name of FIRST_SECRETS) {
     if (!(await setSecret(options, name, secrets[name]))) {
       throw new SecretsSetupError(
         `setting ${name} was not confirmed, so it may be set; already set: ${set.length === 0 ? 'none' : set.join(', ')}. Look which secrets ${options.environment} has, and delete these there yourself, ${name} included. Only when none of them is left, delete this run's password-manager entry (its keys were never used) and run again (docs/operations/deploy.md).`,

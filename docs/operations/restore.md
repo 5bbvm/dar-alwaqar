@@ -38,11 +38,12 @@ WHERE occurred_at > <restore point> AND action IN ('account.created', 'account.p
                      'closure.created', 'closure.removed',
                      'class_session.added', 'class_session.cancelled', 'class_session.restored',
                      'attendance.submitted', 'attendance.corrected',
+                     'evaluation.saved', 'evaluation.corrected', 'evaluation.removed', 'assignment.replaced',
                      'settings.updated')
 ORDER BY occurred_at;
 ```
 
-The entry of a role change names the role; a student's section change names the sections and the day, so it can be entered again as it was (the app takes a day up to 30 days back); a closure and an extra or cancelled session name their days, and the start in minutes from midnight; a session's attendance names them too, and who sent it: the teacher sends it again within 48 hours of the class, an admin at any time; a correction names the student, the session, and the status before and after; a closure's label, an extra session's end, a corrected name or gender and a section's hours are not in the log, only that they changed, so ask the admin who changed them. If the database is lost, ask the admins what they changed since the backup.
+The entry of a role change names the role; a student's section change names the sections and the day, so it can be entered again as it was (the app takes a day up to 30 days back); a closure and an extra or cancelled session name their days, and the start in minutes from midnight; a session's attendance names them too, and who sent it: the teacher sends it again within 48 hours of the class, an admin at any time; a correction names the student, the session, and the status before and after; an evaluation or an assignment names the student and who wrote it, never the text, so that teacher writes it again; a closure's label, an extra session's end, a corrected name or gender and a section's hours are not in the log, only that they changed, so ask the admin who changed them. If the database is lost, ask the admins what they changed since the backup.
 
 ### Step 3, by Time Travel
 

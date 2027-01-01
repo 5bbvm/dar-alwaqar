@@ -9,3 +9,4 @@ SERVICE_MODE=open
 # Required keyrings (design §3.6): "id:base64", first entry current. 32 random bytes each, separate keys:
 # MFA_TOTP_KEYS=t1:<32 random bytes, base64>
 # MFA_RECOVERY_KEYS=r1:<32 random bytes, base64>
+# NOTES_KEYS=n1:<32 random bytes, base64>

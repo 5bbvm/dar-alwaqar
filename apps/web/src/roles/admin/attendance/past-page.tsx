@@ -79,10 +79,7 @@ function Part({
   const [more, setMore] = useState(false);
   const first = before === null;
   // The button that asked for these, or that took a session back, is gone: the focus comes here.
-  const partRef = useKeptFocus(
-    state.status === 'ready' ? state.data : null,
-    first ? 'h1' : 'h2',
-  );
+  const partRef = useKeptFocus(state.status === 'ready' ? state.data : null, first ? 'h1' : 'h2');
   const title = first ? (
     <PageTitle>{text.title}</PageTitle>
   ) : (
@@ -114,26 +111,26 @@ function Part({
       {first && sessions.length === 0 && older === null ? (
         <p className="text-ink-muted">{text.none}</p>
       ) : null}
-        {sessions.length === 0 ? null : (
-          <ul className="flex flex-col gap-2">
-            {sessions.map((session) => (
-              <li
-                key={`${session.heldOn} ${session.startsMinute}`}
-                className="flex min-h-14 items-center justify-between gap-2 rounded-card border border-line bg-surface-raised px-3 py-2"
-              >
-                <div className="min-w-0">
-                  <p className="font-semibold">{sessionName(session)}</p>
-                  <State session={session} />
-                </div>
-                <Action
-                  sectionId={sectionId}
-                  session={session}
-                  onRestore={() => onRestore({ session, key })}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
+      {sessions.length === 0 ? null : (
+        <ul className="flex flex-col gap-2">
+          {sessions.map((session) => (
+            <li
+              key={`${session.heldOn} ${session.startsMinute}`}
+              className="flex min-h-14 items-center justify-between gap-2 rounded-card border border-line bg-surface-raised px-3 py-2"
+            >
+              <div className="min-w-0">
+                <p className="font-semibold">{sessionName(session)}</p>
+                <State session={session} />
+              </div>
+              <Action
+                sectionId={sectionId}
+                session={session}
+                onRestore={() => onRestore({ session, key })}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
       {older === null ? null : more ? (
         <Part {...props} before={older} onRestore={onRestore} />
       ) : (

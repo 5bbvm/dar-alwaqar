@@ -24,7 +24,7 @@ export type SectionUse = (deps: Deps) => {
 
 /**
  * What a new schedule does to the sessions the calendar above this module already knows (T2.1). Every change
- * of one moves the section's version, so the answer still holds in the batch.
+ * of one, but for a submission (D-134), moves the section's version, so the answer still holds in the batch.
  */
 export type ScheduleEffect = (deps: Deps) => {
   readonly of: (

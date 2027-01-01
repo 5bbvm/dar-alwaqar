@@ -1963,11 +1963,12 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **Every teacher access starts from `section_teachers`.** A session of another section, one that does not exist and one under a closure give the same 404. The write checks the assignment, the live session, the account and the role again in its batch.
 - **A session's address** is its section, day and start: `/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}`. The plan wrote `/api/teacher/sessions`; this is the name the admin's routes already use (T1).
 - **The teacher sends the exceptions and the hash of the list they saw.** Everyone else is stored as present, one row each. The batch compares the whole list with who is in the section that day and not erased, so nobody is marked unseen.
-- **The time is read once per request (T1),** from the Worker's clock, and checked before the batch. The hours it is compared with cannot move in between: the batch checks the section's version.
+- **The time is read once per request (T2, the reviewer agreed),** from the Worker's clock, and checked before the batch, not in the write statement as planned: the statement would compare the same two values. The hours it is compared with cannot move in between: the batch checks the section's version.
 - **Both reads carry the server's time,** so a phone with a wrong clock shows the right state.
 - **A repeated request** with the same list and result is answered as the first, also after the 48 hours. Any other result gets `session_submitted`.
+- **The write's response time** (at most 250 ms for 95 of 100) is not measured yet: about ten reads and one batch. It joins the performance pass before the pilot if the maintainer agrees.
 - **Submitting does not move the section's version (T1),** unlike the other changes of a session (D-132): schedule edits start tomorrow, and a closure, a cancellation and an ending each look at the attendance itself. Otherwise an admin editing the section would be refused because a class took place.
-- **No names without a reason (T1):** the list is given only from the start until 48 hours after the end. Once submitted, the session stays readable for the section's teachers.
+- **No names without a reason (T1):** the list is given only from the start until 48 hours after the end. Once submitted, the session stays readable, without a time limit, for whoever teaches the section now.
 - **A session with nobody in the section** asks for no attendance, and takes none.
 - **Leaving a section:** a transfer or an ending is refused on or before a day with attendance (`attendance_recorded`). An erased student who was marked today leaves tomorrow, so their row stays inside the enrolment and the backup can be imported.
 - **Audit:** `attendance.submitted`, about the section, with the day and the start. Who was absent is not copied.
@@ -1976,4 +1977,4 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
   - The home is the list. A session's page (`/sessions/...`) and the questions are separate chunks, each asked for one step early, so a connection lost later does not take them away.
   - Choices live in memory only. Every way out of an unsent list asks first, as with the login slips (D-125).
   - After a failed sending, the same choices go out with one tap. After a changed list the page names who joined and left, keeps the other choices and asks for a new confirmation.
-- **Revert:** revert the pull request and deploy. The table stays and is ignored; backups taken meanwhile hold it, so keep the importer's part.
+- **Revert:** revert the pull request and deploy. The table stays and is ignored; backups taken meanwhile hold it, so keep the importer's part. While a version from before 0017 runs, end or transfer no enrolment and erase nobody: it does not look at the attendance, and its backups hold none.

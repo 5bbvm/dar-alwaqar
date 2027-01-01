@@ -15,7 +15,7 @@ import {
   windowOf,
 } from '../../calendar/index.ts';
 import { enrollmentsFrom, studentsOn } from '../../enrollment/index.ts';
-import { getPersonNames, getPersonStatuses } from '../../people/index.ts';
+import { activeAmong, getPersonNames, getPersonStatuses } from '../../people/index.ts';
 import { sectionsTaughtBy, teachesSection } from '../../sections/index.ts';
 import type { ListedSession, SessionAttendance, TeacherSessions } from '../model.ts';
 import { type AttendanceRepository, createAttendanceRepository } from '../repository.ts';
@@ -161,11 +161,12 @@ export async function sessionAttendance(
   };
 }
 
-/** How many students were absent from each of these sessions, for the admin's home. */
+/** How many were absent from each of these sessions, for the admin's home. Someone erased is not counted. */
 export async function absencesIn(
   deps: Deps,
   sessionIds: readonly string[],
 ): Promise<ReadonlyMap<string, number>> {
-  const rows = await createAttendanceRepository(deps.db).absences(sessionIds);
+  const repo = createAttendanceRepository(deps.db);
+  const rows = await repo.absences(sessionIds, activeAmong(deps, repo.absentIn(sessionIds)));
   return new Map(rows.map(({ sessionId, absent }) => [sessionId, absent]));
 }

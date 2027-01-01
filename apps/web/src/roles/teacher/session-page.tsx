@@ -257,9 +257,14 @@ function NoticeLine({ notice }: { readonly notice: Notice }) {
   }
 }
 
+// The chosen ones keep their width, so no other choice moves under the finger.
 const CHIP =
-  'min-h-11 min-w-11 scroll-mb-40 rounded-full border border-line-strong px-3 text-sm aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-ink';
-const ABSENT_CHIP = `${CHIP} aria-pressed:border-danger aria-pressed:bg-danger`;
+  'min-h-11 min-w-11 scroll-mb-40 rounded-full border border-line-strong px-3 text-sm aria-pressed:text-primary-ink';
+const TONE: Record<Exception, string> = {
+  absent: 'aria-pressed:border-danger aria-pressed:bg-danger',
+  late: 'aria-pressed:border-primary aria-pressed:bg-primary',
+  excused: 'aria-pressed:border-primary aria-pressed:bg-primary',
+};
 
 function Row({
   student: { studentId, fullName },
@@ -284,7 +289,7 @@ function Row({
               type="button"
               aria-pressed={status === one}
               onClick={() => onChoose(studentId, one)}
-              className={one === 'absent' ? ABSENT_CHIP : CHIP}
+              className={`${CHIP} ${TONE[one]}`}
             >
               {text.statuses[one]}
             </button>
@@ -309,7 +314,7 @@ function SendBar({
 }) {
   const label = retry ? strings.errors.retry : text.send;
   return (
-    <div className="sticky bottom-[calc(3.25rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2 lg:bottom-0">
+    <div className="sticky bottom-[calc(3rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2 lg:bottom-0">
       <p role="status" className="min-w-0 text-sm">
         {words}
       </p>

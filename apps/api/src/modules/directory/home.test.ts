@@ -217,6 +217,10 @@ describe("today's sessions", () => {
       { startsMinute: 600, submitted: true, absent: 2 },
       { startsMinute: 960, submitted: false, absent: 0 },
     ]);
+    // Someone erased is counted nowhere (D-133).
+    await db.run(sql`UPDATE people SET status = 'anonymised', full_name = NULL, gender = NULL, erased_at = 1
+      WHERE id = (SELECT student_id FROM attendance WHERE status = 'absent' LIMIT 1)`);
+    expect((await sessionsOf(at))[0]).toMatchObject({ absent: 1 });
     await db.run(sql`DELETE FROM attendance`);
   });
 

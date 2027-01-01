@@ -40,11 +40,18 @@ export function createAttendanceRepository(db: Database) {
         MarkRow,
       ),
 
-    absences: (sessionIds: readonly string[]) =>
+    /** A SELECT: everyone marked absent in these sessions. */
+    absentIn: (sessionIds: readonly string[]): SqlStatement =>
+      sql`SELECT student_id FROM attendance
+          WHERE session_id IN (SELECT value FROM json_each(${JSON.stringify(sessionIds)}))
+            AND status = 'absent'`,
+
+    /** Only the absent who are among `people`. */
+    absences: (sessionIds: readonly string[], people: SqlStatement) =>
       db.all(
         sql`SELECT session_id AS sessionId, count(*) AS absent FROM attendance
             WHERE session_id IN (SELECT value FROM json_each(${JSON.stringify(sessionIds)}))
-              AND status = 'absent'
+              AND status = 'absent' AND student_id IN (${people})
             GROUP BY session_id`,
         z.object({ sessionId: z.string(), absent: z.number().int() }),
       ),

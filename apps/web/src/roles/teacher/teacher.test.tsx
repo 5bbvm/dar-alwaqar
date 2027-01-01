@@ -482,6 +482,13 @@ describe('the attendance list', () => {
     await waitFor(() => expect(row(1)).toBeTruthy());
   });
 
+  it('says that it is too late by the server’s clock, not the device’s', async () => {
+    const { closesAt } = view();
+    one = () => Response.json(view({ now: closesAt, students: [], rosterHash: null }));
+    await open(PATH);
+    expect(main().getByText(text.overLong)).toBeTruthy();
+  });
+
   it('has nothing to send for a section without students', async () => {
     one = () => Response.json(view({ students: [], rosterHash: null }));
     await open(PATH);
@@ -590,6 +597,15 @@ describe('leaving a list that was not sent', () => {
     expect(close()).toBe(false);
     await choose(2, 'absent');
     expect(close()).toBe(true);
+    await choose(2, 'absent');
+    expect(close()).toBe(false);
+    // Also while an answer is on its way, with everyone present.
+    const answer = Promise.withResolvers<Response>();
+    put = () => answer.promise;
+    await submit();
+    expect(close()).toBe(true);
+    await act(async () => answer.resolve(Response.json(submitted())));
+    await waitFor(() => expect(close()).toBe(false));
   });
 
   it('asks before signing out, and shows a failed sign-out with the choices still there', async () => {

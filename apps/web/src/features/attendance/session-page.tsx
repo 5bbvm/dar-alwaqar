@@ -43,6 +43,7 @@ type Notice =
   | { readonly kind: 'failed'; readonly message: ShellMessage }
   | { readonly kind: 'recorded' }
   | { readonly kind: 'corrected' }
+  | { readonly kind: 'studentGone' }
   | { readonly kind: 'changed' };
 
 const names = (students: readonly Student[], without: readonly Student[]): string =>
@@ -191,8 +192,10 @@ export function SessionPage({
     if (!outdated) return failureMessage(failure);
     setCorrecting(null);
     const after = await reload();
-    // Too late, or not this teacher's any more: the page says so itself.
-    setNotice(after !== null && failure.code === 'stale_version' ? { kind: 'corrected' } : null);
+    // Too late, or not this teacher's any more: the page says so itself. When the session is still there, only
+    // the student is gone.
+    if (after === null || failure.code === 'session_not_open') setNotice(null);
+    else setNotice({ kind: failure.code === 'not_found' ? 'studentGone' : 'corrected' });
     return null;
   };
 
@@ -254,7 +257,7 @@ export function SessionPage({
               onCorrect={setCorrecting}
             />
           ) : (
-            <Closed view={view} now={now} />
+            <Closed view={view} now={now} limited={role === 'teacher'} />
           )}
           <BackLink {...up} />
         </>
@@ -343,6 +346,8 @@ function NoticeText({ notice, joined, gone }: NoticeProps) {
       return <InlineAlert tone="info">{text.recorded}</InlineAlert>;
     case 'corrected':
       return <InlineAlert tone="error">{text.correctedMeanwhile}</InlineAlert>;
+    case 'studentGone':
+      return <InlineAlert tone="error">{text.studentGone}</InlineAlert>;
     case 'changed':
       return (
         <InlineAlert tone="error">

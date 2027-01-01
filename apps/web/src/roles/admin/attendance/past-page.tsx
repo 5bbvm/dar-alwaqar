@@ -44,7 +44,6 @@ export function PastPage({
   };
   return (
     <>
-      <PageTitle>{text.title}</PageTitle>
       <Part {...props} before={null} onRestore={setRestoring} />
       {restoring === null ? null : (
         <LazySheet
@@ -65,7 +64,7 @@ export function PastPage({
   );
 }
 
-/** One answer's sessions, and the older ones below them once they are asked for. */
+/** One answer's sessions, and the older ones below them once they are asked for. The first has the page's title. */
 function Part({
   before,
   onRestore,
@@ -78,32 +77,43 @@ function Part({
   const key = `past:${sectionId}:${before ?? ''}`;
   const { state, reload } = useRead<PastSessions>(key, () => readPast(api, sectionId, before));
   const [more, setMore] = useState(false);
+  const first = before === null;
+  // The button that asked for these, or that took a session back, is gone: the focus comes here.
   const partRef = useKeptFocus(
-    before !== null && state.status === 'ready' ? state.data : null,
-    'h2',
+    state.status === 'ready' ? state.data : null,
+    first ? 'h1' : 'h2',
   );
-  if (state.status === 'loading') return <Skeleton />;
-  if (state.status === 'failed') {
-    return <LoadFailure message={state.message} onRetry={() => void reload()} />;
+  const title = first ? (
+    <PageTitle>{text.title}</PageTitle>
+  ) : (
+    <h2 tabIndex={-1} className="sr-only">
+      {text.showOlder}
+    </h2>
+  );
+  if (state.status !== 'ready') {
+    return (
+      <div ref={partRef} className="flex flex-col gap-4">
+        {title}
+        {state.status === 'loading' ? (
+          <Skeleton />
+        ) : (
+          <LoadFailure message={state.message} onRetry={() => void reload()} />
+        )}
+      </div>
+    );
   }
   const { sectionName, sessions, older } = state.data;
   return (
-    <>
-      {before === null ? (
+    <div ref={partRef} className="flex flex-col gap-4">
+      {title}
+      {first ? (
         <p className="text-ink-muted wrap-anywhere">
           <bdi>{sectionName}</bdi>
         </p>
       ) : null}
-      {before === null && sessions.length === 0 && older === null ? (
+      {first && sessions.length === 0 && older === null ? (
         <p className="text-ink-muted">{text.none}</p>
       ) : null}
-      <div ref={partRef}>
-        {/* The button that asked for these is gone, so the focus comes here. */}
-        {before === null ? null : (
-          <h2 tabIndex={-1} className="sr-only">
-            {text.showOlder}
-          </h2>
-        )}
         {sessions.length === 0 ? null : (
           <ul className="flex flex-col gap-2">
             {sessions.map((session) => (
@@ -124,7 +134,6 @@ function Part({
             ))}
           </ul>
         )}
-      </div>
       {older === null ? null : more ? (
         <Part {...props} before={older} onRestore={onRestore} />
       ) : (
@@ -132,7 +141,7 @@ function Part({
           {text.showOlder}
         </Button>
       )}
-    </>
+    </div>
   );
 }
 

@@ -2,6 +2,7 @@
 export const pastStrings = {
   missing: 'حضور ناقص',
   older: (count: number) => `حصص أقدم بلا حضور: ${count}`,
+  newestOnly: (shown: number) => `تُعرض أحدث ${shown} منها.`,
   record: 'تسجيل',
   complete: 'إكمال',
   open: 'فتح',

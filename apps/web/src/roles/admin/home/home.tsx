@@ -11,7 +11,7 @@ import { strings } from '../../../platform/i18n/strings.ts';
 import { isPlainClick, Link } from '../../../platform/router/react.tsx';
 import { Button } from '../../../ui/button.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
-import { MissingAttendance } from '../attendance/missing.tsx';
+import { MissingAttendance, useMissing } from '../attendance/missing.tsx';
 import { enrollmentStrings } from '../enrollment/strings.ts';
 import { useRead } from '../queries.tsx';
 import { homeStrings } from './strings.ts';
@@ -36,6 +36,7 @@ export function AdminHome({
   readonly onWithoutSection: () => void;
 }) {
   const { state, reload } = useRead<Home>('home', () => readHome(api));
+  useMissing(api);
   useEffect(onShown, [onShown]);
   // The button that asked again is gone once the answer is here.
   const pageRef = useKeptFocus(state.status === 'ready' ? state.data : null, 'h2');

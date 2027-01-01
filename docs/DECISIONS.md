@@ -1998,6 +1998,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **The admin's screens:** the home lists what is missing beside its numbers; a section has its previous sessions at `/sections/:id/sessions`, and one session below that address. There an admin takes, completes or corrects the attendance, or says that nobody held the class. An extra session can again be dated up to 30 days back.
 - **«لم تُعقد» also for a session of today (approved by the maintainer, 2027-01-01),** from its start on, as the server already allows (D-119). T2.2 offered it only for earlier days.
 - **The speed of sending the attendance** (write p95 under 250 ms) is measured in the performance check before the pilot, with the home's (approved by the maintainer, 2027-01-01).
+- **A status that changed meanwhile** is announced without saying by whom: it may be the same account, when the first answer was lost. A student who is no longer on the list is named as the reason why nothing was saved.
 - **The end-to-end tests may read a feature's catalogue** (`features/<name>/strings.ts`), and still no other file of it (T2, amends D-117): the attendance texts moved there with the page that two roles share.
 - **Back from a list that was not sent** leads to the page it was opened from.
 - **Revert:** revert the pull request and deploy. There is no migration.

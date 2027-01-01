@@ -8,14 +8,23 @@ import type { SessionView, Student } from './session-api.ts';
 import { attendanceStrings as text } from './strings.ts';
 
 /** Why the page has no list to send. */
-export function Closed({ view, now }: { readonly view: SessionView; readonly now: number }) {
+export function Closed({
+  view,
+  now,
+  limited,
+}: {
+  readonly view: SessionView;
+  readonly now: number;
+  /** As in `Recorded`: the time is never over for an admin. */
+  readonly limited: boolean;
+}) {
   const { state, startsMinute, opensAt, closesAt } = view;
   const reason =
     state === 'cancelled'
       ? text.cancelledLong
       : now < opensAt
         ? text.starts(formatMinute(startsMinute))
-        : now >= closesAt
+        : limited && now >= closesAt
           ? text.overLong
           : text.nobody;
   return <p>{reason}</p>;

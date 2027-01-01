@@ -7,6 +7,7 @@ import { addDays } from '@dar-alwaqar/shared';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { attendanceStrings } from '../src/features/attendance/strings.ts';
 import { strings } from '../src/platform/i18n/strings.ts';
+import { pastStrings } from '../src/roles/admin/attendance/strings.ts';
 import { calendarStrings } from '../src/roles/admin/calendar/strings.ts';
 import { enrollmentStrings } from '../src/roles/admin/enrollment/strings.ts';
 import { homeStrings } from '../src/roles/admin/home/strings.ts';
@@ -650,7 +651,7 @@ test.describe
       await expect(main.getByText(first)).toBeVisible();
       await audit('a student transferred from tomorrow');
       await press(enrollmentStrings.end);
-      await audit('ending');
+      await auditQuestion('the question before ending');
       await button(enrollmentStrings.endConfirm).click();
       await expect(main.getByText(enrollmentStrings.againTomorrow)).toBeVisible();
       await audit('a student on the last day');
@@ -909,5 +910,71 @@ test.describe
       await expect(main.getByText(sessionStrings.sent)).toBeVisible();
       await expect(sheet).toHaveCount(0);
       await own.close();
+    });
+
+    test('19. an admin completes, corrects and settles the previous sessions of a section', async () => {
+      test.slow(); // Every screen is audited at three widths.
+      const [section, late] = ['شعبة تجريبية 4', 'طالب تجريبي 44'];
+      const main = page.getByRole('main');
+      const button = (name: string) => dialog().getByRole('button', { name, exact: true });
+      const field = (label: string) => dialog().getByLabel(label, { exact: true });
+      const toSection = async () => {
+        await navigation(page).getByRole('link', { name: strings.tabs.sections }).click();
+        await main.getByRole('link', { name: section }).click();
+      };
+      const session = (from: string) => main.getByRole('listitem').filter({ hasText: from });
+
+      // A student who came after the attendance was sent, and a second session that nobody recorded.
+      await people().click();
+      await openForm('student');
+      await page.getByLabel(peopleStrings.fullName).fill(late);
+      await press(peopleStrings.genders.male);
+      await page
+        .getByLabel(enrollmentStrings.name, { exact: true })
+        .selectOption({ label: section });
+      await press(peopleStrings.saveStudent);
+      await expect(row(late)).toContainText(section);
+      await toSection();
+      await press(calendarStrings.extra);
+      await field(calendarStrings.date).fill(today());
+      await field(sectionStrings.from).fill('00:21');
+      await field(sectionStrings.to).fill('00:31');
+      await button(calendarStrings.add).click();
+      await expect(dialog()).toHaveCount(0);
+
+      await main.getByRole('link', { name: pastStrings.title }).click();
+      await expect(session('00:00')).toContainText(pastStrings.withoutStatus(1));
+      await audit('the previous sessions');
+      await session('00:00').getByRole('link').click();
+      await expect(row(late)).toContainText(attendanceStrings.none);
+      await audit('a session without one status');
+      await row(late).getByRole('button').click();
+      await expect(dialog()).toContainText(attendanceStrings.enteredLate(late).slice(0, 10));
+      await auditQuestion('the question about a late student');
+      await dialog().getByText(attendanceStrings.statuses.present, { exact: true }).click();
+      await button(attendanceStrings.save).click();
+      await expect(row(late)).toContainText(attendanceStrings.statuses.present);
+      await expect(dialog()).toHaveCount(0);
+
+      // Back leads to the page it was opened from, which knows.
+      await page.goBack();
+      await expect(session('00:00')).toContainText(pastStrings.open);
+      await session('00:21').getByRole('link').click();
+      await expect(main.getByText(attendanceStrings.hint)).toBeVisible();
+      await audit('the attendance, for an admin');
+      await main.getByRole('button', { name: pastStrings.notHeld, exact: true }).click();
+      await auditQuestion('the question whether it was not held, for an admin');
+      await button(attendanceStrings.notHeldConfirm).click();
+      await expect(dialog()).toHaveCount(0);
+
+      await toSection();
+      await main.getByRole('link', { name: pastStrings.title }).click();
+      await expect(session('00:21')).toContainText(pastStrings.notHeld);
+      await audit('a session that was not held');
+      await session('00:21').getByRole('button').click();
+      await auditQuestion('the question before taking it back');
+      await button(calendarStrings.undo).click();
+      await expect(session('00:21').getByRole('link')).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     });
   });

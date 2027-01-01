@@ -238,6 +238,26 @@ describe('the missing attendance on the home', () => {
     expect(await violations()).toEqual([]);
   });
 
+  it('says so when not all of the older ones are listed', async () => {
+    answers.set(
+      'GET /api/admin/missing-attendance?range=recent',
+      json({ sessions: [], older: 250 }),
+    );
+    answers.set(
+      'GET /api/admin/missing-attendance?range=older',
+      json({ sessions: [missing()], older: 250 }),
+    );
+    await open('/');
+    await click(main().getByRole('button', { name: text.older(250) }));
+    expect(main().getByText(text.newestOnly(1))).toBeTruthy();
+  });
+
+  it('is asked for together with the numbers', async () => {
+    answers.delete('GET /api/admin/home');
+    await open('/');
+    expect(calls('GET /api/admin/missing-attendance')).toHaveLength(1);
+  });
+
   it('can be read again after a failure, and the home stays', async () => {
     answers.set(recent, offline);
     await open('/');
@@ -331,6 +351,10 @@ describe('the previous sessions', () => {
     ]);
     await waitFor(() => expect(rows()[0]).toContain(text.missing));
     expect(screen.queryByRole('dialog')).toBeNull();
+    // The button that asked is gone.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(main().getByRole('heading', { level: 1 })),
+    );
   });
 });
 
@@ -385,6 +409,13 @@ describe('one session, for an admin', () => {
     await inDialog(attendanceStrings.save);
     expect(calls('PATCH').map(({ body }) => body)).toEqual([{ status: 'excused', version: null }]);
     await waitFor(() => expect(rows()[1]).toContain(attendanceStrings.statuses.excused));
+  });
+
+  it('does not send an admin to the administration when nobody was in the section', async () => {
+    answers.set(`GET ${API}`, json(view({ students: [], rosterHash: null })));
+    await open(SESSION);
+    expect(main().getByText(attendanceStrings.nobody)).toBeTruthy();
+    expect(main().queryByText(attendanceStrings.overLong)).toBeNull();
   });
 
   it('says that nobody held it', async () => {

@@ -26,7 +26,9 @@ export const attendanceStrings = {
   enteredLate: (name: string) => `أُدخل تسجيل ${name} في الشعبة بعد إرسال حضور هذه الحصة.`,
   save: 'حفظ',
   corrected: 'حُفظت الحالة.',
-  correctedMeanwhile: 'تغيّرت حالة هذا الطالب من حساب آخر. تُعرض الحالة الحالية.',
+  // By a colleague, or by this account when the answer was lost.
+  correctedMeanwhile: 'تغيّرت حالة هذا الطالب في هذه الأثناء. تُعرض الحالة الحالية.',
+  studentGone: 'لم يعد هذا الطالب في قائمة هذه الحصة، ولم تُحفظ الحالة.',
   // The question before sending.
   sendTitle: 'إرسال الحضور؟',
   goBack: 'رجوع',

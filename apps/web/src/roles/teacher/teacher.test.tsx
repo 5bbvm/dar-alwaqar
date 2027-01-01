@@ -697,6 +697,18 @@ describe('correcting a status', () => {
     expect(statuses()).toEqual(['طالب تجريبي 2معذور']);
   });
 
+  it('says that nothing was saved when the student is no longer on the list', async () => {
+    await open(PATH);
+    await ask(2);
+    await pick('late');
+    patch = problem(404, 'not_found');
+    one = () => Response.json(submitted({ students: [student(1, 'present')] }));
+    await inDialog(text.saveCorrection);
+    await waitFor(() => expect(main().getByRole('alert').textContent).toBe(text.studentGone));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(statuses()).toEqual(['طالب تجريبي 1حاضر']);
+  });
+
   it('only shows the statuses once the time is over', async () => {
     await open(PATH);
     await ask(2);

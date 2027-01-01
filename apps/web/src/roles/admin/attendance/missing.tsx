@@ -14,10 +14,16 @@ import { pastStrings as text } from './strings.ts';
 
 type Reads = { readonly api: Pick<Api, 'request'> };
 
+/** Asked for by the home too, so it is on its way while the numbers are. */
+export const useMissing = (api: Reads['api']) =>
+  useRead<Missing>('missing', () => readMissing(api, 'recent'));
+
 export function MissingAttendance({ api }: Reads) {
-  const { state, reload } = useRead<Missing>('missing', () => readMissing(api, 'recent'));
+  const { state, reload } = useMissing(api);
   const [all, setAll] = useState(false);
   const partRef = useKeptFocus(state.status === 'ready' ? state.data : null, 'h2');
+  // No heading that goes away again.
+  if (state.status === 'loading') return null;
   if (state.status === 'ready' && state.data.sessions.length === 0 && state.data.older === 0) {
     return null;
   }
@@ -26,7 +32,6 @@ export function MissingAttendance({ api }: Reads) {
       <h2 id="missing" tabIndex={-1} className="text-lg font-semibold outline-none">
         {text.missing}
       </h2>
-      {state.status === 'loading' ? <Skeleton /> : null}
       {state.status === 'failed' ? (
         <LoadFailure message={state.message} onRetry={() => void reload()} />
       ) : null}
@@ -60,6 +65,9 @@ function Older({ api }: Reads) {
       <h3 tabIndex={-1} className="font-semibold outline-none">
         {text.older(state.data.older)}
       </h3>
+      {state.data.sessions.length < state.data.older ? (
+        <p className="text-sm text-ink-muted">{text.newestOnly(state.data.sessions.length)}</p>
+      ) : null}
       <Sessions sessions={state.data.sessions} />
     </div>
   );

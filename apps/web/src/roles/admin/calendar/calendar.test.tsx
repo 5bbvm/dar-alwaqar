@@ -368,7 +368,7 @@ describe('a section’s sessions', () => {
     const day = addDays(today(), 3);
     const steps: readonly (readonly [string, string, string])[] = [
       [text.date, '', text.date],
-      // The page would not show it.
+      // More than 30 days back.
       [text.date, addDays(today(), -31), text.date],
       [text.date, day, sectionStrings.from],
       [sectionStrings.from, '10:00', sectionStrings.to],

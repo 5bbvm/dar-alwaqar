@@ -1,5 +1,6 @@
 // The admin's home in the real layout (T1.5): the numbers and their words, the way to the students in no
 // section, and today's sessions. Synthetic data only.
+import { centerTime } from '@dar-alwaqar/shared';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { describe, expect, it } from 'vitest';
@@ -32,6 +33,7 @@ const session = {
   absent: 0,
 };
 const HOME: Home = {
+  now: centerTime('2027-01-04', 970),
   enrolledStudents: 98,
   studentsWithoutSection: 3,
   parents: 71,

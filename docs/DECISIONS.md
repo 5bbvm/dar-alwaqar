@@ -1686,7 +1686,7 @@ Checking a password takes tens of milliseconds, and the account can change meanw
 - **The rule:** `platform/i18n/strings.ts` holds what every role loads. A part of the app that loads on its own keeps its wording in its own `strings.ts`: `roles/admin/strings.ts` and `roles/admin/sign-in/strings.ts` today.
 - **Still one kind of place:** the web source rules (`pnpm hygiene`) refuse Arabic text in code outside a `strings.ts`. Comments may quote it; tests may use it.
 - **Still one rule set:** `testing/catalogues.node.test.ts` holds every catalogue to Western digits and no Latin text but product names. It fails if a `strings.ts` in the source is missing from its list.
-- **The end-to-end tests** may read the shared catalogue and those under `roles/`, and no other source file.
+- **The end-to-end tests** may read the shared catalogue and those under `roles/` and, since D-135, `features/<name>/strings.ts`, and no other source file.
 - **Measured (gzip):** the entry goes from 89.0 to 86.0 KB, each other role from 93.3 to 90.3 KB, the admin from 97.3 to 96.0 KB.
 
 **Revert:** move the texts back into the shared catalogue.
@@ -1998,5 +1998,6 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **The admin's screens:** the home lists what is missing beside its numbers; a section has its previous sessions at `/sections/:id/sessions`, and one session below that address. There an admin takes, completes or corrects the attendance, or says that nobody held the class. An extra session can again be dated up to 30 days back.
 - **«لم تُعقد» also for a session of today (approved by the maintainer, 2027-01-01),** from its start on, as the server already allows (D-119). T2.2 offered it only for earlier days.
 - **The speed of sending the attendance** (write p95 under 250 ms) is measured in the performance check before the pilot, with the home's (approved by the maintainer, 2027-01-01).
+- **The end-to-end tests may read a feature's catalogue** (`features/<name>/strings.ts`), and still no other file of it (T2, amends D-117): the attendance texts moved there with the page that two roles share.
 - **Back from a list that was not sent** leads to the page it was opened from.
 - **Revert:** revert the pull request and deploy. There is no migration.

@@ -232,8 +232,9 @@ export function moduleCycles(edges: ReadonlyMap<string, ReadonlySet<string>>): s
 
 /** The web app's tooling folders (T0.7 plan S14): build scripts, and the end-to-end tests. */
 const WEB_TOOLING = ['apps/web/scripts/', 'apps/web/e2e/'] as const;
-/** The source files the end-to-end tests may read, to assert the copy: the catalogues (S14, D-117). */
-const CATALOGUE = /^apps\/web\/src\/(?:platform\/i18n|roles(?:\/[a-z0-9-]+)+)\/strings\.ts$/;
+/** The source files the end-to-end tests may read, to assert the copy: the catalogues (S14, D-117, D-135). */
+const CATALOGUE =
+  /^apps\/web\/src\/(?:platform\/i18n|features\/[a-z0-9-]+|roles(?:\/[a-z0-9-]+)+)\/strings\.ts$/;
 /** Non-code files the build scripts keep: the icons' source drawings. */
 const WEB_SCRIPT_ASSET = /^apps\/web\/scripts\/icon\/[a-z0-9-]+\.svg$/;
 

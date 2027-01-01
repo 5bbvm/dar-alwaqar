@@ -1,6 +1,8 @@
 // Today's sessions, and the earlier ones that wait for their attendance (T2.2, screen 1).
 import { centerDate } from '@dar-alwaqar/shared';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { loadNotHeldSheet } from '../../features/attendance/load.ts';
+import { useClock, useRead } from '../../features/attendance/read.ts';
 import { failureMessage, LoadFailure } from '../../features/shell/failure.tsx';
 import { LazySheet } from '../../features/shell/lazy-sheet.tsx';
 import { PageTitle, useKeptFocus } from '../../features/shell/page-title.tsx';
@@ -12,9 +14,7 @@ import { Link } from '../../platform/router/react.tsx';
 import { Button } from '../../ui/button.tsx';
 import { InlineAlert } from '../../ui/inline-alert.tsx';
 import { Skeleton } from '../../ui/skeleton.tsx';
-import { loadNotHeldSheet } from './load.ts';
 import type { PageProps } from './pages.tsx';
-import { useClock, useRead } from './read.ts';
 import { cancelSession, type ListedSession, pathOf, readSessions } from './sessions-api.ts';
 import { sessionStrings as text } from './strings.ts';
 
@@ -63,7 +63,7 @@ export function SessionsPage({ api, onChunkFailure }: PageProps) {
   else if (state.status === 'failed') {
     content = <LoadFailure message={state.message} onRetry={() => void reload()} />;
   } else {
-    const { closure, today, pending } = state.data;
+    const { closure, today, pending, sent } = state.data;
     content = (
       <>
         <section aria-labelledby="today" className="flex flex-col gap-2">
@@ -85,7 +85,15 @@ export function SessionsPage({ api, onChunkFailure }: PageProps) {
             <h2 id="waiting" className="text-lg font-semibold">
               {text.waiting}
             </h2>
-            <Cards sessions={pending} now={now} onNotHeld={setAsked} />
+            <Cards sessions={pending} now={now} earlier onNotHeld={setAsked} />
+          </section>
+        )}
+        {sent.length === 0 ? null : (
+          <section aria-labelledby="sent" className="flex flex-col gap-2">
+            <h2 id="sent" className="text-lg font-semibold">
+              {text.sentEarlier}
+            </h2>
+            <Cards sessions={sent} now={now} earlier />
           </section>
         )}
       </>
@@ -118,11 +126,13 @@ export function SessionsPage({ api, onChunkFailure }: PageProps) {
 function Cards({
   sessions,
   now,
+  earlier = false,
   onNotHeld,
 }: {
   readonly sessions: readonly ListedSession[];
   readonly now: number;
-  /** For sessions of an earlier day, whose day and time left are shown too. */
+  /** Of an earlier day: the day and the time left are shown too. */
+  readonly earlier?: boolean;
   readonly onNotHeld?: (session: ListedSession) => void;
 }) {
   if (sessions.length === 0) return null;
@@ -135,10 +145,10 @@ function Cards({
         >
           <div className="flex items-start justify-between gap-2">
             <bdi className="min-w-0 font-semibold wrap-anywhere">{session.sectionName}</bdi>
-            <State session={session} now={now} waiting={onNotHeld !== undefined} />
+            <State session={session} now={now} waiting={earlier} />
           </div>
           <p className="text-sm text-ink-muted">
-            {onNotHeld === undefined ? null : `${weekdayAndDay(session.heldOn)} · `}
+            {earlier ? `${weekdayAndDay(session.heldOn)} · ` : null}
             {text.between(formatMinute(session.startsMinute), formatMinute(session.endsMinute))} ·{' '}
             {text.students(session.students)}
           </p>

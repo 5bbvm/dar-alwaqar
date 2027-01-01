@@ -1,7 +1,8 @@
 // The admin's home (T1.5, screen 16): the center's numbers, the students in no section and today's sessions, from
-// one request. In the layout's own chunk: it is the first page an admin sees.
+// one request, and the missing attendance from another (T2.3). In the layout's own chunk: it is the first page an admin sees.
 import { centerTime } from '@dar-alwaqar/shared';
 import { useEffect } from 'react';
+import { timed } from '../../../features/attendance/session-api.ts';
 import { MessageAlert } from '../../../features/shell/failure.tsx';
 import { useKeptFocus } from '../../../features/shell/page-title.tsx';
 import type { Api, ApiResult, Schemas } from '../../../platform/api/client.ts';
@@ -10,14 +11,18 @@ import { strings } from '../../../platform/i18n/strings.ts';
 import { isPlainClick, Link } from '../../../platform/router/react.tsx';
 import { Button } from '../../../ui/button.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
+import { MissingAttendance } from '../attendance/missing.tsx';
 import { enrollmentStrings } from '../enrollment/strings.ts';
 import { useRead } from '../queries.tsx';
 import { homeStrings } from './strings.ts';
 
-type Home = Schemas['AdminHome'];
+/** With how far the server's clock is ahead of the device's, which may be wrong. */
+type Home = Schemas['AdminHome'] & { readonly aheadMs: number };
 
-const readHome = (api: Pick<Api, 'request'>): Promise<ApiResult<Home>> =>
-  api.request<Home>((client, init) => client.GET('/api/admin/home', init));
+const readHome = async (api: Pick<Api, 'request'>): Promise<ApiResult<Home>> =>
+  timed(
+    await api.request<Schemas['AdminHome']>((client, init) => client.GET('/api/admin/home', init)),
+  );
 
 export function AdminHome({
   api,
@@ -85,21 +90,30 @@ export function AdminHome({
           </Link>
         </div>
       )}
-      <Today today={data.today} />
+      <Today today={data.today} now={Date.now() + data.aheadMs} />
+      <MissingAttendance api={api} />
     </div>
   );
 }
 
-/** Cancelled has its own mark. A session that has begun and waits is the missing list's subject (T2.3). */
+/** Cancelled has its own mark. A session that has begun and waits is the missing list's subject, from
+ * two hours after its end (T2.3). */
 const stateOf = (
   { cancelled, submitted, startsMinute }: Home['today']['sessions'][number],
   day: string,
+  now: number,
 ): string | null => {
   if (submitted) return homeStrings.submitted;
-  return !cancelled && Date.now() < centerTime(day, startsMinute) ? homeStrings.notStarted : null;
+  return !cancelled && now < centerTime(day, startsMinute) ? homeStrings.notStarted : null;
 };
 
-function Today({ today: { day, closure, sessions } }: { readonly today: Home['today'] }) {
+function Today({
+  today: { day, closure, sessions },
+  now,
+}: {
+  readonly today: Home['today'];
+  readonly now: number;
+}) {
   return (
     <section aria-labelledby="today" className="flex flex-col gap-2">
       <h2 id="today" tabIndex={-1} className="text-lg font-semibold outline-none">
@@ -117,7 +131,7 @@ function Today({ today: { day, closure, sessions } }: { readonly today: Home['to
         <ul className="flex flex-col gap-2">
           {sessions.map((session) => {
             const { sectionId, sectionName, startsMinute, cancelled, absent, teachers } = session;
-            const state = stateOf(session, day);
+            const state = stateOf(session, day, now);
             return (
               <li key={`${sectionId} ${startsMinute}`}>
                 <Link

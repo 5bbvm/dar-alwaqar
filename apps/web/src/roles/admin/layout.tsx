@@ -1,6 +1,7 @@
 // The admin layout (T0.7 design §4): four destinations, on the rail and as tabs. Exams, reports and announcements
 // join when they are built (D-119). Loaded only when the active role is admin.
 import { useCallback, useState } from 'react';
+import { createUnsentStore, useLeaveGuard } from '../../features/attendance/leave-guard.tsx';
 import { LazyPage } from '../../features/shell/lazy-page.tsx';
 import { type Destination, RoleShell } from '../../features/shell/role-shell.tsx';
 import type { RoleLayoutProps } from '../../features/shell/types.ts';
@@ -54,9 +55,16 @@ export default function AdminLayout(props: RoleLayoutProps) {
 
 function AdminShell(props: RoleLayoutProps) {
   const { api, user } = props;
-  // Above every page, so no page change loses a password that is not on paper yet.
+  // Above every page, so no page change loses a password that is not on paper yet, or attendance not sent.
   const [slips] = useState(createSlipStore);
-  const { history, sheet, ...guarded } = useSlipGuard(slips, props);
+  const [unsent] = useState(createUnsentStore);
+  const slipGuard = useSlipGuard(slips, props);
+  // Inside the slips' guard: the two never hold something at once, each on pages of its own.
+  const { history, sheet, ...guarded } = useLeaveGuard(
+    unsent,
+    { ...slipGuard, holdUpdates: props.holdUpdates },
+    slipGuard.history,
+  );
   const { onChunkFailure } = guarded;
   // One copy of the security data for the bell, the notices page and the settings (T0.7b).
   const { admins, reloadAdmins, ensureAdmins } = useAdmins(api);
@@ -102,7 +110,7 @@ function AdminShell(props: RoleLayoutProps) {
               <LazyPage
                 title={strings.tabs.sections}
                 load={loadSections}
-                pageProps={{ api, onChunkFailure }}
+                pageProps={{ api, unsent, onChunkFailure }}
                 onChunkFailure={onChunkFailure}
               />
             ),
@@ -141,6 +149,7 @@ function AdminShell(props: RoleLayoutProps) {
           },
         }}
       />
+      {slipGuard.sheet}
       {sheet}
     </RouterProvider>
   );

@@ -5,6 +5,7 @@
 // bypassed, so csp.spec.ts makes a slip under it.
 import { addDays } from '@dar-alwaqar/shared';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { attendanceStrings } from '../src/features/attendance/strings.ts';
 import { strings } from '../src/platform/i18n/strings.ts';
 import { calendarStrings } from '../src/roles/admin/calendar/strings.ts';
 import { enrollmentStrings } from '../src/roles/admin/enrollment/strings.ts';
@@ -841,16 +842,16 @@ test.describe
       await audit('the teacher’s sessions', teacher);
       await main.getByRole('link', { name: new RegExp(sessionStrings.take) }).click();
       await expect(main.getByRole('group')).toHaveCount(3);
-      const { absent, late } = sessionStrings.statuses;
+      const { absent, late } = attendanceStrings.statuses;
       await mark(students[0] as string, absent).click();
       await mark(students[2] as string, late).click();
       await audit('an attendance list', teacher);
 
       // Back asks, and staying keeps the choices.
       await teacher.goBack();
-      await expect(sheet.getByText(sessionStrings.leaveBody)).toBeVisible();
+      await expect(sheet.getByText(attendanceStrings.leaveBody)).toBeVisible();
       await audit('the question before leaving a list', teacher);
-      await tap(sessionStrings.stay);
+      await tap(attendanceStrings.stay);
       await expect(mark(students[0] as string, absent)).toHaveAttribute('aria-pressed', 'true');
 
       // The connection fails once, and the same choices go out with one tap.
@@ -859,11 +860,11 @@ test.describe
       await teacher.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await expect(teacher.getByRole('heading', { level: 1 })).not.toBeInViewport();
       await teacher.route('**/attendance', (route) => route.abort(), { times: 1 });
-      await tap(sessionStrings.send);
+      await tap(attendanceStrings.send);
       await expect(sheet.getByText(`${absent}: 1 · ${late}: 1 · حاضر: 1`)).toBeVisible();
       await audit('the question before sending', teacher);
-      await sheet.getByRole('button', { name: sessionStrings.send, exact: true }).click();
-      await expect(main.getByText(sessionStrings.offline)).toBeInViewport({ ratio: 1 });
+      await sheet.getByRole('button', { name: attendanceStrings.send, exact: true }).click();
+      await expect(main.getByText(attendanceStrings.offline)).toBeInViewport({ ratio: 1 });
       await expect(mark(students[2] as string, late)).toHaveAttribute('aria-pressed', 'true');
       // The focus stays in the page, near the retry.
       expect(await teacher.evaluate(() => document.activeElement?.closest('main') !== null)).toBe(
@@ -878,6 +879,15 @@ test.describe
       ).toContainText(absent);
       await expect(teacher.getByRole('heading', { level: 1 })).toBeFocused();
       await audit('a sent attendance', teacher);
+
+      // One status is corrected (T2.3).
+      const first = main.getByRole('listitem').filter({ hasText: students[0] as string });
+      await first.getByRole('button').click();
+      await sheet.getByText(attendanceStrings.statuses.excused, { exact: true }).click();
+      await audit('a correction', teacher);
+      await sheet.getByRole('button', { name: attendanceStrings.saveCorrection }).click();
+      await expect(first).toContainText(attendanceStrings.statuses.excused);
+      await expect(sheet).toHaveCount(0);
 
       // Nothing is left to lose: Back goes to the list, which knows.
       await teacher.goBack();

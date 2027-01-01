@@ -1994,4 +1994,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **An archived section's past can be settled (T2; changes D-132):** an admin may still say that one of its classes was not held, or undo that. Otherwise a class nobody held would be missing forever. Nothing is added to an archived section.
 - **The home's answer carries the server's time (T1),** as the teacher's lists do.
 - **The teacher's list (T1)** also names the earlier sessions that were sent and can still be corrected.
+- **One attendance page for both roles (T1):** it lives in `features/attendance`, with its questions, its strings and the guard against losing choices that were not sent. Only the teacher's and the admin's folders may import it, which `pnpm architecture` checks. It loads when a session is opened.
+- **The admin's screens:** the home lists what is missing beside its numbers; a section has its previous sessions at `/sections/:id/sessions`, and one session below that address. There an admin takes, completes or corrects the attendance, or says that nobody held the class. An extra session can again be dated up to 30 days back.
+- **Back from a list that was not sent** leads to the page it was opened from.
 - **Revert:** revert the pull request and deploy. There is no migration.

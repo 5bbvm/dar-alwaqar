@@ -3417,6 +3417,7 @@ export type components = {
         AdminHome: {
             activeSections: number;
             enrolledStudents: number;
+            now: number;
             parents: number;
             studentsWithoutSection: number;
             teachers: number;

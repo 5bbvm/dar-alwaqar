@@ -369,7 +369,7 @@ describe('a section’s sessions', () => {
     const steps: readonly (readonly [string, string, string])[] = [
       [text.date, '', text.date],
       // The page would not show it.
-      [text.date, addDays(today(), -1), text.date],
+      [text.date, addDays(today(), -31), text.date],
       [text.date, day, sectionStrings.from],
       [sectionStrings.from, '10:00', sectionStrings.to],
       [sectionStrings.to, '10:00', sectionStrings.to],

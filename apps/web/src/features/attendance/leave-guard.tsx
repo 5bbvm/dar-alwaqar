@@ -4,10 +4,10 @@
 // own question. A new version of the app, and the reload after a failed download, wait too.
 import type { Role } from '@dar-alwaqar/shared';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { LazySheet } from '../../features/shell/lazy-sheet.tsx';
-import type { RoleLayoutProps, SessionAction } from '../../features/shell/types.ts';
-import { usePath, useRouter } from '../../platform/router/react.tsx';
+import { usePath } from '../../platform/router/react.tsx';
 import { holdBack, type RouterHistory } from '../../platform/router/router.ts';
+import { LazySheet } from '../shell/lazy-sheet.tsx';
+import type { RoleLayoutProps, SessionAction } from '../shell/types.ts';
 import { loadLeaveSheet } from './load.ts';
 
 /** What the page holds that would be lost. */
@@ -60,9 +60,14 @@ type Given = Guarded & Pick<RoleLayoutProps, 'holdUpdates'>;
 export function useLeaveGuard(
   unsent: UnsentStore,
   { onSignOut, onSwitchRole, onChunkFailure, holdUpdates }: Given,
+  /** What the ways out lead to: the app's history, or one that is guarded already. */
+  outer: RouterHistory,
 ): Guarded & { readonly history: RouterHistory; readonly sheet: ReactNode } {
-  const outer = useRouter();
   const path = usePath();
+  /** Where the page was opened from: Back leads there, also when the page's entry is held. */
+  const [visit, setVisit] = useState({ path, from: '/' });
+  if (visit.path !== path) setVisit({ path, from: visit.path });
+  const { from } = visit;
   const risky = useSyncExternalStore(unsent.subscribe, unsent.get) !== null;
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   /** A confirmed sign-out or role switch replaces the page: the browser must not ask again. */
@@ -88,10 +93,10 @@ export function useLeaveGuard(
     if (heldOn === null) return;
     const release = holdBack(window, () => {
       const now = unsent.get();
-      if (now === null) outer.replace('/');
+      if (now === null) outer.replace(from);
       // Back closes this question too, and never changes what it asks about.
       else if (!now.onBack() && !confirmed.current) {
-        setLeaving((asked) => (asked === null ? { to: '/' } : null));
+        setLeaving((asked) => (asked === null ? { to: from } : null));
       }
     });
     holding.current = true;
@@ -99,7 +104,7 @@ export function useLeaveGuard(
       holding.current = false;
       release({ keepEntry: true });
     };
-  }, [heldOn, unsent, outer, holding, confirmed]);
+  }, [heldOn, unsent, outer, holding, confirmed, from]);
 
   useEffect(() => (risky ? holdUpdates() : undefined), [risky, holdUpdates]);
 

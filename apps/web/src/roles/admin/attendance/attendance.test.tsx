@@ -339,7 +339,9 @@ describe('the previous sessions', () => {
     shows([past({ state: 'cancelled' })]);
     answers.set('POST /api/admin/class-sessions/restore', new Response(null, { status: 204 }));
     await open(PAST);
-    await click(button(calendarStrings.undoNamed('الاثنين 4 كانون الثاني 2027، 16:00')));
+    const undo = button(calendarStrings.undoNamed('الاثنين 4 كانون الثاني 2027، 16:00'));
+    undo.focus();
+    await click(undo);
     expect(await violations()).toEqual([]);
     shows([past({ state: 'open', missing: true })]);
     await inDialog(calendarStrings.undo);

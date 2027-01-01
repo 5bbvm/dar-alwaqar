@@ -855,7 +855,7 @@ test.describe
 
       // The connection fails once, and the same choices go out with one tap.
       // On a small screen, from the end of the list: the answer must not stay out of sight.
-      await teacher.setViewportSize({ width: 360, height: 420 });
+      await teacher.setViewportSize({ width: 360, height: 340 });
       await teacher.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await expect(teacher.getByRole('heading', { level: 1 })).not.toBeInViewport();
       await teacher.route('**/attendance', (route) => route.abort(), { times: 1 });

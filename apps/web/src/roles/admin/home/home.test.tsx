@@ -24,7 +24,13 @@ const ADMIN: CurrentUser = {
   mustChangePassword: false,
 };
 const [DAWN, LIGHT] = ['b'.repeat(32), 'c'.repeat(32)];
-const session = { startsMinute: 960, endsMinute: 1050, cancelled: false };
+const session = {
+  startsMinute: 960,
+  endsMinute: 1050,
+  cancelled: false,
+  submitted: false,
+  absent: 0,
+};
 const HOME: Home = {
   enrolledStudents: 98,
   studentsWithoutSection: 3,
@@ -47,6 +53,8 @@ const HOME: Home = {
         sectionName: 'شعبة النور',
         startsMinute: 1080,
         cancelled: true,
+        submitted: false,
+        absent: 0,
         teachers: [],
       },
     ],

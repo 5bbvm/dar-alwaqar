@@ -206,6 +206,12 @@ export const AUDIT_ACTIONS = {
     subjectType: 'section',
     details: details({ heldOn: detail.day(), startsMinute: detail.int() }),
   },
+  /** A session's attendance (T2.2): who sent it, and for which session. Who was there is not copied. */
+  'attendance.submitted': {
+    notice: false,
+    subjectType: 'section',
+    details: details({ heldOn: detail.day(), startsMinute: detail.int() }),
+  },
   'account.password_reset': { notice: false, subjectType: 'person', details: details({}) },
   'account.disabled': { notice: false, subjectType: 'person', details: details({}) },
   'account.enabled': { notice: false, subjectType: 'person', details: details({}) },

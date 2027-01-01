@@ -185,7 +185,7 @@ Status: ☐ todo · ◐ in progress · ☑ done
 - **Goal:** admins view and edit the center settings.
 - **Acceptance:** changes are validated and audited.
 
-### ☐ T1.2 Sections and schedules
+### ☑ T1.2 Sections and schedules
 
 - **Goal:** create, edit and archive sections; manage weekly schedules; assign teachers.
 - **Acceptance:**
@@ -200,14 +200,14 @@ Status: ☐ todo · ◐ in progress · ☑ done
   - Disabling an account ends its sessions immediately.
 - **Carried in (D-103, answer 4):** an index on `account_roles (role)`, in a migration, with a test that the admin-list and role lookups use it.
 
-### ☐ T1.4 Enrollment
+### ☑ T1.4 Enrollment
 
 - **Goal:** enroll students in sections and transfer them, keeping the history.
 - **Acceptance:**
   - Two active enrollments for one student are impossible.
   - Each historical record keeps the section it belonged to.
 
-### ☐ T1.5 Admin home
+### ☑ T1.5 Admin home
 
 - **Goal:** an overview of counts, today's sessions and missing attendance.
 - **Acceptance:** loads in one request within the budgets.

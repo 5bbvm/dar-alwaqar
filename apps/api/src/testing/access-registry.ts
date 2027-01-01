@@ -3,6 +3,7 @@
 // the app serves, and `access-matrix.test.ts` runs exactly these tables, so nothing else can create
 // matrix tests.
 import { accountsAccessCases } from '../modules/accounts/access.cases.ts';
+import { attendanceAccessCases } from '../modules/attendance/access.cases.ts';
 import { auditAccessCases } from '../modules/audit/access.cases.ts';
 import { backupAccessCases } from '../modules/backup/access.cases.ts';
 import { calendarAccessCases } from '../modules/calendar/access.cases.ts';
@@ -51,6 +52,7 @@ export const PRODUCTION_ACCESS_CASES: readonly RouteAccessCases[] = [
   ...sectionsAccessCases,
   ...calendarAccessCases,
   ...enrollmentAccessCases,
+  ...attendanceAccessCases,
   ...directoryAccessCases,
 ];
 

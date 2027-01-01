@@ -1,4 +1,4 @@
-// Extra, cancelled and restored class sessions (T2.1), by an admin. The section's version holds its schedule
+// Extra, cancelled and restored class sessions (T2.1), by an admin; a teacher cancels their own (T2.2). The section's version holds its schedule
 // still between the reading and the write. Every change here moves the version too, so a schedule edit that did
 // not see it is refused.
 import { addDays, centerDate } from '@dar-alwaqar/shared';
@@ -6,16 +6,23 @@ import { randomId } from '../../../platform/crypto/tokens.ts';
 import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
 import { auditEntry } from '../../audit/index.ts';
-import { sectionAtVersion, sectionSchedule, touchSection } from '../../sections/index.ts';
+import {
+  sectionAtVersion,
+  sectionSchedule,
+  teachesSection,
+  touchSection,
+} from '../../sections/index.ts';
 import {
   type AddSessionRequest,
   type ClassSession,
+  isOpenAt,
   MAX_DAYS_AHEAD,
   MAX_DAYS_BACK,
   overlaps,
   type PlannedSession,
   type SessionKey,
   sessionsOn,
+  windowOf,
 } from '../model.ts';
 import { type CalendarRepository, createCalendarRepository } from '../repository.ts';
 import { change, type Deps, invalid, type Scope } from './change.ts';
@@ -134,32 +141,47 @@ export async function addSession(
   });
 }
 
-export async function cancelSession(
-  deps: Deps,
-  scope: Scope,
-  caller: Principal,
-  key: SessionKey,
-  now: number = Date.now(),
-): Promise<void> {
-  await change(deps, caller, async (repo, live) => {
-    const day = await readDay(deps, repo, key);
-    const session = day.sessions.find(({ startsMinute }) => startsMinute === key.startsMinute);
-    // The page was opened before a closure or another schedule.
-    if (session === undefined) throw new AppError(409, 'stale_version');
-    if (session.status === 'submitted') throw new AppError(409, 'session_submitted');
-    if (session.status === 'cancelled') return null;
-    return [
-      auditEntry(scope, about('class_session.cancelled', caller, key, now), {
-        subject: repo.subjectWhile(
-          key.sectionId,
-          repo.all([...unchanged(deps, repo, key, day), repo.stillOpen(key), live]),
-        ),
-      }),
-      repo.cancelSession(randomId(), key, session.endsMinute, now),
-      touchSection(deps, key.sectionId, now),
-    ];
-  });
-}
+/** An admin cancels any session; a teacher, one of a section they are assigned to, in its window. */
+const cancel =
+  (role: 'admin' | 'teacher') =>
+  async (
+    deps: Deps,
+    scope: Scope,
+    caller: Principal,
+    key: SessionKey,
+    now: number = Date.now(),
+  ): Promise<void> => {
+    const plan: Parameters<typeof change>[2] = async (repo, live) => {
+      const allowed =
+        role === 'admin' ? [] : [teachesSection(deps, key.sectionId, caller.personId)];
+      for (const condition of allowed) {
+        if (!(await repo.holds(condition))) throw new AppError(404, 'not_found');
+      }
+      const day = await readDay(deps, repo, key);
+      const session = day.sessions.find(({ startsMinute }) => startsMinute === key.startsMinute);
+      // The page was opened before a closure or another schedule.
+      if (session === undefined) throw new AppError(409, 'stale_version');
+      if (session.status === 'submitted') throw new AppError(409, 'session_submitted');
+      if (session.status === 'cancelled') return null;
+      if (role === 'teacher' && !isOpenAt(windowOf(session), now)) {
+        throw new AppError(409, 'session_not_open');
+      }
+      return [
+        auditEntry(scope, about('class_session.cancelled', caller, key, now), {
+          subject: repo.subjectWhile(
+            key.sectionId,
+            repo.all([...unchanged(deps, repo, key, day), repo.stillOpen(key), ...allowed, live]),
+          ),
+        }),
+        repo.cancelSession(randomId(), key, session.endsMinute, now),
+        touchSection(deps, key.sectionId, now),
+      ];
+    };
+    await change(deps, caller, plan, role);
+  };
+
+export const cancelSession = cancel('admin');
+export const cancelOwnSession = cancel('teacher');
 
 /** Undoes a cancellation, unless a closure or another schedule has taken the session's place. */
 export async function restoreSession(

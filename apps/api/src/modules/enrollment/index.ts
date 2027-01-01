@@ -2,12 +2,15 @@
 // and the student's section (T1.4). It is above every module it writes through.
 
 export type { Enrollment } from './model.ts';
-export { enrollmentModule } from './routes.ts';
+export { createEnrollmentModule } from './routes.ts';
 export {
+  type AttendanceUse,
   createEnrollmentsErasure,
   createSectionUse,
+  enrolledOn,
   enrollmentsFrom,
   enrollmentsOf,
+  studentsOn,
 } from './service/enrollments.ts';
 export {
   createGuardianshipsErasure,

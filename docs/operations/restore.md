@@ -37,11 +37,12 @@ WHERE occurred_at > <restore point> AND action IN ('account.created', 'account.p
                      'enrollment.started', 'enrollment.transferred', 'enrollment.ended',
                      'closure.created', 'closure.removed',
                      'class_session.added', 'class_session.cancelled', 'class_session.restored',
+                     'attendance.submitted',
                      'settings.updated')
 ORDER BY occurred_at;
 ```
 
-The entry of a role change names the role; a student's section change names the sections and the day, so it can be entered again as it was (the app takes a day up to 30 days back); a closure and an extra or cancelled session name their days, and the start in minutes from midnight; a closure's label, an extra session's end, a corrected name or gender and a section's hours are not in the log, only that they changed, so ask the admin who changed them. If the database is lost, ask the admins what they changed since the backup.
+The entry of a role change names the role; a student's section change names the sections and the day, so it can be entered again as it was (the app takes a day up to 30 days back); a closure and an extra or cancelled session name their days, and the start in minutes from midnight; a session's attendance names them too, and the teacher, who must send it again (within 48 hours of the class); a closure's label, an extra session's end, a corrected name or gender and a section's hours are not in the log, only that they changed, so ask the admin who changed them. If the database is lost, ask the admins what they changed since the backup.
 
 ### Step 3, by Time Travel
 

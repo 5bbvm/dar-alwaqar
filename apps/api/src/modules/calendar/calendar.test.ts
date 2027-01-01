@@ -1,6 +1,6 @@
 // The calendar through the real routes (T2.1), in workerd: closures, extra, cancelled and restored sessions, and
 // what a new schedule does to them. Each refusal is also a race: the other write runs right before the guarded
-// batch. Attendance has no route yet, so a submitted session is written by hand. Synthetic data only.
+// batch. Attendance is above this module, so a submitted session is written by hand. Synthetic data only.
 import { addDays, centerDate } from '@dar-alwaqar/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';

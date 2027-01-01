@@ -23,6 +23,9 @@ export function createEnrollmentRepository(db: Database) {
   const linked = ({ studentId, guardianId }: Link): SqlStatement =>
     sql`EXISTS (SELECT 1 FROM guardianships
                 WHERE student_id = ${studentId} AND guardian_id = ${guardianId})`;
+  const enrolledOn = (sectionId: string, day: string): SqlStatement =>
+    sql`SELECT student_id AS id FROM enrollments
+        WHERE section_id = ${sectionId} AND starts_on <= ${day} AND (ends_on IS NULL OR ends_on > ${day})`;
   return {
     /** Every one of these conditions. */
     all: (conditions: readonly SqlStatement[]): SqlStatement =>
@@ -93,6 +96,12 @@ export function createEnrollmentRepository(db: Database) {
                       WHERE student_id = ${studentId} AND ${REAL}
                         AND (ends_on IS NULL OR ends_on > ${day}))`,
 
+    /** A SELECT: the students in the section on this day, erased ones too. */
+    enrolledOn,
+
+    studentsOn: async (sectionId: string, day: string): Promise<string[]> =>
+      (await db.all(enrolledOn(sectionId, day), z.object({ id: z.string() }))).map(({ id }) => id),
+
     /** Nobody has an open enrolment in the section. */
     nobodyIn: (sectionId: string): SqlStatement =>
       sql`NOT EXISTS (SELECT 1 FROM enrollments WHERE section_id = ${sectionId} AND ends_on IS NULL)`,
@@ -131,9 +140,13 @@ export function createEnrollmentRepository(db: Database) {
     endEnrollment: (id: string, day: string, now: number): SqlStatement =>
       sql`UPDATE enrollments SET ends_on = ${day}, ended_at = ${now} WHERE id = ${id}`,
 
-    /** Ends the student's open enrolment on this day, or on its first day if it has not begun. */
-    endOpenOf: (studentId: string, day: string, now: number): SqlStatement =>
-      sql`UPDATE enrollments SET ends_on = max(starts_on, ${day}), ended_at = ${now}
+    /**
+     * Ends the student's open enrolment on this day, or on its first day if it has not begun, and never on or
+     * before a day with attendance: `marked` is the day after the last one, or NULL.
+     */
+    endOpenOf: (studentId: string, day: string, marked: SqlStatement, now: number): SqlStatement =>
+      sql`UPDATE enrollments
+          SET ends_on = max(starts_on, ${day}, coalesce(${marked}, '')), ended_at = ${now}
           WHERE student_id = ${studentId} AND ends_on IS NULL`,
 
     deleteEnrollmentsOf: (studentId: string): SqlStatement =>

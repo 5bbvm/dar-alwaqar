@@ -151,6 +151,7 @@ export function tableOwner(table: string): string | null {
   }
   if (['center_closures', 'class_sessions'].includes(table))
     return 'modules/calendar/repository.ts';
+  if (table === 'attendance') return 'modules/attendance/repository.ts';
   if (table === 'center_settings') return 'modules/settings/repository.ts';
   return null;
 }

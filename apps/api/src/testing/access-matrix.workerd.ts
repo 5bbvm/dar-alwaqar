@@ -16,6 +16,7 @@
 // foreign requests that are not GETs must not write (the sliding-expiry touch aside, D-080).
 import { addDays, centerDate, ROLES, type Role } from '@dar-alwaqar/shared';
 import { describe, expect, it } from 'vitest';
+import { sha256Hex } from '../platform/crypto/digest.ts';
 import { randomId } from '../platform/crypto/tokens.ts';
 import { sql } from '../platform/db/sql.ts';
 import { clearedSessionCookie } from '../platform/http/auth.ts';
@@ -33,7 +34,7 @@ import { type Fixture, PASSWORD } from './accounts-fixture.workerd.ts';
 import { type recordingDatabase, seedMfaState, seedPending, seedSession, send } from './harness.ts';
 
 /** In a foreign case, whom the request names: everyone here is a stranger to the caller's right. */
-const FOREIGN = /\{(?:other|peer|erased)\}/g;
+const FOREIGN = /\{(?:other|peer|erased|unowned)\}/g;
 
 const MINUTE = 60_000;
 const TOUCH = /^UPDATE sessions SET last_seen_at/;
@@ -126,7 +127,31 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
         sql`INSERT INTO center_closures (id, starts_on, ends_on, label, created_at)
             VALUES (${closure}, '2000-01-01', '2000-01-01', 'Synthetic', 1)`,
       ]);
+      // A lesson that is on all day, so a teacher may act on it: the caller's, and another teacher's.
+      const [lesson, unowned] = [randomId(), randomId()];
+      const [stranger, pupil] = [randomId(), randomId()];
+      await fixture.db.commit([
+        sql`INSERT INTO people (id, full_name, gender, status, created_at, updated_at)
+            VALUES (${stranger}, 'Synthetic Teacher', 'male', 'active', 1, 1),
+                   (${pupil}, 'Synthetic Student', 'male', 'active', 1, 1)`,
+        sql`INSERT INTO students (person_id, created_at) VALUES (${pupil}, 1)`,
+        ...[lesson, unowned].flatMap((id) => [
+          sql`INSERT INTO sections (id, name, gender, status, version, created_at, updated_at)
+              VALUES (${id}, ${`Synthetic ${id}`}, 'male', 'active', 1, 1, 1)`,
+          sql`INSERT INTO section_schedule
+                (id, section_id, weekday, starts_minute, ends_minute, valid_from, valid_to)
+              VALUES (${randomId()}, ${id}, CAST(strftime('%w', ${today}) AS INTEGER), 0, 1440, ${today}, NULL)`,
+          sql`INSERT INTO section_teachers (section_id, teacher_id, created_at)
+              VALUES (${id}, ${id === lesson && who !== null ? who.personId : stranger}, 1)`,
+        ]),
+        sql`INSERT INTO enrollments (id, student_id, section_id, starts_on, created_at)
+            VALUES (${randomId()}, ${pupil}, ${lesson}, ${today}, 1)`,
+      ]);
       const vars = {
+        lesson,
+        unowned,
+        /** The list of the caller's lesson, as its page would send it. */
+        roster: await sha256Hex(pupil),
         self: who?.personId ?? randomId(),
         other: other.personId,
         peer: peer.personId,

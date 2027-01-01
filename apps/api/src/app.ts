@@ -7,16 +7,21 @@ import {
   createAccountsModule,
   createSessionResolver,
 } from './modules/accounts/index.ts';
+import {
+  attendanceModule,
+  createAttendanceErasure,
+  createAttendanceUse,
+} from './modules/attendance/index.ts';
 import { auditModule, createAuditErasure, createDigestCheckJob } from './modules/audit/index.ts';
 import { backupModule, createFreshnessJob } from './modules/backup/index.ts';
 import { calendarModule, createScheduleEffect } from './modules/calendar/index.ts';
 import { directoryModule } from './modules/directory/index.ts';
 import {
+  createEnrollmentModule,
   createEnrollmentsErasure,
   createGuardianshipsErasure,
   createRoleUse,
   createSectionUse,
-  enrollmentModule,
 } from './modules/enrollment/index.ts';
 import {
   createErasureRequestsErasure,
@@ -79,8 +84,10 @@ export const MODULES: readonly ApiModule[] = [
   createSectionsModule({ sectionUse: createSectionUse, scheduleEffect: createScheduleEffect }),
   // The closures, and the extra and cancelled sessions (T2.1).
   calendarModule,
-  // Students, their parents and their sections (T1.3a, T1.3b, T1.4).
-  enrollmentModule,
+  // Students, their parents and their sections (T1.3a, T1.3b, T1.4). A stay with attendance keeps its days (T2.2).
+  createEnrollmentModule({ attendance: createAttendanceUse }),
+  // A teacher's sessions and their attendance (T2.2).
+  attendanceModule,
   // The admins' lists and the person page: reads only, above the modules it reads (T1.3a).
   directoryModule,
 ];
@@ -96,9 +103,10 @@ export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[
     createMfaErasure(deps),
     createErasureRequestsErasure(),
     createAccessRequestsErasure(),
-    // Before the students: links and enrolments refer to the student's row, which a hard delete removes.
+    // Before the students: attendance, links and enrolments refer to the student's row, which a hard delete removes.
+    createAttendanceErasure(deps),
     createGuardianshipsErasure(deps),
-    createEnrollmentsErasure(deps),
+    createEnrollmentsErasure(deps, createAttendanceUse),
     createSectionTeachersErasure(deps),
     createStudentsErasure(deps),
   ];

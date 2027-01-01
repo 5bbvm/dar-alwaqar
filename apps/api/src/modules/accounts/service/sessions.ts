@@ -301,16 +301,18 @@ export function activeAdminPeerSubject(
   );
 }
 
+type LiveCaller = { readonly personId: string; readonly sessionKey: string };
+
 /**
- * The condition every admin's write carries (Phase 1): the caller is still an active admin, and the
- * session they act with still exists.
+ * The condition every write carries (Phase 1, T2.2): the caller's account is still active with this role, and
+ * the session they act with still exists.
  */
-export function liveAdmin(
-  deps: Pick<AppDeps, 'db'>,
-  caller: { readonly personId: string; readonly sessionKey: string },
-): BatchStatement {
-  return createAccountsRepository(deps.db).liveAdmin(caller.personId, caller.sessionKey);
+export function liveAs(deps: Pick<AppDeps, 'db'>, caller: LiveCaller, role: Role): BatchStatement {
+  return createAccountsRepository(deps.db).liveAs(caller.personId, caller.sessionKey, role);
 }
+
+export const liveAdmin = (deps: Pick<AppDeps, 'db'>, caller: LiveCaller): BatchStatement =>
+  liveAs(deps, caller, 'admin');
 
 /** A condition for another module's batch: the person's account is active and holds the role (T1.3b). */
 export function activeWithRole(

@@ -68,6 +68,7 @@ describe('the action registry', () => {
       'admin.removed',
       'admin.renamed',
       'admin.roles_changed',
+      'attendance.submitted',
       'backup.downloaded',
       'class_session.added',
       'class_session.cancelled',
@@ -107,6 +108,7 @@ describe('the action registry', () => {
       settings: 'settings',
       section: 'section',
       class_session: 'section',
+      attendance: 'section',
       closure: 'closure',
     };
     for (const [action, { subjectType }] of Object.entries(AUDIT_ACTIONS)) {

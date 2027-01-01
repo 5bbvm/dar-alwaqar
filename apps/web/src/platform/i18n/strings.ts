@@ -224,6 +224,9 @@ export function problemMessage(code: ProblemCode): string {
     case 'session_overlap':
     case 'session_submitted':
     case 'session_not_restorable':
+    case 'session_not_open':
+    case 'roster_changed':
+    case 'attendance_recorded':
     case 'internal_error':
       return strings.errors.unexpected;
     default:

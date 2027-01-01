@@ -28,13 +28,15 @@ export const activeSection = (deps: Deps, sectionId: string): BatchStatement =>
 export async function sectionSchedule(
   deps: Deps,
   sectionId: string,
-): Promise<(Pick<Section, 'status' | 'version'> & { readonly slots: SectionSlot[] }) | null> {
+): Promise<
+  (Pick<Section, 'name' | 'status' | 'version'> & { readonly slots: SectionSlot[] }) | null
+> {
   const repo = createSectionsRepository(deps.db);
   // The section first: a change between the two readings then shows in the batch's version check.
   const section = await repo.find(sectionId);
   if (section === null) return null;
-  const { status, version } = section;
-  return { status, version, slots: await repo.slotsOf(sectionId) };
+  const { name, status, version } = section;
+  return { name, status, version, slots: await repo.slotsOf(sectionId) };
 }
 
 /** A condition for another module's batch: nothing about the section changed since this version. */
@@ -73,6 +75,28 @@ export async function listSections(deps: Deps, now: number = Date.now()): Promis
     teacherIds: taught.get(section.id) ?? [],
   }));
 }
+
+/** A teacher's sections by name, each with its slots from this day on (T2.2). Two reads. */
+export async function sectionsTaughtBy(
+  deps: Deps,
+  teacherId: string,
+  from: string,
+): Promise<(Pick<Section, 'id' | 'name'> & { readonly slots: readonly SectionSlot[] })[]> {
+  const repo = createSectionsRepository(deps.db);
+  const [sections, slots] = await Promise.all([
+    repo.taughtBy(teacherId),
+    repo.slotsTaughtBy(teacherId, from),
+  ]);
+  return sections.map(({ id, name }) => ({
+    id,
+    name,
+    slots: slots.filter(({ sectionId }) => sectionId === id),
+  }));
+}
+
+/** A condition: this teacher is assigned to this section now (T2.2). A teacher's every access asks it. */
+export const teachesSection = (deps: Deps, sectionId: string, teacherId: string): BatchStatement =>
+  createSectionsRepository(deps.db).assigned({ sectionId, teacherId });
 
 export async function findSection(
   deps: Deps,

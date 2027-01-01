@@ -23,6 +23,10 @@ export function prepareStudent(
 export const activeStudent = (deps: Pick<AppDeps, 'db'>, personId: string): PersonCondition =>
   createPeopleRepository(deps.db).activeStudent(personId);
 
+/** For another module's batch: of the people another SELECT names, those who have not been erased (T2.2). */
+export const activeAmong = (deps: Pick<AppDeps, 'db'>, ids: PersonCondition): PersonCondition =>
+  createPeopleRepository(deps.db).activeAmong(ids);
+
 /**
  * The students' erasure participant (D-089). Anonymising keeps the row, which holds no personal data, so
  * the child's history keeps its reference; a hard delete removes it.

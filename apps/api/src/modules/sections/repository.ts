@@ -113,6 +113,23 @@ export function createSectionsRepository(db: Database) {
         TeacherRow,
       ),
 
+    /** The sections this teacher is assigned to now, by name. */
+    taughtBy: (teacherId: string): Promise<Section[]> =>
+      db.all(
+        sql`${SECTION} WHERE id IN (SELECT section_id FROM section_teachers WHERE teacher_id = ${teacherId})
+            ORDER BY name, id`,
+        SectionRow,
+      ),
+
+    /** Their slots that had not ended by this day. */
+    slotsTaughtBy: (teacherId: string, day: string): Promise<SectionSlot[]> =>
+      db.all(
+        sql`SELECT ${SLOT} FROM section_schedule AS slot
+            WHERE slot.section_id IN (SELECT section_id FROM section_teachers WHERE teacher_id = ${teacherId})
+              AND (slot.valid_to IS NULL OR slot.valid_to > ${day})`,
+        ScheduleRow,
+      ),
+
     /** What these teachers teach in the other sections, from this day on. */
     otherSlots: (
       teacherIds: readonly string[],

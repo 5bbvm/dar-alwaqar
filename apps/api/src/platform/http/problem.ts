@@ -42,6 +42,9 @@ export const PROBLEM_TITLES: { readonly [K in ProblemCode]: string } = {
   session_overlap: 'The section has a session at that time',
   session_submitted: 'The session has its attendance',
   session_not_restorable: 'The cancellation cannot be undone',
+  session_not_open: 'The session takes no attendance now',
+  roster_changed: 'The students of the section changed',
+  attendance_recorded: 'The student has attendance on or after that day',
   guardian_unavailable: 'Not an active parent account',
 };
 

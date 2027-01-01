@@ -29,6 +29,17 @@ type Scope = Pick<RequestScope, 'trace'>;
 /** One reading of the state, and one more when it changed before the write. */
 const ATTEMPTS = 2;
 
+/**
+ * What the attendance module above this one knows (T2.2): an enrolment never ends on or before a day the
+ * student was marked, or the mark would lie outside it.
+ */
+export type AttendanceUse = (deps: Deps) => {
+  /** A condition: the student has no attendance on this day or later. */
+  readonly noneFrom: (studentId: string, day: string) => BatchStatement;
+  /** A value: the day after the student's last attendance, or NULL. */
+  readonly dayAfterLast: (studentId: string) => BatchStatement;
+};
+
 /** Builds the batch behind its audit entry, or throws the refusal. */
 type Plan = (repo: EnrollmentRepository, live: BatchStatement) => Promise<BatchStatement[]>;
 
@@ -126,6 +137,7 @@ async function openEnrollment(
 /** Ends one enrolment and starts the next on the same day, tomorrow at the latest. */
 export async function transfer(
   deps: Deps,
+  attendance: AttendanceUse,
   scope: Scope,
   caller: Principal,
   target: EnrollmentTarget,
@@ -143,7 +155,9 @@ export async function transfer(
     if (sectionId === open.sectionId || !(await repo.holds(section))) {
       throw new AppError(409, 'section_unavailable');
     }
-    const onlyIf = repo.all([repo.stillOpen(enrollmentId), unknown, section, live]);
+    const unmarked = attendance(deps).noneFrom(studentId, startsOn);
+    if (!(await repo.holds(unmarked))) throw new AppError(409, 'attendance_recorded');
+    const onlyIf = repo.all([repo.stillOpen(enrollmentId), unknown, section, unmarked, live]);
     return [
       auditEntry(
         scope,
@@ -165,6 +179,7 @@ export async function transfer(
 /** `endsOn` is the first day the student is no longer in the section: tomorrow at the latest. */
 export async function endEnrollment(
   deps: Deps,
+  attendance: AttendanceUse,
   scope: Scope,
   caller: Principal,
   target: EnrollmentTarget,
@@ -175,6 +190,8 @@ export async function endEnrollment(
   await change(deps, caller, studentId, async (repo, live) => {
     const open = await openEnrollment(repo, target);
     checkDay(endsOn, 'endsOn', now, addDays(centerDate(now), 1), open.startsOn);
+    const unmarked = attendance(deps).noneFrom(studentId, endsOn);
+    if (!(await repo.holds(unmarked))) throw new AppError(409, 'attendance_recorded');
     return [
       auditEntry(
         scope,
@@ -186,13 +203,22 @@ export async function endEnrollment(
           details: { sectionId: open.sectionId, endsOn },
         },
         {
-          subject: repo.personWhile(studentId, repo.all([repo.stillOpen(enrollmentId), live])),
+          subject: repo.personWhile(
+            studentId,
+            repo.all([repo.stillOpen(enrollmentId), unmarked, live]),
+          ),
         },
       ),
       repo.endEnrollment(enrollmentId, endsOn, now),
     ];
   });
 }
+
+/** The students in a section on a day, erased ones too: as IDs, and as a SELECT for another module's batch. */
+export const studentsOn = (deps: Deps, sectionId: string, day: string): Promise<string[]> =>
+  createEnrollmentRepository(deps.db).studentsOn(sectionId, day);
+export const enrolledOn = (deps: Deps, sectionId: string, day: string): BatchStatement =>
+  createEnrollmentRepository(deps.db).enrolledOn(sectionId, day);
 
 /** Everyone's enrolments that are not over by this day, or of one section only. */
 export const enrollmentsFrom = (deps: Deps, day: string, sectionId?: string) => {
@@ -211,16 +237,20 @@ export const createSectionUse: SectionUse = (deps) => ({
 
 /**
  * The enrolments' erasure participant (D-089, D-119). Anonymising ends the open one and keeps the rows, which
- * hold IDs and days only; a hard delete removes them. Phase 2 ends it after the last attendance instead.
+ * hold IDs and days only; a hard delete removes them. A student marked today leaves tomorrow (T2.2).
  */
-export function createEnrollmentsErasure(deps: Deps): ErasureParticipant {
+export function createEnrollmentsErasure(
+  deps: Deps,
+  attendance: AttendanceUse,
+): ErasureParticipant {
   const repo = createEnrollmentRepository(deps.db);
   return {
     name: 'enrollments',
     columns: [{ table: 'enrollments', column: 'student_id', kind: 'subject' }],
     anonymise: async (personId) => {
       const now = Date.now();
-      return [repo.endOpenOf(personId, centerDate(now), now)];
+      const marked = attendance(deps).dayAfterLast(personId);
+      return [repo.endOpenOf(personId, centerDate(now), marked, now)];
     },
     hardDelete: async (personId) => [repo.deleteEnrollmentsOf(personId)],
   };

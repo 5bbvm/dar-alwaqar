@@ -195,6 +195,12 @@ function source(people = 120, upTo = NAMES.length): DatabaseSync {
   run(session, hex(52), hex(11), '2027-01-03', 'scheduled', 'cancelled', null, 1);
   run(session, hex(51), hex(11), '2027-01-09', 'extra', 'open', null, 1);
   run(session, hex(50), hex(11), '2027-01-10', 'scheduled', 'submitted', NOW, 2);
+  if (upTo <= NAMES.indexOf('0017_attendance.sql')) return db;
+  // Marks on the last day of a stay that ended, and during the open one.
+  run(session, hex(54), hex(12), '2027-01-31', 'scheduled', 'submitted', NOW, 1);
+  run('INSERT INTO attendance VALUES (?, ?, ?, 1, ?)', hex(54), hex(3), 'absent', NOW);
+  run(session, hex(53), hex(11), '2027-02-07', 'scheduled', 'submitted', NOW, 1);
+  run('INSERT INTO attendance VALUES (?, ?, ?, 2, ?)', hex(53), hex(3), 'late', NOW);
   return db;
 }
 

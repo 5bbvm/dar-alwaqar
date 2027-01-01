@@ -1,6 +1,7 @@
 // Every erasure fixture in one list (D-089). The coverage test fails if a registered participant has
 // no fixture here, or a fixture here names no participant.
 import { accountsErasureFixture } from '../modules/accounts/erasure.fixture.workerd.ts';
+import { attendanceErasureFixture } from '../modules/attendance/erasure.fixture.workerd.ts';
 import { auditErasureFixture } from '../modules/audit/erasure.fixture.workerd.ts';
 import {
   enrollmentsErasureFixture,
@@ -23,5 +24,6 @@ export const ERASURE_FIXTURES: readonly ErasureFixture[] = [
   // After the students: links and enrolments need the student's row.
   guardianshipsErasureFixture,
   enrollmentsErasureFixture,
+  attendanceErasureFixture,
   sectionTeachersErasureFixture,
 ];

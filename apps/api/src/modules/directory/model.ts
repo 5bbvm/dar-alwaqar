@@ -151,6 +151,9 @@ export const AdminHomeSchema = z
           startsMinute: z.number().int(),
           endsMinute: z.number().int(),
           cancelled: z.boolean(),
+          /** Its attendance was submitted (T2.2), and how many were absent. */
+          submitted: z.boolean(),
+          absent: z.number().int(),
           teachers: z.array(z.string()),
         }),
       ),

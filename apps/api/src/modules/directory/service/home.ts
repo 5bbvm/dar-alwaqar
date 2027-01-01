@@ -3,6 +3,7 @@
 import { centerDate } from '@dar-alwaqar/shared';
 import type { AppDeps } from '../../../platform/http/types.ts';
 import { accountsWithRole } from '../../accounts/index.ts';
+import { absencesIn } from '../../attendance/index.ts';
 import { readDayAtCenter } from '../../calendar/index.ts';
 import { enrollmentsFrom } from '../../enrollment/index.ts';
 import { getPersonNames, studentIds } from '../../people/index.ts';
@@ -23,15 +24,22 @@ export async function adminHome(
     listSections(deps, now),
     readDayAtCenter(deps, today),
   ]);
+  // The sections come by name, and the sort keeps their order.
+  const sessions = sections
+    .flatMap((section) => day.sessionsOf(section).map((session) => ({ section, session })))
+    .sort((one, other) => one.session.startsMinute - other.session.startsMinute);
   const people = [...parents, ...teachers].map(({ personId }) => personId);
   // Someone erased has no name, and is counted nowhere.
-  const names = new Map(
-    (
-      await getPersonNames(deps, [
-        ...new Set([...students, ...people, ...sections.flatMap(({ teacherIds }) => teacherIds)]),
-      ])
-    ).map(({ id, fullName }) => [id, fullName]),
-  );
+  const [named, absences] = await Promise.all([
+    getPersonNames(deps, [
+      ...new Set([...students, ...people, ...sections.flatMap(({ teacherIds }) => teacherIds)]),
+    ]),
+    absencesIn(
+      deps,
+      sessions.flatMap(({ session }) => session.rowId ?? []),
+    ),
+  ]);
+  const names = new Map(named.map(({ id, fullName }) => [id, fullName]));
   const known = (accounts: typeof parents) =>
     accounts.filter(({ personId }) => names.has(personId)).length;
   const enrolled = new Set(enrollments.map(({ studentId }) => studentId));
@@ -46,19 +54,16 @@ export async function adminHome(
     today: {
       day: today,
       closure: day.closure,
-      // The sections come by name, and the sort keeps their order.
-      sessions: sections
-        .flatMap((section) =>
-          day.sessionsOf(section).map(({ startsMinute, endsMinute, status }) => ({
-            sectionId: section.id,
-            sectionName: section.name,
-            startsMinute,
-            endsMinute,
-            cancelled: status === 'cancelled',
-            teachers: section.teacherIds.flatMap((id) => names.get(id) ?? []),
-          })),
-        )
-        .sort((one, other) => one.startsMinute - other.startsMinute),
+      sessions: sessions.map(({ section, session }) => ({
+        sectionId: section.id,
+        sectionName: section.name,
+        startsMinute: session.startsMinute,
+        endsMinute: session.endsMinute,
+        cancelled: session.status === 'cancelled',
+        submitted: session.status === 'submitted',
+        absent: absences.get(session.rowId ?? '') ?? 0,
+        teachers: section.teacherIds.flatMap((id) => names.get(id) ?? []),
+      })),
     },
   };
 }

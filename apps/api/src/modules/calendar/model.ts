@@ -1,7 +1,7 @@
 // The calendar's contract and rules (T2.1, D-132): the days without classes, and which class sessions a
 // section has. A session follows from the weekly schedule and the closures; a stored row only says what
 // happened to it, or adds one. Everything that needs sessions asks `sessionsOf`.
-import { addDays, isCalendarDate } from '@dar-alwaqar/shared';
+import { addDays, centerTime, isCalendarDate } from '@dar-alwaqar/shared';
 import { z } from '@hono/zod-openapi';
 
 const IdSchema = z.string().regex(/^[0-9a-f]{32}$/);
@@ -128,6 +128,30 @@ export interface SectionCalendar {
   readonly closures: readonly DayRange[];
   readonly rows: readonly SessionRow[];
 }
+
+/** How long after a session its teacher may still submit, correct or cancel it (D-119). */
+const WINDOW_MS = 48 * 3_600_000;
+/** How many days back a session can have been held and still be in its window: the longest ends at midnight. */
+export const WINDOW_DAYS_BACK = 2;
+
+export interface SessionWindow {
+  readonly opensAt: number;
+  /** The first moment that is too late. */
+  readonly closesAt: number;
+}
+
+/** When a teacher may act on a session: from its start until 48 hours after its end. */
+export const windowOf = ({
+  heldOn,
+  startsMinute,
+  endsMinute,
+}: Pick<ClassSession, 'heldOn' | 'startsMinute' | 'endsMinute'>): SessionWindow => ({
+  opensAt: centerTime(heldOn, startsMinute),
+  closesAt: centerTime(heldOn, endsMinute) + WINDOW_MS,
+});
+
+export const isOpenAt = ({ opensAt, closesAt }: SessionWindow, now: number): boolean =>
+  opensAt <= now && now < closesAt;
 
 /** 0 is Sunday, as in the schedule. */
 export const weekdayOf = (day: string): number => new Date(`${day}T00:00:00Z`).getUTCDay();

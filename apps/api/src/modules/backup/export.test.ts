@@ -373,6 +373,11 @@ describe('the nightly backup', () => {
         'class_sessions',
         `UPDATE class_sessions SET status = 'open', version = version + 1 WHERE id = ${held}`,
       ],
+      ['attendance', `INSERT INTO attendance VALUES (${held}, ${person}, 'absent', 1, 1)`],
+      [
+        'attendance',
+        `UPDATE attendance SET status = 'late', version = version + 1 WHERE session_id = ${held}`,
+      ],
       ['retired_login_codes', "INSERT INTO retired_login_codes (code) VALUES ('00000002')"],
       [
         'audit_log',

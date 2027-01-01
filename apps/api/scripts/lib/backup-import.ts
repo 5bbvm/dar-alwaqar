@@ -243,6 +243,18 @@ export const BACKUP_TABLES: readonly TableSpec[] = [
         : sql`SELECT id, section_id, held_on, starts_minute, ends_minute, kind, status, submitted_at, version, created_at FROM class_sessions WHERE id > ${v(after, 0)} ORDER BY id LIMIT ${limit}`,
   },
   {
+    name: 'attendance',
+    since: '0017_attendance.sql',
+    columns: ['session_id', 'student_id', 'status', 'version', 'updated_at'],
+    key: [0, 1],
+    insert: (rows) =>
+      sql`INSERT INTO attendance (session_id, student_id, status, version, updated_at) SELECT e.value ->> 0, e.value ->> 1, e.value ->> 2, e.value ->> 3, e.value ->> 4 FROM json_each(${rows}) AS e WHERE NOT EXISTS (SELECT 1 FROM attendance WHERE session_id = e.value ->> 0 AND student_id = e.value ->> 1)`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT session_id, student_id, status, version, updated_at FROM attendance ORDER BY session_id, student_id LIMIT ${limit}`
+        : sql`SELECT session_id, student_id, status, version, updated_at FROM attendance WHERE (session_id, student_id) > (${v(after, 0)}, ${v(after, 1)}) ORDER BY session_id, student_id LIMIT ${limit}`,
+  },
+  {
     name: 'account_roles',
     columns: ['person_id', 'role'],
     key: [0, 1],

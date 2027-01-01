@@ -1947,10 +1947,29 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 ## D-133: The admin's home (T1.5; applies D-119)
 
 - **Status:** accepted (approved in the package, D-119).
-- **One request,** `GET /api/admin/home`, in `directory`: ten reads in two rounds, whatever the center's size. It names today's teachers, and no student or parent.
+- **One request,** `GET /api/admin/home`, in `directory`: eleven reads in two rounds, whatever the center's size. It names today's teachers, and no student or parent.
 - **Every student is in one of two groups (T1):** in a section today or from tomorrow, or in none. The second is the filter of the students' list, so the number and the list it opens agree.
 - **Parents and teachers count as in their lists (T1),** disabled accounts included. Someone erased is counted nowhere.
 - **Today's sessions come from the calendar's own rule** (`sessionsOn`, D-132): `readDayAtCenter` gives them for every section with two reads.
 - **The page is in the layout's own chunk (T1),** not a lazy one: it is the first page an admin sees, and a chunk of its own would load before the request could start.
 - **The home opens the students in no section** through the layout's memory, never the address, as every choice of the people's lists.
-- **Missing attendance** joins it with T2.3, and the state of each session's attendance with T2.2.
+- **Missing attendance** joins it with T2.3. The state of each session's attendance, and how many were absent, come from the API with T2.2.
+- **The response time with 300 synthetic students on staging** is measured in the performance pass before the pilot, not with the ticket (maintainer, 2027-01-01).
+
+## D-134: The teacher's sessions and attendance (T2.2; applies D-119)
+
+- **Status:** accepted (approved in the package, D-119).
+- **A module `attendance`,** above `calendar` and `enrollment`, below `directory`. The calendar still writes every row of `class_sessions`: it hands over the conditions and the statement that submit a session. Enrolment asks back through a port (`AttendanceUse`), as sections ask enrolment.
+- **Every teacher access starts from `section_teachers`.** A session of another section, one that does not exist and one under a closure give the same 404. The write checks the assignment, the live session, the account and the role again in its batch.
+- **A session's address** is its section, day and start: `/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}`. The plan wrote `/api/teacher/sessions`; this is the name the admin's routes already use (T1).
+- **The teacher sends the exceptions and the hash of the list they saw.** Everyone else is stored as present, one row each. The batch compares the whole list with who is in the section that day and not erased, so nobody is marked unseen.
+- **The time is read once per request (T2, the reviewer agreed),** from the Worker's clock, and checked before the batch, not in the write statement as planned: the statement would compare the same two values. The hours it is compared with cannot move in between: the batch checks the section's version.
+- **Both reads carry the server's time,** so a phone with a wrong clock shows the right state.
+- **A repeated request** with the same list and result is answered as the first, also after the 48 hours. Any other result gets `session_submitted`.
+- **The write's response time** (at most 250 ms for 95 of 100) is not measured yet: about ten reads and one batch. It joins the performance pass before the pilot if the maintainer agrees.
+- **Submitting does not move the section's version (T1),** unlike the other changes of a session (D-132): schedule edits start tomorrow, and a closure, a cancellation and an ending each look at the attendance itself. Otherwise an admin editing the section would be refused because a class took place.
+- **No names without a reason (T1):** the list is given only from the start until 48 hours after the end. Once submitted, the session stays readable, without a time limit, for whoever teaches the section now.
+- **A session with nobody in the section** asks for no attendance, and takes none.
+- **Leaving a section:** a transfer or an ending is refused on or before a day with attendance (`attendance_recorded`). An erased student who was marked today leaves tomorrow, so their row stays inside the enrolment and the backup can be imported.
+- **Audit:** `attendance.submitted`, about the section, with the day and the start. Who was absent is not copied.
+- **Revert:** revert the pull request and deploy. The table stays and is ignored; backups taken meanwhile hold it, so keep the importer's part. While a version from before 0017 runs, end or transfer no enrolment and erase nobody: it does not look at the attendance, and its backups hold none.

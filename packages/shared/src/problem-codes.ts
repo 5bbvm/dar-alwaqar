@@ -48,6 +48,11 @@ export const PROBLEM_CODES = [
   'session_overlap',
   'session_submitted',
   'session_not_restorable',
+  // Attendance (T2.2): outside its time or with nobody to mark, a class that changed since it was read, and an
+  // enrolment that cannot end before a day the student was marked.
+  'session_not_open',
+  'roster_changed',
+  'attendance_recorded',
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];

@@ -1,6 +1,6 @@
 // What a new schedule, or none, does to the stored sessions (T2.1): the sections module asks through its port,
 // because the calendar is above it. Every change of a session moves the section's version, so what was read here
-// still holds in the batch.
+// still holds in the batch. Submitting does not: a new schedule starts tomorrow (D-134).
 import type { ScheduleEffect, VoidedSession } from '../../sections/index.ts';
 import { overlaps, type SessionRow, sessionsOn, slotsOn } from '../model.ts';
 import { createCalendarRepository } from '../repository.ts';

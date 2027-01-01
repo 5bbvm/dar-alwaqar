@@ -100,6 +100,10 @@ export const INCLUDED_TABLES = [
       'created_at',
     ],
   },
+  {
+    name: 'attendance',
+    columns: ['session_id', 'student_id', 'status', 'version', 'updated_at'],
+  },
   { name: 'account_roles', columns: ['person_id', 'role'] },
   { name: 'retired_login_codes', columns: ['code'] },
   {

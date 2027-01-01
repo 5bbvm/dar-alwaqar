@@ -97,7 +97,7 @@ const endOf = async (studentId: string) =>
 
 type App = typeof fx.app;
 /** An app that lets `before` happen right before its first batch: the other request that got there first. */
-const racingApp = (before: () => Promise<unknown>): App => {
+const racingDb = (before: () => Promise<unknown>): Database => {
   let pending: (() => Promise<unknown>) | null = before;
   const appDb: Database = {
     ...sharedDb,
@@ -108,8 +108,10 @@ const racingApp = (before: () => Promise<unknown>): App => {
       return sharedDb.commit(statements);
     },
   };
-  return createFixture(TEST_ACCOUNTS, [], { appDb }).app;
+  return appDb;
 };
+const racingApp = (before: () => Promise<unknown>): App =>
+  createFixture(TEST_ACCOUNTS, [], { appDb: racingDb(before) }).app;
 
 interface Options {
   readonly heldOn?: string;
@@ -536,6 +538,17 @@ describe('two at once', () => {
     expect(JSON.stringify(await audited())).not.toContain('attendance.submitted');
   });
 
+  it('takes the hours of a schedule that changed right before', async () => {
+    const app = racingApp(() =>
+      db.commit([
+        sql`UPDATE section_schedule SET ends_minute = 1060 WHERE section_id = ${sectionId}`,
+        sql`UPDATE sections SET version = version + 1 WHERE id = ${sectionId}`,
+      ]),
+    );
+    expect(await outcome(submit([], { app }))).toBe('200');
+    expect(await rows()).toEqual([`${TODAY} 960-1060 scheduled submitted 1`]);
+  });
+
   it('writes nothing for one student who was replaced by another', async () => {
     const app = racingApp(async () => {
       await end(students[0] ?? '', TODAY);
@@ -641,6 +654,30 @@ describe('a student with attendance', () => {
       `${TODAY} 1 present`,
     ]);
   });
+});
+
+describe('an erasure', () => {
+  it.each([
+    ['anonymise', day(1), 3],
+    ['hard_delete', undefined, 2],
+  ] as const)(
+    'that a submission overtakes (%s) leaves no mark outside an enrolment',
+    async (mode, endsOn, left) => {
+      const [first = ''] = students;
+      const overtaken = racingDb(() => submit());
+      await erasureService(realParticipants, overtaken).run({
+        personId: first,
+        mode,
+        actorId: null,
+      });
+      expect(await marks()).toHaveLength(left);
+      const stays = await db.all(
+        sql`SELECT ends_on AS endsOn FROM enrollments WHERE student_id = ${first}`,
+        z.object({ endsOn: z.string().nullable() }),
+      );
+      expect(stays).toEqual(endsOn === undefined ? [] : [{ endsOn }]);
+    },
+  );
 });
 
 describe('the database', () => {

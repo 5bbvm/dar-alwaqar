@@ -17,12 +17,13 @@ export interface SessionInSection {
 export async function findSession(deps: Deps, key: SessionKey): Promise<SessionInSection | null> {
   const repo = createCalendarRepository(deps.db);
   const { sectionId, heldOn, startsMinute } = key;
-  const [section, closures, rows] = await Promise.all([
-    sectionSchedule(deps, sectionId),
+  // First, so its version is never newer than the rows: what changes after it stops the batch.
+  const section = await sectionSchedule(deps, sectionId);
+  if (section === null) return null;
+  const [closures, rows] = await Promise.all([
     repo.closuresIn(heldOn, heldOn),
     repo.sessionsOf(sectionId, heldOn, heldOn),
   ]);
-  if (section === null) return null;
   const session = sessionsOn(heldOn, { slots: section.slots, closures, rows }).find(
     (candidate) => candidate.startsMinute === startsMinute,
   );

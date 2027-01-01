@@ -211,8 +211,9 @@ describe('the list of sessions', () => {
     expect(next).toContain(text.starts('18:00'));
     expect(main().getAllByRole('link')).toHaveLength(1);
     expect(main().getByRole('link').getAttribute('href')).toBe(PATH);
-    // «لم تُعقد» is for a session of an earlier day.
-    expect(main().queryByRole('button')).toBeNull();
+    // Only the one that has begun can be said not to have been held.
+    expect(first).toContain(text.notHeld);
+    expect(main().getAllByRole('button')).toHaveLength(1);
     expect(await violations()).toEqual([]);
   });
 

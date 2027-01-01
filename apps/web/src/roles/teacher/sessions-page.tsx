@@ -78,7 +78,7 @@ export function SessionsPage({ api, onChunkFailure }: PageProps) {
           {closure === null && today.length === 0 ? (
             <p className="text-ink-muted">{text.noSessions}</p>
           ) : null}
-          <Cards sessions={today} now={now} />
+          <Cards sessions={today} now={now} onNotHeld={setAsked} />
         </section>
         {pending.length === 0 ? null : (
           <section aria-labelledby="waiting" className="flex flex-col gap-2">

@@ -3,7 +3,10 @@
 // holder's password manager through its command-line tool, then sets them as GitHub environment
 // secrets. Every value travels on a child process's stdin: never in argv (visible in process lists),
 // never on the clipboard, never on screen or disk.
-import { randomBytes } from 'node:crypto';
+//
+// An environment in use gets a secret that a later feature needs with `--only` (T2.3b, D-136): one new name,
+// and nothing that exists is touched.
+import { createECDH, randomBytes } from 'node:crypto';
 import { REQUIRED_SECRETS } from '../../src/platform/config/schema.ts';
 
 export const SECRET_ENVIRONMENTS = ['staging', 'production'] as const;
@@ -15,6 +18,16 @@ export type Vault = (typeof VAULTS)[number];
 
 export type SecretName = (typeof REQUIRED_SECRETS)[number];
 export type WorkerSecrets = Readonly<Record<SecretName, string>>;
+
+/** Secrets that come after an environment's first set-up, one at a time. */
+export const LATER_SECRETS = ['NOTES_KEYS', 'VAPID_PRIVATE_KEY'] as const;
+export type LaterSecretName = (typeof LATER_SECRETS)[number];
+
+interface LaterSecret {
+  readonly value: string;
+  /** What is not secret and must be written down elsewhere, such as in the Worker's configuration. */
+  readonly publicValue?: string;
+}
 
 export interface RunResult {
   readonly code: number;
@@ -50,24 +63,61 @@ export function generateWorkerSecrets(
   };
 }
 
+const LATER: Readonly<
+  Record<
+    LaterSecretName,
+    { readonly loss: string; readonly make: (random: (size: number) => Buffer) => LaterSecret }
+  >
+> = {
+  NOTES_KEYS: {
+    loss: 'without it every note and assignment about a student is unreadable, also in every backup (docs/operations/notes-keys.md)',
+    make: (random) => ({ value: `n1:${random(KEY_BYTES).toString('base64')}` }),
+  },
+  // A P-256 key pair (RFC 8292). Browsers get the public half, so it is no secret.
+  VAPID_PRIVATE_KEY: {
+    loss: 'without it every phone must allow the notifications again',
+    make: (random) => {
+      const secret = random(KEY_BYTES);
+      const pair = createECDH('prime256v1');
+      // Refuses a number outside the curve's range, which 32 random bytes practically never are.
+      pair.setPrivateKey(secret);
+      return {
+        // Not read back from `pair`, which drops leading zeros.
+        value: secret.toString('base64url'),
+        publicValue: pair.getPublicKey('base64url'),
+      };
+    },
+  },
+};
+
+export const generateLaterSecret = (
+  name: LaterSecretName,
+  random: (size: number) => Buffer = randomBytes,
+): LaterSecret => LATER[name].make(random);
+
 /** The password-manager command and the entry it reads from stdin. */
 export function vaultEntry(
   vault: Vault,
   environment: SecretEnvironment,
-  secrets: WorkerSecrets,
+  secrets: Readonly<Record<string, string>>,
   createdOn: string,
+  only?: LaterSecretName,
 ): { readonly command: string; readonly args: readonly string[]; readonly stdin: string } {
   // The creation time in the title tells entries apart if a failed run is repeated (D-105).
-  const title = `dar-alwaqar ${environment} Worker secrets ${createdOn}`;
-  const note = `Created ${createdOn} by deploy:secrets. Needed to restore the ${environment} Worker; without the MFA keys every TOTP secret and recovery code is unusable (D-104 answer 5).`;
-  const names = Object.keys(secrets) as SecretName[];
+  const title = `dar-alwaqar ${environment} ${only ?? 'Worker secrets'} ${createdOn}`;
+  const loss =
+    only === undefined
+      ? 'without the MFA keys every TOTP secret and recovery code is unusable (D-104 answer 5)'
+      : LATER[only].loss;
+  const note = `Created ${createdOn} by deploy:secrets. Needed to restore the ${environment} Worker; ${loss}.`;
+  const entries = Object.entries(secrets);
   if (vault === 'bw') {
     const item = {
       type: 2,
       name: title,
       notes: note,
       secureNote: { type: 0 },
-      fields: names.map((name) => ({ name, value: secrets[name], type: 1 })),
+      fields: entries.map(([name, value]) => ({ name, value, type: 1 })),
       reprompt: 1,
     };
     // `bw create item` reads the base64-encoded JSON item from stdin.
@@ -82,11 +132,11 @@ export function vaultEntry(
     category: 'SECURE_NOTE',
     fields: [
       { id: 'notesPlain', type: 'STRING', purpose: 'NOTES', label: 'notesPlain', value: note },
-      ...names.map((name) => ({
+      ...entries.map(([name, value]) => ({
         id: name.toLowerCase(),
         type: 'CONCEALED',
         label: name,
-        value: secrets[name],
+        value,
       })),
     ],
   };
@@ -120,13 +170,11 @@ export interface SetupOptions {
   readonly today?: string;
 }
 
-/**
- * The whole run. Refuses before generating anything if a secret already exists in that environment:
- * a second run would replace the MFA keys and make every stored TOTP secret and recovery code
- * unusable. Returns the names it set; on a failure part-way, the error names those already set.
- */
-export async function setUpWorkerSecrets(options: SetupOptions): Promise<readonly SecretName[]> {
-  const { environment, vault, repository, runner } = options;
+/** Signed in, nothing that would be replaced, and the password manager open: before anything is generated. */
+async function ready(
+  { environment, vault, repository, runner }: SetupOptions,
+  names: readonly string[],
+): Promise<void> {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
     throw new SecretsSetupError('the repository must be owner/name');
   }
@@ -149,10 +197,10 @@ export async function setUpWorkerSecrets(options: SetupOptions): Promise<readonl
   }
   if (!Array.isArray(existing)) throw new SecretsSetupError('gh secret list did not answer a list');
   const present = new Set(existing.map((entry) => (entry as { name?: unknown }).name));
-  const clash = REQUIRED_SECRETS.filter((name) => present.has(name));
+  const clash = names.filter((name) => present.has(name));
   if (clash.length > 0) {
     throw new SecretsSetupError(
-      `${environment} already has ${clash.join(', ')}; refusing to replace them (rotating the MFA keys is a runbook of its own, D-098)`,
+      `${environment} already has ${clash.join(', ')}; refusing to replace them (changing a key has runbooks of its own, docs/operations/mfa-keys.md and notes-keys.md)`,
     );
   }
   if (vault === 'bw') {
@@ -167,30 +215,39 @@ export async function setUpWorkerSecrets(options: SetupOptions): Promise<readonl
   } else {
     await mustSucceed(runner, 'op whoami (sign in to 1Password first)', 'op', ['whoami']);
   }
+}
 
+const store = async (
+  { environment, vault, runner, today }: SetupOptions,
+  secrets: Readonly<Record<string, string>>,
+  only?: LaterSecretName,
+): Promise<void> => {
+  const createdOn = today ?? new Date().toISOString().slice(0, 19);
+  const { command, args, stdin } = vaultEntry(vault, environment, secrets, createdOn, only);
+  await mustSucceed(runner, 'storing the entry in the password manager', command, args, stdin);
+};
+
+const setSecret = async (
+  { environment, repository, runner }: SetupOptions,
+  name: string,
+  value: string,
+): Promise<boolean> =>
+  (await runner('gh', ['secret', 'set', name, '--env', environment, '--repo', repository], value))
+    .code === 0;
+
+/**
+ * The whole first run. Refuses before generating anything if a secret already exists in that environment:
+ * a second run would replace the MFA keys and make every stored TOTP secret and recovery code
+ * unusable. Returns the names it set; on a failure part-way, the error names those already set.
+ */
+export async function setUpWorkerSecrets(options: SetupOptions): Promise<readonly SecretName[]> {
+  await ready(options, REQUIRED_SECRETS);
   const secrets = generateWorkerSecrets(options.random);
-  const entry = vaultEntry(
-    vault,
-    environment,
-    secrets,
-    options.today ?? new Date().toISOString().slice(0, 19),
-  );
-  await mustSucceed(
-    runner,
-    'storing the entry in the password manager',
-    entry.command,
-    entry.args,
-    entry.stdin,
-  );
+  await store(options, secrets);
 
   const set: SecretName[] = [];
   for (const name of REQUIRED_SECRETS) {
-    const result = await runner(
-      'gh',
-      ['secret', 'set', name, '--env', environment, '--repo', repository],
-      secrets[name],
-    );
-    if (result.code !== 0) {
+    if (!(await setSecret(options, name, secrets[name]))) {
       throw new SecretsSetupError(
         `setting ${name} failed; already set: ${set.length === 0 ? 'none' : set.join(', ')}. Delete those environment secrets and this run's password-manager entry yourself (its keys were never used), then run again (docs/operations/deploy.md).`,
       );
@@ -198,4 +255,23 @@ export async function setUpWorkerSecrets(options: SetupOptions): Promise<readonl
     set.push(name);
   }
   return set;
+}
+
+/**
+ * One secret for an environment that may be in use. Refuses one that exists: replacing the notes' keys would
+ * make every note unreadable. Returns what is not secret, to be written down.
+ */
+export async function addSecret(
+  options: SetupOptions & { readonly only: LaterSecretName },
+): Promise<string | undefined> {
+  const { only, random } = options;
+  await ready(options, [only]);
+  const { value, publicValue } = generateLaterSecret(only, random);
+  await store(options, { [only]: value }, only);
+  if (!(await setSecret(options, only, value))) {
+    throw new SecretsSetupError(
+      `setting ${only} failed. Delete this run's password-manager entry yourself (its key was never used), then run again (docs/operations/deploy.md).`,
+    );
+  }
+  return publicValue;
 }

@@ -1973,3 +1973,13 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **Leaving a section:** a transfer or an ending is refused on or before a day with attendance (`attendance_recorded`). An erased student who was marked today leaves tomorrow, so their row stays inside the enrolment and the backup can be imported.
 - **Audit:** `attendance.submitted`, about the section, with the day and the start. Who was absent is not copied.
 - **Revert:** revert the pull request and deploy. The table stays and is ignored; backups taken meanwhile hold it, so keep the importer's part. While a version from before 0017 runs, end or transfer no enrolment and erase nobody: it does not look at the attendance, and its backups hold none.
+
+## D-136: Secrets that come after an environment's set-up (T2.3b; applies D-119, adds to D-105)
+
+- **Status:** accepted (approved in the package, D-119).
+- **`deploy:secrets --only <name>`** adds one secret to an environment in use. It refuses a name that exists and changes nothing else. A plain second run stays refused, because it would replace the MFA keys.
+- **`NOTES_KEYS`** is a key ring of its own, like the MFA rings (D-098): AES-256-GCM, 32 random bytes, the first ID is `n1`. Its runbook is `docs/operations/notes-keys.md`.
+- **`VAPID_PRIVATE_KEY`** is the private half of a P-256 key pair in base64url (RFC 8292). The public half is printed, because the configuration needs it. Both are made in one sitting, so the account holder is asked once.
+- **The Worker does not read either yet.** Each becomes required with the ticket that uses it: until then a deploy works without it.
+- **The job that moves old rows to a new key comes with the tables of the notes (T2.4), not here (T2):** there is nothing to move before, and nothing to test it on.
+- **Revert:** revert the pull request. Secrets that were set stay unused until the account holder deletes them.

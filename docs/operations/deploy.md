@@ -141,6 +141,16 @@ These steps run on the account holder's computer, never in CI or an agent's term
    - It stores the entry in the password manager first, then sets each GitHub secret from stdin. It prints names only.
    - If it fails partway, it names the secrets already set. Delete those environment secrets, and that run's password-manager entry (its title carries the run's time), then run it again. Nothing has used them yet, and a leftover entry would hold keys that match nothing.
 
+### One more secret for an environment in use
+
+A later feature can need a secret of its own: `NOTES_KEYS` before the teachers' notes (T2.4), and `VAPID_PRIVATE_KEY` before the phone notifications (T3.2). Add one at a time:
+
+`pnpm --filter @dar-alwaqar/api deploy:secrets --env <env> --vault <bw|op> --repo <owner/name> --only <name>`
+
+- It refuses if that secret exists, and touches no other. Nothing is deployed.
+- It makes a password-manager entry of its own, then sets the GitHub secret. If setting it fails, delete that entry and run it again.
+- For `VAPID_PRIVATE_KEY` it also prints the public key. That one is not secret; it goes into the Worker's configuration with T3.2.
+
 ## The backups bucket
 
 Create it once per environment, **before the first deploy that needs it:** in the dashboard, R2 → Create bucket, with the jurisdiction **European Union**. The names are `dar-alwaqar-staging-backups` and `dar-alwaqar-production-backups`. Then, in the bucket's settings:

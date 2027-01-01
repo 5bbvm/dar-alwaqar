@@ -2,13 +2,13 @@
 // choices live here, in memory only, so going back from a person finds them again; they are never in the
 // address, nor is who is being added.
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { LazyPage } from '../../../features/shell/lazy-page.tsx';
+import { LazySheet } from '../../../features/shell/lazy-sheet.tsx';
 import type { Api } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { loadChunk } from '../../../platform/pwa/chunk.ts';
 import { usePath, useRouter } from '../../../platform/router/react.tsx';
 import { useToast } from '../../../ui/toast.tsx';
-import { LazyPage } from '../lazy-page.tsx';
-import { LazySheet } from '../lazy-sheet.tsx';
 import { loadAddMember } from '../members/section.tsx';
 import { ADD_PATH, PEOPLE_PATH } from '../slip-guard.tsx';
 import { type SlipStore, unprinted } from '../slips.ts';

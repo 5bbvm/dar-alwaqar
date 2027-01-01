@@ -1,6 +1,7 @@
 // Adding people (T1.3a, screens 19 to 23): the choice of whom to add, the form, the slips, and the question
 // before leaving slips unprinted. One chunk, so that question never needs the network.
 import { useState, useSyncExternalStore } from 'react';
+import { MessageAlert } from '../../../features/shell/failure.tsx';
 import type { ShellMessage } from '../../../features/shell/types.ts';
 import type { Api } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
@@ -8,7 +9,6 @@ import { Button } from '../../../ui/button.tsx';
 import { Icon } from '../../../ui/icon.tsx';
 import { BookOpen, ShieldCheck, User, Users } from '../../../ui/icons.ts';
 import { Sheet } from '../../../ui/sheet.tsx';
-import { MessageAlert } from '../notices.tsx';
 import type { SlipStore } from '../slips.ts';
 import { adminStrings } from '../strings.ts';
 import { AddForm } from './add-form.tsx';

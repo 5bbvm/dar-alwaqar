@@ -129,6 +129,8 @@ export type SectionPage = z.infer<typeof SectionPageSchema>;
 
 export const AdminHomeSchema = z
   .object({
+    /** When the answer was made, so a device with a wrong clock still knows what has begun. */
+    now: z.number().int(),
     /** Students in a section, today or from tomorrow. */
     enrolledStudents: z.number().int(),
     /** The students the list's own filter finds: in no section, today or from tomorrow. */

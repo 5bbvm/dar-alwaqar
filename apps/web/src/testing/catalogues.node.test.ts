@@ -11,6 +11,7 @@ import { peopleStrings } from '../roles/admin/people/strings.ts';
 import { sectionStrings } from '../roles/admin/sections/strings.ts';
 import { mfaStrings } from '../roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../roles/admin/strings.ts';
+import { sessionStrings } from '../roles/teacher/strings.ts';
 
 const CATALOGUES: readonly (readonly [string, object])[] = [
   ['platform/i18n/strings.ts', strings],
@@ -22,6 +23,7 @@ const CATALOGUES: readonly (readonly [string, object])[] = [
   ['roles/admin/sections/strings.ts', sectionStrings],
   ['roles/admin/sign-in/strings.ts', mfaStrings],
   ['roles/admin/strings.ts', adminStrings],
+  ['roles/teacher/strings.ts', sessionStrings],
 ];
 
 /** Every text of a catalogue; a function is called with a number for each parameter. */

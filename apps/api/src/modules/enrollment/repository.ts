@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Database } from '../../platform/db/database.ts';
 import { commitGuardedByAudit } from '../../platform/db/guard.ts';
 import { type SqlStatement, sql } from '../../platform/db/sql.ts';
-import { type Enrollment, EnrollmentRow } from './model.ts';
+import { type DatedStay, DatedStayRow, type Enrollment, EnrollmentRow } from './model.ts';
 
 export type BatchStatement = SqlStatement;
 
@@ -122,6 +122,24 @@ export function createEnrollmentRepository(db: Database) {
               AND (ends_on IS NULL OR ends_on > ${day})
             ORDER BY starts_on, id`,
         EnrollmentRow,
+      ),
+
+    /** Every stay that had not ended by this day, over ones too, the earliest first. */
+    staysSince: (day: string): Promise<DatedStay[]> =>
+      db.all(
+        sql`SELECT id, student_id AS studentId, section_id AS sectionId, starts_on AS startsOn,
+              ends_on AS endsOn, created_at AS createdAt
+            FROM enrollments WHERE ${REAL} AND (ends_on IS NULL OR ends_on > ${day})
+            ORDER BY starts_on, id`,
+        DatedStayRow,
+      ),
+
+    staysIn: (sectionId: string): Promise<DatedStay[]> =>
+      db.all(
+        sql`SELECT id, student_id AS studentId, section_id AS sectionId, starts_on AS startsOn,
+              ends_on AS endsOn, created_at AS createdAt
+            FROM enrollments WHERE section_id = ${sectionId} AND ${REAL} ORDER BY starts_on, id`,
+        DatedStayRow,
       ),
 
     enrollmentsOf: (studentId: string): Promise<Enrollment[]> =>

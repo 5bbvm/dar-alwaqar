@@ -3,12 +3,12 @@
 // browser does not say whether a print was cancelled, so the slips stay here until the admin leaves.
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { PageTitle } from '../../../features/shell/page-title.tsx';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Button } from '../../../ui/button.tsx';
 import { Icon } from '../../../ui/icon.tsx';
 import { Printer } from '../../../ui/icons.ts';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
-import { PageTitle } from '../page-title.tsx';
 import type { Slip } from '../slips.ts';
 import { adminStrings } from '../strings.ts';
 import { CodeDigits } from './parts.tsx';

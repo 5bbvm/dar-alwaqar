@@ -1,8 +1,9 @@
 // The admin's home in the real layout (T1.5): the numbers and their words, the way to the students in no
 // section, and today's sessions. Synthetic data only.
+import { centerTime } from '@dar-alwaqar/shared';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type CurrentUser, createApi, type Schemas } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { RouterProvider } from '../../../platform/router/react.tsx';
@@ -32,6 +33,7 @@ const session = {
   absent: 0,
 };
 const HOME: Home = {
+  now: centerTime('2027-01-04', 970),
   enrolledStudents: 98,
   studentsWithoutSection: 3,
   parents: 71,
@@ -191,6 +193,13 @@ describe('the students in no section', () => {
 });
 
 describe("today's sessions", () => {
+  // 16:10 on the day of the sessions.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: centerTime(HOME.today.day, 970) });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   const rows = () => within(main().getByRole('region', { name: text.today }));
 
   it('show the time, the teachers and what was cancelled, and lead to the section', async () => {
@@ -200,6 +209,28 @@ describe("today's sessions", () => {
     expect(light?.textContent).toBe(`شعبة النور18:00${text.cancelled}`);
     await click(dawn as Element);
     expect(history.path()).toBe(`/sections/${DAWN}`);
+  });
+
+  it('say what was sent and how many were absent, and which have not begun', async () => {
+    const [dawn, light] = HOME.today.sessions.map((one) => ({ ...one, teachers: [] }));
+    await shows({
+      today: {
+        ...HOME.today,
+        sessions: [
+          { ...dawn, submitted: true, absent: 2 },
+          { ...light, cancelled: false },
+        ] as Home['today']['sessions'],
+      },
+    });
+    expect(
+      rows()
+        .getAllByRole('link')
+        .map(({ textContent }) => textContent),
+    ).toEqual([
+      `شعبة الفجر16:00 · ${text.submitted}${text.absent(2)}`,
+      `شعبة النور18:00 · ${text.notStarted}`,
+    ]);
+    expect(await violations()).toEqual([]);
   });
 
   it('say when there are none', async () => {

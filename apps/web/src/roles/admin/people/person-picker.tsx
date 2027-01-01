@@ -2,6 +2,7 @@
 // Each row names the children, which tells two parents of one name apart: a wrong choice would show a child to
 // a stranger.
 import { useState } from 'react';
+import { LoadFailure } from '../../../features/shell/failure.tsx';
 import type { Api } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Button } from '../../../ui/button.tsx';
@@ -17,7 +18,7 @@ import {
   useContinued,
   useDelayed,
 } from './paging.ts';
-import { AccountPill, LoadFailure, ParentName } from './parts.tsx';
+import { AccountPill, ParentName } from './parts.tsx';
 import { type ChosenParent, listPeople, type PeopleList } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
 

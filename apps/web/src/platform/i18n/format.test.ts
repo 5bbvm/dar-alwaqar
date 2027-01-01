@@ -4,6 +4,7 @@ import {
   formatDate,
   formatDateTime,
   formatNumber,
+  formatWeekday,
   isolate,
   LOGIN_CODE_PATTERN,
   normaliseLoginCode,
@@ -77,6 +78,19 @@ describe('normaliseLoginCode: invisible format characters', () => {
     const mark = String.fromCodePoint(Number.parseInt(hex, 16));
     expect(normaliseLoginCode(`1234${mark}5678`)).toBe('12345678');
   });
+});
+
+it('names the seven days as the schedules do', () => {
+  const week = Array.from({ length: 7 }, (_, day) => new Date(Date.UTC(2027, 0, 3 + day, 9)));
+  expect(week.map(formatWeekday)).toEqual([
+    'الأحد',
+    'الاثنين',
+    'الثلاثاء',
+    'الأربعاء',
+    'الخميس',
+    'الجمعة',
+    'السبت',
+  ]);
 });
 
 describe('isolate', () => {

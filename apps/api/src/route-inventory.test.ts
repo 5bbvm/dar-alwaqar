@@ -66,7 +66,15 @@ const AUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
   'GET /api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}': 'teacher policy',
   'PUT /api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance':
     'teacher policy',
+  'PATCH /api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance/{studentId}':
+    'teacher policy',
   'POST /api/teacher/class-sessions/cancel': 'teacher policy',
+  'GET /api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}': 'admin policy',
+  'PUT /api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance': 'admin policy',
+  'PATCH /api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance/{studentId}':
+    'admin policy',
+  'GET /api/admin/missing-attendance': 'admin none',
+  'GET /api/admin/sections/{sectionId}/past-class-sessions': 'admin policy',
   'POST /api/admin/students': 'admin none',
   'POST /api/admin/students/{studentId}/enrollments': 'admin policy',
   'POST /api/admin/students/{studentId}/enrollments/{enrollmentId}/transfer': 'admin policy',

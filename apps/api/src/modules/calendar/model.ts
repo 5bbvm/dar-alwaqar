@@ -200,11 +200,23 @@ export function sessionsOn(
   return [...sessions.values()].sort((a, b) => a.startsMinute - b.startsMinute);
 }
 
-/** The sessions of one section from a day to another, both included. */
-export function sessionsOf(from: string, to: string, calendar: SectionCalendar): ClassSession[] {
-  const sessions: ClassSession[] = [];
-  for (let day = from; day <= to; day = addDays(day, 1)) {
-    sessions.push(...sessionsOn(day, calendar));
-  }
-  return sessions;
+/** Every day from one to another, both included. */
+export function daysBetween(from: string, to: string): string[] {
+  const days: string[] = [];
+  for (let day = from; day <= to; day = addDays(day, 1)) days.push(day);
+  return days;
 }
+
+/**
+ * The sessions of one section over these days. Many sections share one list of days: over two years, making it
+ * anew for each would be most of the work.
+ */
+export function sessionsOver(days: readonly string[], calendar: SectionCalendar): ClassSession[] {
+  // By day first, so no day looks through every row.
+  const rows = Map.groupBy(calendar.rows, ({ heldOn }) => heldOn);
+  return days.flatMap((day) => sessionsOn(day, { ...calendar, rows: rows.get(day) ?? [] }));
+}
+
+/** The sessions of one section from a day to another, both included. */
+export const sessionsOf = (from: string, to: string, calendar: SectionCalendar): ClassSession[] =>
+  sessionsOver(daysBetween(from, to), calendar);

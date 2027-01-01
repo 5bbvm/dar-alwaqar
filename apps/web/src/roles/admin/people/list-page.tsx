@@ -1,6 +1,8 @@
 // The lists of students, parents, teachers and admins, with the search (screens 17 and 18). What a row
 // says about notifications joins it with the ticket that brings them.
 import { useEffect, useState } from 'react';
+import { LoadFailure } from '../../../features/shell/failure.tsx';
+import { PageTitle } from '../../../features/shell/page-title.tsx';
 import type { Api } from '../../../platform/api/client.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { Link } from '../../../platform/router/react.tsx';
@@ -10,7 +12,6 @@ import { Users } from '../../../ui/icons.ts';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import { enrollmentStrings } from '../enrollment/strings.ts';
-import { PageTitle } from '../page-title.tsx';
 import { usePagedRead } from '../queries.tsx';
 import { ADD_PATH } from '../slip-guard.tsx';
 import {
@@ -21,7 +22,7 @@ import {
   useContinued,
   useDelayed,
 } from './paging.ts';
-import { AccountPill, Children, Chip, LoadFailure } from './parts.tsx';
+import { AccountPill, Children, Chip } from './parts.tsx';
 import { listPeople, type PeopleKind, type PeopleList } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
 

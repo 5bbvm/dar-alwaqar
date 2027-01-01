@@ -7,7 +7,11 @@ import { type AttendanceStatus, STATUSES } from './model.ts';
 
 export type BatchStatement = SqlStatement;
 
-const MarkRow = z.object({ studentId: z.string(), status: z.enum(STATUSES) });
+const MarkRow = z.object({
+  studentId: z.string(),
+  status: z.enum(STATUSES),
+  version: z.number().int(),
+});
 export type Mark = z.infer<typeof MarkRow>;
 
 export function createAttendanceRepository(db: Database) {
@@ -35,9 +39,65 @@ export function createAttendanceRepository(db: Database) {
 
     marksOf: (sessionId: string): Promise<Mark[]> =>
       db.all(
-        sql`SELECT student_id AS studentId, status FROM attendance
+        sql`SELECT student_id AS studentId, status, version FROM attendance
             WHERE session_id = ${sessionId} ORDER BY student_id`,
         MarkRow,
+      ),
+
+    markOf: (sessionId: string, studentId: string): Promise<Mark | null> =>
+      db.first(
+        sql`SELECT student_id AS studentId, status, version FROM attendance
+            WHERE session_id = ${sessionId} AND student_id = ${studentId}`,
+        MarkRow,
+      ),
+
+    /** A condition: the student's status is still the one that was read; null: there is none. */
+    markIs: (sessionId: string, studentId: string, version: number | null): SqlStatement =>
+      version === null
+        ? sql`NOT EXISTS (SELECT 1 FROM attendance
+                          WHERE session_id = ${sessionId} AND student_id = ${studentId})`
+        : sql`EXISTS (SELECT 1 FROM attendance WHERE session_id = ${sessionId}
+                        AND student_id = ${studentId} AND version = ${version})`,
+
+    /** A condition: one of the people a SELECT gives. */
+    among: (id: string, people: SqlStatement): SqlStatement => sql`${id} IN (${people})`,
+
+    correct: (
+      sessionId: string,
+      studentId: string,
+      status: AttendanceStatus,
+      now: number,
+    ): SqlStatement =>
+      sql`UPDATE attendance SET status = ${status}, version = version + 1, updated_at = ${now}
+          WHERE session_id = ${sessionId} AND student_id = ${studentId}`,
+
+    /** Of these pairs of a session and a student, those without a status. */
+    unmarked: (pairs: readonly (readonly [string, string])[]) =>
+      db.all(
+        sql`SELECT pair.value ->> 0 AS sessionId, pair.value ->> 1 AS studentId
+            FROM json_each(${JSON.stringify(pairs)}) AS pair
+            WHERE NOT EXISTS (SELECT 1 FROM attendance
+                              WHERE session_id = pair.value ->> 0 AND student_id = pair.value ->> 1)`,
+        z.object({ sessionId: z.string(), studentId: z.string() }),
+      ),
+
+    /** A SELECT: everyone with a status in these sessions. */
+    markedIn: (sessionIds: readonly string[]): SqlStatement =>
+      sql`SELECT student_id FROM attendance
+          WHERE session_id IN (SELECT value FROM json_each(${JSON.stringify(sessionIds)}))`,
+
+    /** How many of `people` had each status in each session. */
+    tally: (sessionIds: readonly string[], people: SqlStatement) =>
+      db.all(
+        sql`SELECT session_id AS sessionId, status, count(*) AS students FROM attendance
+            WHERE session_id IN (SELECT value FROM json_each(${JSON.stringify(sessionIds)}))
+              AND student_id IN (${people})
+            GROUP BY session_id, status`,
+        z.object({
+          sessionId: z.string(),
+          status: z.enum(STATUSES),
+          students: z.number().int(),
+        }),
       ),
 
     /** A SELECT: everyone marked absent in these sessions. */

@@ -1,6 +1,13 @@
 // The center's days over every section (T1.5, T2.2): what is closed, and each section's sessions.
-import { type ClassSession, type Closure, type DatedSlot, sessionsOf } from '../model.ts';
-import { createCalendarRepository } from '../repository.ts';
+import {
+  type ClassSession,
+  type Closure,
+  type DatedSlot,
+  daysBetween,
+  sessionsOf,
+  sessionsOver,
+} from '../model.ts';
+import { createCalendarRepository, type StoredSession } from '../repository.ts';
 import type { Deps } from './change.ts';
 
 export interface SectionSlots {
@@ -13,7 +20,12 @@ export interface CenterDays {
   readonly closures: readonly Closure[];
   /** The sessions of a section over the range, by day and start. */
   readonly sessionsOf: (section: SectionSlots) => ClassSession[];
+  /** When the attendance of each stored session was submitted, by the row's ID. */
+  readonly submittedAt: ReadonlyMap<string, number>;
 }
+
+const submissions = (rows: readonly StoredSession[]): ReadonlyMap<string, number> =>
+  new Map(rows.flatMap(({ id, submittedAt }) => (submittedAt === null ? [] : [[id, submittedAt]])));
 
 /** Two reads, whatever the number of sections. Both days are included. */
 export async function readDaysAtCenter(deps: Deps, from: string, to: string): Promise<CenterDays> {
@@ -22,14 +34,33 @@ export async function readDaysAtCenter(deps: Deps, from: string, to: string): Pr
     repo.closuresIn(from, to),
     repo.sessionsBetween(from, to),
   ]);
+  const everyDay = daysBetween(from, to);
+  const ofSection = Map.groupBy(rows, ({ sectionId }) => sectionId);
   return {
     closures,
     sessionsOf: ({ id, slots }) =>
-      sessionsOf(from, to, {
-        slots,
-        closures,
-        rows: rows.filter(({ sectionId }) => sectionId === id),
-      }),
+      sessionsOver(everyDay, { slots, closures, rows: ofSection.get(id) ?? [] }),
+    submittedAt: submissions(rows),
+  };
+}
+
+/** Every session one section had until this day, the day included (T2.3). `slots`: all it ever had. */
+export async function readSectionUntil(
+  deps: Deps,
+  { id, slots }: SectionSlots,
+  to: string,
+): Promise<{ readonly sessions: ClassSession[] } & Pick<CenterDays, 'submittedAt'>> {
+  const repo = createCalendarRepository(deps.db);
+  const rows = await repo.sessionsOf(id, '', to);
+  const [first] = [
+    ...slots.map(({ validFrom }) => validFrom),
+    ...rows.map(({ heldOn }) => heldOn),
+  ].sort();
+  if (first === undefined) return { sessions: [], submittedAt: new Map() };
+  const closures = await repo.closuresIn(first, to);
+  return {
+    sessions: sessionsOf(first, to, { slots, closures, rows }),
+    submittedAt: submissions(rows),
   };
 }
 

@@ -1,8 +1,8 @@
 // A student's section on their page, and the ones before (T1.4, screen 24).
 import { addDays } from '@dar-alwaqar/shared';
 import { useId } from 'react';
+import { formatDay, formatFirstDay, today } from '../../../platform/i18n/days.ts';
 import { Button } from '../../../ui/button.tsx';
-import { formatDay, formatFirstDay, today } from '../days.ts';
 import type { Stay } from './enrollment-api.ts';
 import type { EnrollmentAction } from './enrollment-sheet.tsx';
 import { enrollmentStrings } from './strings.ts';

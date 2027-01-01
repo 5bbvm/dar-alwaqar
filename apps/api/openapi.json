@@ -98,6 +98,9 @@
           "enrolledStudents": {
             "type": "integer"
           },
+          "now": {
+            "type": "integer"
+          },
           "parents": {
             "type": "integer"
           },
@@ -173,6 +176,7 @@
           }
         },
         "required": [
+          "now",
           "enrolledStudents",
           "studentsWithoutSection",
           "parents",
@@ -446,6 +450,32 @@
         },
         "required": [
           "closures"
+        ],
+        "type": "object"
+      },
+      "CorrectAttendanceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "present",
+              "absent",
+              "late",
+              "excused"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "version"
         ],
         "type": "object"
       },
@@ -1048,6 +1078,52 @@
         ],
         "type": "object"
       },
+      "MissingAttendance": {
+        "properties": {
+          "older": {
+            "type": "integer"
+          },
+          "sessions": {
+            "items": {
+              "properties": {
+                "endsMinute": {
+                  "type": "integer"
+                },
+                "heldOn": {
+                  "type": "string"
+                },
+                "sectionId": {
+                  "type": "string"
+                },
+                "sectionName": {
+                  "type": "string"
+                },
+                "startsMinute": {
+                  "type": "integer"
+                },
+                "withoutStatus": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "sectionId",
+                "sectionName",
+                "heldOn",
+                "startsMinute",
+                "endsMinute",
+                "withoutStatus"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions",
+          "older"
+        ],
+        "type": "object"
+      },
       "PasskeyAssertionRequest": {
         "properties": {
           "credential": {
@@ -1445,6 +1521,80 @@
           "allowCredentials",
           "userVerification",
           "timeout"
+        ],
+        "type": "object"
+      },
+      "PastClassSessions": {
+        "properties": {
+          "older": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sectionName": {
+            "type": "string"
+          },
+          "sessions": {
+            "items": {
+              "properties": {
+                "absent": {
+                  "type": "integer"
+                },
+                "endsMinute": {
+                  "type": "integer"
+                },
+                "excused": {
+                  "type": "integer"
+                },
+                "heldOn": {
+                  "type": "string"
+                },
+                "late": {
+                  "type": "integer"
+                },
+                "missing": {
+                  "type": "boolean"
+                },
+                "startsMinute": {
+                  "type": "integer"
+                },
+                "state": {
+                  "enum": [
+                    "open",
+                    "submitted",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                "students": {
+                  "type": "integer"
+                },
+                "withoutStatus": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "heldOn",
+                "startsMinute",
+                "endsMinute",
+                "state",
+                "students",
+                "absent",
+                "late",
+                "excused",
+                "withoutStatus",
+                "missing"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sectionName",
+          "sessions",
+          "older"
         ],
         "type": "object"
       },
@@ -3410,12 +3560,19 @@
                 },
                 "studentId": {
                   "type": "string"
+                },
+                "version": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
                 }
               },
               "required": [
                 "studentId",
                 "fullName",
-                "status"
+                "status",
+                "version"
               ],
               "type": "object"
             },
@@ -3581,6 +3738,57 @@
             },
             "type": "array"
           },
+          "sent": {
+            "items": {
+              "properties": {
+                "closesAt": {
+                  "type": "integer"
+                },
+                "endsMinute": {
+                  "type": "integer"
+                },
+                "heldOn": {
+                  "type": "string"
+                },
+                "opensAt": {
+                  "type": "integer"
+                },
+                "sectionId": {
+                  "type": "string"
+                },
+                "sectionName": {
+                  "type": "string"
+                },
+                "startsMinute": {
+                  "type": "integer"
+                },
+                "state": {
+                  "enum": [
+                    "open",
+                    "submitted",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                "students": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "sectionId",
+                "sectionName",
+                "heldOn",
+                "startsMinute",
+                "endsMinute",
+                "state",
+                "opensAt",
+                "closesAt",
+                "students"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "today": {
             "items": {
               "properties": {
@@ -3638,7 +3846,8 @@
           "day",
           "closure",
           "today",
-          "pending"
+          "pending",
+          "sent"
         ],
         "type": "object"
       },
@@ -4493,6 +4702,212 @@
         "summary": "Undo the cancellation of a session"
       }
     },
+    "/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sectionId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "heldOn",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "startsMinute",
+            "required": false,
+            "schema": {
+              "maximum": 1439,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionAttendance"
+                }
+              }
+            },
+            "description": "The session and its students"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "One session, with its students and what was submitted"
+      }
+    },
+    "/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance": {
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sectionId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "heldOn",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "startsMinute",
+            "required": false,
+            "schema": {
+              "maximum": 1439,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitAttendanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionAttendance"
+                }
+              }
+            },
+            "description": "The session and its students"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Submit the attendance: the exceptions, and everyone else as present"
+      }
+    },
+    "/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance/{studentId}": {
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sectionId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "heldOn",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "startsMinute",
+            "required": false,
+            "schema": {
+              "maximum": 1439,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectAttendanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionAttendance"
+                }
+              }
+            },
+            "description": "The session and its students"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Correct one student's status"
+      }
+    },
     "/api/admin/closures": {
       "get": {
         "responses": {
@@ -4648,6 +5063,48 @@
           }
         },
         "summary": "Reset another admin's second factor and issue a one-time enrolment code"
+      }
+    },
+    "/api/admin/missing-attendance": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "default": "recent",
+              "enum": [
+                "recent",
+                "older"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingAttendance"
+                }
+              }
+            },
+            "description": "The sessions"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "The sessions whose attendance is missing, or misses a student"
       }
     },
     "/api/admin/notices": {
@@ -5081,6 +5538,52 @@
           }
         },
         "summary": "A section's extra and cancelled sessions from today on"
+      }
+    },
+    "/api/admin/sections/{sectionId}/past-class-sessions": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sectionId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PastClassSessions"
+                }
+              }
+            },
+            "description": "The sessions"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "A section's previous sessions, the latest first"
       }
     },
     "/api/admin/sections/{sectionId}/schedule": {
@@ -6126,7 +6629,7 @@
             "description": "An error, as RFC 9457 problem details"
           }
         },
-        "summary": "Today's sessions, and the earlier ones that wait for their attendance"
+        "summary": "Today's sessions, and the earlier ones the teacher can still act on"
       }
     },
     "/api/teacher/class-sessions/cancel": {
@@ -6285,6 +6788,84 @@
           }
         },
         "summary": "Submit the attendance: the exceptions, and everyone else as present"
+      }
+    },
+    "/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance/{studentId}": {
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sectionId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "heldOn",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "startsMinute",
+            "required": false,
+            "schema": {
+              "maximum": 1439,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectAttendanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionAttendance"
+                }
+              }
+            },
+            "description": "The session and its students"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Correct one student's status"
       }
     }
   },

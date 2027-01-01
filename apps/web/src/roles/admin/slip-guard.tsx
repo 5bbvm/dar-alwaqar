@@ -5,11 +5,11 @@
 // here, above every page, and nothing leaves before it was read (T1.3c).
 import type { Role } from '@dar-alwaqar/shared';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { LazySheet } from '../../features/shell/lazy-sheet.tsx';
 import type { RoleLayoutProps, ShellMessage } from '../../features/shell/types.ts';
 import { loadChunk } from '../../platform/pwa/chunk.ts';
 import { usePath, useRouter } from '../../platform/router/react.tsx';
 import { holdBack, type RouterHistory } from '../../platform/router/router.ts';
-import { LazySheet } from './lazy-sheet.tsx';
 import { atRisk, type SlipStore, unprinted } from './slips.ts';
 
 export const PEOPLE_PATH = '/people';

@@ -1937,7 +1937,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **Limits (T1):** a closure or an extra session may be entered 30 days late and a year ahead; a closure lasts 120 days at most, so a mistyped year is refused.
 - **A new schedule** is refused over an extra session. The cancelled sessions it makes void are named first, with what takes their place, and saved once the admin accepts. One under a closure is removed without being named, because that day had no session to lose; if the closure goes later, the day has the new schedule's sessions.
 - **A closure over attendance** answers with the first such day and saves nothing (T1): the screen names it.
-- **Archiving a section** drops its extra sessions from the next day on. Its past sessions stay, and none can be cancelled or restored any more (T1).
+- **Archiving a section** drops its extra sessions from the next day on. Its past sessions stay, and none can be cancelled or restored any more (T1; changed by D-135).
 - **The section's page lists** its extra and cancelled sessions from today on, with cancel and undo (T2.1 screens, approved by the maintainer): without it, a wrong extra session could not be taken back before the page of previous sessions (T2.3). Until then the screen only offers days from today on, although the server takes 30 days back (T1).
 - **An extra session under a closure** is hidden with the day, and still refuses new times that meet it: the closure may go, and the session would come back. The refusal says to remove the closure first (T1).
 - **Audit:** `closure.created`, `closure.removed`, `class_session.added`, `class_session.cancelled` and `class_session.restored`, about the closure or the section, with the days. The plan called the last three `session.…`, which already means a sign-in session (T1).
@@ -1972,7 +1972,29 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **A session with nobody in the section** asks for no attendance, and takes none.
 - **Leaving a section:** a transfer or an ending is refused on or before a day with attendance (`attendance_recorded`). An erased student who was marked today leaves tomorrow, so their row stays inside the enrolment and the backup can be imported.
 - **Audit:** `attendance.submitted`, about the section, with the day and the start. Who was absent is not copied.
+- **The screens (T1).** What admins and teachers both use moved out of `roles/admin/`: page headings, failure messages, lazy pages and sheets to `features/shell/`, days and times in words to `platform/i18n/days.ts`.
+  - The teacher's reads use a small hook of their own (`roles/teacher/read.ts`); TanStack Query stays with the admin (D-118), since the teacher's first load has 100 KB.
+  - The home is the list. A session's page (`/sessions/...`) and the questions are separate chunks, each asked for one step early, so a connection lost later does not take them away.
+  - Choices live in memory only. Every way out of an unsent list asks first, as with the login slips (D-125). While a sending waits for its answer the choices are fixed, and links and a sign-out wait too.
+  - After a failed sending, the same choices go out with one tap. After a changed list the page names who joined and left, keeps the other choices and asks for a new confirmation, which names whoever joined again. Every answer takes the focus and comes into view.
+  - A lost answer may hide a saved list, so the texts say that the sending was not confirmed, and that the attendance "is already recorded", without saying by whom.
 - **Revert:** revert the pull request and deploy. The table stays and is ignored; backups taken meanwhile hold it, so keep the importer's part. While a version from before 0017 runs, end or transfer no enrolment and erase nobody: it does not look at the attendance, and its backups hold none.
+
+## D-135: Corrections and missing attendance (T2.3; applies D-119)
+
+- **Status:** accepted (approved in the package, D-119).
+- **One way in for both roles.** Reading, submitting and correcting a session are the same code for a teacher and an admin. What differs is one small policy (`service/actor.ts`): who may open the section, until when, and who may complete a list. The admin's addresses are the teacher's under `/api/admin/class-sessions`.
+- **A correction names the version it was made from.** The batch writes only if the status is still that one, so `from` in the audit entry is true, and two corrections at once never overwrite each other. A repeated request is answered as the first, also after the 48 hours, and writes no second entry.
+- **The teacher until 48 hours after the class, an admin without a limit.** At exactly 48 hours the teacher is refused. The time is checked just before the write, not in its statement (T2, with the reviewer's concurrence): a submitted session keeps its own hours and stays submitted, so its end cannot move in between.
+- **Only an admin sees and adds a status that is missing,** for a student whose enrolment was entered after the attendance was sent. The batch checks that the student was in the section that day and was not erased.
+- **Audit:** `attendance.corrected`, about the student, with the section, the day, the start, and the status before (`none` when it was added) and after.
+- **Missing attendance is derived, never stored.** A session is missing from two hours after its end when nobody sent its attendance and somebody was in the section, or when a student on its list has no status. The list holds the last 14 days; older ones are counted, and the latest 100 of them are listed on request.
+- **Its own request (T1),** `GET /api/admin/missing-attendance`, as planned: the home's numbers stay as fast as they are, and the list arrives beside them. It reads the whole history each time, in at most seven reads. Over two synthetic years (12 sections, 300 students, 3,700 sessions) it took 22 to 35 ms in workerd, the database included, against the Worker's 80 ms of CPU. It grows with the history: look at it again in the performance check before the pilot, and when it reaches 50 ms or three years of data.
+- **A section's previous sessions (T1):** `GET /api/admin/sections/{sectionId}/past-class-sessions`. The plan's list of addresses left it out, and its approved screen needs it.
+- **An archived section's past can be settled (T2; changes D-132):** an admin may still say that one of its classes was not held, or undo that. Otherwise a class nobody held would be missing forever. Nothing is added to an archived section.
+- **The home's answer carries the server's time (T1),** as the teacher's lists do.
+- **The teacher's list (T1)** also names the earlier sessions that were sent and can still be corrected.
+- **Revert:** revert the pull request and deploy. There is no migration.
 
 ## D-136: Secrets that come after an environment's set-up (T2.3b; applies D-119, adds to D-105)
 

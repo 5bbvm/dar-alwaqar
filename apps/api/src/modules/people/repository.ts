@@ -51,6 +51,10 @@ export function createPeopleRepository(db: Database) {
       sql`EXISTS (SELECT 1 FROM students s JOIN people p ON p.id = s.person_id
                   WHERE s.person_id = ${personId} AND p.status = 'active')`,
 
+    /** Of these people (a SELECT of their IDs), the ones who have not been erased. */
+    activeAmong: (ids: SqlStatement): SqlStatement =>
+      sql`SELECT id FROM people WHERE status = 'active' AND id IN (${ids})`,
+
     deleteStudent: (personId: string): SqlStatement =>
       sql`DELETE FROM students WHERE person_id = ${personId}`,
 

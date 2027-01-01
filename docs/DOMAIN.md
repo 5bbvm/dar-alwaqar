@@ -11,7 +11,7 @@ This document defines the core entities, their relationships and the rules that 
 - **Enrollment:** a student's membership in a section over a date range: its first day counts, its end is the first day after it. A range of no days closes a mistake.
 - **Closure:** days on which the center has no classes, with a label that names nobody. Both its first and its last day belong to it.
 - **Session:** a meeting of one section on one date, from one time to another. It follows from the section's schedule and the closures; something is stored only when it is cancelled, added as an extra one, or has its attendance (D-132).
-- **Attendance:** one status per student per session: present, late, absent or excused.
+- **Attendance:** one status per student per session: present, late, absent or excused. It is submitted once, for everyone in the section on that day; its teacher can do so from the start until 48 hours after the end (D-134).
 - **Evaluation:** one per student per session. Holds grades for memorization, tajweed and behavior, plus an optional note.
 - **Grades (D-119):** four words, ممتاز، جيد جدًا، جيد، يحتاج متابعة.
 - **Assignment:** the student's current next assignment, as short free text. Replacing it keeps the previous one in the history.
@@ -30,6 +30,7 @@ This document defines the core entities, their relationships and the rules that 
 - A record can be corrected by its teacher only within the correction window (48 hours, D-116). After that, only an admin can correct it. Every correction is audited.
 - A section's schedule changes from tomorrow at the earliest (its first one may start today), and hours that were in force are only ended, so a past week always reads the same. The meetings of one section never overlap. One teacher in two sections at one time is allowed once the admin accepts it (D-128).
 - Closures never share a day, and none lies over a session that has its attendance. A session with attendance cannot be cancelled and keeps its hours, whatever the schedule becomes (D-132).
+- A student's enrolment never ends on or before a day they have attendance (D-134).
 - An extra session never meets another session of its section, a cancelled one included, and a new schedule never meets an extra session. A cancellation can be undone while the session's time is still free, in the schedule and outside a closure (D-132).
 - Only someone with an active account and the teacher role can be assigned to a section, and the role cannot be taken away while they teach. Removing the assignment ends the access at once (D-128).
 - An archived section has no teachers and no schedule from the next day on. It stays readable, cannot be changed or reopened, and gives its name back; active names are unique (D-128).

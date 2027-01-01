@@ -22,12 +22,15 @@ const SessionRowSchema = z.object({
   endsMinute: z.number().int(),
   kind: z.enum(['scheduled', 'extra']),
   status: z.enum(['open', 'submitted', 'cancelled']),
+  submittedAt: z.number().int().nullable(),
 });
+/** A row, and when its attendance was submitted. */
+export type StoredSession = z.infer<typeof SessionRowSchema>;
 
 const CLOSURE = sql`SELECT id AS closureId, starts_on AS startsOn, ends_on AS endsOn, label
   FROM center_closures`;
 const SESSION = sql`SELECT id, held_on AS heldOn, starts_minute AS startsMinute,
-  ends_minute AS endsMinute, kind, status FROM class_sessions`;
+  ends_minute AS endsMinute, kind, status, submitted_at AS submittedAt FROM class_sessions`;
 
 export function createCalendarRepository(db: Database) {
   return {
@@ -90,18 +93,21 @@ export function createCalendarRepository(db: Database) {
 
     removeClosure: (id: string): SqlStatement => sql`DELETE FROM center_closures WHERE id = ${id}`,
 
-    sessionsOf: (sectionId: string, from: string, to: string): Promise<SessionRow[]> =>
+    sessionsOf: (sectionId: string, from: string, to: string): Promise<StoredSession[]> =>
       db.all(
         sql`${SESSION} WHERE section_id = ${sectionId} AND held_on BETWEEN ${from} AND ${to}`,
         SessionRowSchema,
       ),
 
-    /** Every section's rows on one day (T1.5). */
-    sessionsOnDay: (day: string): Promise<(SessionRow & { readonly sectionId: string })[]> =>
+    /** Every section's rows from a day to another (T1.5). */
+    sessionsBetween: (
+      from: string,
+      to: string,
+    ): Promise<(StoredSession & { readonly sectionId: string })[]> =>
       db.all(
         sql`SELECT section_id AS sectionId, id, held_on AS heldOn, starts_minute AS startsMinute,
-              ends_minute AS endsMinute, kind, status
-            FROM class_sessions WHERE held_on = ${day}`,
+              ends_minute AS endsMinute, kind, status, submitted_at AS submittedAt
+            FROM class_sessions WHERE held_on BETWEEN ${from} AND ${to}`,
         SessionRowSchema.extend({ sectionId: z.string() }),
       ),
 
@@ -158,6 +164,24 @@ export function createCalendarRepository(db: Database) {
             'cancelled', NULL, 1, ${now})
           ON CONFLICT (section_id, held_on, starts_minute)
             DO UPDATE SET status = 'cancelled', version = version + 1`,
+
+    /**
+     * The session has its attendance from now on. A row that was open keeps its ID and takes the hours the
+     * session has now: the schedule may have changed its end since.
+     */
+    submitSession: (
+      id: string,
+      { sectionId, heldOn, startsMinute }: SessionKey,
+      endsMinute: number,
+      now: number,
+    ): SqlStatement =>
+      sql`INSERT INTO class_sessions (id, section_id, held_on, starts_minute, ends_minute, kind, status,
+            submitted_at, version, created_at)
+          VALUES (${id}, ${sectionId}, ${heldOn}, ${startsMinute}, ${endsMinute}, 'scheduled',
+            'submitted', ${now}, 1, ${now})
+          ON CONFLICT (section_id, held_on, starts_minute)
+            DO UPDATE SET status = 'submitted', submitted_at = excluded.submitted_at,
+              ends_minute = excluded.ends_minute, version = version + 1`,
 
     restoreSession: (id: string): SqlStatement =>
       sql`UPDATE class_sessions SET status = 'open', version = version + 1 WHERE id = ${id}`,

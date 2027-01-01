@@ -1,25 +1,44 @@
-// One day at the center, over every section (T1.5): whether it is closed, and each section's sessions.
-import { type ClassSession, type DatedSlot, sessionsOn } from '../model.ts';
+// The center's days over every section (T1.5, T2.2): what is closed, and each section's sessions.
+import { type ClassSession, type Closure, type DatedSlot, sessionsOf } from '../model.ts';
 import { createCalendarRepository } from '../repository.ts';
 import type { Deps } from './change.ts';
 
-export interface DayAtCenter {
-  /** The name of the closure this day is in, if there is one. */
-  readonly closure: string | null;
-  /** The sessions of a section on this day, by their start. */
-  readonly sessionsOf: (section: {
-    readonly id: string;
-    readonly slots: readonly DatedSlot[];
-  }) => ClassSession[];
+export interface SectionSlots {
+  readonly id: string;
+  readonly slots: readonly DatedSlot[];
 }
 
-/** Two reads, whatever the number of sections. */
-export async function readDayAtCenter(deps: Deps, day: string): Promise<DayAtCenter> {
+export interface CenterDays {
+  /** The closures with a day in the range. */
+  readonly closures: readonly Closure[];
+  /** The sessions of a section over the range, by day and start. */
+  readonly sessionsOf: (section: SectionSlots) => ClassSession[];
+}
+
+/** Two reads, whatever the number of sections. Both days are included. */
+export async function readDaysAtCenter(deps: Deps, from: string, to: string): Promise<CenterDays> {
   const repo = createCalendarRepository(deps.db);
-  const [closures, rows] = await Promise.all([repo.closuresIn(day, day), repo.sessionsOnDay(day)]);
+  const [closures, rows] = await Promise.all([
+    repo.closuresIn(from, to),
+    repo.sessionsBetween(from, to),
+  ]);
   return {
-    closure: closures[0]?.label ?? null,
+    closures,
     sessionsOf: ({ id, slots }) =>
-      sessionsOn(day, { slots, closures, rows: rows.filter(({ sectionId }) => sectionId === id) }),
+      sessionsOf(from, to, {
+        slots,
+        closures,
+        rows: rows.filter(({ sectionId }) => sectionId === id),
+      }),
   };
+}
+
+export interface DayAtCenter extends Pick<CenterDays, 'sessionsOf'> {
+  /** The name of the closure this day is in, if there is one. */
+  readonly closure: string | null;
+}
+
+export async function readDayAtCenter(deps: Deps, day: string): Promise<DayAtCenter> {
+  const { closures, sessionsOf: sessions } = await readDaysAtCenter(deps, day, day);
+  return { closure: closures[0]?.label ?? null, sessionsOf: sessions };
 }

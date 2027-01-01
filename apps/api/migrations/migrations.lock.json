@@ -64,6 +64,10 @@
     {
       "name": "0016_calendar.sql",
       "sha256": "422d7fc7a9bd71faf983c8cea94df327f97ea8bc66101fb386fbf1a2a8a52ccc"
+    },
+    {
+      "name": "0017_attendance.sql",
+      "sha256": "bd17dbfd43db3af672cfa92113fc453b2297dda4a64ac3610dd348e44d2b3949"
     }
   ]
 }

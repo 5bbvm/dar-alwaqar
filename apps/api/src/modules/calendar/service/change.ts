@@ -1,8 +1,9 @@
 // How the calendar is changed (T2.1, D-120): what the admin saw is checked first, and again inside the batch.
+import type { Role } from '@dar-alwaqar/shared';
 import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
 import type { AppDeps, RequestScope } from '../../../platform/http/types.ts';
-import { liveAdmin } from '../../accounts/index.ts';
+import { liveAs } from '../../accounts/index.ts';
 import {
   type BatchStatement,
   type CalendarRepository,
@@ -22,9 +23,14 @@ type Plan = (
 ) => Promise<readonly BatchStatement[] | null>;
 
 /** `plan` reads the state and throws a refusal, or returns the batch; an aborted batch means it moved. */
-export async function change(deps: Deps, caller: Principal, plan: Plan): Promise<void> {
+export async function change(
+  deps: Deps,
+  caller: Principal,
+  plan: Plan,
+  role: Role = 'admin',
+): Promise<void> {
   const repo = createCalendarRepository(deps.db);
-  const live = liveAdmin(deps, caller);
+  const live = liveAs(deps, caller, role);
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
     const statements = await plan(repo, live);
     if (statements === null || (await repo.commit(statements))) return;

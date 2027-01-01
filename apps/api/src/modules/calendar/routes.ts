@@ -1,5 +1,5 @@
-// The calendar's routes (T2.1): admins only. A teacher cancels their own session through a route of its own,
-// which comes with the teacher's pages (T2.2).
+// The calendar's routes (T2.1): admins only, but for the one through which a teacher cancels their own session
+// (T2.2).
 import { requirePrincipal } from '../../platform/http/auth.ts';
 import { defineRoute } from '../../platform/http/define-route.ts';
 import { ownershipPolicy } from '../../platform/http/ownership.ts';
@@ -16,6 +16,7 @@ import {
 } from './model.ts';
 import {
   addSession,
+  cancelOwnSession,
   cancelSession,
   listPlanned,
   restoreSession,
@@ -106,6 +107,15 @@ export const cancelSessionRoute = defineRoute({
   responses: { 204: { description: 'Cancelled, now or already' } },
 });
 
+export const cancelOwnSessionRoute = defineRoute({
+  method: 'post',
+  path: '/api/teacher/class-sessions/cancel',
+  access: { roles: ['teacher'], ownership: ownershipPolicy('sections.taught') },
+  summary: 'Say that a session of an own section was not held',
+  request: key,
+  responses: { 204: { description: 'Cancelled, now or already' } },
+});
+
 export const restoreSessionRoute = defineRoute({
   method: 'post',
   path: '/api/admin/class-sessions/restore',
@@ -142,6 +152,10 @@ export const calendarModule: ApiModule = {
     });
     app.openapi(cancelSessionRoute, async (c) => {
       await cancelSession(deps, c.var.scope, requirePrincipal(c), c.req.valid('json'));
+      return c.body(null, 204);
+    });
+    app.openapi(cancelOwnSessionRoute, async (c) => {
+      await cancelOwnSession(deps, c.var.scope, requirePrincipal(c), c.req.valid('json'));
       return c.body(null, 204);
     });
     app.openapi(restoreSessionRoute, async (c) => {

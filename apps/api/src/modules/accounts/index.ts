@@ -25,6 +25,7 @@ export {
   findSignInAccount,
   type IssuedSession,
   liveAdmin,
+  liveAs,
   prepareSecondFactorSession,
   type SecondFactorSession,
   type SignInAccount,

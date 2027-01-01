@@ -11,6 +11,8 @@ export {
   sectionAtVersion,
   sectionNames,
   sectionSchedule,
+  sectionsTaughtBy,
+  teachesSection,
   touchSection,
 } from './service/read.ts';
 export {

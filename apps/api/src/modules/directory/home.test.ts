@@ -163,6 +163,8 @@ describe("today's sessions", () => {
       startsMinute: 960,
       endsMinute: 1020,
       cancelled: false,
+      submitted: false,
+      absent: 0,
       teachers: ['Synthetic Teacher'],
     });
   });
@@ -202,6 +204,22 @@ describe("today's sessions", () => {
     expect(today.sessions).toMatchObject([{ sectionId: at, startsMinute: 1080 }]);
   });
 
+  it('say whose attendance was sent, and how many were absent', async () => {
+    const at = await section([{ startsMinute: 600 }, { startsMinute: 960 }]);
+    await stored(at, 600, 'scheduled', 'submitted');
+    for (const status of ['absent', 'absent', 'late', 'present']) {
+      const who = await student();
+      await enrol(who, at, day(-1), null);
+      await db.run(sql`INSERT INTO attendance
+        SELECT id, ${who}, ${status}, 1, 1 FROM class_sessions WHERE section_id = ${at}`);
+    }
+    expect(await sessionsOf(at)).toMatchObject([
+      { startsMinute: 600, submitted: true, absent: 2 },
+      { startsMinute: 960, submitted: false, absent: 0 },
+    ]);
+    await db.run(sql`DELETE FROM attendance`);
+  });
+
   it('leave out a section archived earlier, and keep one that ends today', async () => {
     const [old, ending] = [
       await section([{ startsMinute: 960, validTo: day(0) }]),
@@ -215,7 +233,7 @@ describe("today's sessions", () => {
   });
 });
 
-it('takes ten reads after the session, whatever the size, and writes nothing', async () => {
+it('takes eleven reads after the session, whatever the size, and writes nothing', async () => {
   const recorder = recordingDatabase(sharedDb);
   const { app } = createFixture(TEST_ACCOUNTS, [], { appDb: recorder.db });
   await section([{ startsMinute: 960 }]);
@@ -223,7 +241,7 @@ it('takes ten reads after the session, whatever the size, and writes nothing', a
   await student();
   await home(app);
   const reads = recorder.reads.filter((text) => !/FROM\s+sessions/.test(text));
-  expect(reads).toHaveLength(10);
+  expect(reads).toHaveLength(11);
   expect(recorder.writes).toEqual([]);
 });
 

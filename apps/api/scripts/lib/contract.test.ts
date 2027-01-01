@@ -78,6 +78,10 @@ describe('buildContract', () => {
       '/api/health',
       '/api/reports/error',
       '/api/reports/vitals',
+      '/api/teacher/class-sessions',
+      '/api/teacher/class-sessions/cancel',
+      '/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}',
+      '/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance',
     ]);
   });
 

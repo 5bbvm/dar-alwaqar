@@ -1,4 +1,4 @@
-// The access cases of the calendar's routes (D-086, T2.1): admins only.
+// The access cases of the calendar's routes (D-086, T2.1): admins, and a teacher in their own section (T2.2).
 import type { RouteAccessCases } from '../../testing/access-matrix.ts';
 
 const onSection = (path: string, body: Readonly<Record<string, unknown>>): RouteAccessCases => {
@@ -74,4 +74,20 @@ export const calendarAccessCases: readonly RouteAccessCases[] = [
   }),
   onSection('/cancel', SESSION),
   onSection('/restore', SESSION),
+  {
+    route: 'POST /api/teacher/class-sessions/cancel',
+    cases: [
+      {
+        kind: 'own',
+        role: 'teacher',
+        request: { body: { sectionId: '{lesson}', heldOn: '{today}', startsMinute: 0 } },
+        status: 204,
+      },
+      {
+        kind: 'foreign',
+        role: 'teacher',
+        request: { body: { sectionId: '{unowned}', heldOn: '{today}', startsMinute: 0 } },
+      },
+    ],
+  },
 ];

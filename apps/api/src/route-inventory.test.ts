@@ -62,6 +62,11 @@ const AUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/admin/class-sessions': 'admin policy',
   'POST /api/admin/class-sessions/cancel': 'admin policy',
   'POST /api/admin/class-sessions/restore': 'admin policy',
+  'GET /api/teacher/class-sessions': 'teacher none',
+  'GET /api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}': 'teacher policy',
+  'PUT /api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance':
+    'teacher policy',
+  'POST /api/teacher/class-sessions/cancel': 'teacher policy',
   'POST /api/admin/students': 'admin none',
   'POST /api/admin/students/{studentId}/enrollments': 'admin policy',
   'POST /api/admin/students/{studentId}/enrollments/{enrollmentId}/transfer': 'admin policy',

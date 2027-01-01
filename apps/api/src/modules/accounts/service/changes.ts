@@ -15,7 +15,7 @@ export type Scope = Pick<RequestScope, 'trace'>;
 const ATTEMPTS = 2;
 
 export const live = (context: AccountsContext, caller: Principal): BatchStatement =>
-  context.repo.liveAdmin(caller.personId, caller.sessionKey);
+  context.repo.liveAs(caller.personId, caller.sessionKey, 'admin');
 
 /** The name and gender in their stored form, by the people module's one rule. */
 export function validPerson(input: {

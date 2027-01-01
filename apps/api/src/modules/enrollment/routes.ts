@@ -15,7 +15,7 @@ import {
   StudentSchema,
 } from './model.ts';
 import { createStudent } from './service/create.ts';
-import { endEnrollment, enroll, transfer } from './service/enrollments.ts';
+import { type AttendanceUse, endEnrollment, enroll, transfer } from './service/enrollments.ts';
 import { setGuardian } from './service/guardians.ts';
 
 export const createStudentRoute = defineRoute({
@@ -108,7 +108,12 @@ export const endEnrollmentRoute = defineRoute({
   responses: { 204: { description: 'Ended' } },
 });
 
-export const enrollmentModule: ApiModule = {
+/** `attendance` answers for the module above this one (T2.2). */
+export const createEnrollmentModule = ({
+  attendance,
+}: {
+  readonly attendance: AttendanceUse;
+}): ApiModule => ({
   name: 'enrollment',
   register(app: ApiApp, deps: AppDeps) {
     app.openapi(createStudentRoute, async (c) => {
@@ -136,13 +141,27 @@ export const enrollmentModule: ApiModule = {
     });
     app.openapi(transferRoute, async (c) => {
       const target = c.req.valid('param');
-      await transfer(deps, c.var.scope, requirePrincipal(c), target, c.req.valid('json'));
+      await transfer(
+        deps,
+        attendance,
+        c.var.scope,
+        requirePrincipal(c),
+        target,
+        c.req.valid('json'),
+      );
       return c.body(null, 204);
     });
     app.openapi(endEnrollmentRoute, async (c) => {
       const { endsOn } = c.req.valid('json');
-      await endEnrollment(deps, c.var.scope, requirePrincipal(c), c.req.valid('param'), endsOn);
+      await endEnrollment(
+        deps,
+        attendance,
+        c.var.scope,
+        requirePrincipal(c),
+        c.req.valid('param'),
+        endsOn,
+      );
       return c.body(null, 204);
     });
   },
-};
+});

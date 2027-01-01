@@ -10,7 +10,7 @@ Only the Cloudflare account holder does this, on their own computer, never in CI
 - **The log shows `auth.mfa_key_unknown`.** A stored secret or code names a key that is no longer in the ring. Put that key back, from the password manager. Meanwhile an app code answers "unavailable", and a recovery code looks wrong. Nobody's attempts are charged for an app code.
 - There is no fixed schedule for changing the keys.
 
-Never run `deploy:secrets` again for an environment that is in use: it makes new rings, and every stored secret and code stops working.
+Never run `deploy:secrets` again for an environment that is in use: it makes new rings, and every stored secret and code stops working. The one exception is `--only <name>`, which adds one new secret and touches no other (`deploy.md`).
 
 ## Adding a key
 

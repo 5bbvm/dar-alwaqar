@@ -33,6 +33,7 @@ export function buildContract(): string {
       authThrottleKey: '',
       mfaTotpKeys: '',
       mfaRecoveryKeys: '',
+      notesKeys: '',
     },
     db: UNAVAILABLE_DATABASE,
     passwordHasher: UNAVAILABLE_PASSWORD_HASHER,

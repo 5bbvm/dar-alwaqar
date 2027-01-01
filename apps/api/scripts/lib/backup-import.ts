@@ -255,6 +255,41 @@ export const BACKUP_TABLES: readonly TableSpec[] = [
         : sql`SELECT session_id, student_id, status, version, updated_at FROM attendance WHERE (session_id, student_id) > (${v(after, 0)}, ${v(after, 1)}) ORDER BY session_id, student_id LIMIT ${limit}`,
   },
   {
+    name: 'evaluations',
+    since: '0018_evaluations.sql',
+    columns: [
+      'session_id',
+      'student_id',
+      'memorization',
+      'tajweed',
+      'behavior',
+      'note_key_id',
+      'note_iv',
+      'note_ciphertext',
+      'version',
+      'updated_at',
+    ],
+    key: [0, 1],
+    insert: (rows) =>
+      sql`INSERT INTO evaluations (session_id, student_id, memorization, tajweed, behavior, note_key_id, note_iv, note_ciphertext, version, updated_at) SELECT e.value ->> 0, e.value ->> 1, e.value ->> 2, e.value ->> 3, e.value ->> 4, e.value ->> 5, e.value ->> 6, e.value ->> 7, e.value ->> 8, e.value ->> 9 FROM json_each(${rows}) AS e WHERE NOT EXISTS (SELECT 1 FROM evaluations WHERE session_id = e.value ->> 0 AND student_id = e.value ->> 1)`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT session_id, student_id, memorization, tajweed, behavior, note_key_id, note_iv, note_ciphertext, version, updated_at FROM evaluations ORDER BY session_id, student_id LIMIT ${limit}`
+        : sql`SELECT session_id, student_id, memorization, tajweed, behavior, note_key_id, note_iv, note_ciphertext, version, updated_at FROM evaluations WHERE (session_id, student_id) > (${v(after, 0)}, ${v(after, 1)}) ORDER BY session_id, student_id LIMIT ${limit}`,
+  },
+  {
+    name: 'assignments',
+    since: '0018_evaluations.sql',
+    columns: ['id', 'student_id', 'key_id', 'iv', 'ciphertext', 'created_at', 'replaced_at'],
+    key: [0],
+    insert: (rows) =>
+      sql`INSERT INTO assignments (id, student_id, key_id, iv, ciphertext, created_at, replaced_at) SELECT e.value ->> 0, e.value ->> 1, e.value ->> 2, e.value ->> 3, e.value ->> 4, e.value ->> 5, e.value ->> 6 FROM json_each(${rows}) AS e WHERE NOT EXISTS (SELECT 1 FROM assignments WHERE id = e.value ->> 0)`,
+    page: (after, limit) =>
+      after === null
+        ? sql`SELECT id, student_id, key_id, iv, ciphertext, created_at, replaced_at FROM assignments ORDER BY id LIMIT ${limit}`
+        : sql`SELECT id, student_id, key_id, iv, ciphertext, created_at, replaced_at FROM assignments WHERE id > ${v(after, 0)} ORDER BY id LIMIT ${limit}`,
+  },
+  {
     name: 'account_roles',
     columns: ['person_id', 'role'],
     key: [0, 1],

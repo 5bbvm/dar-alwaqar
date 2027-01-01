@@ -1006,6 +1006,94 @@ export type paths = {
         };
         trace?: never;
     };
+    "/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}/evaluations/{studentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One student's evaluation in a session */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                    heldOn: string;
+                    startsMinute: number | null;
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The student and their evaluation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentEvaluation"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /** Save one student's evaluation in a session */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                    heldOn: string;
+                    startsMinute: number | null;
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SaveEvaluationRequest"];
+                };
+            };
+            responses: {
+                /** @description The student and their evaluation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentEvaluation"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/closures": {
         parameters: {
             query?: never;
@@ -3390,6 +3478,145 @@ export type paths = {
         };
         trace?: never;
     };
+    "/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}/evaluations/{studentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One student's evaluation in a session */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                    heldOn: string;
+                    startsMinute: number | null;
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The student and their evaluation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentEvaluation"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /** Save one student's evaluation in a session */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sectionId: string;
+                    heldOn: string;
+                    startsMinute: number | null;
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SaveEvaluationRequest"];
+                };
+            };
+            responses: {
+                /** @description The student and their evaluation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentEvaluation"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teacher/students/{studentId}/assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a student's next assignment */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReplaceAssignmentRequest"];
+                };
+            };
+            responses: {
+                /** @description The current assignment */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Assignment"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 };
 export type webhooks = Record<string, never>;
 export type components = {
@@ -3468,6 +3695,10 @@ export type components = {
         AssignTeacherRequest: {
             acceptClashes: boolean;
         };
+        Assignment: {
+            assignmentId: string;
+            text: string | null;
+        } | null;
         BackupDownloadRequest: {
             key: string;
         };
@@ -3497,6 +3728,7 @@ export type components = {
             }[];
         };
         CorrectAttendanceRequest: {
+            removesEvaluation?: number;
             /** @enum {string} */
             status: "present" | "absent" | "late" | "excused";
             version: number | null;
@@ -3812,6 +4044,11 @@ export type components = {
         ReauthRequest: {
             password: string;
         };
+        ReplaceAssignmentRequest: {
+            assignmentId: string;
+            replaces: string | null;
+            text: string;
+        };
         SameName: {
             people: {
                 children: string[];
@@ -3823,6 +4060,13 @@ export type components = {
         };
         SameNameRequest: {
             fullName: string;
+        };
+        SaveEvaluationRequest: {
+            behavior: number | null;
+            memorization: number | null;
+            note: string | null;
+            tajweed: number | null;
+            version: number | null;
         };
         SectionClashResult: {
             clashes: {
@@ -4143,6 +4387,7 @@ export type components = {
             /** @enum {string} */
             state: "open" | "submitted" | "cancelled";
             students: {
+                evaluationVersion: number | null;
                 fullName: string;
                 /** @enum {string|null} */
                 status: "present" | "absent" | "late" | "excused" | null;
@@ -4154,6 +4399,22 @@ export type components = {
         Student: {
             fullName: string;
             personId: string;
+        };
+        StudentEvaluation: {
+            assignable: boolean;
+            assignment: components["schemas"]["Assignment"];
+            evaluation: {
+                behavior: number | null;
+                memorization: number | null;
+                note: string | null;
+                noteUnavailable: boolean;
+                tajweed: number | null;
+                version: number;
+            } | null;
+            fullName: string;
+            /** @enum {string} */
+            status: "present" | "absent" | "late" | "excused";
+            studentId: string;
         };
         SubmitAttendanceRequest: {
             exceptions: {

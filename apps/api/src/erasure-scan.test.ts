@@ -8,7 +8,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { sql } from './platform/db/sql.ts';
 import { sharedDb } from './testing/accounts-fixture.workerd.ts';
-import { createTestTables, findValue, userTables } from './testing/erasure-scan.workerd.ts';
+import {
+  createTestTables,
+  findValue,
+  findValues,
+  userTables,
+} from './testing/erasure-scan.workerd.ts';
 import {
   erasureService,
   hmac,
@@ -93,13 +98,12 @@ describe.each([
         'zz_test_attendance',
       ]),
     );
-    for (const value of planted.values) {
-      expect(await findValue(value, tables), `a planted value survived in ${mode}`).toEqual([]);
-    }
+    expect(await findValues(planted.values, tables), `a planted value survived in ${mode}`).toEqual(
+      [],
+    );
     // The retired-codes table is skipped above only for the code itself: nothing else may be there.
-    for (const value of planted.values.filter((candidate) => candidate !== planted.loginCode)) {
-      expect(await findValue(value, skipped), `a planted value reached ${skipped[0]}`).toEqual([]);
-    }
+    const others = planted.values.filter((candidate) => candidate !== planted.loginCode);
+    expect(await findValues(others, skipped), `a planted value reached ${skipped[0]}`).toEqual([]);
     // The approved exception: the retired code is kept, linked to nobody, and is not in `accounts`.
     expect(
       await count(
@@ -204,7 +208,7 @@ describe.each([
         actor_id: planted.actorId,
         subject_id: planted.subjectId,
         details:
-          '{"participants":["accounts","audit","mfa","erasure","restore","attendance","guardianships","enrollments","section-teachers","students"]}',
+          '{"participants":["accounts","audit","mfa","erasure","restore","evaluation","attendance","guardianships","enrollments","section-teachers","students"]}',
       },
     ]);
     // The audit table holds IDs only: no name, code or hash ever reached it.
@@ -280,10 +284,9 @@ describe('the plant reaches every declared column, so a clean scan means somethi
     const idHits = new Set(
       (await findValue(planted.subjectId, tables)).map((hit) => `${hit.table}.${hit.column}`),
     );
-    const valueHits = new Set<string>();
-    for (const value of planted.values) {
-      for (const hit of await findValue(value, tables)) valueHits.add(`${hit.table}.${hit.column}`);
-    }
+    const valueHits = new Set(
+      (await findValues(planted.values, tables)).map((hit) => `${hit.table}.${hit.column}`),
+    );
     const missing: string[] = [];
     for (const participant of withHistory) {
       for (const column of participant.columns) {

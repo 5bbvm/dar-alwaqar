@@ -53,6 +53,8 @@ export const PROBLEM_CODES = [
   'session_not_open',
   'roster_changed',
   'attendance_recorded',
+  // Evaluation (T2.4): the student has one, which marking them absent would remove.
+  'evaluation_exists',
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];

@@ -378,6 +378,19 @@ describe('the nightly backup', () => {
         'attendance',
         `UPDATE attendance SET status = 'late', version = version + 1 WHERE session_id = ${held}`,
       ],
+      [
+        'evaluations',
+        `INSERT INTO evaluations VALUES (${held}, ${person}, 1, NULL, NULL, NULL, NULL, NULL, 1, 1)`,
+      ],
+      [
+        'evaluations',
+        `UPDATE evaluations SET tajweed = 2, version = version + 1 WHERE session_id = ${held}`,
+      ],
+      [
+        'assignments',
+        `INSERT INTO assignments VALUES (${closure}, ${person}, 'n1', 'iv', 'text', 1, NULL)`,
+      ],
+      ['assignments', `UPDATE assignments SET replaced_at = 2 WHERE id = ${closure}`],
       ['retired_login_codes', "INSERT INTO retired_login_codes (code) VALUES ('00000002')"],
       [
         'audit_log',

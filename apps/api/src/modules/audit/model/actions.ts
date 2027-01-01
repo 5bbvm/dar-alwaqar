@@ -227,6 +227,42 @@ export const AUDIT_ACTIONS = {
       to: detail.enum(['present', 'late', 'absent', 'excused']),
     }),
   },
+  /** An evaluation (T2.4): who wrote it, about whom and for which session. Never a grade or a text. */
+  'evaluation.saved': {
+    notice: false,
+    subjectType: 'person',
+    details: details({
+      sectionId: detail.id(),
+      heldOn: detail.day(),
+      startsMinute: detail.int(),
+    }),
+  },
+  'evaluation.corrected': {
+    notice: false,
+    subjectType: 'person',
+    details: details({
+      sectionId: detail.id(),
+      heldOn: detail.day(),
+      startsMinute: detail.int(),
+      fields: detail.enumList(['memorization', 'tajweed', 'behavior', 'note']),
+    }),
+  },
+  /** It went when its student was marked absent after all. */
+  'evaluation.removed': {
+    notice: false,
+    subjectType: 'person',
+    details: details({
+      sectionId: detail.id(),
+      heldOn: detail.day(),
+      startsMinute: detail.int(),
+    }),
+  },
+  /** The next assignment (T2.4), the first one too. */
+  'assignment.replaced': {
+    notice: false,
+    subjectType: 'person',
+    details: details({ sectionId: detail.id() }),
+  },
   'account.password_reset': { notice: false, subjectType: 'person', details: details({}) },
   'account.disabled': { notice: false, subjectType: 'person', details: details({}) },
   'account.enabled': { notice: false, subjectType: 'person', details: details({}) },

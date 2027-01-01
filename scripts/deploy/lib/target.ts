@@ -9,7 +9,12 @@ export type DeployEnvironment = (typeof DEPLOY_ENVIRONMENTS)[number];
 /** The top-level Worker name: local only, never deployed (D-093). */
 export const TOP_LEVEL_NAME = 'dar-alwaqar-api';
 /** The Worker's required secrets, as `secrets.required` must list them (D-058, D-098). */
-export const REQUIRED_SECRET_NAMES = ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS'];
+export const REQUIRED_SECRET_NAMES = [
+  'AUTH_THROTTLE_KEY',
+  'MFA_TOTP_KEYS',
+  'MFA_RECOVERY_KEYS',
+  'NOTES_KEYS',
+];
 
 export interface Target {
   readonly environment: DeployEnvironment;

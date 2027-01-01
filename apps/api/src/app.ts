@@ -8,8 +8,8 @@ import {
   createSessionResolver,
 } from './modules/accounts/index.ts';
 import {
-  attendanceModule,
   createAttendanceErasure,
+  createAttendanceModule,
   createAttendanceUse,
 } from './modules/attendance/index.ts';
 import { auditModule, createAuditErasure, createDigestCheckJob } from './modules/audit/index.ts';
@@ -28,6 +28,12 @@ import {
   createErasureRequestsJob,
   createLedgerJob,
 } from './modules/erasure/index.ts';
+import {
+  createEvaluationErasure,
+  createEvaluationUse,
+  createResealJob,
+  evaluationModule,
+} from './modules/evaluation/index.ts';
 import { healthModule } from './modules/health/index.ts';
 import {
   createMfaErasure,
@@ -86,8 +92,10 @@ export const MODULES: readonly ApiModule[] = [
   calendarModule,
   // Students, their parents and their sections (T1.3a, T1.3b, T1.4). A stay with attendance keeps its days (T2.2).
   createEnrollmentModule({ attendance: createAttendanceUse }),
-  // A teacher's sessions and their attendance (T2.2).
-  attendanceModule,
+  // A teacher's sessions and their attendance (T2.2). An evaluation goes before its student is absent (T2.4).
+  createAttendanceModule({ evaluation: createEvaluationUse }),
+  // A student's evaluation in a session, and the next assignment (T2.4).
+  evaluationModule,
   // The admins' lists and the person page: reads only, above the modules it reads (T1.3a).
   directoryModule,
 ];
@@ -103,6 +111,8 @@ export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[
     createMfaErasure(deps),
     createErasureRequestsErasure(),
     createAccessRequestsErasure(),
+    // Before the attendance it refers to.
+    createEvaluationErasure(deps),
     // Before the students: attendance, links and enrolments refer to the student's row, which a hard delete removes.
     createAttendanceErasure(deps),
     createGuardianshipsErasure(deps),
@@ -134,6 +144,8 @@ export function createJobs(
     createAccessRequestsJob(deps),
     createFreshnessJob(deps),
     createDigestCheckJob(deps),
+    // After a change of the notes' keys (D-136).
+    createResealJob(deps),
     createAccountsCleanup(deps),
     // Last: it only reads the counts, and the jobs before it may add to them.
     createAlertJob(deps, analytics),

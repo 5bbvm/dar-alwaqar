@@ -47,6 +47,8 @@ describe('generateWorkerSecrets', () => {
         APP_ORIGIN: 'https://app.example',
         SERVICE_MODE: 'open',
         ...secrets,
+        // A run of its own makes it (D-136).
+        NOTES_KEYS: generateLaterSecret('NOTES_KEYS').value,
       }),
     ).not.toThrow();
   });
@@ -281,7 +283,7 @@ describe('addSecret', () => {
   it('keeps the entry until it is certain that the secret was not set', async () => {
     const { runner } = fakeRunner({ ...IN_USE, 'gh secret set': { code: 1 } });
     await expect(addSecret({ ...options, only: 'NOTES_KEYS', runner })).rejects.toThrow(
-      "setting NOTES_KEYS was not confirmed, so it may be set. Keep this run's password-manager entry, and look whether staging has NOTES_KEYS. If it has, the entry holds its value and nothing is left to do. Only if it has not, delete the entry",
+      "setting NOTES_KEYS was not confirmed, so it may be set. Keep this run's password-manager entry, and look whether staging has NOTES_KEYS. If it has, the entry holds its value: go on with docs/operations/deploy.md as after a normal run. Only if it has not, delete the entry",
     );
   });
 

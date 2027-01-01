@@ -121,14 +121,22 @@ export interface Hit {
   readonly column: string;
 }
 
-/** Where a value appears, as a substring, in any cell of the given tables. */
-export async function findValue(value: string, tables: readonly string[]): Promise<Hit[]> {
+/** Where any of these values appears, as a substring, in any cell of the given tables. Each table is read once. */
+export async function findValues(
+  values: readonly string[],
+  tables: readonly string[],
+): Promise<Hit[]> {
   const hits: Hit[] = [];
   for (const table of tables) {
     const { columns, rows } = await rowsAsText(table);
     columns.forEach((column, index) => {
-      if (rows.some((row) => (row[index] ?? '').includes(value))) hits.push({ table, column });
+      if (rows.some((row) => values.some((value) => (row[index] ?? '').includes(value)))) {
+        hits.push({ table, column });
+      }
     });
   }
   return hits;
 }
+
+export const findValue = (value: string, tables: readonly string[]): Promise<Hit[]> =>
+  findValues([value], tables);

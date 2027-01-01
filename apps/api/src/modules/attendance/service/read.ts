@@ -16,6 +16,7 @@ import { sectionsTaughtBy } from '../../sections/index.ts';
 import type { ListedSession, SessionAttendance, TeacherSessions } from '../model.ts';
 import { createAttendanceRepository } from '../repository.ts';
 import { type ActorIn, type Deps, sessionFor } from './actor.ts';
+import type { EvaluationUse } from './evaluation-port.ts';
 
 /** Today's sessions, and the earlier ones that still wait for their attendance. */
 export async function teacherSessions(
@@ -88,6 +89,7 @@ const byName = new Intl.Collator('ar');
 /** The session with its students. Someone erased since has no name, and is left out. */
 export async function sessionAttendance(
   deps: Deps,
+  evaluation: EvaluationUse,
   actorIn: ActorIn,
   caller: Principal,
   key: SessionKey,
@@ -108,8 +110,9 @@ export async function sessionAttendance(
     submittedAt,
   };
   if (session.status === 'submitted' && session.rowId !== null) {
-    const [marks, enrolled] = await Promise.all([
+    const [marks, evaluated, enrolled] = await Promise.all([
       repo.marksOf(session.rowId),
+      evaluation(deps).versionsIn(session.rowId),
       actor.completes ? studentsOn(deps, key.sectionId, key.heldOn) : [],
     ]);
     const mark = new Map(marks.map((one) => [one.studentId, one]));
@@ -122,6 +125,7 @@ export async function sessionAttendance(
           fullName,
           status: mark.get(id)?.status ?? null,
           version: mark.get(id)?.version ?? null,
+          evaluationVersion: evaluated.get(id) ?? null,
         }))
         .sort((one, other) => byName.compare(one.fullName, other.fullName)),
       rosterHash: null,
@@ -134,7 +138,13 @@ export async function sessionAttendance(
   return {
     ...view,
     students: students
-      .map(({ id, fullName }) => ({ studentId: id, fullName, status: null, version: null }))
+      .map(({ id, fullName }) => ({
+        studentId: id,
+        fullName,
+        status: null,
+        version: null,
+        evaluationVersion: null,
+      }))
       .sort((one, other) => byName.compare(one.fullName, other.fullName)),
     rosterHash: students.length === 0 ? null : hash,
   };

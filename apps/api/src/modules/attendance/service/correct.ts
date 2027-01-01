@@ -1,6 +1,7 @@
 // Correcting one student's status (T2.3, D-119): by the section's teacher until 48 hours after the class, by an
 // admin at any time. An admin also adds the status of a student whose enrolment was entered after the session
-// was submitted. The status and its audit entry are written together, or not at all.
+// was submitted. The status and its audit entry are written together, or not at all. Only someone who attended
+// keeps an evaluation, so marking them absent also removes it, and only when the user agreed (T2.4).
 import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
 import type { RequestScope } from '../../../platform/http/types.ts';
@@ -15,6 +16,7 @@ import {
   createAttendanceRepository,
 } from '../repository.ts';
 import { type Actor, type ActorIn, type Deps, sessionFor, stillMay } from './actor.ts';
+import { attended, type EvaluationUse } from './evaluation-port.ts';
 
 /** One reading of the state, and one more when it changed before the write. */
 const ATTEMPTS = 2;
@@ -22,12 +24,13 @@ const ATTEMPTS = 2;
 /** The batch, or null when the status is this one already. Throws the refusal. */
 async function plan(
   deps: Deps,
+  evaluation: EvaluationUse,
   scope: Pick<RequestScope, 'trace'>,
   repo: AttendanceRepository,
   actor: Actor,
   key: SessionKey,
   studentId: string,
-  { status, version }: CorrectAttendanceRequest,
+  { status, version, removesEvaluation }: CorrectAttendanceRequest,
   now: number,
 ): Promise<BatchStatement[] | null> {
   const { session } = await sessionFor(deps, repo, actor, key);
@@ -48,29 +51,34 @@ async function plan(
   if (mark?.status === status && (mark.version === version || mark.version === next)) return null;
   if (!actor.inTime(windowOf(session), now)) throw new AppError(409, 'session_not_open');
   if ((mark?.version ?? null) !== version) throw new AppError(409, 'stale_version');
+  const evaluations = evaluation(deps);
+  const evaluated = attended(status) ? null : await evaluations.versionOf(rowId, studentId);
+  // Only the one the user saw: a colleague may have written more since.
+  if (evaluated !== null && removesEvaluation !== evaluated) {
+    throw new AppError(409, 'evaluation_exists');
+  }
+  const conditions = [repo.markIs(rowId, studentId, version), onList, ...stillMay(actor)];
+  // An evaluation saved in between is not removed unseen.
+  if (!attended(status)) conditions.push(evaluations.isAt(rowId, studentId, evaluated));
+  const entry = { actorId: actor.caller.personId, subjectId: studentId, occurredAt: now };
+  const at = { sectionId: key.sectionId, heldOn: key.heldOn, startsMinute: key.startsMinute };
   return [
     auditEntry(
       scope,
       {
         action: 'attendance.corrected',
-        actorId: actor.caller.personId,
-        subjectId: studentId,
-        occurredAt: now,
-        details: {
-          sectionId: key.sectionId,
-          heldOn: key.heldOn,
-          startsMinute: key.startsMinute,
-          from: mark?.status ?? 'none',
-          to: status,
-        },
+        ...entry,
+        details: { ...at, from: mark?.status ?? 'none', to: status },
       },
-      {
-        subject: repo.subjectWhile(
-          studentId,
-          repo.all([repo.markIs(rowId, studentId, version), onList, ...stillMay(actor)]),
-        ),
-      },
+      { subject: repo.subjectWhile(studentId, repo.all(conditions)) },
     ),
+    // Before the status: the database refuses it while the evaluation is there.
+    ...(evaluated === null
+      ? []
+      : [
+          evaluations.remove(rowId, studentId),
+          auditEntry(scope, { action: 'evaluation.removed', ...entry, details: at }),
+        ]),
     mark === null
       ? repo.mark(rowId, [{ studentId, status }], now)
       : repo.correct(rowId, studentId, status, now),
@@ -79,6 +87,7 @@ async function plan(
 
 export async function correctAttendance(
   deps: Deps,
+  evaluation: EvaluationUse,
   scope: Pick<RequestScope, 'trace'>,
   actorIn: ActorIn,
   caller: Principal,
@@ -90,7 +99,17 @@ export async function correctAttendance(
   const repo = createAttendanceRepository(deps.db);
   const actor = actorIn(deps, caller, key.sectionId);
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-    const statements = await plan(deps, scope, repo, actor, key, studentId, request, now);
+    const statements = await plan(
+      deps,
+      evaluation,
+      scope,
+      repo,
+      actor,
+      key,
+      studentId,
+      request,
+      now,
+    );
     if (statements === null || (await repo.commit(statements))) return;
     if (!(await repo.holds(actor.live))) throw new AppError(401, 'unauthenticated');
   }

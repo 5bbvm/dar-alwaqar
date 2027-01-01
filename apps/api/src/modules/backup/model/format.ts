@@ -104,6 +104,25 @@ export const INCLUDED_TABLES = [
     name: 'attendance',
     columns: ['session_id', 'student_id', 'status', 'version', 'updated_at'],
   },
+  {
+    name: 'evaluations',
+    columns: [
+      'session_id',
+      'student_id',
+      'memorization',
+      'tajweed',
+      'behavior',
+      'note_key_id',
+      'note_iv',
+      'note_ciphertext',
+      'version',
+      'updated_at',
+    ],
+  },
+  {
+    name: 'assignments',
+    columns: ['id', 'student_id', 'key_id', 'iv', 'ciphertext', 'created_at', 'replaced_at'],
+  },
   { name: 'account_roles', columns: ['person_id', 'role'] },
   { name: 'retired_login_codes', columns: ['code'] },
   {

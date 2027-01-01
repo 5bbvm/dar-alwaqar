@@ -20,6 +20,7 @@ import {
 } from './model.ts';
 import { asAdmin, asTeacher } from './service/actor.ts';
 import { correctAttendance } from './service/correct.ts';
+import type { EvaluationUse } from './service/evaluation-port.ts';
 import { missingAttendance, pastSessions } from './service/past.ts';
 import { sessionAttendance, teacherSessions } from './service/read.ts';
 import { submitAttendance } from './service/submit.ts';
@@ -127,7 +128,12 @@ export const pastSessionsRoute = defineRoute({
   },
 });
 
-export const attendanceModule: ApiModule = {
+/** `evaluation` answers for the module above this one (T2.4). */
+export const createAttendanceModule = ({
+  evaluation,
+}: {
+  readonly evaluation: EvaluationUse;
+}): ApiModule => ({
   name: 'attendance',
   register(app: ApiApp, deps: AppDeps) {
     app.openapi(teacherSessionsRoute, async (c) => {
@@ -141,20 +147,29 @@ export const attendanceModule: ApiModule = {
       app.openapi(routes.read, async (c) => {
         c.header('Cache-Control', 'no-store');
         const [caller, key] = [requirePrincipal(c), c.req.valid('param')];
-        return c.json(await sessionAttendance(deps, actorIn, caller, key), 200);
+        return c.json(await sessionAttendance(deps, evaluation, actorIn, caller, key), 200);
       });
       app.openapi(routes.submit, async (c) => {
         c.header('Cache-Control', 'no-store');
         const [caller, key] = [requirePrincipal(c), c.req.valid('param')];
         await submitAttendance(deps, c.var.scope, actorIn, caller, key, c.req.valid('json'));
-        return c.json(await sessionAttendance(deps, actorIn, caller, key), 200);
+        return c.json(await sessionAttendance(deps, evaluation, actorIn, caller, key), 200);
       });
       app.openapi(routes.correct, async (c) => {
         c.header('Cache-Control', 'no-store');
         const [caller, { studentId, ...key }] = [requirePrincipal(c), c.req.valid('param')];
         const request = c.req.valid('json');
-        await correctAttendance(deps, c.var.scope, actorIn, caller, key, studentId, request);
-        return c.json(await sessionAttendance(deps, actorIn, caller, key), 200);
+        await correctAttendance(
+          deps,
+          evaluation,
+          c.var.scope,
+          actorIn,
+          caller,
+          key,
+          studentId,
+          request,
+        );
+        return c.json(await sessionAttendance(deps, evaluation, actorIn, caller, key), 200);
       });
     }
     app.openapi(missingAttendanceRoute, async (c) => {
@@ -167,4 +182,4 @@ export const attendanceModule: ApiModule = {
       return c.json(await pastSessions(deps, sectionId, c.req.valid('query').before), 200);
     });
   },
-};
+});

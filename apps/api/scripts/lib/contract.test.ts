@@ -43,6 +43,7 @@ describe('buildContract', () => {
       '/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}',
       '/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance',
       '/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance/{studentId}',
+      '/api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}/evaluations/{studentId}',
       '/api/admin/closures',
       '/api/admin/closures/{closureId}',
       '/api/admin/home',
@@ -88,6 +89,8 @@ describe('buildContract', () => {
       '/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}',
       '/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance',
       '/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance/{studentId}',
+      '/api/teacher/class-sessions/{sectionId}/{heldOn}/{startsMinute}/evaluations/{studentId}',
+      '/api/teacher/students/{studentId}/assignment',
     ]);
   });
 

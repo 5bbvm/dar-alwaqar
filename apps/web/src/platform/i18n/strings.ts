@@ -227,6 +227,7 @@ export function problemMessage(code: ProblemCode): string {
     case 'session_not_open':
     case 'roster_changed':
     case 'attendance_recorded':
+    case 'evaluation_exists':
     case 'internal_error':
       return strings.errors.unexpected;
     default:

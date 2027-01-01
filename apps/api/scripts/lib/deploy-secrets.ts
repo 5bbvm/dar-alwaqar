@@ -105,7 +105,8 @@ export function vaultEntry(
 ): { readonly command: string; readonly args: readonly string[]; readonly stdin: string } {
   const only = later?.only;
   // Kept beside its private half: no tool derives it again, and it is needed only with a later ticket.
-  const open = later?.publicValue === undefined ? [] : [['public key, not secret', later.publicValue]];
+  const open =
+    later?.publicValue === undefined ? [] : [['public key, not secret', later.publicValue]];
   // The creation time in the title tells entries apart if a failed run is repeated (D-105).
   const title = `dar-alwaqar ${environment} ${only ?? 'Worker secrets'} ${createdOn}`;
   const loss =
@@ -257,7 +258,7 @@ export async function setUpWorkerSecrets(options: SetupOptions): Promise<readonl
   for (const name of REQUIRED_SECRETS) {
     if (!(await setSecret(options, name, secrets[name]))) {
       throw new SecretsSetupError(
-        `setting ${name} was not confirmed, so it may be set; already set: ${set.length === 0 ? 'none' : set.join(', ')}. Look which secrets ${environment} has, and delete these there yourself, ${name} included. Only when none of them is left, delete this run's password-manager entry (its keys were never used) and run again (docs/operations/deploy.md).`,
+        `setting ${name} was not confirmed, so it may be set; already set: ${set.length === 0 ? 'none' : set.join(', ')}. Look which secrets ${options.environment} has, and delete these there yourself, ${name} included. Only when none of them is left, delete this run's password-manager entry (its keys were never used) and run again (docs/operations/deploy.md).`,
       );
     }
     set.push(name);
@@ -278,7 +279,7 @@ export async function addSecret(
   await store(options, { [only]: value }, { only, publicValue });
   if (!(await setSecret(options, only, value))) {
     throw new SecretsSetupError(
-      `setting ${only} was not confirmed, so it may be set. Keep this run's password-manager entry, and look whether ${environment} has ${only}. If it has, the entry holds its value and nothing is left to do. Only if it has not, delete the entry and run again (docs/operations/deploy.md).`,
+      `setting ${only} was not confirmed, so it may be set. Keep this run's password-manager entry, and look whether ${options.environment} has ${only}. If it has, the entry holds its value and nothing is left to do. Only if it has not, delete the entry and run again (docs/operations/deploy.md).`,
     );
   }
   return publicValue;

@@ -211,7 +211,7 @@ describe('setUpWorkerSecrets', () => {
     const failure = setUpWorkerSecrets({ ...options, runner });
     await expect(failure).rejects.toThrow(SecretsSetupError);
     await expect(failure).rejects.toThrow(
-      'setting MFA_TOTP_KEYS was not confirmed, so it may be set; already set: AUTH_THROTTLE_KEY. Look which secrets staging has, and delete these there yourself, MFA_TOTP_KEYS included. Only when none of them is left, delete",
+      'setting MFA_TOTP_KEYS was not confirmed, so it may be set; already set: AUTH_THROTTLE_KEY. Look which secrets staging has, and delete these there yourself, MFA_TOTP_KEYS included. Only when none of them is left, delete',
     );
   });
 

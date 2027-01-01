@@ -1,10 +1,6 @@
 // Small parts the people pages share (T1.3a).
 import type { ReactNode } from 'react';
-import type { ShellMessage } from '../../../features/shell/types.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
-import { strings } from '../../../platform/i18n/strings.ts';
-import { Button } from '../../../ui/button.tsx';
-import { MessageAlert } from '../notices.tsx';
 import type { ChosenParent } from './people-api.ts';
 import { peopleStrings } from './strings.ts';
 
@@ -61,23 +57,6 @@ export function AccountPill({
     >
       {disabled ? peopleStrings.disabled : peopleStrings.awaiting}
     </span>
-  );
-}
-
-export function LoadFailure({
-  message,
-  onRetry,
-}: {
-  readonly message: ShellMessage;
-  readonly onRetry: () => void;
-}) {
-  return (
-    <div className="flex flex-col items-start gap-3">
-      <MessageAlert message={message} />
-      <Button variant="secondary" onClick={onRetry}>
-        {strings.errors.retry}
-      </Button>
-    </div>
   );
 }
 

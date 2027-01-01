@@ -1,6 +1,10 @@
 // The days without classes (T2.1, screens 31 and 54): the list, adding one, and removing one.
 import { useState } from 'react';
+import { LoadFailure } from '../../../features/shell/failure.tsx';
+import { LazySheet } from '../../../features/shell/lazy-sheet.tsx';
+import { PageTitle, useKeptFocus } from '../../../features/shell/page-title.tsx';
 import type { Api } from '../../../platform/api/client.ts';
+import { formatDay, formatFirstDay } from '../../../platform/i18n/days.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { loadChunk } from '../../../platform/pwa/chunk.ts';
@@ -9,11 +13,7 @@ import { EmptyState } from '../../../ui/empty-state.tsx';
 import { CalendarDays } from '../../../ui/icons.ts';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { useToast } from '../../../ui/toast.tsx';
-import { formatDay, formatFirstDay } from '../days.ts';
-import { LazySheet } from '../lazy-sheet.tsx';
-import { PageTitle, useKeptFocus } from '../page-title.tsx';
 import type { AccountEnd } from '../people/account-sheets.tsx';
-import { LoadFailure } from '../people/parts.tsx';
 import { useRead } from '../queries.tsx';
 import { adminStrings } from '../strings.ts';
 import { type Closures, readClosures } from './calendar-api.ts';

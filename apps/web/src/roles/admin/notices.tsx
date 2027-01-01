@@ -1,6 +1,8 @@
 // The security notices on the bell's page (T0.7b design 4.6): oldest first, as sent; opening the
 // page reads them again and marks nothing. Only «تعليم الكل كمقروء» marks, and only what is shown.
 import { useEffect, useState } from 'react';
+import type { Loaded } from '../../features/shell/failure.tsx';
+import { MessageAlert } from '../../features/shell/failure.tsx';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import type { AdminList, SecurityNotice } from '../../platform/api/client.ts';
 import { formatDateTime, isolate } from '../../platform/i18n/format.ts';
@@ -19,22 +21,10 @@ import {
   TriangleAlert,
   Users,
 } from '../../ui/icons.ts';
-import { InlineAlert } from '../../ui/inline-alert.tsx';
-import { RequestReference } from '../../ui/request-reference.tsx';
 import { Skeleton } from '../../ui/skeleton.tsx';
 import type { NoticesState } from './admin-data.ts';
 import { personName } from './names.ts';
-import type { Loaded } from './queries.tsx';
 import { adminStrings } from './strings.ts';
-
-export function MessageAlert({ message }: { readonly message: ShellMessage }) {
-  return (
-    <InlineAlert tone="error">
-      {message.text}
-      {message.requestId ? <RequestReference id={message.requestId} /> : null}
-    </InlineAlert>
-  );
-}
 
 const ICONS: Record<SecurityNotice['action'], IconGlyph> = {
   'account.failure_pattern': ShieldAlert,

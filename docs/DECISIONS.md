@@ -1972,6 +1972,12 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **A session with nobody in the section** asks for no attendance, and takes none.
 - **Leaving a section:** a transfer or an ending is refused on or before a day with attendance (`attendance_recorded`). An erased student who was marked today leaves tomorrow, so their row stays inside the enrolment and the backup can be imported.
 - **Audit:** `attendance.submitted`, about the section, with the day and the start. Who was absent is not copied.
+- **The screens (T1).** What admins and teachers both use moved out of `roles/admin/`: page headings, failure messages, lazy pages and sheets to `features/shell/`, days and times in words to `platform/i18n/days.ts`.
+  - The teacher's reads use a small hook of their own (`roles/teacher/read.ts`); TanStack Query stays with the admin (D-118), since the teacher's first load has 100 KB.
+  - The home is the list. A session's page (`/sessions/...`) and the questions are separate chunks, each asked for one step early, so a connection lost later does not take them away.
+  - Choices live in memory only. Every way out of an unsent list asks first, as with the login slips (D-125). While a sending waits for its answer the choices are fixed, and links and a sign-out wait too.
+  - After a failed sending, the same choices go out with one tap. After a changed list the page names who joined and left, keeps the other choices and asks for a new confirmation, which names whoever joined again. Every answer takes the focus and comes into view.
+  - A lost answer may hide a saved list, so the texts say that the sending was not confirmed, and that the attendance "is already recorded", without saying by whom.
 - **Revert:** revert the pull request and deploy. The table stays and is ignored; backups taken meanwhile hold it, so keep the importer's part. While a version from before 0017 runs, end or transfer no enrolment and erase nobody: it does not look at the attendance, and its backups hold none.
 
 ## D-135: Corrections and missing attendance (T2.3; applies D-119)

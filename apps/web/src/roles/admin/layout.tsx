@@ -1,6 +1,7 @@
 // The admin layout (T0.7 design §4): four destinations, on the rail and as tabs. Exams, reports and announcements
 // join when they are built (D-119). Loaded only when the active role is admin.
 import { useCallback, useState } from 'react';
+import { LazyPage } from '../../features/shell/lazy-page.tsx';
 import { type Destination, RoleShell } from '../../features/shell/role-shell.tsx';
 import type { RoleLayoutProps } from '../../features/shell/types.ts';
 import { strings } from '../../platform/i18n/strings.ts';
@@ -10,7 +11,6 @@ import { useAdmins, useNotices } from './admin-data.ts';
 import { Backups } from './backups.tsx';
 import { CenterSettings } from './center-settings.tsx';
 import { AdminHome } from './home/home.tsx';
-import { LazyPage } from './lazy-page.tsx';
 import { MembersSection } from './members/section.tsx';
 import { NoticesPanel } from './notices.tsx';
 import { AdminQueries } from './queries.tsx';

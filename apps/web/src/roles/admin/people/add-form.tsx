@@ -2,8 +2,11 @@
 // someone with the same name is the same person, so nobody gets a second file by accident.
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { sleep, withSilentRetry } from '../../../features/auth/request-flow.ts';
+import { failureMessage, MessageAlert } from '../../../features/shell/failure.tsx';
+import { PageTitle } from '../../../features/shell/page-title.tsx';
 import type { ShellMessage } from '../../../features/shell/types.ts';
 import type { Api, ApiFailure } from '../../../platform/api/client.ts';
+import { formatDay } from '../../../platform/i18n/days.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { useRouter } from '../../../platform/router/react.tsx';
@@ -11,7 +14,6 @@ import { Button } from '../../../ui/button.tsx';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { Sheet } from '../../../ui/sheet.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
-import { formatDay } from '../days.ts';
 import {
   type ChosenSection,
   DayField,
@@ -21,9 +23,6 @@ import {
   useSectionsReload,
 } from '../enrollment/section-choice.tsx';
 import { enrollmentStrings } from '../enrollment/strings.ts';
-import { MessageAlert } from '../notices.tsx';
-import { PageTitle } from '../page-title.tsx';
-import { failureMessage } from '../queries.tsx';
 import type { SlipStore } from '../slips.ts';
 import { adminStrings } from '../strings.ts';
 import { checkName } from './full-name.ts';

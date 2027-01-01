@@ -1,6 +1,7 @@
 // Adding an admin (T1.3c, screens 33 and 34): a new person, or an account that is already in use. Whoever is
 // added sees and changes everything, so the sheet says so, and the server asks for the admin's password.
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { failureMessage, LoadFailure, MessageAlert } from '../../../features/shell/failure.tsx';
 import type { ShellMessage } from '../../../features/shell/types.ts';
 import type { Api } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
@@ -10,10 +11,9 @@ import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { Sheet } from '../../../ui/sheet.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
-import { MessageAlert } from '../notices.tsx';
 import { type AccountEnd, ConfirmSheet } from '../people/account-sheets.tsx';
 import { checkName } from '../people/full-name.ts';
-import { Chip, LoadFailure, ParentName } from '../people/parts.tsx';
+import { Chip, ParentName } from '../people/parts.tsx';
 import {
   type ChosenParent,
   newPersonId,
@@ -23,7 +23,6 @@ import {
 import { type Gender, GenderField, SameNameQuestion } from '../people/person-fields.tsx';
 import { PersonChoice } from '../people/person-picker.tsx';
 import { peopleStrings } from '../people/strings.ts';
-import { failureMessage } from '../queries.tsx';
 import { FlowMessage, PasswordStep, releaseFocus, useReauthFlow } from '../reauth-flow.tsx';
 import type { SlipStore } from '../slips.ts';
 import { adminStrings } from '../strings.ts';

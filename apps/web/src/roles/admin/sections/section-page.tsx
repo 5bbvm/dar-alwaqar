@@ -1,7 +1,11 @@
 // One section's page (T1.2, T1.4, screens 29 and 49): its times, its teachers, its students, its extra
 // and cancelled sessions (T2.1), and what an admin may change. An archived section is only read.
 import { useRef, useState } from 'react';
+import { LoadFailure } from '../../../features/shell/failure.tsx';
+import { LazySheet } from '../../../features/shell/lazy-sheet.tsx';
+import { PageTitle, useKeptFocus } from '../../../features/shell/page-title.tsx';
 import type { Api } from '../../../platform/api/client.ts';
+import { formatDay, today } from '../../../platform/i18n/days.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { loadChunk } from '../../../platform/pwa/chunk.ts';
@@ -13,13 +17,9 @@ import { useToast } from '../../../ui/toast.tsx';
 import type { CalendarAction } from '../calendar/calendar-sheets.tsx';
 import { loadCalendarSheets } from '../calendar/closures-page.tsx';
 import { plannedKey, SectionSessions } from '../calendar/section-sessions.tsx';
-import { formatDay, today } from '../days.ts';
 import { enrollmentStrings } from '../enrollment/strings.ts';
 import { when } from '../enrollment/student-sections.tsx';
-import { LazySheet } from '../lazy-sheet.tsx';
-import { PageTitle, useKeptFocus } from '../page-title.tsx';
 import type { AccountEnd } from '../people/account-sheets.tsx';
-import { LoadFailure } from '../people/parts.tsx';
 import { useRead, useReload } from '../queries.tsx';
 import { adminStrings } from '../strings.ts';
 import type { SectionAction } from './section-sheets.tsx';

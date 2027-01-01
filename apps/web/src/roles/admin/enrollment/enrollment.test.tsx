@@ -5,6 +5,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApi } from '../../../platform/api/client.ts';
+import { formatDay, formatFirstDay, today } from '../../../platform/i18n/days.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { RouterProvider } from '../../../platform/router/react.tsx';
@@ -13,7 +14,6 @@ import { fakeInstall } from '../../../testing/install.ts';
 import { createMemoryHistory } from '../../../testing/memory-history.ts';
 import { settle } from '../../../testing/settle.ts';
 import { ToastProvider } from '../../../ui/toast.tsx';
-import { formatDay, formatFirstDay, today } from '../days.ts';
 import AdminLayout from '../layout.tsx';
 import type { PersonPage } from '../people/people-api.ts';
 import { peopleStrings } from '../people/strings.ts';
@@ -433,6 +433,21 @@ describe('ending', () => {
     fill(dialog(), text.last, day(0));
     await confirm(text.endConfirm);
     expect(writes).toEqual([{ path: at(`/${id(1)}/end`), body: { endsOn: day(1) } }]);
+  });
+
+  it('says that the student was marked after the chosen day, or on the day of a transfer', async () => {
+    await setup(PAGE, {
+      page: () => student([stay(1, FAJR, day(-2), null)]),
+      write: () => problem(409, 'attendance_recorded'),
+    });
+    await press(text.end);
+    await confirm(text.endConfirm);
+    expect(dialog().getByRole('alert').textContent).toBe(text.endMarked);
+    await confirm(strings.shell.cancel);
+    await press(text.transfer);
+    fill(dialog(), text.to, NOOR);
+    await confirm(text.transfer);
+    expect(dialog().getByRole('alert').textContent).toBe(text.transferMarked);
   });
 
   it.each([

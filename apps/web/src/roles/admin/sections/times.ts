@@ -1,12 +1,7 @@
 // A weekly schedule as words, and as an admin types it (T1.2). Minutes count from midnight at the center.
+import { formatMinute } from '../../../platform/i18n/days.ts';
 import type { Slot } from './sections-api.ts';
 import { sectionStrings } from './strings.ts';
-
-const pad = (value: number): string => String(value).padStart(2, '0');
-
-/** `HH:MM`, as the browser's time field writes it. The end of the day is midnight. */
-export const formatMinute = (minute: number): string =>
-  `${pad(Math.floor(minute / 60) % 24)}:${pad(minute % 60)}`;
 
 export function parseMinute(text: string): number | undefined {
   const parts = /^(\d{2}):(\d{2})/.exec(text);

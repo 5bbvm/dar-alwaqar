@@ -2,11 +2,11 @@
 // transferring share.
 import { addDays, isCalendarDate } from '@dar-alwaqar/shared';
 import type { ReactNode, Ref } from 'react';
+import { LoadFailure } from '../../../features/shell/failure.tsx';
 import type { Api } from '../../../platform/api/client.ts';
+import { formatDay, today } from '../../../platform/i18n/days.ts';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
-import { formatDay, today } from '../days.ts';
-import { LoadFailure } from '../people/parts.tsx';
 import { useRead, useReload } from '../queries.tsx';
 import { readSections, type SectionList } from '../sections/sections-api.ts';
 import { SelectField } from '../select-field.tsx';

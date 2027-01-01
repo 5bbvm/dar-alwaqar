@@ -1,4 +1,4 @@
-// A settings sheet that loads only when it opens, so the admin's first load stays small. A failed
+// A sheet that loads only when it opens, so each role's first load stays small. A failed
 // download gets one reload when that may help (S7), else the section shows a message.
 import { Component, type ComponentType, lazy, type ReactNode, Suspense, useState } from 'react';
 import { ChunkLoadError } from '../../platform/pwa/chunk.ts';

@@ -4,9 +4,10 @@
 // read when the layout mounts and each time the notices page opens (design 4.6); the admins, once,
 // when the notices or the settings page first opens.
 import { useCallback, useState } from 'react';
+import { failureMessage, type Loaded } from '../../features/shell/failure.tsx';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import type { AdminList, Api, NoticePage } from '../../platform/api/client.ts';
-import { failureMessage, type Loaded, useRead } from './queries.tsx';
+import { useRead } from './queries.tsx';
 
 /**
  * The active admins, read only when a page that names them first opens (the notices, the settings),

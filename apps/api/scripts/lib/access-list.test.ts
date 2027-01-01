@@ -44,6 +44,7 @@ describe('the actions', () => {
       'class_session.cancelled',
       'class_session.restored',
       'attendance.submitted',
+      'attendance.corrected',
       'section.created',
       'section.updated',
       'section.schedule_changed',

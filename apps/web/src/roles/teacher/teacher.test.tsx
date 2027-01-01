@@ -397,6 +397,68 @@ describe('the attendance list', () => {
     expect(puts[1]).toEqual(puts[0]);
   });
 
+  it('takes no choice while the same ones are on their way, and keeps the focus there', async () => {
+    put = offline;
+    await open(PATH);
+    await choose(2, 'absent');
+    await submit();
+    await waitFor(() => expect(main().getByRole('alert')).toBeTruthy());
+    for (const answer of [offline, () => Response.json(submitted())]) {
+      const waiting = Promise.withResolvers<void>();
+      put = async () => {
+        await waiting.promise;
+        return answer();
+      };
+      await click(button(strings.errors.retry));
+      const late = row(3).getByRole('button', { name: text.statuses.late });
+      expect(late.getAttribute('aria-disabled')).toBe('true');
+      await click(late);
+      expect(pressed(3)).toEqual([]);
+      await act(async () => waiting.resolve());
+      if (answer !== offline) break;
+      await waitFor(() => expect(main().getByRole('alert')).toBeTruthy());
+      expect(late.getAttribute('aria-disabled')).toBeNull();
+      expect([pressed(2), pressed(3)]).toEqual([['غائب'], []]);
+    }
+    await waitFor(() => expect(main().getByText(text.sentAt('16:12'))).toBeTruthy());
+    const bodies = sent.filter(({ call }) => call.startsWith('PUT')).map(({ body }) => body);
+    expect(new Set(bodies.map((body) => JSON.stringify(body))).size).toBe(1);
+  });
+
+  it('brings every answer into view and gives it the focus', async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    put = offline;
+    await open(PATH);
+    await submit();
+    await waitFor(() => expect(main().getByRole('alert')).toBeTruthy());
+    const focused = () => document.activeElement?.contains(main().getByRole('alert'));
+    await waitFor(() => expect(focused()).toBe(true));
+    expect(document.activeElement?.tagName).toBe('DIV');
+    await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+    await click(button(strings.errors.retry));
+    await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(2));
+    expect(focused()).toBe(true);
+    scrolled.mockRestore();
+  });
+
+  it('names who joined in the next question too, also when the new list came late', async () => {
+    put = problem(409, 'roster_changed');
+    await open(PATH);
+    await choose(2, 'absent');
+    one = offline;
+    await submit();
+    await waitFor(() => expect(button(strings.errors.retry)).toBeTruthy());
+    one = () => Response.json(view({ students: [1, 2, 3, 4, 5].map((n) => student(n)) }));
+    await click(button(strings.errors.retry));
+    const plain = (element: Element) => element.textContent?.replace(/[\u2068\u2069]/g, '');
+    await waitFor(() =>
+      expect(plain(main().getByRole('alert'))).toContain(text.joined('طالب تجريبي 5')),
+    );
+    expect(pressed(2)).toEqual(['غائب']);
+    await click(button(text.send));
+    expect(plain(await dialog())).toContain(text.joined('طالب تجريبي 5'));
+  });
+
   it('asks again after a failure when the choices changed', async () => {
     put = offline;
     await open(PATH);
@@ -415,7 +477,7 @@ describe('the attendance list', () => {
     await choose(1, 'absent');
     one = () => Response.json(submitted());
     await submit();
-    await waitFor(() => expect(main().getByText(text.byAnother)).toBeTruthy());
+    await waitFor(() => expect(main().getByText(text.recorded)).toBeTruthy());
     expect(main().getByText('طالب تجريبي 2')).toBeTruthy();
     expect(main().queryByRole('group')).toBeNull();
   });
@@ -585,6 +647,35 @@ describe('leaving a list that was not sent', () => {
     await back();
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(window.location.pathname).toBe('/'));
+  });
+
+  it('waits for the answer before it follows a link', async () => {
+    await open(PATH);
+    await choose(2, 'absent');
+    put = offline;
+    await submit();
+    await waitFor(() => expect(main().getByRole('alert')).toBeTruthy());
+    const answer = Promise.withResolvers<Response>();
+    put = () => answer.promise;
+    await click(button(strings.errors.retry));
+    await click(exams());
+    expect(window.location.pathname).toBe(PATH);
+    expect(screen.queryByText(text.leaveBody)).toBeNull();
+    await act(async () => answer.resolve(Response.json(submitted())));
+    await waitFor(() => expect(main().getByText(text.sentAt('16:12'))).toBeTruthy());
+    await click(exams());
+    expect(window.location.pathname).toBe('/exams');
+  });
+
+  it('closes the question on Back, and does not turn it into another one', async () => {
+    await open(PATH);
+    await choose(2, 'absent');
+    await click(exams());
+    await asks();
+    await back();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(window.location.pathname).toBe(PATH);
+    expect(pressed(2)).toEqual(['غائب']);
   });
 
   it('makes the browser ask before the tab closes', async () => {

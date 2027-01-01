@@ -14,6 +14,8 @@ import { loadLeaveSheet } from './load.ts';
 export interface Unsent {
   /** Back was pressed; true when the page used it itself, such as to close its own question. */
   readonly onBack: () => boolean;
+  /** The choices are on their way: nothing leaves before the answer. */
+  readonly sending: boolean;
 }
 export interface UnsentStore {
   readonly get: () => Unsent | null;
@@ -37,6 +39,20 @@ export function createUnsentStore(): UnsentStore {
   };
 }
 
+/** Until no sending is on its way. */
+const answered = (unsent: UnsentStore): Promise<void> =>
+  new Promise((resolve) => {
+    const check = (): boolean => {
+      if (unsent.get()?.sending === true) return false;
+      resolve();
+      return true;
+    };
+    if (check()) return;
+    const stop = unsent.subscribe(() => {
+      if (check()) stop();
+    });
+  });
+
 type Leaving = { readonly to: string } | { readonly act: SessionAction };
 type Guarded = Pick<RoleLayoutProps, 'onSignOut' | 'onSwitchRole' | 'onChunkFailure'>;
 type Given = Guarded & Pick<RoleLayoutProps, 'holdUpdates'>;
@@ -56,8 +72,10 @@ export function useLeaveGuard(
 
   const history = useMemo<RouterHistory>(() => {
     const change = (method: 'push' | 'replace') => (to: string) => {
-      if (unsent.get() === null) outer[holding.current ? 'replace' : method](to);
-      else setLeaving({ to });
+      const now = unsent.get();
+      if (now === null) outer[holding.current ? 'replace' : method](to);
+      // While the choices are on their way the page waits for the answer; the busy button says so.
+      else if (!now.sending) setLeaving({ to });
     };
     return { ...outer, push: change('push'), replace: change('replace') };
   }, [outer, unsent, holding]);
@@ -71,14 +89,17 @@ export function useLeaveGuard(
     const release = holdBack(window, () => {
       const now = unsent.get();
       if (now === null) outer.replace('/');
-      else if (!now.onBack()) setLeaving({ to: '/' });
+      // Back closes this question too, and never changes what it asks about.
+      else if (!now.onBack() && !confirmed.current) {
+        setLeaving((asked) => (asked === null ? { to: '/' } : null));
+      }
     });
     holding.current = true;
     return () => {
       holding.current = false;
       release({ keepEntry: true });
     };
-  }, [heldOn, unsent, outer, holding]);
+  }, [heldOn, unsent, outer, holding, confirmed]);
 
   useEffect(() => (risky ? holdUpdates() : undefined), [risky, holdUpdates]);
 
@@ -95,10 +116,11 @@ export function useLeaveGuard(
   }, [risky, confirmed]);
 
   /** The account sheet closes on null, and only then the question opens, so two sheets never meet. */
-  const guard = (act: SessionAction): ReturnType<SessionAction> => {
+  const guard = async (act: SessionAction): ReturnType<SessionAction> => {
+    await answered(unsent);
     if (unsent.get() === null) return act();
     setTimeout(() => setLeaving({ act }), 0);
-    return Promise.resolve(null);
+    return null;
   };
 
   const leave: SessionAction = async () => {

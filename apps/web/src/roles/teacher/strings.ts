@@ -63,8 +63,10 @@ export const sessionStrings = {
   goBack: 'رجوع',
   // What came back.
   done: 'أُرسل الحضور.',
-  offline: 'تعذّر الاتصال، ولم يُرسل الحضور. الاختيارات باقية ما دامت هذه الصفحة مفتوحة.',
-  byAnother: 'سُجِّل حضور هذه الحصة من حساب آخر. تُعرض النتيجة المسجّلة.',
+  // The answer may be all that was lost.
+  offline: 'تعذّر الاتصال، ولم يتأكّد إرسال الحضور. الاختيارات باقية ما دامت هذه الصفحة مفتوحة.',
+  // By a colleague, or by this teacher when the answer was lost.
+  recorded: 'حضور هذه الحصة مسجَّل من قبل. تُعرض النتيجة المسجّلة.',
   listChanged: 'تغيّرت قائمة طلاب الشعبة، ولم يُرسل الحضور. يُرجى مراجعة القائمة ثم الإرسال من جديد.',
   joined: (names: string) => `أُضيف: ${names}`,
   gone: (names: string) => `لم يعد في القائمة: ${names}`,

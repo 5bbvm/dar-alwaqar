@@ -854,18 +854,23 @@ test.describe
       await expect(mark(students[0] as string, absent)).toHaveAttribute('aria-pressed', 'true');
 
       // The connection fails once, and the same choices go out with one tap.
+      // On a small screen, from the end of the list: the answer must not stay out of sight.
+      await teacher.setViewportSize({ width: 360, height: 420 });
+      await teacher.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await expect(teacher.getByRole('heading', { level: 1 })).not.toBeInViewport();
       await teacher.route('**/attendance', (route) => route.abort(), { times: 1 });
       await tap(sessionStrings.send);
       await expect(sheet.getByText(`${absent}: 1 · ${late}: 1 · حاضر: 1`)).toBeVisible();
       await audit('the question before sending', teacher);
       await sheet.getByRole('button', { name: sessionStrings.send, exact: true }).click();
-      await expect(main.getByText(sessionStrings.offline)).toBeVisible();
+      await expect(main.getByText(sessionStrings.offline)).toBeInViewport({ ratio: 1 });
       await expect(mark(students[2] as string, late)).toHaveAttribute('aria-pressed', 'true');
       // The focus stays in the page, near the retry.
       expect(await teacher.evaluate(() => document.activeElement?.closest('main') !== null)).toBe(
         true,
       );
       await audit('a failed sending', teacher);
+      await teacher.setViewportSize({ width: 1280, height: 800 });
       await tap(strings.errors.retry);
       await expect(main.getByText(/^أُرسل الحضور \d\d:\d\d$/)).toBeVisible();
       await expect(

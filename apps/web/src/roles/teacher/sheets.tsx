@@ -47,12 +47,15 @@ function Question({
 export function SendSheet({
   students,
   chosen,
+  joined,
   busy,
   onSend,
   onBack,
 }: {
   readonly students: readonly Student[];
   readonly chosen: Chosen;
+  /** Who came onto the list since it was last sent, or nothing. */
+  readonly joined: string;
   readonly busy: boolean;
   readonly onSend: () => void;
   readonly onBack: () => void;
@@ -67,6 +70,7 @@ export function SendSheet({
       onBack={onBack}
     >
       <p>{summary(students, chosen, true)}</p>
+      {joined === '' ? null : <p className="text-sm wrap-anywhere">{text.joined(joined)}</p>}
       {chosen.size === 0 ? null : (
         <ul className="flex flex-col gap-1 text-sm">
           {whoIs(students, chosen).map(({ status, names }) => (

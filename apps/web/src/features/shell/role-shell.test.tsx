@@ -146,10 +146,11 @@ describe('RoleShell', () => {
     expect(screen.getByText(strings.empty.studentHome)).toBeTruthy();
   });
 
-  it('opens the teacher on today’s sessions', () => {
+  it('opens the teacher on today’s sessions', async () => {
     setup(TeacherLayout, { user: { activeRole: 'teacher' } });
     expect(heading().textContent).toBe(strings.tabs.sessions);
-    expect(screen.getByText(strings.empty.teacherSessions)).toBeTruthy();
+    // The fake API is offline.
+    expect(await screen.findByRole('button', { name: strings.errors.retry })).toBeTruthy();
   });
 
   it('opens the inbox from the bell', async () => {

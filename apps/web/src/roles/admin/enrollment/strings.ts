@@ -45,6 +45,8 @@ export const enrollmentStrings = {
   noSection: 'لا توجد شعبة يمكن اختيارها.',
   dayOutside: (first: string, last: string) => `يُرجى اختيار تاريخ من ${first} إلى ${last}.`,
   dayRefused: 'لا يمكن اختيار هذا التاريخ.',
+  transferMarked: 'لا يمكن النقل بتاريخ سُجِّل فيه حضوره.',
+  endMarked: 'لا يمكن إنهاء التسجيل بتاريخ سُجِّل بعده حضوره.',
   overlap: 'الطالب مسجَّل في شعبة في هذا التاريخ أو بعده.',
   sectionUnavailable: 'لم تعد هذه الشعبة متاحة. يُرجى اختيار شعبة أخرى.',
   // A new student.

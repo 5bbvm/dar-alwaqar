@@ -3,11 +3,11 @@
 import { addDays, isCalendarDate } from '@dar-alwaqar/shared';
 import { useRef, useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
+import { formatDay, today, weekdayAndDay } from '../../../platform/i18n/days.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import { ChangeForm } from '../change-form.tsx';
-import { formatDay, today } from '../days.ts';
 import { DayField, dayRange, outside } from '../enrollment/section-choice.tsx';
 import { enrollmentStrings } from '../enrollment/strings.ts';
 import { type AccountEnd, ConfirmSheet, useChange } from '../people/account-sheets.tsx';
@@ -25,7 +25,7 @@ import {
   removeClosure,
   restoreSession,
 } from './calendar-api.ts';
-import { sessionName, weekdayAndDay } from './session-words.ts';
+import { sessionName } from './session-words.ts';
 import { calendarStrings } from './strings.ts';
 
 export type CalendarAction =

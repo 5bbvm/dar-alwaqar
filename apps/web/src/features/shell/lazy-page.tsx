@@ -1,4 +1,4 @@
-// A page of the admin's that loads when it first opens (T1.3a), so the first load stays small. A failed
+// A page that loads when it first opens (T1.3a), so the first load stays small. A failed
 // download gets one reload when that may help (S7), else a retry in place.
 import { type ComponentType, useState } from 'react';
 import { strings } from '../../platform/i18n/strings.ts';

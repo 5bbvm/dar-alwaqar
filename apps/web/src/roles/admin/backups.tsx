@@ -1,6 +1,8 @@
 // «النسخ الاحتياطية» on the settings page (T0.8c, D-108): when the newest backup was made, a warning
 // when the nightly run stopped, and the download. Read each time the page opens, kept nowhere.
 import { useState } from 'react';
+import { type Loaded, MessageAlert } from '../../features/shell/failure.tsx';
+import { LazySheet } from '../../features/shell/lazy-sheet.tsx';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import type { Api, LatestBackup } from '../../platform/api/client.ts';
 import { formatDateTime, formatNumber } from '../../platform/i18n/format.ts';
@@ -12,9 +14,7 @@ import { Download } from '../../ui/icons.ts';
 import { InlineAlert } from '../../ui/inline-alert.tsx';
 import { Skeleton } from '../../ui/skeleton.tsx';
 import type { DownloadEnd } from './download-sheet.tsx';
-import { LazySheet } from './lazy-sheet.tsx';
-import { MessageAlert } from './notices.tsx';
-import { type Loaded, useRead } from './queries.tsx';
+import { useRead } from './queries.tsx';
 import { adminStrings } from './strings.ts';
 
 const loadDownloadSheet = () => loadChunk(() => import('./download-sheet.tsx'));

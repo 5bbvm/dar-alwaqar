@@ -1,16 +1,17 @@
 // The admin's home (T1.5, screen 16): the center's numbers, the students in no section and today's sessions, from
 // one request. In the layout's own chunk: it is the first page an admin sees.
+import { centerTime } from '@dar-alwaqar/shared';
 import { useEffect } from 'react';
+import { MessageAlert } from '../../../features/shell/failure.tsx';
+import { useKeptFocus } from '../../../features/shell/page-title.tsx';
 import type { Api, ApiResult, Schemas } from '../../../platform/api/client.ts';
+import { formatMinute } from '../../../platform/i18n/days.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { isPlainClick, Link } from '../../../platform/router/react.tsx';
 import { Button } from '../../../ui/button.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { enrollmentStrings } from '../enrollment/strings.ts';
-import { MessageAlert } from '../notices.tsx';
-import { useKeptFocus } from '../page-title.tsx';
 import { useRead } from '../queries.tsx';
-import { formatMinute } from '../sections/times.ts';
 import { homeStrings } from './strings.ts';
 
 type Home = Schemas['AdminHome'];
@@ -89,7 +90,16 @@ export function AdminHome({
   );
 }
 
-function Today({ today: { closure, sessions } }: { readonly today: Home['today'] }) {
+/** Cancelled has its own mark. A session that has begun and waits is the missing list's subject (T2.3). */
+const stateOf = (
+  { cancelled, submitted, startsMinute }: Home['today']['sessions'][number],
+  day: string,
+): string | null => {
+  if (submitted) return homeStrings.submitted;
+  return !cancelled && Date.now() < centerTime(day, startsMinute) ? homeStrings.notStarted : null;
+};
+
+function Today({ today: { day, closure, sessions } }: { readonly today: Home['today'] }) {
   return (
     <section aria-labelledby="today" className="flex flex-col gap-2">
       <h2 id="today" tabIndex={-1} className="text-lg font-semibold outline-none">
@@ -105,34 +115,44 @@ function Today({ today: { closure, sessions } }: { readonly today: Home['today']
       ) : null}
       {sessions.length === 0 ? null : (
         <ul className="flex flex-col gap-2">
-          {sessions.map(({ sectionId, sectionName, startsMinute, cancelled, teachers }) => (
-            <li key={`${sectionId} ${startsMinute}`}>
-              <Link
-                to={`/sections/${sectionId}`}
-                className="flex min-h-14 items-center justify-between gap-2 rounded-card border border-line bg-surface-raised px-3 py-2"
-              >
-                <span className="min-w-0">
-                  <bdi className="block font-semibold wrap-anywhere">{sectionName}</bdi>
-                  <span className="block text-sm text-ink-muted wrap-anywhere">
-                    {formatMinute(startsMinute)}
-                    {teachers.map((name, index) => (
-                      // Two teachers of one name are two people.
-                      // biome-ignore lint/suspicious/noArrayIndexKey: the row never reorders them.
-                      <span key={index}>
-                        {index === 0 ? ' · ' : '، '}
-                        <bdi>{name}</bdi>
-                      </span>
-                    ))}
+          {sessions.map((session) => {
+            const { sectionId, sectionName, startsMinute, cancelled, absent, teachers } = session;
+            const state = stateOf(session, day);
+            return (
+              <li key={`${sectionId} ${startsMinute}`}>
+                <Link
+                  to={`/sections/${sectionId}`}
+                  className="flex min-h-14 items-center justify-between gap-2 rounded-card border border-line bg-surface-raised px-3 py-2"
+                >
+                  <span className="min-w-0">
+                    <bdi className="block font-semibold wrap-anywhere">{sectionName}</bdi>
+                    <span className="block text-sm text-ink-muted wrap-anywhere">
+                      {formatMinute(startsMinute)}
+                      {state === null ? null : ` · ${state}`}
+                      {teachers.map((name, index) => (
+                        // Two teachers of one name are two people.
+                        // biome-ignore lint/suspicious/noArrayIndexKey: the row never reorders them.
+                        <span key={index}>
+                          {index === 0 ? ' · ' : '، '}
+                          <bdi>{name}</bdi>
+                        </span>
+                      ))}
+                    </span>
                   </span>
-                </span>
-                {cancelled ? (
-                  <span className="shrink-0 rounded-full border border-line-strong px-3 py-0.5 text-sm text-ink-muted">
-                    {homeStrings.cancelled}
-                  </span>
-                ) : null}
-              </Link>
-            </li>
-          ))}
+                  {cancelled ? (
+                    <span className="shrink-0 rounded-full border border-line-strong px-3 py-0.5 text-sm text-ink-muted">
+                      {homeStrings.cancelled}
+                    </span>
+                  ) : null}
+                  {absent === 0 ? null : (
+                    <span className="shrink-0 rounded-full border border-danger px-3 py-0.5 text-sm text-danger">
+                      {homeStrings.absent(absent)}
+                    </span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

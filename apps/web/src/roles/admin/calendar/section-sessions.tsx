@@ -1,14 +1,16 @@
 // A section's extra and cancelled sessions from today on, on its page (T2.1), and adding an extra one.
+
+import { LoadFailure } from '../../../features/shell/failure.tsx';
+import { useKeptFocus } from '../../../features/shell/page-title.tsx';
 import type { Api } from '../../../platform/api/client.ts';
+import { weekdayAndDay } from '../../../platform/i18n/days.ts';
 import { Button } from '../../../ui/button.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
-import { useKeptFocus } from '../page-title.tsx';
-import { LoadFailure } from '../people/parts.tsx';
 import { useRead } from '../queries.tsx';
 import { hoursOf } from '../sections/times.ts';
 import { type PlannedSessions, readPlanned } from './calendar-api.ts';
 import type { CalendarAction } from './calendar-sheets.tsx';
-import { sessionName, weekdayAndDay } from './session-words.ts';
+import { sessionName } from './session-words.ts';
 import { calendarStrings } from './strings.ts';
 
 /** The key of its read: a change of the section's times can change it too. */

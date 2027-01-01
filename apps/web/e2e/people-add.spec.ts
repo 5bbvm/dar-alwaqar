@@ -1,5 +1,5 @@
 // Adding people, their login slips, changing their accounts (T1.3a), the sections they teach (T1.2), the
-// students in them (T1.4) and the calendar (T2.1), on Chrome against the real API: what only a real browser
+// students in them (T1.4), the calendar (T2.1) and a teacher's attendance (T2.2), on Chrome against the real API: what only a real browser
 // shows. Back, the browser's own question before a page goes, printing, and the temporary password opening
 // the account it was printed for. One admin and one page for the whole run; axe needs the CSP
 // bypassed, so csp.spec.ts makes a slip under it.
@@ -14,6 +14,7 @@ import { peopleStrings } from '../src/roles/admin/people/strings.ts';
 import { sectionStrings } from '../src/roles/admin/sections/strings.ts';
 import { mfaStrings } from '../src/roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../src/roles/admin/strings.ts';
+import { sessionStrings } from '../src/roles/teacher/strings.ts';
 import { account } from './support/accounts.ts';
 import { axeViolations, scrollsSideways, smallTargets } from './support/audit.ts';
 import { today, weekdayAndDay } from './support/days.ts';
@@ -56,15 +57,15 @@ test.describe
       await press(peopleStrings.createAccount);
       await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
     }
-    async function audit(screen: string) {
+    async function audit(screen: string, on = page) {
       for (const width of [360, 1280]) {
-        await page.setViewportSize({ width, height: 800 });
-        expect(await axeViolations(page), `axe on ${screen} at ${width}`).toEqual([]);
-        expect(await smallTargets(page), `44×44 on ${screen} at ${width}`).toEqual([]);
+        await on.setViewportSize({ width, height: 800 });
+        expect(await axeViolations(on), `axe on ${screen} at ${width}`).toEqual([]);
+        expect(await smallTargets(on), `44×44 on ${screen} at ${width}`).toEqual([]);
       }
-      await page.setViewportSize({ width: 320, height: 640 });
-      expect(await scrollsSideways(page), screen).toBe(false);
-      await page.setViewportSize({ width: 1280, height: 800 });
+      await on.setViewportSize({ width: 320, height: 640 });
+      expect(await scrollsSideways(on), screen).toBe(false);
+      await on.setViewportSize({ width: 1280, height: 800 });
     }
 
     test.beforeAll(async ({ browser }) => {
@@ -774,5 +775,109 @@ test.describe
       await home().click();
       await session.getByRole('link').click();
       await expect(page.getByRole('heading', { level: 1, name: first })).toBeVisible();
+    });
+
+    test('18. a teacher takes the attendance: nothing chosen is lost, and it is sent once', async ({
+      browser,
+    }) => {
+      test.slow(); // Every screen is audited at three widths.
+      const [section, teacherName] = ['شعبة تجريبية 4', 'معلم تجريبي 11'];
+      const students = ['طالب تجريبي 41', 'طالب تجريبي 42', 'طالب تجريبي 43'];
+      const button = (name: string) => dialog().getByRole('button', { name, exact: true });
+      const field = (label: string) => dialog().getByLabel(label, { exact: true });
+
+      // The admin's part: the section, its students and a session that began at midnight.
+      await navigation(page).getByRole('link', { name: strings.tabs.sections }).click();
+      await press(sectionStrings.add);
+      await field(sectionStrings.name).fill(section);
+      await button(sectionStrings.genders.male).click();
+      await button(sectionStrings.create).click();
+      await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
+      await people().click();
+      for (const name of students) {
+        await openForm('student');
+        await page.getByLabel(peopleStrings.fullName).fill(name);
+        await press(peopleStrings.genders.male);
+        await page
+          .getByLabel(enrollmentStrings.name, { exact: true })
+          .selectOption({ label: section });
+        await press(peopleStrings.saveStudent);
+        await expect(row(name)).toContainText(section);
+      }
+      await create('teacher', teacherName);
+      const code = (await page.getByRole('main').locator('dd [aria-hidden]').textContent()) ?? '';
+      const password = (await passwordShown().textContent()) ?? '';
+      await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+      await navigation(page).getByRole('link', { name: strings.tabs.sections }).click();
+      await page.getByRole('main').getByRole('link', { name: section }).click();
+      await press(sectionStrings.assign);
+      await dialog().getByRole('button', { name: teacherName }).click();
+      await button(sectionStrings.assignConfirm).click();
+      await expect(page.getByRole('main').getByRole('link', { name: teacherName })).toBeVisible();
+      await press(calendarStrings.extra);
+      await field(calendarStrings.date).fill(today());
+      await field(sectionStrings.from).fill('00:00');
+      await field(sectionStrings.to).fill('00:20');
+      await button(calendarStrings.add).click();
+      await expect(dialog()).toHaveCount(0);
+
+      // The teacher's part, in a browser of their own.
+      const own = await browser.newContext({
+        bypassCSP: true,
+        viewport: { width: 1280, height: 800 },
+      });
+      const teacher = await own.newPage();
+      const main = teacher.getByRole('main');
+      const sheet = teacher.getByRole('dialog');
+      const tap = (name: string) => teacher.getByRole('button', { name, exact: true }).click();
+      const mark = (name: string, status: string) =>
+        main.getByRole('group', { name }).getByRole('button', { name: status });
+      await teacher.goto('/login');
+      await teacher.getByLabel(strings.login.code).fill(code);
+      await teacher.getByLabel(strings.login.password, { exact: true }).fill(password);
+      await teacher.getByRole('button', { name: strings.login.submit, exact: true }).click();
+      await changePassword(teacher, password);
+      await expect(main.getByText(sessionStrings.missing)).toBeVisible();
+      await audit('the teacher’s sessions', teacher);
+      await main.getByRole('link', { name: new RegExp(sessionStrings.take) }).click();
+      await expect(main.getByRole('group')).toHaveCount(3);
+      const { absent, late } = sessionStrings.statuses;
+      await mark(students[0] as string, absent).click();
+      await mark(students[2] as string, late).click();
+      await audit('an attendance list', teacher);
+
+      // Back asks, and staying keeps the choices.
+      await teacher.goBack();
+      await expect(sheet.getByText(sessionStrings.leaveBody)).toBeVisible();
+      await audit('the question before leaving a list', teacher);
+      await tap(sessionStrings.stay);
+      await expect(mark(students[0] as string, absent)).toHaveAttribute('aria-pressed', 'true');
+
+      // The connection fails once, and the same choices go out with one tap.
+      await teacher.route('**/attendance', (route) => route.abort(), { times: 1 });
+      await tap(sessionStrings.send);
+      await expect(sheet.getByText(`${absent}: 1 · ${late}: 1 · حاضر: 1`)).toBeVisible();
+      await audit('the question before sending', teacher);
+      await sheet.getByRole('button', { name: sessionStrings.send, exact: true }).click();
+      await expect(main.getByText(sessionStrings.offline)).toBeVisible();
+      await expect(mark(students[2] as string, late)).toHaveAttribute('aria-pressed', 'true');
+      // The focus stays in the page, near the retry.
+      expect(await teacher.evaluate(() => document.activeElement?.closest('main') !== null)).toBe(
+        true,
+      );
+      await audit('a failed sending', teacher);
+      await tap(strings.errors.retry);
+      await expect(main.getByText(/^أُرسل الحضور \d\d:\d\d$/)).toBeVisible();
+      await expect(
+        main.getByRole('listitem').filter({ hasText: students[0] as string }),
+      ).toContainText(absent);
+      await expect(teacher.getByRole('heading', { level: 1 })).toBeFocused();
+      await audit('a sent attendance', teacher);
+
+      // Nothing is left to lose: Back goes to the list, which knows.
+      await teacher.goBack();
+      await expect(main.getByText(sessionStrings.sent)).toBeVisible();
+      await expect(sheet).toHaveCount(0);
+      await own.close();
     });
   });

@@ -2,6 +2,9 @@
 // change, with a student's section and parents, and a parent's children. The notifications join it with their
 // own ticket.
 import { useState } from 'react';
+import { LoadFailure } from '../../../features/shell/failure.tsx';
+import { LazySheet } from '../../../features/shell/lazy-sheet.tsx';
+import { PageTitle, useKeptFocus } from '../../../features/shell/page-title.tsx';
 import type { Api } from '../../../platform/api/client.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
@@ -13,15 +16,13 @@ import { Skeleton } from '../../../ui/skeleton.tsx';
 import { useToast } from '../../../ui/toast.tsx';
 import type { EnrollmentAction } from '../enrollment/enrollment-sheet.tsx';
 import { StudentSections } from '../enrollment/student-sections.tsx';
-import { LazySheet } from '../lazy-sheet.tsx';
-import { PageTitle, useKeptFocus } from '../page-title.tsx';
 import { useRead } from '../queries.tsx';
 import { ADD_PATH } from '../slip-guard.tsx';
 import type { SlipStore } from '../slips.ts';
 import { adminStrings } from '../strings.ts';
 import type { AccountAction, AccountEnd } from './account-sheets.tsx';
 import type { GuardianAction } from './guardian-sheets.tsx';
-import { AccountPill, Chip, CodeDigits, LoadFailure } from './parts.tsx';
+import { AccountPill, Chip, CodeDigits } from './parts.tsx';
 import {
   MANAGED_ROLES,
   type ManagedRole,

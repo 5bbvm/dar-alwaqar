@@ -153,7 +153,7 @@ A later feature can need a secret of its own: `NOTES_KEYS` for the teachers' not
 `pnpm --filter @dar-alwaqar/api deploy:secrets --env <env> --vault <bw|op> --repo <owner/name> --only <name>`
 
 - It refuses if that secret exists, and touches no other. Then check that the password manager holds its entry. Nothing is deployed.
-- It makes a password-manager entry of its own, then sets the GitHub secret. If setting it is not confirmed, **keep the entry** and look with `gh secret list --env <env>`. If the secret is there, the entry holds its value, and the run succeeded after all: for `NOTES_KEYS` on production, the sealed copy is still to be made. Only if it is not there, delete the entry and run it again.
+- It makes a password-manager entry of its own, then sets the GitHub secret. If setting it is not confirmed, **keep the entry** and look with `gh secret list --env <env>`. If the secret is there, the entry holds its value, and the run succeeded after all. For `NOTES_KEYS` on production, the sealed copy is still to be made. Only if it is not there, delete the entry and run it again.
 - For `VAPID_PRIVATE_KEY` it also prints the public key and keeps it in the same entry. That one is not secret; it goes into the Worker's configuration with T3.2.
 
 ## The backups bucket

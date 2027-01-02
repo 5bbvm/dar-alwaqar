@@ -333,9 +333,9 @@ describe('evaluating one student', () => {
 
   it('counts what is left as the server does, and refuses a longer text', async () => {
     await open(page(3));
-    expect(main().getByText(new RegExp(text.left(300)))).toBeTruthy();
+    expect(main().getByText(new RegExp(text.remaining(300)))).toBeTruthy();
     await type(text.note, `${'ن'.repeat(298)}\u200f  `);
-    expect(main().getByText(new RegExp(text.left(2)))).toBeTruthy();
+    expect(main().getByText(new RegExp(text.remaining(2)))).toBeTruthy();
     await type(text.note, 'ن'.repeat(303));
     expect(main().getByText(text.tooLong(3))).toBeTruthy();
     expect(box(text.note).getAttribute('aria-invalid')).toBe('true');

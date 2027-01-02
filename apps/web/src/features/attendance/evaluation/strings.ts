@@ -20,7 +20,7 @@ export const evaluationStrings = {
   noteShown: 'ملاحظة',
   readers: 'يراها ولي الأمر ومعلمو الشعبة وإدارة المركز.',
   guidance: 'يُرجى عدم كتابة أمور صحية أو عائلية.',
-  left: (count: number) => `باقٍ ${counted(count, letters)}.`,
+  remaining: (count: number) => `باقٍ ${counted(count, letters)}.`,
   tooLong: (count: number) => `النص أطول من المسموح به. الزيادة: ${counted(count, letters)}.`,
   assignment: 'الواجب القادم',
   assignmentStays: 'يبقى الواجب الحالي ما لم يُكتب غيره.',

@@ -297,7 +297,7 @@ function Student({
               help={[
                 text.readers,
                 ...(role === 'teacher' ? [text.guidance] : []),
-                ...(over_('note') > 0 ? [] : [text.left(-over_('note'))]),
+                ...(over_('note') > 0 ? [] : [text.remaining(-over_('note'))]),
               ].join(' ')}
               error={over_('note') > 0 ? text.tooLong(over_('note')) : undefined}
             />

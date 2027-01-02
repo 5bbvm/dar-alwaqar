@@ -2050,7 +2050,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 
 ## D-139: The parents' inbox (T3.1; applies D-119)
 
-- **Status:** accepted (approved in the package, D-119). The package wants push to pass on real phones before its tables are final: whether this table may go first is the maintainer's decision (T3), asked before the merge.
+- **Status:** accepted (approved in the package, D-119). The package wants push to pass on real phones before its tables are final; the maintainer approved on 2027-01-02 that this table goes first (T3).
 - **A module `notifications`,** above people, accounts, sections, calendar and enrollment, below attendance and the evaluation. Those two put its statement into their own guarded batch, after the rows it is about, so a notice commits with the change or neither does. Who is told is read inside that statement: the parents linked at that moment, with an active account and the parent role.
 - **The outbox moves to T3.2 (T2, the reviewer agrees),** because it belongs to the phones' push addresses. It is then written in the same batch by the caller, which knows what is quiet: a present student, and anything more than 48 hours after the class. So no column is needed for that.
 - **A notice refers to the link and to the status it is about,** both with ON DELETE CASCADE (T2, the reviewer agrees). It cannot outlive either, whatever removes them: unlinking, the access job after a restore, an erasure, or an older version of the Worker. So nothing may ever write a status or a link with INSERT OR REPLACE. The erasure still names both people itself.
@@ -2065,7 +2065,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 
 ## D-140: The parents' inbox, its page (T3.1; applies D-103, D-117, D-139)
 
-- **Status:** accepted. The states and texts beyond the approved screen 11 need the maintainer's approval before the merge (T3).
+- **Status:** accepted. The maintainer approved the states and texts beyond screen 11 on 2027-01-02 (T3).
 - **The bell of the app bar,** as for the admin: the layout reads the inbox once for the dot and the page. It reads again when the page opens and when the app comes back to the front, because there is no push yet. Without an answer, what was there stays, with its dot.
 - **Opening the page marks what it shows,** after it has read again, by the notices' IDs. They stay marked as new until the page is left, and nothing is marked while the app is in the background. A mark that did not arrive is sent at the next visit, without a message. The dot stays while an older page holds something that was never shown.
 - **The words agree with the child's gender.** «اليوم» is said only on the day of the class; under every title stand the section, the day and the start.

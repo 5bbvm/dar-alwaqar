@@ -2036,7 +2036,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 
 ## D-138: The evaluation's screens (T2.4; applies D-117, D-137)
 
-- **Status:** accepted. The states and texts beyond the approved screens 5, 6 and 53 need the maintainer's approval before the merge (T3).
+- **Status:** accepted. The maintainer approved the states and texts beyond screens 5, 6 and 53 on 2027-01-02 (T3).
 - **One page for two roles,** as the attendance (D-135): `features/attendance/evaluation/`, a part of the same screen area with a chunk and a catalogue of its own (T1). The end-to-end tests may read that catalogue too, as they already may under `roles/` (T2, amends D-117). Its address is the session's with the student's ID behind it.
 - **A sent session is grouped** by who attended, who has no status and who did not come. The status is still corrected on every row.
 - **One button saves both** the evaluation and the next assignment, and sends only what changed. They are two requests at the same time; when one fails, only that one stays typed.

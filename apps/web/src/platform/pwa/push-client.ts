@@ -17,18 +17,31 @@ const base64url = (key: ArrayBuffer | null): string =>
     .replaceAll('/', '_')
     .replaceAll('=', '');
 
-/** Registers this phone. An address made with an older key is given up, once, for a new one. */
-export async function connect(registration: PushRegistration, api: Api): Promise<PushResult> {
+/**
+ * Registers this phone. An address made with an older key is given up, once, for a new one. `current` turns false at a
+ * sign-out: from then on nothing is made or sent any more.
+ */
+export async function connect(
+  registration: PushRegistration,
+  api: Api,
+  current: () => boolean,
+): Promise<PushResult> {
   const { pushManager } = registration;
   for (let again = true; ; again = false) {
     let address = await pushManager.getSubscription();
+    if (!current()) throw new Error('push: signed out');
     if (address === null) {
       const key = await api.request((client, init) => client.GET('/api/push/key', init));
       if (!key.ok) return { kind: 'failed', failure: key.failure };
+      if (!current()) throw new Error('push: signed out');
       address = await pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: key.data.publicKey,
       });
+      if (!current()) {
+        await address.unsubscribe();
+        throw new Error('push: signed out');
+      }
     }
     const body = {
       endpoint: address.endpoint,
@@ -45,16 +58,4 @@ export async function connect(registration: PushRegistration, api: Api): Promise
     if (status === 422) return { kind: 'unsupported' };
     if (status !== 409 || !again) return { kind: 'failed', failure };
   }
-}
-
-/** At sign-out, while the session still lives: the server forgets this phone, and the browser the address. */
-export async function forget(registration: PushRegistration, api: Api): Promise<void> {
-  const address = await registration.pushManager.getSubscription();
-  if (address === null) return;
-  await Promise.allSettled([
-    api.request<null>((client, init) =>
-      client.DELETE('/api/push/subscriptions', { ...init, body: { endpoint: address.endpoint } }),
-    ),
-    address.unsubscribe(),
-  ]);
 }

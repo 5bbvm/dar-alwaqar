@@ -16,7 +16,9 @@ it('shows the one fixed text, in place of the last one and heard again', async (
 
 it('brings an open app to the front without leaving its page', async () => {
   const [close, focus, openWindow] = [vi.fn(), vi.fn(), vi.fn()];
-  await openFromPush({ close }, { matchAll: async () => [{ focus }], openWindow });
+  const matchAll = vi.fn(async () => [{ focus }]);
+  await openFromPush({ close }, { matchAll, openWindow });
+  expect(matchAll).toHaveBeenCalledWith({ type: 'window', includeUncontrolled: true });
   expect(close).toHaveBeenCalledOnce();
   expect(focus).toHaveBeenCalledOnce();
   expect(openWindow).not.toHaveBeenCalled();

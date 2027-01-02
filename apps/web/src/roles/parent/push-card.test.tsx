@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { strings } from '../../platform/i18n/strings.ts';
 import type { Push } from '../../platform/pwa/push.ts';
 import { fakePush } from '../../testing/push.ts';
-import { PUSH_DISMISSED_KEY, PushCard } from './push-card.tsx';
+import { OFFERED_AGAIN_MS, PUSH_DISMISSED_KEY, PushCard } from './push-card.tsx';
 import { pushCardStrings as text } from './strings.ts';
 
 beforeEach(() => localStorage.clear());
@@ -97,15 +97,23 @@ it('says that this browser cannot', async () => {
   expect(title()).toBeNull();
 });
 
-it('is closed for good on this phone, also without storage for this visit', async () => {
+it('is closed for 30 days on this phone, also without storage for this visit', async () => {
   show();
   await press(strings.install.close);
   expect(title()).toBeNull();
   expect(onHeading()).toBe(true);
-  expect(localStorage.getItem(PUSH_DISMISSED_KEY)).toBe('1');
   cleanup();
   show();
   expect(title()).toBeNull();
+  for (const [ago, offered] of [
+    [OFFERED_AGAIN_MS - 60_000, false],
+    [OFFERED_AGAIN_MS, true],
+  ] as const) {
+    cleanup();
+    localStorage.setItem(PUSH_DISMISSED_KEY, String(Date.now() - ago));
+    show();
+    expect(title() !== null).toBe(offered);
+  }
   cleanup();
   vi.stubGlobal('localStorage', undefined);
   show();

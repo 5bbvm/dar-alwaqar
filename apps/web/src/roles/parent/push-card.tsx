@@ -12,12 +12,14 @@ import { InlineAlert } from '../../ui/inline-alert.tsx';
 import { CARD } from './family-page.tsx';
 import { pushCardStrings as text } from './strings.ts';
 
-/** «Not now», on this phone. Nothing personal. */
+/** When it was closed on this phone. Nothing personal. */
 export const PUSH_DISMISSED_KEY = 'dar.pushDismissed';
+/** Then it is offered again: there is no other way to turn the notifications on. */
+export const OFFERED_AGAIN_MS = 30 * 24 * 60 * 60_000;
 
-const dismissedBefore = (): boolean => {
+const dismissedLately = (): boolean => {
   try {
-    return localStorage.getItem(PUSH_DISMISSED_KEY) === '1';
+    return Date.now() - Number(localStorage.getItem(PUSH_DISMISSED_KEY)) < OFFERED_AGAIN_MS;
   } catch {
     return false;
   }
@@ -25,7 +27,7 @@ const dismissedBefore = (): boolean => {
 
 export function PushCard({ push }: { readonly push: Push }) {
   const [permission, setPermission] = useState(push.permission);
-  const [open, setOpen] = useState(() => permission === 'default' && !dismissedBefore());
+  const [open, setOpen] = useState(() => permission === 'default' && !dismissedLately());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ShellMessage | null>(null);
   const [unsupported, setUnsupported] = useState(false);
@@ -40,7 +42,7 @@ export function PushCard({ push }: { readonly push: Push }) {
   };
   const dismiss = (): void => {
     try {
-      localStorage.setItem(PUSH_DISMISSED_KEY, '1');
+      localStorage.setItem(PUSH_DISMISSED_KEY, String(Date.now()));
     } catch {
       // Without storage it is closed for this visit.
     }

@@ -18,17 +18,19 @@ export const showPush = (
   registration: Pick<ServiceWorkerRegistration, 'showNotification'>,
 ): Promise<void> => registration.showNotification(pushStrings.title, OPTIONS);
 
-/** An open app comes to the front as it is, with whatever is typed in it, and reads its inbox again by itself. */
+/** An open app comes to the front as it is, with whatever is typed in it. It reads its inbox again when it was
+ * hidden. The page of a first visit counts too, though this worker does not control it yet. */
 export async function openFromPush(
   notification: Pick<Notification, 'close'>,
   clients: {
     readonly matchAll: (options: {
       type: 'window';
+      includeUncontrolled: true;
     }) => Promise<readonly Pick<WindowClient, 'focus'>[]>;
     readonly openWindow: (url: string) => Promise<unknown>;
   },
 ): Promise<void> {
   notification.close();
-  const [open] = await clients.matchAll({ type: 'window' });
+  const [open] = await clients.matchAll({ type: 'window', includeUncontrolled: true });
   await (open === undefined ? clients.openWindow(INBOX_PATH) : open.focus());
 }

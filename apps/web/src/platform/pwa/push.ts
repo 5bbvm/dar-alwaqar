@@ -38,18 +38,32 @@ export function createPush(
   load = () => loadChunk(() => import('./push-client.ts')),
 ): Push {
   let last: Promise<unknown> = Promise.resolve();
-  /** One after the other: a registration still under way may not undo a sign-out. */
-  const turn = <T>(work: () => Promise<T>): Promise<T> => {
-    const next = last.then(work);
+  /** Counts the sign-outs: a registration that began before one may not go on after it. */
+  let round = 0;
+  const connect = (): Promise<PushResult> => {
+    const mine = round;
+    // One after the other, so that two never renew the address under each other's hands.
+    const next = last.then(async () => {
+      // The worker first: it starts after the page has loaded, so nothing here slows the first load.
+      const worker = await limit(host.ready(), WORKER_TIMEOUT_MS);
+      return (await load()).connect(worker, api, () => round === mine);
+    });
     last = next.catch(() => undefined);
     return next;
   };
-  const connect = () =>
-    turn(async () => {
-      // The worker first: it starts after the page has loaded, so nothing here slows the first load.
-      const worker = await limit(host.ready(), WORKER_TIMEOUT_MS);
-      return (await load()).connect(worker, api);
-    });
+  /** Waits for nothing: a slow registration may not keep the last person's address alive. */
+  const leave = async (): Promise<void> => {
+    const address = await (await host.ready()).pushManager.getSubscription();
+    if (address === null) return;
+    const body = { endpoint: address.endpoint };
+    await Promise.allSettled([
+      // Without the browser's address, a push that the server still sends ends there and deletes the phone.
+      address.unsubscribe(),
+      api.request<null>((client, init) =>
+        client.DELETE('/api/push/subscriptions', { ...init, body }),
+      ),
+    ]);
+  };
   const allowed = () => host.permission() === 'granted';
   return {
     permission: host.permission,
@@ -59,9 +73,8 @@ export function createPush(
       if (allowed()) void connect().catch(() => undefined);
     },
     forget: async () => {
-      if (!allowed()) return;
-      const work = turn(async () => (await load()).forget(await host.ready(), api));
-      await limit(work, PUSH_FORGET_TIMEOUT_MS).catch(() => undefined);
+      round += 1;
+      if (allowed()) await limit(leave(), PUSH_FORGET_TIMEOUT_MS).catch(() => undefined);
     },
   };
 }

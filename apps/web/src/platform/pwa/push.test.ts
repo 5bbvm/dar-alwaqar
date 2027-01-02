@@ -17,7 +17,7 @@ const bytes = (key: string) =>
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/synthetic';
 
 let calls: string[];
-let answers: Record<string, () => Response>;
+let answers: Record<string, () => Response | Promise<Response>>;
 let permission: NotificationPermission | undefined;
 let held: PushSubscription | null;
 
@@ -136,13 +136,69 @@ it('forgets the phone on the server and in the browser, also when the server fai
   expect(calls).toEqual([]);
 });
 
-it('lets a registration finish before it forgets, so that none is left behind', async () => {
+/** An answer that comes when the test says so. */
+const later = () => {
+  let answer: (response: Response) => void = () => undefined;
+  return {
+    promise: new Promise<Response>((done) => (answer = done)),
+    answer: (r: Response) => answer(r),
+  };
+};
+const pause = () => new Promise((done) => setTimeout(done, 20));
+
+it('forgets at once while a registration still waits for its answer', async () => {
+  const slow = later();
+  answers['POST /api/push/subscriptions'] = () => slow.promise;
   const push = make();
   push.refresh();
+  await vi.waitFor(() => expect(calls).toContain(registers(KEY)));
   await push.forget();
-  expect(calls.at(-1)).not.toContain('POST');
-  expect(calls).toContain(`unsubscribe ${KEY}`);
   expect(held).toBeNull();
+  expect(calls.slice(-2).sort()).toEqual([
+    `DELETE /api/push/subscriptions ${JSON.stringify({ endpoint: `${ENDPOINT}-${KEY}` })}`,
+    `unsubscribe ${KEY}`,
+  ]);
+  // Not even a refusal makes it start anew.
+  const before = calls.length;
+  slow.answer(problem(409, 'stale_version'));
+  await pause();
+  expect(calls.slice(before).filter((call) => !call.startsWith('unsubscribe'))).toEqual([]);
+  expect(held).toBeNull();
+});
+
+it('makes no address after a sign-out, and a new one when the sign-out failed', async () => {
+  const slow = later();
+  answers['GET /api/push/key'] = () => slow.promise;
+  const push = make();
+  push.refresh();
+  await vi.waitFor(() => expect(calls).toContain('GET /api/push/key'));
+  await push.forget();
+  slow.answer(Response.json({ publicKey: KEY }));
+  await pause();
+  expect(calls).toEqual(['GET /api/push/key']);
+  answers['GET /api/push/key'] = () => Response.json({ publicKey: KEY });
+  expect(await push.connect()).toEqual({ kind: 'on' });
+});
+
+it('takes back an address that the browser was still making', async () => {
+  let made: () => void = () => undefined;
+  const waits = new Promise<void>((done) => (made = done));
+  const slow = {
+    ...pushManager,
+    subscribe: async (options: PushSubscriptionOptionsInit) => {
+      await waits;
+      return pushManager.subscribe(options);
+    },
+  } as PushManager;
+  const push = make(async () => ({ pushManager: slow }));
+  push.refresh();
+  await vi.waitFor(() => expect(calls).toContain('GET /api/push/key'));
+  await pause();
+  await push.forget();
+  made();
+  await pause();
+  expect(held).toBeNull();
+  expect(calls).not.toContain(registers(KEY));
 });
 
 it('never holds up a sign-out, and gives up on a worker that does not start', async () => {
@@ -155,6 +211,10 @@ it('never holds up a sign-out, and gives up on a worker that does not start', as
     const forgotten = push.forget();
     await vi.advanceTimersByTimeAsync(PUSH_FORGET_TIMEOUT_MS);
     expect(await forgotten).toBeUndefined();
+    // Nothing stays blocked behind it.
+    const again = push.connect().catch(() => 'gave up again');
+    await vi.advanceTimersByTimeAsync(WORKER_TIMEOUT_MS);
+    expect(await again).toBe('gave up again');
   } finally {
     vi.useRealTimers();
   }

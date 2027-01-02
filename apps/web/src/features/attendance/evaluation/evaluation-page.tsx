@@ -306,10 +306,11 @@ function Student({
               error={over_('note') > 0 ? text.tooLong(over_('note')) : undefined}
             />
             <Newer words={newer('note')} />
+            {/* Always there, so that its words are announced when they come. */}
+            <p role="status" className="text-sm text-danger">
+              {emptied ? text.empty : null}
+            </p>
           </div>
-          <p role="status" className="text-sm text-danger empty:hidden">
-            {emptied ? text.empty : null}
-          </p>
         </>
       ) : here ? (
         <Shown view={open.assignment ? { ...view, assignment: null } : view} />

@@ -2042,7 +2042,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **One button saves both** the evaluation and the next assignment, and sends only what changed. They are two requests at the same time; when one fails, only that one stays typed.
 - **What was typed is kept, field by field.** After a refusal the page reads again: a field nobody typed in shows the newer value, and one that was typed in names what is saved now beside it. Saving again is then a knowing choice.
 - **Losing an evaluation is agreed to in the correction itself:** the sheet says that it goes, and its button names it. The request carries only the version that was on the page. After `evaluation_exists` the page reads again, and never repeats the agreement by itself.
-- **An assignment gets a new ID whenever its text changes,** and keeps it when the same text is sent again.
+- **An assignment keeps its ID only while its answer is missing:** after a lost connection the same text is sent again under the same ID. After any answer the next one gets its own, because the server takes an ID once.
 - **The limits and the cleaning of the texts** live in `packages/shared`, so the page counts as the server does (T1).
 - **The browser keeps none of it:** no autocomplete and no spelling service for the texts, and nothing on the device.
 - **Leaving unsaved text asks first,** through the guard of the attendance list, which now takes its words from the page.

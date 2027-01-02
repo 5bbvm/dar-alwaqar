@@ -17,6 +17,7 @@ import { peopleStrings } from '../src/roles/admin/people/strings.ts';
 import { sectionStrings } from '../src/roles/admin/sections/strings.ts';
 import { mfaStrings } from '../src/roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../src/roles/admin/strings.ts';
+import { inboxStrings } from '../src/roles/parent/strings.ts';
 import { sessionStrings } from '../src/roles/teacher/strings.ts';
 import { account } from './support/accounts.ts';
 import { axeViolations, scrollsSideways, smallTargets } from './support/audit.ts';
@@ -353,12 +354,17 @@ test.describe
       await expect(link).toHaveValue('https://example.com/group');
     });
 
+    /** The parent of test 11, who reads their inbox in test 18. */
+    const family = { parent: 'ولي أمر تجريبي 7', code: '', password: '' };
+
     test('11. a parent is linked to a new child, unlinked, and linked again', async () => {
-      const parent = 'ولي أمر تجريبي 7';
+      const { parent } = family;
       const child = 'طالب تجريبي 7';
       const main = page.getByRole('main');
       await people().click();
       await create('parent', parent);
+      family.code = (await main.locator('dd [aria-hidden]').textContent()) ?? '';
+      family.password = (await passwordShown().textContent()) ?? '';
       await press(peopleStrings.addChild);
       await page.getByLabel(peopleStrings.fullName).fill(child);
       await press(peopleStrings.genders.male);
@@ -822,6 +828,17 @@ test.describe
         await press(peopleStrings.saveStudent);
         await expect(row(name)).toContainText(section);
       }
+      // The second one's parent is told about it (T3.1).
+      await page
+        .getByRole('main')
+        .getByRole('link', { name: students[1] as string })
+        .click();
+      await press(peopleStrings.linkParent);
+      await dialog().getByLabel(peopleStrings.search).fill(family.parent);
+      await dialog().getByRole('button', { name: family.parent }).click();
+      await button(peopleStrings.linkConfirm).click();
+      await expect(page.getByRole('main').getByRole('link', { name: family.parent })).toBeVisible();
+      await people().click();
       await create('teacher', teacherName);
       const code = (await page.getByRole('main').locator('dd [aria-hidden]').textContent()) ?? '';
       const password = (await passwordShown().textContent()) ?? '';
@@ -951,6 +968,29 @@ test.describe
       await expect(evaluated).toContainText(absent);
       await expect(evaluated).not.toContainText(attendanceStrings.evaluated);
       await own.close();
+
+      // The parent's part (T3.1): told of both, of no evaluation that is gone, and of nobody else.
+      const home = await browser.newContext({
+        bypassCSP: true,
+        viewport: { width: 1280, height: 800 },
+      });
+      const parent = await home.newPage();
+      await signInAs(parent, family.code, family.password);
+      await changePassword(parent, family.password);
+      const news = parent.getByText(strings.shell.newNotifications);
+      await expect(news).toBeAttached();
+      await parent.getByRole('link', { name: strings.shell.notifications }).click();
+      const notices = parent.getByRole('main').getByRole('listitem');
+      await expect(notices).toHaveCount(2);
+      await expect(notices.nth(0)).toContainText(/تصحيح: .*غائب/);
+      await expect(notices.nth(1)).toContainText(/حاضر اليوم/);
+      for (const notice of await notices.all()) await expect(notice).toContainText(present);
+      await expect(news).toHaveCount(0);
+      await audit('the parent’s inbox', parent);
+      await parent.reload();
+      await expect(notices).toHaveCount(2);
+      await expect(notices.nth(0)).not.toContainText(inboxStrings.unread);
+      await home.close();
     });
 
     test('19. an admin completes, corrects and settles the previous sessions of a section', async () => {

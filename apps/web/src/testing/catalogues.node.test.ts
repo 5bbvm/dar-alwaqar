@@ -14,6 +14,7 @@ import { peopleStrings } from '../roles/admin/people/strings.ts';
 import { sectionStrings } from '../roles/admin/sections/strings.ts';
 import { mfaStrings } from '../roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../roles/admin/strings.ts';
+import { inboxStrings } from '../roles/parent/strings.ts';
 import { sessionStrings } from '../roles/teacher/strings.ts';
 
 const CATALOGUES: readonly (readonly [string, object])[] = [
@@ -29,6 +30,7 @@ const CATALOGUES: readonly (readonly [string, object])[] = [
   ['roles/admin/sections/strings.ts', sectionStrings],
   ['roles/admin/sign-in/strings.ts', mfaStrings],
   ['roles/admin/strings.ts', adminStrings],
+  ['roles/parent/strings.ts', inboxStrings],
   ['roles/teacher/strings.ts', sessionStrings],
 ];
 

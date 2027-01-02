@@ -1,7 +1,10 @@
 // The parent layout (T0.7 design §4, design V6: الرئيسية · السجل · النتائج · التواصل). Loaded only when the active role is parent.
-import { type Destination, RoleShell } from '../../features/shell/role-shell.tsx';
+import { type Destination, INBOX_PATH, RoleShell } from '../../features/shell/role-shell.tsx';
 import type { RoleLayoutProps } from '../../features/shell/types.ts';
 import { strings } from '../../platform/i18n/strings.ts';
+import { usePath } from '../../platform/router/react.tsx';
+import { InboxPanel } from './inbox.tsx';
+import { useInbox } from './inbox-data.ts';
 
 const DESTINATIONS: readonly Destination[] = [
   { path: '/', label: strings.tabs.home, icon: 'home', empty: strings.empty.parentHome },
@@ -11,5 +14,13 @@ const DESTINATIONS: readonly Destination[] = [
 ];
 
 export default function ParentLayout(props: RoleLayoutProps) {
-  return <RoleShell {...props} destinations={DESTINATIONS} wide="tabs" />;
+  const inbox = useInbox(props.api, usePath() === INBOX_PATH);
+  return (
+    <RoleShell
+      {...props}
+      destinations={DESTINATIONS}
+      wide="tabs"
+      inbox={{ unseen: inbox.unseen, content: <InboxPanel state={inbox} /> }}
+    />
+  );
 }

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CurrentUser } from '../../platform/api/client.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { RouterProvider } from '../../platform/router/react.tsx';
-import ParentLayout from '../../roles/parent/layout.tsx';
+import StudentLayout from '../../roles/student/layout.tsx';
 import { fakeApi } from '../../testing/api.ts';
 import { fakeInstall } from '../../testing/install.ts';
 import { createMemoryHistory } from '../../testing/memory-history.ts';
@@ -23,15 +23,15 @@ const USER: CurrentUser = {
   personId: 'p'.repeat(32),
   fullName: null,
   gender: null,
-  activeRole: 'parent',
-  roles: ['parent'],
+  activeRole: 'student',
+  roles: ['student'],
   mustChangePassword: false,
 };
 
 function show(onChunkFailure: () => boolean) {
   render(
     <RouterProvider history={createMemoryHistory('/')}>
-      <ParentLayout
+      <StudentLayout
         user={USER}
         api={fakeApi()}
         onSignOut={() => new Promise(() => undefined)}

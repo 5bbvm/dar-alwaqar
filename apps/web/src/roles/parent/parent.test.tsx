@@ -51,8 +51,9 @@ const offline: Answer = () => {
 };
 let answers: Map<string, Answer>;
 let sent: { readonly call: string; readonly body: unknown }[];
-const reads = () => sent.filter(({ call }) => call.startsWith('GET'));
+const reads = () => sent.filter(({ call }) => call.startsWith(READ));
 const marks = () => sent.filter(({ call }) => call === MARK).map(({ body }) => body);
+const NO_CENTER = { contactPhone: null, groupLink: null };
 const READ = 'GET /api/inbox';
 const MARK = 'POST /api/inbox/seen';
 
@@ -62,6 +63,7 @@ beforeEach(() => {
   answers = new Map([
     [READ, json(inbox([notice(1), notice(2, { seen: true })]))],
     [MARK, json({ unseen: false })],
+    ['GET /api/parent/children', json({ children: [], center: NO_CENTER })],
   ]);
 });
 afterEach(() => {

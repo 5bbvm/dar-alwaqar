@@ -2084,3 +2084,15 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **Open (T3): an evaluation is readable as soon as it is saved;** only its notice waits ten minutes (D-139). So a parent who looks in those minutes can see a grade that the teacher still corrects. The package does not decide it.
 - **A text that cannot be read** is said to be unavailable, and the rest still opens, as for the teacher.
 - **Revert:** revert the pull request and deploy. Nothing is stored.
+
+## D-142: The parent's pages (T3.3; applies D-103, D-117, D-141)
+
+- **Status:** accepted. The states and texts beyond the approved screens 9, 10 and 12 need the maintainer's approval before the merge (T3).
+- **Three tabs:** الرئيسية, السجل and التواصل, as on the approved screens. «النتائج» comes back with the exams (Phase 4).
+- **One copy of the children for the three pages,** in the layout: read when a page opens and when the app comes back to the front. A read that fails takes nothing away: what was there stays under the message. The chosen child is kept between the pages, and only in memory.
+- **The record is held by child.** Choosing another child starts it anew, so an answer that comes late is never shown under another name.
+- **The names are shown in full,** not the first name alone: the center's names are one text, and cutting one could be wrong.
+- **The note is shown in the record too,** not only at home. Otherwise a parent could read it only until the next class.
+- **Links to groups** open apart, with `noopener noreferrer`. Siblings of one section share its card.
+- **The words for grades** are written again in the parent's strings, because the role may not load the attendance's (D-103). A test compares them.
+- **Revert:** revert the pull request and deploy. The pages show their empty states again.

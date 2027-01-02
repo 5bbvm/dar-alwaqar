@@ -1,25 +1,35 @@
-// The parent layout (T0.7 design §4, design V6: الرئيسية · السجل · النتائج · التواصل). Loaded only when the active role is parent.
+// The parent layout (T0.7 design §4, design V6, D-142: الرئيسية · السجل · التواصل). Loaded only when the active role is parent.
 import { type Destination, INBOX_PATH, RoleShell } from '../../features/shell/role-shell.tsx';
 import type { RoleLayoutProps } from '../../features/shell/types.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { usePath } from '../../platform/router/react.tsx';
+import { ContactPage } from './contact-page.tsx';
+import { useFamily } from './family-data.ts';
+import { HomePage } from './home-page.tsx';
 import { InboxPanel } from './inbox.tsx';
 import { useInbox } from './inbox-data.ts';
+import { RecordPage } from './record-page.tsx';
 
 const DESTINATIONS: readonly Destination[] = [
-  { path: '/', label: strings.tabs.home, icon: 'home', empty: strings.empty.parentHome },
-  { path: '/record', label: strings.tabs.record, icon: 'record', empty: strings.empty.record },
-  { path: '/results', label: strings.tabs.results, icon: 'results', empty: strings.empty.results },
-  { path: '/contact', label: strings.tabs.contact, icon: 'contact', empty: strings.empty.contact },
+  { path: '/', label: strings.tabs.home, icon: 'home', empty: '' },
+  { path: '/record', label: strings.tabs.record, icon: 'record', empty: '' },
+  { path: '/contact', label: strings.tabs.contact, icon: 'contact', empty: '' },
 ];
 
 export default function ParentLayout(props: RoleLayoutProps) {
-  const inbox = useInbox(props.api, usePath() === INBOX_PATH);
+  const path = usePath();
+  const inbox = useInbox(props.api, path === INBOX_PATH);
+  const family = useFamily(props.api, path === INBOX_PATH ? null : path);
   return (
     <RoleShell
       {...props}
       destinations={DESTINATIONS}
       wide="tabs"
+      pages={{
+        '/': { content: <HomePage state={family} /> },
+        '/record': { content: <RecordPage api={props.api} state={family} /> },
+        '/contact': { content: <ContactPage state={family} /> },
+      }}
       inbox={{ unseen: inbox.unseen, content: <InboxPanel state={inbox} /> }}
     />
   );

@@ -14,7 +14,7 @@ import { peopleStrings } from '../roles/admin/people/strings.ts';
 import { sectionStrings } from '../roles/admin/sections/strings.ts';
 import { mfaStrings } from '../roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../roles/admin/strings.ts';
-import { inboxStrings } from '../roles/parent/strings.ts';
+import { familyStrings, inboxStrings } from '../roles/parent/strings.ts';
 import { sessionStrings } from '../roles/teacher/strings.ts';
 
 const CATALOGUES: readonly (readonly [string, object])[] = [
@@ -30,7 +30,7 @@ const CATALOGUES: readonly (readonly [string, object])[] = [
   ['roles/admin/sections/strings.ts', sectionStrings],
   ['roles/admin/sign-in/strings.ts', mfaStrings],
   ['roles/admin/strings.ts', adminStrings],
-  ['roles/parent/strings.ts', inboxStrings],
+  ['roles/parent/strings.ts', { inboxStrings, familyStrings }],
   ['roles/teacher/strings.ts', sessionStrings],
 ];
 
@@ -62,5 +62,13 @@ describe.each(CATALOGUES)('the catalogue %s', (_file, catalogue) => {
       expect(text).not.toMatch(/[\u0660-\u0669\u06f0-\u06f9]/);
       expect(text.replace(PRODUCT_NAMES, '')).not.toMatch(/[A-Za-z]/);
     }
+  });
+});
+
+it('gives parents the same words for a grade as the teacher sees', () => {
+  const { subjects, grades } = familyStrings;
+  expect({ subjects, grades }).toEqual({
+    subjects: evaluationStrings.subjects,
+    grades: evaluationStrings.grades,
   });
 });

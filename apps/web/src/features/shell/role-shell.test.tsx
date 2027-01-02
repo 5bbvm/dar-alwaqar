@@ -89,7 +89,7 @@ const click = async (element: Element) => {
 describe('the install card on the home page (design §5.4)', () => {
   const card = () => screen.queryByRole('region', { name: strings.install.title });
 
-  it('shows on the role home, above its empty state', () => {
+  it('shows on the role home, above its page', () => {
     setup(ParentLayout, { install: fakeInstall('manual') });
     expect(card()).not.toBeNull();
   });
@@ -102,30 +102,28 @@ describe('the install card on the home page (design §5.4)', () => {
 });
 
 describe('RoleShell', () => {
-  it('shows the parent tabs, the home first and current, with its empty state', () => {
+  it('shows the parent tabs, the home first and current', () => {
     const { onLoaded } = setup(ParentLayout);
     const links = within(bottomNav()).getAllByRole('link');
     expect(links.map((link) => link.textContent)).toEqual([
       strings.tabs.home,
       strings.tabs.record,
-      strings.tabs.results,
       strings.tabs.contact,
     ]);
     expect(links[0]?.getAttribute('aria-current')).toBe('page');
     expect(heading().textContent).toBe(strings.tabs.home);
-    expect(screen.getByText(strings.empty.parentHome)).toBeTruthy();
     expect(onLoaded).toHaveBeenCalledOnce();
   });
 
   it('moves between tabs and focuses each page heading (design §7)', async () => {
     const { history } = setup(ParentLayout);
-    await click(within(bottomNav()).getByRole('link', { name: strings.tabs.results }));
-    expect(history.path()).toBe('/results');
-    expect(heading().textContent).toBe(strings.tabs.results);
+    await click(within(bottomNav()).getByRole('link', { name: strings.tabs.contact }));
+    expect(history.path()).toBe('/contact');
+    expect(heading().textContent).toBe(strings.tabs.contact);
     expect(document.activeElement).toBe(heading());
     expect(
       within(bottomNav())
-        .getByRole('link', { name: strings.tabs.results })
+        .getByRole('link', { name: strings.tabs.contact })
         .getAttribute('aria-current'),
     ).toBe('page');
   });

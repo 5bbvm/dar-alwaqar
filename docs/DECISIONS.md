@@ -2130,7 +2130,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 
 ## D-145: Who has the notifications on (T3.4; applies D-119, D-124, D-143)
 
-- **Status:** accepted for screens 18 and 27 (D-119). What the person page says when they are off is beyond the screen and is the maintainer's to approve (T3).
+- **Status:** accepted. Screens 18 and 27 are approved in the package (D-119). The maintainer approved what the person page says when they are off on 2027-01-02 (T3).
 - **The admins see whether a parent is reached, and nothing else:** not how many phones, which ones, or since when. The push module gives the IDs of the people and keeps the rest to itself.
 - **«بلا إشعارات» means a parent in ordinary use** (T2): the account is active and was signed in to, and no phone is registered under the key in force. A disabled account and one that waits for its first sign-in have their own words, so a parent is in one filter at most, and each row has one pill, as on the screen. The count, the filter and the pill are one set.
 - **A phone under an older key does not count,** because nothing is sent to it. After a change of keys every parent shows as «بلا إشعارات» until they open the app again, which is the truth.

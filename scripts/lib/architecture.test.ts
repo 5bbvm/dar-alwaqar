@@ -99,10 +99,11 @@ describe('the web tooling folders (T0.7 plan S14)', () => {
         'apps/web/e2e/login.spec.ts':
           "import { test } from '@playwright/test';\nimport { strings } from '../src/platform/i18n/strings.ts';\nimport { c } from './support/c.ts';",
         'apps/web/e2e/support/c.ts':
-          "import { adminStrings } from '../../src/roles/admin/strings.ts';\nimport { mfaStrings } from '../../src/roles/admin/sign-in/strings.ts';\nimport { f } from '../../src/features/attendance/strings.ts';",
+          "import { adminStrings } from '../../src/roles/admin/strings.ts';\nimport { mfaStrings } from '../../src/roles/admin/sign-in/strings.ts';\nimport { f } from '../../src/features/attendance/strings.ts';\nimport { e } from '../../src/features/attendance/evaluation/strings.ts';",
         'apps/web/src/roles/admin/strings.ts': '',
         'apps/web/src/roles/admin/sign-in/strings.ts': '',
         'apps/web/src/features/attendance/strings.ts': '',
+        'apps/web/src/features/attendance/evaluation/strings.ts': '',
       }),
     ).toEqual([]);
   });

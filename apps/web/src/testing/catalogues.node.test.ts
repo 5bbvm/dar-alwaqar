@@ -2,6 +2,7 @@
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { evaluationStrings } from '../features/attendance/evaluation/strings.ts';
 import { attendanceStrings } from '../features/attendance/strings.ts';
 import { strings } from '../platform/i18n/strings.ts';
 import { pastStrings } from '../roles/admin/attendance/strings.ts';
@@ -17,6 +18,7 @@ import { sessionStrings } from '../roles/teacher/strings.ts';
 
 const CATALOGUES: readonly (readonly [string, object])[] = [
   ['features/attendance/strings.ts', attendanceStrings],
+  ['features/attendance/evaluation/strings.ts', evaluationStrings],
   ['platform/i18n/strings.ts', strings],
   ['roles/admin/attendance/strings.ts', pastStrings],
   ['roles/admin/calendar/strings.ts', calendarStrings],

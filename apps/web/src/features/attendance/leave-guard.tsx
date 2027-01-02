@@ -1,7 +1,8 @@
 // Keeps the choices of an attendance list that was not sent (T2.2): every way out of its page asks first. The
 // ways are those of the admin's slips (D-125): links and redirects go through a guarded history, Back through
 // `holdBack`, sign-out and the role switch through wrapped actions, and closing the tab through the browser's
-// own question. A new version of the app, and the reload after a failed download, wait too.
+// own question. A new version of the app, and the reload after a failed download, wait too. An evaluation that was
+// not saved is kept the same way (T2.4).
 import type { Role } from '@dar-alwaqar/shared';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { usePath } from '../../platform/router/react.tsx';
@@ -16,6 +17,13 @@ export interface Unsent {
   readonly onBack: () => boolean;
   /** The choices are on their way: nothing leaves before the answer. */
   readonly sending: boolean;
+  /** The words of the question before leaving; without them, those of an attendance list. */
+  readonly question?: LeaveQuestion;
+}
+export interface LeaveQuestion {
+  readonly title: string;
+  readonly body: string;
+  readonly leave: string;
 }
 export interface UnsentStore {
   readonly get: () => Unsent | null;
@@ -153,7 +161,11 @@ export function useLeaveGuard(
       leaving === null ? null : (
         <LazySheet
           load={loadLeaveSheet}
-          sheetProps={{ onLeave: leave, onStay: () => setLeaving(null) }}
+          sheetProps={{
+            question: unsent.get()?.question,
+            onLeave: leave,
+            onStay: () => setLeaving(null),
+          }}
           onChunkFailure={() => false}
           onFailed={() => setLeaving(null)}
         />

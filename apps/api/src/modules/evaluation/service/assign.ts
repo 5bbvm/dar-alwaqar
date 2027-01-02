@@ -1,6 +1,6 @@
 // The next assignment (T2.4): it belongs to the student, not to a session. Only a teacher of the section the student
 // is in today sees and replaces it here: someone who taught them before a transfer does not.
-import { centerDate } from '@dar-alwaqar/shared';
+import { ASSIGNMENT_MAX_LENGTH, centerDate, cleanText } from '@dar-alwaqar/shared';
 import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
 import type { RequestScope } from '../../../platform/http/types.ts';
@@ -9,13 +9,7 @@ import { auditEntry } from '../../audit/index.ts';
 import { enrolledOn, enrollmentsOf } from '../../enrollment/index.ts';
 import { activeStudent } from '../../people/index.ts';
 import { teachesSection } from '../../sections/index.ts';
-import {
-  ASSIGNMENT_MAX_LENGTH,
-  type Assignment,
-  cleanText,
-  type ReplaceAssignmentRequest,
-  type StudentEvaluation,
-} from '../model.ts';
+import type { Assignment, ReplaceAssignmentRequest, StudentEvaluation } from '../model.ts';
 import { type BatchStatement, createEvaluationRepository } from '../repository.ts';
 import { assignmentPlace, type Deps, notesRing, openText, sealText } from './texts.ts';
 

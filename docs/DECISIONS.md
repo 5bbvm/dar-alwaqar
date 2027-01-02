@@ -2070,4 +2070,5 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **Opening the page marks what it shows,** after it has read again, by the notices' IDs. They stay marked as new until the page is left, and nothing is marked while the app is in the background. A mark that did not arrive is sent at the next visit, without a message. The dot stays while an older page holds something that was never shown.
 - **The words agree with the child's gender.** «اليوم» is said only on the day of the class; under every title stand the section, the day and the start.
 - **The inbox has a hook of its own** (T1), not `useRead`: that one shows an error in place of what it had, and here the list and the dot must survive. Older pages stay below the newest one while the page is open.
+- **The teacher's two sentences that parents are told,** at sending and at a correction (screens 3 and 7), come with the push in T3.2, not now. Until then a notice waits in the app, and a teacher must not believe that a parent already knows of an absence.
 - **Revert:** revert the pull request and deploy. The bell's page shows its empty state again.

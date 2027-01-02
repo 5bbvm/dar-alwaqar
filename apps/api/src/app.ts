@@ -41,6 +41,11 @@ import {
   createSecondFactorGate,
   mfaModule,
 } from './modules/mfa/index.ts';
+import {
+  createNotificationsCleanup,
+  createNotificationsErasure,
+  notificationsModule,
+} from './modules/notifications/index.ts';
 import { createAlertJob, observabilityModule } from './modules/observability/index.ts';
 import { createErasureService, createStudentsErasure } from './modules/people/index.ts';
 import { createAccessRequestsErasure, createAccessRequestsJob } from './modules/restore/index.ts';
@@ -92,6 +97,8 @@ export const MODULES: readonly ApiModule[] = [
   calendarModule,
   // Students, their parents and their sections (T1.3a, T1.3b, T1.4). A stay with attendance keeps its days (T2.2).
   createEnrollmentModule({ attendance: createAttendanceUse }),
+  // The parents' inbox (T3.1). Attendance and the evaluation write into it.
+  notificationsModule,
   // A teacher's sessions and their attendance (T2.2). An evaluation goes before its student is absent (T2.4).
   createAttendanceModule({ evaluation: createEvaluationUse }),
   // A student's evaluation in a session, and the next assignment (T2.4).
@@ -111,6 +118,8 @@ export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[
     createMfaErasure(deps),
     createErasureRequestsErasure(),
     createAccessRequestsErasure(),
+    // Before the links and the attendance they refer to.
+    createNotificationsErasure(deps),
     // Before the attendance it refers to.
     createEvaluationErasure(deps),
     // Before the students: attendance, links and enrolments refer to the student's row, which a hard delete removes.
@@ -147,6 +156,7 @@ export function createJobs(
     // After a change of the notes' keys (D-136).
     createResealJob(deps),
     createAccountsCleanup(deps),
+    createNotificationsCleanup(deps),
     // Last: it only reads the counts, and the jobs before it may add to them.
     createAlertJob(deps, analytics),
   ];

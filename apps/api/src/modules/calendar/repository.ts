@@ -24,6 +24,12 @@ const SessionRowSchema = z.object({
   status: z.enum(['open', 'submitted', 'cancelled']),
   submittedAt: z.number().int().nullable(),
 });
+const SessionKeyRow = z.object({
+  id: z.string(),
+  sectionId: z.string(),
+  heldOn: z.string(),
+  startsMinute: z.number().int(),
+});
 /** A row, and when its attendance was submitted. */
 export type StoredSession = z.infer<typeof SessionRowSchema>;
 
@@ -132,6 +138,13 @@ export function createCalendarRepository(db: Database) {
       sql`NOT EXISTS (SELECT 1 FROM class_sessions
                       WHERE section_id = ${sectionId} AND held_on = ${heldOn}
                         AND starts_minute = ${startsMinute})`,
+
+    keysOf: (ids: readonly string[]) =>
+      db.all(
+        sql`SELECT id, section_id AS sectionId, held_on AS heldOn, starts_minute AS startsMinute
+            FROM class_sessions WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+        SessionKeyRow,
+      ),
 
     /** Removes what a new schedule made meaningless. Never attendance. */
     forget: (ids: readonly string[]): SqlStatement =>

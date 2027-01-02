@@ -17,6 +17,7 @@ export {
 export {
   createGuardianshipsErasure,
   createRoleUse,
+  currentLinks,
   guardianLinks,
   type Link,
   unlinkAgain,

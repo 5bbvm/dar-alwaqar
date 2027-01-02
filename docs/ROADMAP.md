@@ -227,7 +227,7 @@ Today's sessions, attendance with notification events, daily evaluation, next as
 
 Children switcher, history views, next assignment, contact links, notification inbox, push subscription and delivery, and installation guidance. The student's screens follow after the first real use (D-116).
 
-- **T3.1:** the inbox and its outbox. **T3.2:** push. **T3.3:** the parent's screens.
+- **T3.1:** the inbox. **T3.2:** push and its outbox (D-139). **T3.3:** the parent's screens.
 - **T3.4:** installing, and who has notifications on. **T3.5:** the privacy notice and consent, after the gate.
 
 **Gate before the pilot (D-116):** a full OWASP WSTG assessment on staging (ARCHITECTURE.md §Security testing), with no open high or critical findings; the ASVS L2 review; the performance pass on real devices; the launch checklist; the restore drills; three nights of production on synthetic data; and the data-protection gate (D-067). **Pilot with real users after this gate.**

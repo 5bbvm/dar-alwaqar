@@ -153,6 +153,7 @@ export function tableOwner(table: string): string | null {
     return 'modules/calendar/repository.ts';
   if (table === 'attendance') return 'modules/attendance/repository.ts';
   if (['evaluations', 'assignments'].includes(table)) return 'modules/evaluation/repository.ts';
+  if (table === 'notifications') return 'modules/notifications/repository.ts';
   if (table === 'center_settings') return 'modules/settings/repository.ts';
   return null;
 }

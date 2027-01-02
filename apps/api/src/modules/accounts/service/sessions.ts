@@ -323,6 +323,10 @@ export function activeWithRole(
   return createAccountsRepository(deps.db).activeWithRole(personId, role);
 }
 
+/** For another module's batch: a SELECT of everyone with an active account that holds this role (T3.1). */
+export const accountsAbleTo = (deps: Pick<AppDeps, 'db'>, role: Role): BatchStatement =>
+  createAccountsRepository(deps.db).accountsAbleTo(role);
+
 /** Ends every session of the person, for the mfa module's recovery batch (T0.5b). */
 export function endAllSessionsStatement(
   deps: Pick<AppDeps, 'db'>,

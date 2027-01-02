@@ -3136,6 +3136,102 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's notices, the newest first */
+        get: {
+            parameters: {
+                query?: {
+                    before?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One page of the inbox */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Inbox"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark the notices that were shown */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["InboxSeenRequest"];
+                };
+            };
+            responses: {
+                /** @description Whether anything is still new */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InboxSeen"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reports/error": {
         parameters: {
             query?: never;
@@ -3794,6 +3890,30 @@ export type components = {
         Health: {
             /** @enum {string} */
             status: "ok";
+        };
+        Inbox: {
+            next: string | null;
+            notices: {
+                at: number;
+                heldOn: string;
+                /** @enum {string} */
+                kind: "present" | "late" | "absent" | "excused" | "corrected_present" | "corrected_late" | "corrected_absent" | "corrected_excused" | "evaluation";
+                noticeId: string;
+                sectionName: string;
+                seen: boolean;
+                startsMinute: number;
+                /** @enum {string} */
+                studentGender: "male" | "female";
+                studentId: string;
+                studentName: string;
+            }[];
+            unseen: boolean;
+        };
+        InboxSeen: {
+            unseen: boolean;
+        };
+        InboxSeenRequest: {
+            noticeIds: string[];
         };
         LatestBackup: {
             latest: {

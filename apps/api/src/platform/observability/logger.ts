@@ -123,6 +123,12 @@ export type LogEvent =
       readonly throttleRows: number;
       readonly complete: boolean;
     }
+  | {
+      /** The daily cleanup of the inbox (T3.1): how many notices went. */
+      readonly event: 'notifications.cleaned';
+      readonly notices: number;
+      readonly complete: boolean;
+    }
   // The backups (D-108): sizes, counts, table names and the file's hash, never a value.
   | {
       readonly event: 'backup.written';
@@ -253,6 +259,7 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'job.skipped': ['job', 'reason'],
   'job.failed': ['job', 'errorName', 'frames'],
   'accounts.cleaned': ['sessions', 'throttleRows', 'complete'],
+  'notifications.cleaned': ['notices', 'complete'],
   'backup.written': ['rows', 'parts', 'bytes', 'sha256'],
   'backup.attempt_failed': ['attempt', 'errorName'],
   'backup.alert_failed': ['errorName'],

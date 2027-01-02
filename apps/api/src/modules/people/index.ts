@@ -19,6 +19,7 @@ export {
 export {
   createPerson,
   findEditablePerson,
+  getNamesAndGenders,
   getPersonNames,
   getPersonSummary,
   preparePerson,

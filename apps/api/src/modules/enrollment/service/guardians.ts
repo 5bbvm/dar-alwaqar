@@ -115,6 +115,10 @@ export async function unlinkAgain(
   return removed ? 'done' : 'unchanged';
 }
 
+/** For another module's statement: a SELECT of (student, guardian) of every current link (T3.1). */
+export const currentLinks = (deps: Deps): BatchStatement =>
+  createEnrollmentRepository(deps.db).currentLinks();
+
 /** The links of these people, as the child or as the parent; without IDs, every link. */
 export const guardianLinks = (
   deps: Deps,

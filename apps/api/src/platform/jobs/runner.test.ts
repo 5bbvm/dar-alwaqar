@@ -127,6 +127,7 @@ describe("the Worker's jobs", () => {
       'audit.digest_check',
       'evaluation.reseal',
       'accounts.cleanup',
+      'notifications.cleanup',
       'observability.alert',
     ]);
   });

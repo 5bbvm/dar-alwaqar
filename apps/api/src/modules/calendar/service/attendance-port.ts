@@ -36,6 +36,15 @@ export async function findSession(deps: Deps, key: SessionKey): Promise<SessionI
   };
 }
 
+/** The section, day and start of each of these sessions, which all have a row (T3.1). */
+export async function sessionsById(
+  deps: Deps,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, SessionKey>> {
+  const rows = await createCalendarRepository(deps.db).keysOf(ids);
+  return new Map(rows.map(({ id, ...key }) => [id, key]));
+}
+
 /** Conditions for the batch that submits: the session is still as it was read, and has no attendance. */
 export function stillToSubmit(
   deps: Deps,

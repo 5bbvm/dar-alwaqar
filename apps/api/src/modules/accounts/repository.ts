@@ -321,6 +321,11 @@ export function createAccountsRepository(db: Database) {
                   JOIN account_roles r ON r.person_id = a.person_id AND r.role = ${role}
                   WHERE a.person_id = ${personId} AND a.status = 'active')`,
 
+    accountsAbleTo: (role: Role): SqlStatement =>
+      sql`SELECT a.person_id FROM accounts a
+          JOIN account_roles r ON r.person_id = a.person_id AND r.role = ${role}
+          WHERE a.status = 'active'`,
+
     holdsSeveralRoles: (personId: string): SqlStatement =>
       sql`(SELECT count(*) FROM account_roles WHERE person_id = ${personId}) > 1`,
 

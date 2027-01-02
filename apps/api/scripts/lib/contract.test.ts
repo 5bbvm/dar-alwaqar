@@ -82,6 +82,8 @@ describe('buildContract', () => {
       '/api/auth/reauth',
       '/api/auth/role',
       '/api/health',
+      '/api/inbox',
+      '/api/inbox/seen',
       '/api/reports/error',
       '/api/reports/vitals',
       '/api/teacher/class-sessions',

@@ -2047,3 +2047,18 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **The browser keeps none of it:** no autocomplete and no spelling service for the texts, and nothing on the device.
 - **Leaving unsaved text asks first,** through the guard of the attendance list, which now takes its words from the page.
 - **Revert:** revert the pull request and deploy. What was saved stays, and is shown again when the screens return.
+
+## D-139: The parents' inbox (T3.1; applies D-119)
+
+- **Status:** accepted (approved in the package, D-119). The package wants push to pass on real phones before its tables are final: whether this table may go first is the maintainer's decision (T3), asked before the merge.
+- **A module `notifications`,** above people, accounts, sections, calendar and enrollment, below attendance and the evaluation. Those two put its statement into their own guarded batch, after the rows it is about, so a notice commits with the change or neither does. Who is told is read inside that statement: the parents linked at that moment, with an active account and the parent role.
+- **The outbox moves to T3.2 (T2, the reviewer agrees),** because it belongs to the phones' push addresses. It is then written in the same batch by the caller, which knows what is quiet: a present student, and anything more than 48 hours after the class. So no column is needed for that.
+- **A notice refers to the link and to the status it is about,** both with ON DELETE CASCADE (T2, the reviewer agrees). It cannot outlive either, whatever removes them: unlinking, the access job after a restore, an erasure, or an older version of the Worker. So nothing may ever write a status or a link with INSERT OR REPLACE. The erasure still names both people itself.
+- **The kinds:** `present`, `late`, `absent`, `excused`, `corrected_` with the new status, and `evaluation`. The package had one `corrected`, and also that a correction names the new status, for which its table has no column (T2, the reviewer agrees). `revision` counts per kind. A status that is given for the first time, later, is no correction. A kind that this version does not know is skipped, so a rollback leaves the inbox readable.
+- **A present student is announced too,** in the inbox only. An evaluation that follows is a second notice: both are true, and nothing is taken back.
+- **An evaluation is announced ten minutes after its first save,** and once for everything saved until then. A change whose request begins from that moment on is announced again. The next assignment alone announces nothing. Removing the evaluation removes its notices, due or not, in this version; an older one leaves them (`deploy.md`).
+- **A request that changes nothing announces nothing:** it ends before the batch.
+- **The inbox** is for the active role parent only, the newest first, 30 to a page. The cursor is the time and the ID, because a whole section shares a time. It gives the child with their gender, because Arabic words agree with it, the section, the day and the start, never a grade or a text.
+- **"Seen" names the notices that were shown, not a time.** A notice is stored with the time at which its request began, so one that commits while the page is read would be marked without ever being shown. Every other ID is ignored, all alike. It writes no audit entry: it changes only the caller's own mark.
+- **Kept for six months,** then removed by a daily job of its own (T1), because accounts cannot know this module. Not in the backup: the inbox is empty after an import.
+- **Revert:** revert the pull request and deploy. The table stays and is ignored, and the database keeps it in step with the links.

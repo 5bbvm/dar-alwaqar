@@ -8,6 +8,7 @@ import type { RequestScope } from '../../../platform/http/types.ts';
 import { auditEntry } from '../../audit/index.ts';
 import { type SessionKey, windowOf } from '../../calendar/index.ts';
 import { enrolledOn } from '../../enrollment/index.ts';
+import { announceStatuses, withdrawEvaluation } from '../../notifications/index.ts';
 import { activeAmong, activeStudent } from '../../people/index.ts';
 import type { CorrectAttendanceRequest } from '../model.ts';
 import {
@@ -77,11 +78,19 @@ async function plan(
       ? []
       : [
           evaluations.remove(rowId, studentId),
+          withdrawEvaluation(deps, rowId, studentId),
           auditEntry(scope, { action: 'evaluation.removed', ...entry, details: at }),
         ]),
     mark === null
       ? repo.mark(rowId, [{ studentId, status }], now)
       : repo.correct(rowId, studentId, status, now),
+    // A status that was missing is no correction.
+    announceStatuses(
+      deps,
+      rowId,
+      [{ studentId, kind: mark === null ? status : `corrected_${status}` }],
+      now,
+    ),
   ];
 }
 

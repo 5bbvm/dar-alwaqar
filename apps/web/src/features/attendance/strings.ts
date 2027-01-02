@@ -40,7 +40,7 @@ export const attendanceStrings = {
   showEvaluation: 'عرض',
   showNamed: (name: string) => `عرض تقييم ${name}`,
   notHere: 'من لم يحضر',
-  evaluationGoes: 'يُحذف تقييم هذا الطالب في هذه الحصة مع ملاحظته، ولا يمكن استرجاعه.',
+  evaluationGoes: 'يُحذف تقييم هذا الطالب في هذه الحصة مع ملاحظته إن وُجدت، ولا يمكن استرجاعه.',
   saveAndDelete: 'حفظ التصحيح وحذف التقييم',
   evaluatedMeanwhile: 'كُتب تقييم لهذا الطالب أو عُدّل في هذه الأثناء، ولم تُحفظ الحالة.',
   // The question before sending.

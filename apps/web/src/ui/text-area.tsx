@@ -36,7 +36,7 @@ export function TextArea({
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
-        className={`field-sizing-content min-h-20 w-full resize-none rounded-card border bg-surface-raised px-3 py-2 text-base text-ink read-only:bg-surface ${error ? 'border-danger' : 'border-line-strong'}`}
+        className={`field-sizing-content min-h-20 scroll-mb-40 w-full resize-none rounded-card border bg-surface-raised px-3 py-2 text-base text-ink read-only:bg-surface ${error ? 'border-danger' : 'border-line-strong'}`}
       />
       {help ? (
         <div id={helpId} className="text-sm text-ink-muted">

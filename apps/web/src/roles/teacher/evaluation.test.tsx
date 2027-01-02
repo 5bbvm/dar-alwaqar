@@ -358,7 +358,7 @@ describe('evaluating one student', () => {
     expect(disabled(text.saveNext)).toBe(true);
     await click(grade('memorization', 1));
     await type(text.note, '');
-    expect(main().getByText(text.empty)).toBeTruthy();
+    expect(main().getByText(text.empty).getAttribute('role')).toBe('status');
     expect(disabled(text.saveNext)).toBe(true);
     await click(button(text.saveNext));
     expect(puts()).toEqual([]);
@@ -469,6 +469,28 @@ describe('evaluating one student', () => {
     answers.set(ASSIGN(3), json({ assignmentId: 'c'.repeat(32), text: 'واجبي' }));
     await click(button(text.save));
     expect(puts().at(-1)?.body).toMatchObject({ text: 'واجبي', replaces: TASK.assignmentId });
+    // The server took the first ID, or may have: it would refuse it for ever.
+    const [first, second] = calls(ASSIGN(3)).map(({ body }) => body as { assignmentId: string });
+    expect(second?.assignmentId).not.toBe(first?.assignmentId);
+  });
+
+  it('gives the same words a new ID once an answer came after a lost one', async () => {
+    answers.set(ASSIGN(3), offline);
+    await open(page(3));
+    await type(text.assignment, 'واجبي');
+    await click(button(text.save));
+    await waitFor(() => expect(main().getByText(text.offline)).toBeTruthy());
+    // It had arrived, and a colleague replaced it.
+    answers.set(ASSIGN(3), problem(409, 'stale_version'));
+    answers.set(`GET ${API}/evaluations/${id(3)}`, json(one(3, { assignment: TASK })));
+    await click(button(strings.errors.retry));
+    await waitFor(() => expect(main().getByText(text.changed)).toBeTruthy());
+    answers.set(ASSIGN(3), json({ assignmentId: 'c'.repeat(32), text: 'واجبي' }));
+    await click(button(text.save));
+    const ids = calls(ASSIGN(3)).map(({ body }) => (body as { assignmentId: string }).assignmentId);
+    expect(ids).toHaveLength(3);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   it.each([
@@ -521,6 +543,21 @@ describe('evaluating one student', () => {
     await click(button(text.save));
     expect(puts()).toHaveLength(1);
     expect(puts()[0]?.body).toMatchObject({ replaces: TASK.assignmentId });
+  });
+
+  it('shows an assignment once, in its field, beside a note that cannot be shown', async () => {
+    answers.set(
+      `GET ${API}/evaluations/${id(3)}`,
+      json(
+        one(3, {
+          evaluation: evaluation({ note: null, noteUnavailable: true }),
+          assignment: TASK,
+        }),
+      ),
+    );
+    await open(page(3));
+    expect(box(text.assignment).value).toBe(TASK.text);
+    expect(main().getAllByText(text.assignment)).toHaveLength(1);
   });
 
   it('has no assignment for a student who is in another section now', async () => {

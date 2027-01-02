@@ -34,7 +34,8 @@ export const evaluationStrings = {
   saveChange: 'حفظ التعديل',
   skip: 'تخطٍّ',
   // What came back.
-  saved: 'حُفظ التقييم.',
+  // The evaluation, the assignment, or both.
+  saved: 'تم الحفظ.',
   // The answer may be all that was lost.
   offline: 'تعذّر الاتصال، ولم يتأكّد الحفظ. ما كُتب باقٍ ما دامت هذه الصفحة مفتوحة.',
   // By a colleague, or by this teacher when the answer was lost.

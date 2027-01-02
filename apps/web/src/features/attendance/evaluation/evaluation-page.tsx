@@ -109,7 +109,10 @@ function Student({
   const [seen, setSeen] = useState<Fields | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [sending, setSending] = useState(false);
-  /** The last assignment that was sent: the same one keeps its name when it is sent again, another gets its own. */
+  /**
+   * The assignment whose answer was lost: sent again, it keeps its ID. After any answer the next one gets its own,
+   * because the server takes an ID once.
+   */
   const [sent] = useState<{ current: { id: string; text: string } | null }>({ current: null });
 
   const view = state.status === 'ready' ? state.data : null;
@@ -182,6 +185,7 @@ function Student({
       : null;
     const assignment = change.assignment ? calls.assign(studentId, assignmentBody(view)) : null;
     const [first, second] = await Promise.all([evaluation, assignment]);
+    if (second?.ok || second?.failure.kind === 'problem') sent.current = null;
     const answers = [first, second].flatMap((one) => (one === null || one.ok ? [] : [one.failure]));
     if (answers.length === 0) {
       // Nothing is left to lose, and the page is left before it is drawn again.
@@ -303,10 +307,12 @@ function Student({
             />
             <Newer words={newer('note')} />
           </div>
-          {emptied ? <p className="text-sm text-danger">{text.empty}</p> : null}
+          <p role="status" className="text-sm text-danger empty:hidden">
+            {emptied ? text.empty : null}
+          </p>
         </>
       ) : here ? (
-        <Shown view={view} />
+        <Shown view={open.assignment ? { ...view, assignment: null } : view} />
       ) : null}
       {open.assignment ? (
         <div className="flex flex-col gap-1">

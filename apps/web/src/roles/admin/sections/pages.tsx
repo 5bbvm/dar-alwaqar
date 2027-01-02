@@ -1,12 +1,16 @@
 // The sections' pages behind one address prefix (T1.2): the list, the archived ones, one section, and
-// the closures (T2.1).
-import { type ReactNode, useEffect, useState } from 'react';
+// the closures (T2.1), and a section's previous sessions (T2.3).
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import type { UnsentStore } from '../../../features/attendance/leave-guard.tsx';
 import { LazySheet } from '../../../features/shell/lazy-sheet.tsx';
-import type { Api } from '../../../platform/api/client.ts';
+import type { RoleLayoutProps } from '../../../features/shell/types.ts';
 import { strings } from '../../../platform/i18n/strings.ts';
 import { loadChunk } from '../../../platform/pwa/chunk.ts';
 import { usePath, useRouter } from '../../../platform/router/react.tsx';
 import { useToast } from '../../../ui/toast.tsx';
+import { AdminSession } from '../attendance/admin-session.tsx';
+import { pastAt } from '../attendance/attendance-api.ts';
+import { PastPage } from '../attendance/past-page.tsx';
 import { ClosuresPage } from '../calendar/closures-page.tsx';
 import type { AccountEnd } from '../people/account-sheets.tsx';
 import { adminStrings } from '../strings.ts';
@@ -28,23 +32,23 @@ const loadForm = () =>
 
 export default function SectionPages({
   api,
+  unsent,
   onChunkFailure,
-}: {
-  readonly api: Pick<Api, 'request' | 'reauth'>;
-  readonly onChunkFailure: () => boolean;
-}) {
+}: Pick<RoleLayoutProps, 'api' | 'onChunkFailure'> & { readonly unsent: UnsentStore }) {
   const path = usePath();
   const history = useRouter();
   const toast = useToast();
   const [adding, setAdding] = useState(false);
   const [reads, setReads] = useState(0);
   const sectionId = SECTION_PATH.exec(path)?.[1];
+  const past = useMemo(() => pastAt(path), [path]);
   const list = path === SECTIONS_PATH || path === ARCHIVED_PATH;
+  const known = list || path === CLOSURES_PATH || sectionId !== undefined || past !== null;
   // The form belongs to the list it was opened on.
   if (adding && path !== SECTIONS_PATH) setAdding(false);
   useEffect(() => {
-    if (sectionId === undefined && !list && path !== CLOSURES_PATH) history.replace(SECTIONS_PATH);
-  }, [sectionId, list, path, history]);
+    if (!known) history.replace(SECTIONS_PATH);
+  }, [known, history]);
 
   if (sectionId !== undefined) {
     return (
@@ -55,6 +59,28 @@ export default function SectionPages({
           sectionId={sectionId}
           onChunkFailure={onChunkFailure}
         />
+      </Column>
+    );
+  }
+  if (past?.session) {
+    return (
+      <Column>
+        {/* Another session starts afresh: no choice may pass to another list. */}
+        <AdminSession
+          key={path}
+          api={api}
+          at={past.session}
+          unsent={unsent}
+          onChunkFailure={onChunkFailure}
+        />
+      </Column>
+    );
+  }
+  if (past !== null) {
+    return (
+      <Column>
+        <PastPage api={api} sectionId={past.sectionId} onChunkFailure={onChunkFailure} />
+        <PlainLink to={`${SECTIONS_PATH}/${past.sectionId}`}>{adminStrings.back}</PlainLink>
       </Column>
     );
   }

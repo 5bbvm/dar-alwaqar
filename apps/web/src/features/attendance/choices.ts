@@ -1,7 +1,7 @@
 // What the teacher chose on an attendance list: the exceptions only, by student (T2.2).
 import { isolate } from '../../platform/i18n/format.ts';
-import type { Exception, Exceptions, Student } from './sessions-api.ts';
-import { sessionStrings as text } from './strings.ts';
+import type { Exception, Exceptions, Student } from './session-api.ts';
+import { attendanceStrings as text } from './strings.ts';
 
 /** In the order the summary names them. */
 export const EXCEPTIONS: readonly Exception[] = ['absent', 'late', 'excused'];

@@ -16,6 +16,8 @@ import AdminLayout from '../layout.tsx';
 import { homeStrings as text } from './strings.ts';
 
 type Home = Schemas['AdminHome'];
+// The missing attendance has its own tests (../attendance).
+const NOTHING_MISSING = { sessions: [], older: 0 };
 const ADMIN: CurrentUser = {
   personId: 'a'.repeat(32),
   fullName: 'مدير تجريبي',
@@ -71,6 +73,7 @@ async function setup(answer: () => Response) {
       reads += 1;
       return answer();
     }
+    if (asked.url.includes('/missing-attendance')) return Response.json(NOTHING_MISSING);
     if (asked.url.endsWith('/people/search')) {
       searches.push(await asked.json());
       return Response.json({ total: 0, awaitingFirstSignIn: 0, people: [] });
@@ -231,6 +234,13 @@ describe("today's sessions", () => {
       `شعبة النور18:00 · ${text.notStarted}`,
     ]);
     expect(await violations()).toEqual([]);
+  });
+
+  it('have not begun by the server’s clock, not the device’s', async () => {
+    vi.setSystemTime(centerTime(HOME.today.day, 1200));
+    const [, light] = HOME.today.sessions.map((one) => ({ ...one, cancelled: false }));
+    await shows({ today: { ...HOME.today, sessions: [light] as Home['today']['sessions'] } });
+    expect(rows().getByRole('link').textContent).toContain(text.notStarted);
   });
 
   it('say when there are none', async () => {

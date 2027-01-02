@@ -4,6 +4,7 @@ import { addDays, centerTime, type Role } from '@dar-alwaqar/shared';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { attendanceStrings } from '../../features/attendance/strings.ts';
 import type { SessionAction } from '../../features/shell/types.ts';
 import { createApi, type Schemas } from '../../platform/api/client.ts';
 import { weekdayAndDay } from '../../platform/i18n/days.ts';
@@ -14,8 +15,9 @@ import { fakeApi } from '../../testing/api.ts';
 import { fakeInstall } from '../../testing/install.ts';
 import { ToastProvider } from '../../ui/toast.tsx';
 import TeacherLayout from './layout.tsx';
-import { sessionStrings as text } from './strings.ts';
+import { sessionStrings } from './strings.ts';
 
+const text = { ...sessionStrings, ...attendanceStrings };
 type Listed = Schemas['TeacherSessions']['today'][number];
 type View = Schemas['SessionAttendance'];
 
@@ -79,6 +81,7 @@ const offline = () => {
 let list: () => Response | Promise<Response>;
 let one: () => Response | Promise<Response>;
 let put: () => Response | Promise<Response>;
+let patch: () => Response | Promise<Response>;
 let cancel: () => Response | Promise<Response>;
 let sent: { readonly call: string; readonly body: unknown }[];
 const reads = (path: string) => sent.filter(({ call }) => call === `GET ${path}`).length;
@@ -113,6 +116,7 @@ async function open(path = '/') {
     const body = asked.method === 'GET' ? undefined : await asked.json();
     sent.push({ call: `${asked.method} ${pathname}`, body });
     if (asked.method === 'PUT') return put();
+    if (asked.method === 'PATCH') return patch();
     if (asked.method === 'POST') return cancel();
     return pathname === '/api/teacher/class-sessions' ? list() : one();
   }) as typeof fetch);
@@ -207,8 +211,9 @@ describe('the list of sessions', () => {
     expect(next).toContain(text.starts('18:00'));
     expect(main().getAllByRole('link')).toHaveLength(1);
     expect(main().getByRole('link').getAttribute('href')).toBe(PATH);
-    // «لم تُعقد» is for a session of an earlier day.
-    expect(main().queryByRole('button')).toBeNull();
+    // Only the one that has begun can be said not to have been held.
+    expect(first).toContain(text.notHeld);
+    expect(main().getAllByRole('button')).toHaveLength(1);
     expect(await violations()).toEqual([]);
   });
 
@@ -244,6 +249,22 @@ describe('the list of sessions', () => {
     expect(waiting.getByText(words)).toBeTruthy();
     expect(waiting.getByText(new RegExp(weekdayAndDay(YESTERDAY)))).toBeTruthy();
     expect(main().getByText(text.noSessions)).toBeTruthy();
+  });
+
+  it('names the earlier sessions that were sent, for a correction while there is time', async () => {
+    const before = listed({
+      heldOn: YESTERDAY,
+      state: 'submitted',
+      ...windowOf(YESTERDAY, 1050, 960),
+    });
+    await shows({ sent: [before] });
+    const part = within(main().getByRole('region', { name: text.sentEarlier }));
+    expect(part.getByText(new RegExp(weekdayAndDay(YESTERDAY)))).toBeTruthy();
+    expect(part.getByRole('link').getAttribute('href')).toBe(
+      `/sessions/${SECTION}/${YESTERDAY}/960`,
+    );
+    expect(part.queryByRole('button')).toBeNull();
+    expect(main().queryByRole('region', { name: text.waiting })).toBeNull();
   });
 
   it('names the closure instead of saying that there are no sessions', async () => {
@@ -384,8 +405,8 @@ describe('the attendance list', () => {
       main()
         .getAllByRole('listitem')
         .map(({ textContent }) => textContent),
-    ).toEqual(['طالب تجريبي 1حاضر', 'طالب تجريبي 2غائب', 'طالب تجريبي 3متأخر']);
-    expect(main().queryByRole('button')).toBeNull();
+    ).toEqual(['طالب تجريبي 1حاضرتصحيح', 'طالب تجريبي 2غائبتصحيح', 'طالب تجريبي 3متأخرتصحيح']);
+    expect(main().queryByRole('button', { name: text.send })).toBeNull();
     expect(await violations()).toEqual([]);
   });
 
@@ -592,6 +613,126 @@ describe('the attendance list', () => {
       expect(main().getByText(text.missing)).toBeTruthy();
     },
   );
+});
+
+describe('correcting a status', () => {
+  const name = (n: number) => `\u2068طالب تجريبي ${n}\u2069`;
+  const ask = (n: number) => click(button(text.correctNamed(name(n))));
+  const pick = async (status: 'present' | 'absent' | 'late' | 'excused') =>
+    click(within(await dialog()).getByRole('radio', { name: text.statuses[status] }));
+  const patches = () => sent.filter(({ call }) => call.startsWith('PATCH'));
+  const statuses = () =>
+    main()
+      .getAllByRole('listitem')
+      .map(({ textContent }) => textContent?.replace(text.correct, ''));
+  beforeEach(() => {
+    one = () => Response.json(submitted());
+    patch = () =>
+      Response.json(
+        submitted({
+          students: [student(1, 'present'), student(2, 'late'), student(3, 'late')],
+        }),
+      );
+  });
+
+  it('shows the status, sends the new one with the version it was made from, and shows the result', async () => {
+    await open(PATH);
+    await ask(2);
+    const asked = within(await dialog());
+    expect(asked.getByText(text.current('غائب'))).toBeTruthy();
+    expect(asked.getByText(text.logged)).toBeTruthy();
+    expect(await violations()).toEqual([]);
+    // The same status is no correction.
+    await inDialog(text.saveCorrection);
+    expect(patches()).toEqual([]);
+    await pick('late');
+    await inDialog(text.saveCorrection);
+    expect(patches()).toEqual([
+      {
+        call: `PATCH /api/teacher/class-sessions/${SECTION}/${TODAY}/960/attendance/${id(2)}`,
+        body: { status: 'late', version: 1 },
+      },
+    ]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(statuses()).toEqual(['طالب تجريبي 1حاضر', 'طالب تجريبي 2متأخر', 'طالب تجريبي 3متأخر']);
+    expect(screen.getByText(text.corrected)).toBeTruthy();
+    expect(reads(`/api/teacher/class-sessions/${SECTION}/${TODAY}/960`)).toBe(1);
+  });
+
+  it('keeps the question and the choice when the connection fails', async () => {
+    await open(PATH);
+    await ask(2);
+    await pick('late');
+    const answer = patch;
+    patch = offline;
+    await inDialog(text.saveCorrection);
+    expect(within(await dialog()).getByRole('alert').textContent).toBe(strings.errors.offline);
+    patch = answer;
+    await inDialog(text.saveCorrection);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(patches()[1]).toEqual(patches()[0]);
+  });
+
+  it('changes nothing on the way back', async () => {
+    await open(PATH);
+    await ask(2);
+    await pick('excused');
+    await inDialog(strings.shell.cancel);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(patches()).toEqual([]);
+    expect(statuses()[1]).toBe('طالب تجريبي 2غائب');
+  });
+
+  it('shows the present status when a colleague corrected it first', async () => {
+    await open(PATH);
+    await ask(2);
+    await pick('late');
+    patch = problem(409, 'stale_version');
+    one = () => Response.json(submitted({ students: [student(2, 'excused')] }));
+    await inDialog(text.saveCorrection);
+    await waitFor(() =>
+      expect(main().getByRole('alert').textContent).toBe(text.correctedMeanwhile),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(statuses()).toEqual(['طالب تجريبي 2معذور']);
+  });
+
+  it('says that nothing was saved when the student is no longer on the list', async () => {
+    await open(PATH);
+    await ask(2);
+    await pick('late');
+    patch = problem(404, 'not_found');
+    one = () => Response.json(submitted({ students: [student(1, 'present')] }));
+    await inDialog(text.saveCorrection);
+    await waitFor(() => expect(main().getByRole('alert').textContent).toBe(text.studentGone));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(statuses()).toEqual(['طالب تجريبي 1حاضر']);
+  });
+
+  it('only shows the statuses once the time is over', async () => {
+    await open(PATH);
+    await ask(2);
+    await pick('late');
+    patch = problem(409, 'session_not_open');
+    one = () => Response.json(submitted({ now: submitted().closesAt }));
+    await inDialog(text.saveCorrection);
+    await waitFor(() => expect(main().getByText(text.closed)).toBeTruthy());
+    expect(main().queryByRole('alert')).toBeNull();
+    expect(main().queryByRole('button')).toBeNull();
+    expect(statuses()[1]).toBe('طالب تجريبي 2غائب');
+    expect(await violations()).toEqual([]);
+  });
+
+  it('is offered until 48 hours after the class, by the server’s clock', async () => {
+    const { closesAt } = submitted();
+    one = () => Response.json(submitted({ now: closesAt - 30_000 }));
+    await open(PATH);
+    expect(main().getByText(text.until(`${weekdayAndDay('2027-01-06')}، 17:30`))).toBeTruthy();
+    expect(main().queryByText(text.closed)).toBeNull();
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(main().getByText(text.closed)).toBeTruthy();
+    expect(main().queryByRole('button')).toBeNull();
+  });
 });
 
 describe('leaving a list that was not sent', () => {

@@ -38,6 +38,8 @@ export const calendarStrings = {
   cancelTitle: 'إلغاء هذه الحصة؟',
   cancelBody: 'لن يُسجَّل حضور لهذه الحصة، ولا يصل إشعار إلى أولياء الأمور. يمكن التراجع لاحقًا.',
   hasAttendance: 'سُجِّل حضور هذه الحصة، فلا يمكن تغييرها.',
+  notHeldTitle: 'لم تُعقد هذه الحصة؟',
+  notHeldConfirm: 'تأكيد: لم تُعقد',
   undo: 'تراجع',
   undoNamed: (session: string) => `تراجع عن إلغاء حصة ${session}`,
   undoTitle: 'التراجع عن إلغاء هذه الحصة؟',

@@ -14,6 +14,8 @@ import { Button } from '../../../ui/button.tsx';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { Skeleton } from '../../../ui/skeleton.tsx';
 import { useToast } from '../../../ui/toast.tsx';
+import { pastPath } from '../attendance/attendance-api.ts';
+import { pastStrings } from '../attendance/strings.ts';
 import type { CalendarAction } from '../calendar/calendar-sheets.tsx';
 import { loadCalendarSheets } from '../calendar/closures-page.tsx';
 import { plannedKey, SectionSessions } from '../calendar/section-sessions.tsx';
@@ -204,6 +206,12 @@ export function SectionPage({
           }}
         />
       ) : null}
+      <Link
+        to={pastPath(sectionId)}
+        className="flex min-h-11 items-center justify-center rounded-card border border-line-strong bg-surface-raised px-5 font-semibold active:bg-surface"
+      >
+        {pastStrings.title}
+      </Link>
       {kept && staying > 0 ? (
         <>
           <InlineAlert tone="error">{enrollmentStrings.inUse(staying)}</InlineAlert>

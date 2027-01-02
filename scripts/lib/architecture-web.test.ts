@@ -171,6 +171,15 @@ describe('apps/web structure (D-100)', () => {
     expect(webEdgeAllowed(app, admin, 'roles/admin/home.tsx', true)).toBe(false);
   });
 
+  it('shares the attendance with teachers and admins only', () => {
+    const attendance = { kind: 'feature', feature: 'attendance' } as const;
+    const page = 'features/attendance/load.ts';
+    for (const role of ['teacher', 'admin', 'parent', 'student'] as const) {
+      const taking = role === 'teacher' || role === 'admin';
+      expect(webEdgeAllowed({ kind: 'role', role }, attendance, page, false)).toBe(taking);
+    }
+  });
+
   it('allows free packages elsewhere and none in the service worker', () => {
     expect(webPackageAllowed({ kind: 'feature', feature: 'auth' }, 'react')).toBe(true);
     expect(webPackageAllowed({ kind: 'platform', area: 'api' }, '@dar-alwaqar/api-client')).toBe(

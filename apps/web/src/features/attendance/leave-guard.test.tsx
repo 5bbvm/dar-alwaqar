@@ -1,5 +1,5 @@
 // The leave guard's reload after a failed download, and a sign-out during a sending (T2.2). The ways out are tested on the real page, in
-// teacher.test.tsx.
+// the role's own tests.
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
@@ -13,12 +13,16 @@ it('reloads for a failed download only while nothing would be lost', () => {
   const history = createMemoryHistory('/');
   const { result } = renderHook(
     () =>
-      useLeaveGuard(unsent, {
-        onSignOut: async () => null,
-        onSwitchRole: async () => null,
-        onChunkFailure,
-        holdUpdates: () => () => undefined,
-      }),
+      useLeaveGuard(
+        unsent,
+        {
+          onSignOut: async () => null,
+          onSwitchRole: async () => null,
+          onChunkFailure,
+          holdUpdates: () => () => undefined,
+        },
+        history,
+      ),
     {
       wrapper: ({ children }: { readonly children: ReactNode }) => (
         <RouterProvider history={history}>{children}</RouterProvider>
@@ -41,12 +45,16 @@ it.each([
   const history = createMemoryHistory('/');
   const { result } = renderHook(
     () =>
-      useLeaveGuard(unsent, {
-        onSignOut,
-        onSwitchRole: async () => null,
-        onChunkFailure: () => true,
-        holdUpdates: () => () => undefined,
-      }),
+      useLeaveGuard(
+        unsent,
+        {
+          onSignOut,
+          onSwitchRole: async () => null,
+          onChunkFailure: () => true,
+          holdUpdates: () => () => undefined,
+        },
+        history,
+      ),
     {
       wrapper: ({ children }: { readonly children: ReactNode }) => (
         <RouterProvider history={history}>{children}</RouterProvider>

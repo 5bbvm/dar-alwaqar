@@ -1,19 +1,19 @@
 // One session's attendance (T2.2, screens 2 to 4): everyone is present, the teacher taps the exceptions and
-// confirms. What was sent is shown in its place. The names stay in memory only.
-import { centerDate } from '@dar-alwaqar/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { failureMessage, LoadFailure, MessageAlert } from '../../features/shell/failure.tsx';
-import { LazySheet } from '../../features/shell/lazy-sheet.tsx';
-import { PageTitle, useKeptFocus } from '../../features/shell/page-title.tsx';
-import type { ShellMessage } from '../../features/shell/types.ts';
+// confirms. What was sent is shown in its place, and can be corrected (T2.3). An admin has the same page for every
+// section. The names stay in memory only.
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatMinute, weekdayAndDay } from '../../platform/i18n/days.ts';
-import { formatDateTime, formatTime, isolate } from '../../platform/i18n/format.ts';
+import { isolate } from '../../platform/i18n/format.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { Link } from '../../platform/router/react.tsx';
 import { Button } from '../../ui/button.tsx';
 import { InlineAlert } from '../../ui/inline-alert.tsx';
 import { Skeleton } from '../../ui/skeleton.tsx';
 import { useToast } from '../../ui/toast.tsx';
+import { failureMessage, LoadFailure, MessageAlert } from '../shell/failure.tsx';
+import { LazySheet } from '../shell/lazy-sheet.tsx';
+import { PageTitle, useKeptFocus } from '../shell/page-title.tsx';
+import type { RoleLayoutProps, ShellMessage } from '../shell/types.ts';
 import {
   type Chosen,
   EXCEPTIONS,
@@ -23,24 +23,27 @@ import {
   toExceptions,
   toggled,
 } from './choices.ts';
-import { loadSendSheet, prepareSheets } from './load.ts';
-import type { PageProps } from './pages.tsx';
+import type { UnsentStore } from './leave-guard.tsx';
+import { loadCorrectSheet, loadSendSheet, prepareSheets } from './load.ts';
 import { useClock, useRead } from './read.ts';
+import { Closed, Recorded } from './recorded.tsx';
 import {
+  attendanceCalls,
   type Exception,
-  readSession,
   type SessionAt,
   type SessionView,
+  type Status,
   type Student,
-  sendAttendance,
-} from './sessions-api.ts';
-import { sessionStrings as text } from './strings.ts';
+} from './session-api.ts';
+import { attendanceStrings as text } from './strings.ts';
 
 /** What the page says above the list after an answer. */
 type Notice =
   | { readonly kind: 'offline' }
   | { readonly kind: 'failed'; readonly message: ShellMessage }
   | { readonly kind: 'recorded' }
+  | { readonly kind: 'corrected' }
+  | { readonly kind: 'studentGone' }
   | { readonly kind: 'changed' };
 
 const names = (students: readonly Student[], without: readonly Student[]): string =>
@@ -50,13 +53,29 @@ const names = (students: readonly Student[], without: readonly Student[]): strin
       .map(({ fullName }) => fullName),
   );
 
+export interface SessionPageProps extends Pick<RoleLayoutProps, 'api' | 'onChunkFailure'> {
+  readonly role: 'teacher' | 'admin';
+  readonly at: SessionAt;
+  readonly unsent: UnsentStore;
+  /** The heading until the section's name is here. */
+  readonly title: string;
+  readonly back: { readonly to: string; readonly label: string };
+  /** What else this role can do with a session whose attendance was not sent. */
+  readonly other?: (reload: () => void) => ReactNode;
+}
+
 export function SessionPage({
   api,
+  role,
   at,
   unsent,
+  title,
+  back: up,
+  other,
   onChunkFailure,
-}: PageProps & { readonly at: SessionAt }) {
-  const read = useCallback(() => readSession(api, at), [api, at]);
+}: SessionPageProps) {
+  const calls = useMemo(() => attendanceCalls(api, role), [api, role]);
+  const read = useCallback(() => calls.read(at), [calls, at]);
   const { state, reload, show } = useRead(read);
   const time = useClock();
   const toast = useToast();
@@ -66,6 +85,7 @@ export function SessionPage({
   const [refused, setRefused] = useState<readonly Student[] | null>(null);
   const [asking, setAsking] = useState(false);
   const [sending, setSending] = useState(false);
+  const [correcting, setCorrecting] = useState<Student | null>(null);
   const view = state.status === 'ready' ? state.data : null;
   const pageRef = useKeptFocus(view);
 
@@ -110,7 +130,7 @@ export function SessionPage({
     if (view === null || view.rosterHash === null) return;
     setSending(true);
     setNotice(null);
-    const result = await sendAttendance(api, at, {
+    const result = await calls.send(at, {
       rosterHash: view.rosterHash,
       exceptions: toExceptions(chosen),
     });
@@ -146,6 +166,7 @@ export function SessionPage({
       case 'session_not_open':
       case 'not_found':
       case 'stale_version': {
+        setRefused((first) => first ?? before.students);
         const after = await reload();
         return after !== null && after.rosterHash !== null ? failed : null;
       }
@@ -154,15 +175,39 @@ export function SessionPage({
     }
   };
 
+  const correct = async (student: Student, status: Status): Promise<ShellMessage | null> => {
+    const result = await calls.correct(at, student, status);
+    if (result.ok) {
+      show(result.data);
+      toast(text.corrected);
+      setNotice(null);
+      setCorrecting(null);
+      return null;
+    }
+    const { failure } = result;
+    const outdated =
+      failure.kind === 'problem' &&
+      ['stale_version', 'session_not_open', 'not_found'].includes(failure.code ?? '');
+    // The same correction can be sent again, also when only its answer was lost.
+    if (!outdated) return failureMessage(failure);
+    setCorrecting(null);
+    const after = await reload();
+    // Too late, or not this teacher's any more: the page says so itself. When the session is still there, only
+    // the student is gone.
+    if (after === null || failure.code === 'session_not_open') setNotice(null);
+    else setNotice({ kind: failure.code === 'not_found' ? 'studentGone' : 'corrected' });
+    return null;
+  };
+
   if (state.status === 'loading') return <Skeleton />;
   if (view === null) {
     return (
       <div className="flex flex-col gap-4">
-        <PageTitle>{text.title}</PageTitle>
+        <PageTitle>{title}</PageTitle>
         {state.status === 'failed' ? (
           <LoadFailure message={state.message} onRetry={() => void reload()} />
         ) : null}
-        <BackLink />
+        <BackLink {...up} />
       </div>
     );
   }
@@ -200,11 +245,21 @@ export function SessionPage({
               else setAsking(true);
             }}
           />
+          {other?.(() => void reload())}
         </>
       ) : (
         <>
-          <Settled view={view} now={now} />
-          <BackLink />
+          {view.state === 'submitted' ? (
+            <Recorded
+              view={view}
+              now={now}
+              limited={role === 'teacher'}
+              onCorrect={setCorrecting}
+            />
+          ) : (
+            <Closed view={view} now={now} limited={role === 'teacher'} />
+          )}
+          <BackLink {...up} />
         </>
       )}
       {asking && open ? (
@@ -225,17 +280,32 @@ export function SessionPage({
           }}
         />
       ) : null}
+      {correcting === null ? null : (
+        <LazySheet
+          load={loadCorrectSheet}
+          sheetProps={{
+            student: correcting,
+            onSave: (status: Status) => correct(correcting, status),
+            onBack: () => setCorrecting(null),
+          }}
+          onChunkFailure={onChunkFailure}
+          onFailed={() => {
+            setCorrecting(null);
+            setNotice({ kind: 'failed', message: { text: strings.errorScreen.title } });
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function BackLink() {
+function BackLink({ to, label }: SessionPageProps['back']) {
   return (
     <Link
-      to="/"
+      to={to}
       className="inline-flex min-h-11 items-center self-start font-semibold text-primary"
     >
-      {text.back}
+      {label}
     </Link>
   );
 }
@@ -274,6 +344,10 @@ function NoticeText({ notice, joined, gone }: NoticeProps) {
       return <MessageAlert message={notice.message} />;
     case 'recorded':
       return <InlineAlert tone="info">{text.recorded}</InlineAlert>;
+    case 'corrected':
+      return <InlineAlert tone="error">{text.correctedMeanwhile}</InlineAlert>;
+    case 'studentGone':
+      return <InlineAlert tone="error">{text.studentGone}</InlineAlert>;
     case 'changed':
       return (
         <InlineAlert tone="error">
@@ -357,50 +431,4 @@ function SendBar({
       </Button>
     </div>
   );
-}
-
-/** What was sent, or why nothing can be. */
-function Settled({ view, now }: { readonly view: SessionView; readonly now: number }) {
-  const { state, submittedAt, heldOn, startsMinute, opensAt, closesAt, students } = view;
-  if (state === 'submitted') {
-    return (
-      <>
-        {submittedAt === null ? null : (
-          <p className="text-sm text-ink-muted">
-            {text.sentAt(
-              centerDate(submittedAt) === heldOn
-                ? formatTime(new Date(submittedAt))
-                : formatDateTime(new Date(submittedAt)),
-            )}
-          </p>
-        )}
-        <ul className="flex flex-col gap-2">
-          {students.map(({ studentId, fullName, status }) => (
-            <li
-              key={studentId}
-              className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-line bg-surface-raised px-3 py-2"
-            >
-              <bdi className="min-w-0 font-semibold wrap-anywhere">{fullName}</bdi>
-              {status === null ? null : (
-                <span
-                  className={`shrink-0 rounded-full border px-3 py-0.5 text-sm ${status === 'absent' ? 'border-danger text-danger' : 'border-line-strong'}`}
-                >
-                  {text.statuses[status]}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      </>
-    );
-  }
-  const reason =
-    state === 'cancelled'
-      ? text.cancelledLong
-      : now < opensAt
-        ? text.starts(formatMinute(startsMinute))
-        : now >= closesAt
-          ? text.overLong
-          : text.nobody;
-  return <p>{reason}</p>;
 }

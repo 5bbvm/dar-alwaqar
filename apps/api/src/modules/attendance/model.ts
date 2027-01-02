@@ -41,6 +41,11 @@ export const CorrectAttendanceRequestSchema = z
     status: z.enum(STATUSES),
     /** As read with the list; null for a student who has no status yet. */
     version: z.number().int().min(1).nullable(),
+    /**
+     * The version of the evaluation the user agreed to lose, as read with the list: only someone who attended
+     * keeps one (T2.4).
+     */
+    removesEvaluation: z.number().int().min(1).optional(),
   })
   .openapi('CorrectAttendanceRequest');
 export type CorrectAttendanceRequest = z.infer<typeof CorrectAttendanceRequestSchema>;
@@ -98,6 +103,8 @@ export const SessionAttendanceSchema = z
         status: z.enum(STATUSES).nullable(),
         /** What a correction is made from; null without a status. */
         version: z.number().int().nullable(),
+        /** The version of the student's evaluation for this session (T2.4); null without one. */
+        evaluationVersion: z.number().int().nullable(),
       }),
     ),
     /** What to send with the attendance; null when none can be sent. */

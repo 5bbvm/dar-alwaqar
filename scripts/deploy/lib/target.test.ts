@@ -26,7 +26,9 @@ const staging = (overrides: Partial<EnvBlock> = {}, drop: string[] = []): string
       APP_ORIGIN: 'https://staging.app.invalid',
       SERVICE_MODE: 'open',
     },
-    secrets: { required: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS'] },
+    secrets: {
+      required: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS', 'NOTES_KEYS'],
+    },
     ...overrides,
   };
   for (const key of drop) delete env[key];
@@ -47,7 +49,7 @@ describe('readTarget on the repository configuration', () => {
       appOrigin: 'https://dar-alwaqar-api-staging.webapps-jo.workers.dev',
       // Either mode: closing staging for a drill must not fail this test.
       serviceMode: expect.stringMatching(/^(?:open|closed)$/),
-      requiredSecrets: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS'],
+      requiredSecrets: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS', 'NOTES_KEYS'],
       reachable: true,
       blocklistEnforced: true,
     });
@@ -122,7 +124,9 @@ describe('readTarget refusals', () => {
     [
       'a non-string secret name',
       staging({
-        secrets: { required: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS', 1] },
+        secrets: {
+          required: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS', 'NOTES_KEYS', 1],
+        },
       }),
       'secrets.required must be exactly',
     ],

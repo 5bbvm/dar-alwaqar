@@ -45,6 +45,7 @@ export const PROBLEM_TITLES: { readonly [K in ProblemCode]: string } = {
   session_not_open: 'The session takes no attendance now',
   roster_changed: 'The students of the section changed',
   attendance_recorded: 'The student has attendance on or after that day',
+  evaluation_exists: 'The student has an evaluation in this session',
   guardian_unavailable: 'Not an active parent account',
 };
 

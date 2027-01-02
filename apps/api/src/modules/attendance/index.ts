@@ -1,5 +1,12 @@
 // The attendance module's public entry point (D-062, T2.2): a teacher's sessions, and who was there. It is above
-// the calendar and enrollment, which it reads, and below the directory.
-export { attendanceModule } from './routes.ts';
+// the calendar and enrollment, which it reads, and below the evaluation and the directory.
+export { createAttendanceModule } from './routes.ts';
+export { asAdmin, asTeacher } from './service/actor.ts';
+export {
+  attended,
+  type EvaluationUse,
+  type MarkedStudent,
+  markedStudent,
+} from './service/evaluation-port.ts';
 export { absencesIn } from './service/read.ts';
 export { createAttendanceErasure, createAttendanceUse } from './service/use.ts';

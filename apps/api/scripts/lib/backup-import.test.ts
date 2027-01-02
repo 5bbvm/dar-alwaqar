@@ -201,6 +201,16 @@ function source(people = 120, upTo = NAMES.length): DatabaseSync {
   run('INSERT INTO attendance VALUES (?, ?, ?, 1, ?)', hex(54), hex(3), 'absent', NOW);
   run(session, hex(53), hex(11), '2027-02-07', 'scheduled', 'submitted', NOW, 1);
   run('INSERT INTO attendance VALUES (?, ?, ?, 2, ?)', hex(53), hex(3), 'late', NOW);
+  if (upTo <= NAMES.indexOf('0018_evaluations.sql')) return db;
+  // One with a note, still sealed, and one with a grade only; an assignment that was replaced, and the current one.
+  run(session, hex(55), hex(11), '2027-02-14', 'scheduled', 'submitted', NOW, 1);
+  run('INSERT INTO attendance VALUES (?, ?, ?, 1, ?)', hex(55), hex(3), 'present', NOW);
+  const evaluation = 'INSERT INTO evaluations VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)';
+  run(evaluation, hex(55), hex(3), null, null, 'n1', 'c3ludGhldGlj', 'c2VhbGVk', 1, NOW);
+  run(evaluation, hex(53), hex(3), 1, 4, null, null, null, 2, NOW);
+  const assignment = 'INSERT INTO assignments VALUES (?, ?, ?, ?, ?, ?, ?)';
+  run(assignment, hex(62), hex(3), 'n1', 'c3ludGhldGlj', 'b2xk', NOW, NOW + 1);
+  run(assignment, hex(61), hex(3), 'n2', 'c3ludGhldGlj', 'bmV3', NOW + 1, null);
   return db;
 }
 

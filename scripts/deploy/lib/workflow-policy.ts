@@ -68,6 +68,7 @@ const WORKER_ENV: Readonly<Record<string, string>> = {
   AUTH_THROTTLE_KEY: '${{ secrets.AUTH_THROTTLE_KEY }}',
   MFA_TOTP_KEYS: '${{ secrets.MFA_TOTP_KEYS }}',
   MFA_RECOVERY_KEYS: '${{ secrets.MFA_RECOVERY_KEYS }}',
+  NOTES_KEYS: '${{ secrets.NOTES_KEYS }}',
   ANALYTICS_READ: '${{ secrets.ANALYTICS_READ }}',
 };
 /** The validated inputs a step may receive, each only through its own variable (D-105, D-110). */

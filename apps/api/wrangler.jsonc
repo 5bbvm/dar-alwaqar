@@ -36,7 +36,9 @@
     "SERVICE_MODE": "open"
   },
   // Declared, not inferred from .dev.vars, so the generated types are deterministic (D-058).
-  "secrets": { "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS"] },
+  "secrets": {
+    "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS", "NOTES_KEYS"]
+  },
   // D-025: generous per-IP limit for the login route; the per-account throttle is the real control.
   // Namespaces are account-wide (D-092): 1000 local, 1001 production, 1002 staging.
   "ratelimits": [
@@ -104,7 +106,9 @@
         "APP_ORIGIN": "https://dar-alwaqar-api-staging.webapps-jo.workers.dev",
         "SERVICE_MODE": "open"
       },
-      "secrets": { "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS"] },
+      "secrets": {
+        "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS", "NOTES_KEYS"]
+      },
       "d1_databases": [
         {
           "binding": "DB",
@@ -160,7 +164,9 @@
         "APP_ORIGIN": "https://app.invalid",
         "SERVICE_MODE": "open"
       },
-      "secrets": { "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS"] },
+      "secrets": {
+        "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS", "NOTES_KEYS"]
+      },
       "d1_databases": [
         {
           "binding": "DB",

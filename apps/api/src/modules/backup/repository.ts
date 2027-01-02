@@ -103,6 +103,20 @@ const READS: Readonly<Record<IncludedTable, TableRead>> = {
       sql`SELECT * FROM attendance WHERE (session_id, student_id) > (${session}, ${student}) ORDER BY session_id, student_id LIMIT ${limit}`,
     state: sql`SELECT count(*) AS n, sum(version) AS v, max(updated_at) AS t FROM attendance`,
   },
+  evaluations: {
+    key: ['session_id', 'student_id'],
+    start: ['', ''],
+    page: ([session = '', student = ''], limit) =>
+      sql`SELECT * FROM evaluations WHERE (session_id, student_id) > (${session}, ${student}) ORDER BY session_id, student_id LIMIT ${limit}`,
+    state: sql`SELECT count(*) AS n, sum(version) AS v, max(updated_at) AS t FROM evaluations`,
+  },
+  assignments: {
+    key: ['id'],
+    start: [''],
+    page: ([id = ''], limit) =>
+      sql`SELECT * FROM assignments WHERE id > ${id} ORDER BY id LIMIT ${limit}`,
+    state: sql`SELECT count(*) AS n, count(replaced_at) AS r, max(created_at) AS t, max(replaced_at) AS u FROM assignments`,
+  },
   account_roles: {
     key: ['person_id', 'role'],
     start: ['', ''],

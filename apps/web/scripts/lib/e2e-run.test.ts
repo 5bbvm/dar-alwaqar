@@ -13,17 +13,17 @@ import {
 describe('devEnv (plan S2)', () => {
   it('serves the app on its one origin with the run’s own keys', () => {
     expect(E2E_ORIGIN).toBe('http://localhost:8787');
-    expect(devEnv({ throttleKey: 'k', totpKey: 't', recoveryKey: 'r' })).toBe(
+    expect(devEnv({ throttleKey: 'k', totpKey: 't', recoveryKey: 'r', notesKey: 'n' })).toBe(
       'ENVIRONMENT=development\nAPP_ORIGIN=http://localhost:8787\nAUTH_THROTTLE_KEY=k\n' +
-        'MFA_TOTP_KEYS=t1:t\nMFA_RECOVERY_KEYS=r1:r\n',
+        'MFA_TOTP_KEYS=t1:t\nMFA_RECOVERY_KEYS=r1:r\nNOTES_KEYS=n1:n\n',
     );
   });
 
-  it('makes three separate 32-byte keys, fresh for every run, and checks the log for each', () => {
+  it('makes four separate 32-byte keys, fresh for every run, and checks the log for each', () => {
     const first = newRunSecrets();
     const keys = secretValues(first);
-    expect(keys).toHaveLength(3);
-    expect(new Set(keys).size).toBe(3);
+    expect(keys).toHaveLength(4);
+    expect(new Set(keys).size).toBe(4);
     for (const key of keys) expect(Buffer.from(key, 'base64')).toHaveLength(32);
     expect(secretValues(newRunSecrets())).not.toContain(first.throttleKey);
     const key = (text: string) => /AUTH_THROTTLE_KEY=(.+)/.exec(text)?.[1] ?? '';

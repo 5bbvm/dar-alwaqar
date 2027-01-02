@@ -10,6 +10,7 @@ const pattern = (start: number): string =>
 const KEY = pattern(65);
 const TOTP_KEY = pattern(97);
 const RECOVERY_KEY = pattern(129);
+const NOTES_KEY = pattern(161);
 const GOOD = {
   ENVIRONMENT: 'production',
   APP_ORIGIN: 'https://app.example.com',
@@ -17,6 +18,7 @@ const GOOD = {
   AUTH_THROTTLE_KEY: KEY,
   MFA_TOTP_KEYS: `t1:${TOTP_KEY}`,
   MFA_RECOVERY_KEYS: `r1:${RECOVERY_KEY}`,
+  NOTES_KEYS: `n1:${NOTES_KEY}`,
 };
 
 function configErrorOf(env: unknown): ConfigError {
@@ -40,6 +42,7 @@ describe('parseConfig', () => {
       authThrottleKey: KEY,
       mfaTotpKeys: `t1:${TOTP_KEY}`,
       mfaRecoveryKeys: `r1:${RECOVERY_KEY}`,
+      notesKeys: `n1:${NOTES_KEY}`,
     });
   });
 
@@ -55,6 +58,7 @@ describe('parseConfig', () => {
       { path: 'AUTH_THROTTLE_KEY', code: 'invalid_type' },
       { path: 'MFA_TOTP_KEYS', code: 'invalid_type' },
       { path: 'MFA_RECOVERY_KEYS', code: 'invalid_type' },
+      { path: 'NOTES_KEYS', code: 'invalid_type' },
     ]);
   });
 
@@ -106,6 +110,8 @@ describe('parseConfig', () => {
     ['MFA_TOTP_KEYS', 'text', SECRET],
     ['MFA_RECOVERY_KEYS', 'a short key', `r1:${btoa('x'.repeat(31))}`],
     ['MFA_RECOVERY_KEYS', 'a duplicate key ID', `r1:${KEY},r1:${KEY}`],
+    ['NOTES_KEYS', 'a bare key without an ID', KEY],
+    ['NOTES_KEYS', 'a short key', `n1:${btoa('x'.repeat(31))}`],
   ])('rejects a %s with %s, naming only the path', (path, _label, value) => {
     const error = configErrorOf({ ...GOOD, [path]: value });
     expect(error.issues).toEqual([{ path, code: 'custom' }]);
@@ -121,11 +127,17 @@ describe('key separation', () => {
       'an older recovery key equal to the throttle key',
       { MFA_RECOVERY_KEYS: `r2:${RECOVERY_KEY},r1:${KEY}` },
     ],
+    ['a TOTP key reused for the notes', { NOTES_KEYS: `n1:${TOTP_KEY}` }],
+    [
+      'an older notes key equal to a recovery key',
+      { NOTES_KEYS: `n2:${NOTES_KEY},n1:${RECOVERY_KEY}` },
+    ],
     ['one key twice in a ring under two IDs', { MFA_TOTP_KEYS: `t2:${TOTP_KEY},t1:${TOTP_KEY}` }],
   ])('refuses %s, naming no value', (_label, override) => {
     const error = configErrorOf({ ...GOOD, ...override });
     expect(error.issues).toEqual([{ path: 'MFA_KEYS_SEPARATE', code: 'custom' }]);
-    for (const key of [KEY, TOTP_KEY, RECOVERY_KEY]) expect(error.message).not.toContain(key);
+    for (const key of [KEY, TOTP_KEY, RECOVERY_KEY, NOTES_KEY])
+      expect(error.message).not.toContain(key);
   });
 });
 

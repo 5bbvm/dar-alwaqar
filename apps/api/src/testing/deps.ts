@@ -24,6 +24,7 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     authThrottleKey: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))),
     mfaTotpKeys: `t1:${randomKey()}`,
     mfaRecoveryKeys: `r1:${randomKey()}`,
+    notesKeys: `n1:${randomKey()}`,
     ...overrides,
   };
 }

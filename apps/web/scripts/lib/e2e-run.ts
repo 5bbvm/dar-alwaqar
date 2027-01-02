@@ -18,12 +18,13 @@ export interface RunSecrets {
   readonly throttleKey: string;
   readonly totpKey: string;
   readonly recoveryKey: string;
+  readonly notesKey: string;
 }
 
 const newKey = (): string => randomBytes(32).toString('base64');
 
 export function newRunSecrets(): RunSecrets {
-  return { throttleKey: newKey(), totpKey: newKey(), recoveryKey: newKey() };
+  return { throttleKey: newKey(), totpKey: newKey(), recoveryKey: newKey(), notesKey: newKey() };
 }
 
 /** The values the server's output must never contain. */
@@ -31,11 +32,12 @@ export const secretValues = (secrets: RunSecrets): string[] => [
   secrets.throttleKey,
   secrets.totpKey,
   secrets.recoveryKey,
+  secrets.notesKey,
 ];
 
 /**
- * The Worker's local settings for this run, with keys made for it alone (D-058). The MFA keyrings
- * (T0.5b, design §3.6) hold one current key each.
+ * The Worker's local settings for this run, with keys made for it alone (D-058). The keyrings
+ * (T0.5b, design §3.6; T2.4) hold one current key each.
  */
 export function devEnv(secrets: RunSecrets = newRunSecrets()): string {
   return [
@@ -44,6 +46,7 @@ export function devEnv(secrets: RunSecrets = newRunSecrets()): string {
     `AUTH_THROTTLE_KEY=${secrets.throttleKey}`,
     `MFA_TOTP_KEYS=t1:${secrets.totpKey}`,
     `MFA_RECOVERY_KEYS=r1:${secrets.recoveryKey}`,
+    `NOTES_KEYS=n1:${secrets.notesKey}`,
     '',
   ].join('\n');
 }

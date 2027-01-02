@@ -29,14 +29,15 @@ export async function sectionSchedule(
   deps: Deps,
   sectionId: string,
 ): Promise<
-  (Pick<Section, 'name' | 'status' | 'version'> & { readonly slots: SectionSlot[] }) | null
+  | (Pick<Section, 'name' | 'status' | 'version' | 'groupLink'> & { readonly slots: SectionSlot[] })
+  | null
 > {
   const repo = createSectionsRepository(deps.db);
   // The section first: a change between the two readings then shows in the batch's version check.
   const section = await repo.find(sectionId);
   if (section === null) return null;
-  const { name, status, version } = section;
-  return { name, status, version, slots: await repo.slotsOf(sectionId) };
+  const { name, status, version, groupLink } = section;
+  return { name, status, version, groupLink, slots: await repo.slotsOf(sectionId) };
 }
 
 /** A condition for another module's batch: nothing about the section changed since this version. */

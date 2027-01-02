@@ -147,7 +147,7 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
         sql`INSERT INTO enrollments (id, student_id, section_id, starts_on, created_at)
             VALUES (${randomId()}, ${pupil}, ${lesson}, ${today}, 1)`,
       ]);
-      // A class of the caller's whose attendance was sent, with one student.
+      // A class of the caller's whose attendance was sent, with one student: a parent's own child.
       const [sent, sentSession, marked] = [randomId(), randomId(), randomId()];
       await fixture.db.commit([
         sql`INSERT INTO people (id, full_name, gender, status, created_at, updated_at)
@@ -164,6 +164,12 @@ export function accessMatrix(harness: MatrixHarness, table: RouteAccessCases): v
             VALUES (${sentSession}, ${sent}, ${today}, 0, 1440, 'extra', 'submitted', 1, 1, 1)`,
         sql`INSERT INTO attendance (session_id, student_id, status, version, updated_at)
             VALUES (${sentSession}, ${marked}, 'present', 1, 1)`,
+        ...(who?.role === 'parent'
+          ? [
+              sql`INSERT INTO guardianships (student_id, guardian_id, created_at)
+                  VALUES (${marked}, ${who.personId}, 1)`,
+            ]
+          : []),
       ]);
       const vars = {
         sent,

@@ -15,10 +15,12 @@ export {
   studentsOn,
 } from './service/enrollments.ts';
 export {
+  childrenOf,
   createGuardianshipsErasure,
   createRoleUse,
   currentLinks,
   guardianLinks,
+  isChildOf,
   type Link,
   unlinkAgain,
 } from './service/guardians.ts';

@@ -3232,6 +3232,100 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/parent/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's children, and how to reach the center */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Every child linked to the caller now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Children"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/parent/children/{studentId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A child's sessions, the newest first */
+        get: {
+            parameters: {
+                query?: {
+                    before?: string;
+                };
+                header?: never;
+                path: {
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One page of the record */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChildRecord"];
+                    };
+                };
+                /** @description An error, as RFC 9457 problem details */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reports/error": {
         parameters: {
             query?: never;
@@ -3806,6 +3900,38 @@ export type components = {
         ChangePasswordRequest: {
             newPassword: string;
         };
+        Child: {
+            assignment: {
+                givenAt: number;
+                text: string | null;
+            } | null;
+            fullName: string;
+            /** @enum {string} */
+            gender: "male" | "female";
+            last: components["schemas"]["RecordEntry"] | null;
+            next: {
+                endsMinute: number;
+                heldOn: string;
+                sectionName: string;
+                startsMinute: number;
+            } | null;
+            section: {
+                groupLink: string | null;
+                name: string;
+            } | null;
+            studentId: string;
+        };
+        ChildRecord: {
+            next: string | null;
+            sessions: components["schemas"]["RecordEntry"][];
+        };
+        Children: {
+            center: {
+                contactPhone: string | null;
+                groupLink: string | null;
+            };
+            children: components["schemas"]["Child"][];
+        };
         ClassSessionKey: {
             heldOn: string;
             sectionId: string;
@@ -4163,6 +4289,21 @@ export type components = {
         };
         ReauthRequest: {
             password: string;
+        };
+        RecordEntry: {
+            evaluation: {
+                behavior: number | null;
+                memorization: number | null;
+                note: string | null;
+                noteUnavailable: boolean;
+                tajweed: number | null;
+            } | null;
+            heldOn: string;
+            sectionName: string;
+            sessionId: string;
+            startsMinute: number;
+            /** @enum {string} */
+            status: "present" | "absent" | "late" | "excused";
         };
         ReplaceAssignmentRequest: {
             assignmentId: string;

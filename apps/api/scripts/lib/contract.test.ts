@@ -84,6 +84,8 @@ describe('buildContract', () => {
       '/api/health',
       '/api/inbox',
       '/api/inbox/seen',
+      '/api/parent/children',
+      '/api/parent/children/{studentId}/history',
       '/api/reports/error',
       '/api/reports/vitals',
       '/api/teacher/class-sessions',

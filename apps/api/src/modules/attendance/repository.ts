@@ -14,6 +14,16 @@ const MarkRow = z.object({
 });
 export type Mark = z.infer<typeof MarkRow>;
 
+const HeldSessionRow = z.object({
+  sessionId: z.string(),
+  sectionId: z.string(),
+  heldOn: z.string(),
+  startsMinute: z.number().int(),
+  status: z.enum(STATUSES),
+});
+/** One session of a student, with their status in it. */
+export type HeldSession = z.infer<typeof HeldSessionRow>;
+
 export function createAttendanceRepository(db: Database) {
   return {
     all: (conditions: readonly SqlStatement[]): SqlStatement =>
@@ -49,6 +59,27 @@ export function createAttendanceRepository(db: Database) {
         sql`SELECT student_id AS studentId, status, version FROM attendance
             WHERE session_id = ${sessionId} AND student_id = ${studentId}`,
         MarkRow,
+      ),
+
+    /** A student's sessions that have a status, the newest first, below `before`, while the condition holds. */
+    historyOf: (
+      studentId: string,
+      onlyIf: SqlStatement,
+      before: Pick<HeldSession, 'heldOn' | 'startsMinute'> | null,
+      limit: number,
+    ): Promise<HeldSession[]> =>
+      db.all(
+        sql`SELECT held.id AS sessionId, held.section_id AS sectionId, held.held_on AS heldOn,
+              held.starts_minute AS startsMinute, mark.status
+            FROM attendance AS mark JOIN class_sessions AS held ON held.id = mark.session_id
+            WHERE mark.student_id = ${studentId} AND ${onlyIf}
+              AND ${
+                before === null
+                  ? sql`1`
+                  : sql`(held.held_on, held.starts_minute) < (${before.heldOn}, ${before.startsMinute})`
+              }
+            ORDER BY held.held_on DESC, held.starts_minute DESC LIMIT ${limit}`,
+        HeldSessionRow,
       ),
 
     /** A condition: the student's status is still the one that was read; null: there is none. */

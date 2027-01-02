@@ -399,6 +399,169 @@
         ],
         "type": "object"
       },
+      "Child": {
+        "properties": {
+          "assignment": {
+            "properties": {
+              "givenAt": {
+                "type": "integer"
+              },
+              "text": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "text",
+              "givenAt"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "gender": {
+            "enum": [
+              "male",
+              "female"
+            ],
+            "type": "string"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordEntry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next": {
+            "properties": {
+              "endsMinute": {
+                "type": "integer"
+              },
+              "heldOn": {
+                "type": "string"
+              },
+              "sectionName": {
+                "type": "string"
+              },
+              "startsMinute": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "sectionName",
+              "heldOn",
+              "startsMinute",
+              "endsMinute"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "section": {
+            "properties": {
+              "groupLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "groupLink"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "studentId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "studentId",
+          "fullName",
+          "gender",
+          "section",
+          "last",
+          "next",
+          "assignment"
+        ],
+        "type": "object"
+      },
+      "ChildRecord": {
+        "properties": {
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/RecordEntry"
+            },
+            "maxItems": 30,
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions",
+          "next"
+        ],
+        "type": "object"
+      },
+      "Children": {
+        "properties": {
+          "center": {
+            "properties": {
+              "contactPhone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "groupLink": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "contactPhone",
+              "groupLink"
+            ],
+            "type": "object"
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/Child"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "children",
+          "center"
+        ],
+        "type": "object"
+      },
       "ClassSessionKey": {
         "additionalProperties": false,
         "properties": {
@@ -2100,6 +2263,88 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "RecordEntry": {
+        "properties": {
+          "evaluation": {
+            "properties": {
+              "behavior": {
+                "maximum": 4,
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "memorization": {
+                "maximum": 4,
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "noteUnavailable": {
+                "type": "boolean"
+              },
+              "tajweed": {
+                "maximum": 4,
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "memorization",
+              "tajweed",
+              "behavior",
+              "note",
+              "noteUnavailable"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "heldOn": {
+            "type": "string"
+          },
+          "sectionName": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "startsMinute": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "present",
+              "absent",
+              "late",
+              "excused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId",
+          "sectionName",
+          "heldOn",
+          "startsMinute",
+          "status",
+          "evaluation"
         ],
         "type": "object"
       },
@@ -7071,6 +7316,80 @@
           }
         },
         "summary": "Mark the notices that were shown"
+      }
+    },
+    "/api/parent/children": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Children"
+                }
+              }
+            },
+            "description": "Every child linked to the caller now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "The caller's children, and how to reach the center"
+      }
+    },
+    "/api/parent/children/{studentId}/history": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "pattern": "^(\\d{4}-\\d{2}-\\d{2})-(\\d{1,4})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChildRecord"
+                }
+              }
+            },
+            "description": "One page of the record"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "A child's sessions, the newest first"
       }
     },
     "/api/reports/error": {

@@ -10,6 +10,7 @@ import { calendarAccessCases } from '../modules/calendar/access.cases.ts';
 import { directoryAccessCases } from '../modules/directory/access.cases.ts';
 import { enrollmentAccessCases } from '../modules/enrollment/access.cases.ts';
 import { evaluationAccessCases } from '../modules/evaluation/access.cases.ts';
+import { familyAccessCases } from '../modules/family/access.cases.ts';
 import { healthAccessCases } from '../modules/health/access.cases.ts';
 import { mfaAccessCases } from '../modules/mfa/access.cases.ts';
 import { notificationsAccessCases } from '../modules/notifications/access.cases.ts';
@@ -56,6 +57,7 @@ export const PRODUCTION_ACCESS_CASES: readonly RouteAccessCases[] = [
   ...enrollmentAccessCases,
   ...attendanceAccessCases,
   ...evaluationAccessCases,
+  ...familyAccessCases,
   ...notificationsAccessCases,
   ...directoryAccessCases,
 ];

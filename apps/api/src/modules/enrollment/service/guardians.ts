@@ -119,6 +119,16 @@ export async function unlinkAgain(
 export const currentLinks = (deps: Deps): BatchStatement =>
   createEnrollmentRepository(deps.db).currentLinks();
 
+/** A condition: this child is linked to this parent now. Every read of a child's record for a parent asks it (T3.3). */
+export const isChildOf = (deps: Deps, studentId: string, guardianId: string): BatchStatement =>
+  createEnrollmentRepository(deps.db).linked({ studentId, guardianId });
+
+/** The children linked to this parent now, in the order they were linked (T3.3). */
+export const childrenOf = async (deps: Deps, guardianId: string): Promise<readonly string[]> =>
+  (await createEnrollmentRepository(deps.db).linksOf([guardianId]))
+    .filter((link) => link.guardianId === guardianId)
+    .map(({ studentId }) => studentId);
+
 /** The links of these people, as the child or as the parent; without IDs, every link. */
 export const guardianLinks = (
   deps: Deps,

@@ -73,39 +73,65 @@ function Choice({
 
 const SUBJECTS = ['memorization', 'tajweed', 'behavior'] as const;
 
-/** «حاضر», the day and the section, the grades that were given, and the note. */
+/** A card's first line: what it is, and the status beside it. */
+function StatusLine({
+  title,
+  status,
+  gender,
+}: {
+  readonly title: ReactNode;
+  readonly status: Entry['status'];
+  readonly gender: Child['gender'];
+}) {
+  const tone =
+    status === 'absent'
+      ? 'border-danger text-danger'
+      : status === 'present'
+        ? 'border-primary text-primary'
+        : 'border-line-strong';
+  return (
+    <div className="flex items-start justify-between gap-2">
+      <div className="min-w-0 font-semibold">{title}</div>
+      <span className={`shrink-0 rounded-full border px-3 py-0.5 text-sm ${tone}`}>
+        {text.statuses[status][gender]}
+      </span>
+    </div>
+  );
+}
+
+/** One class: the day, the section, the grades that were given, and the note. A card's title goes before the day. */
 export function ClassEntry({
   entry: { status, heldOn, sectionName, evaluation },
   gender,
+  title,
 }: {
   readonly entry: Entry;
   readonly gender: Child['gender'];
+  readonly title?: ReactNode;
 }) {
+  const day = weekdayAndDay(heldOn);
   const grades = SUBJECTS.flatMap((subject) => {
     const grade = text.grades[(evaluation?.[subject] ?? 0) - 1];
-    return grade === undefined ? [] : [`${text.subjects[subject]}: ${grade}`];
+    return grade === undefined ? [] : [{ subject, grade }];
   });
   const missed = status === 'absent' || status === 'excused';
   return (
     <>
-      <div className="flex items-start justify-between gap-2">
-        <p className="min-w-0 font-semibold">{weekdayAndDay(heldOn)}</p>
-        <span
-          className={`shrink-0 rounded-full border px-3 py-0.5 text-sm ${
-            status === 'absent'
-              ? 'border-danger text-danger'
-              : status === 'present'
-                ? 'border-primary text-primary'
-                : 'border-line-strong'
-          }`}
-        >
-          {text.statuses[status][gender]}
-        </span>
-      </div>
+      <StatusLine title={title ?? day} status={status} gender={gender} />
       <p className="text-sm text-ink-muted wrap-anywhere">
+        {title === undefined ? null : `${day} · `}
         <bdi>{sectionName}</bdi>
       </p>
-      {grades.length > 0 ? <p>{grades.join(' · ')}</p> : null}
+      {grades.length === 0 ? null : (
+        <p>
+          {grades.map(({ subject, grade }, index) => (
+            <span key={subject}>
+              {index === 0 ? null : ' · '}
+              {text.subjects[subject]}: <b className="font-semibold">{grade}</b>
+            </span>
+          ))}
+        </p>
+      )}
       {evaluation === null && !missed ? (
         <p className="text-sm text-ink-muted">{text.noEvaluation}</p>
       ) : null}

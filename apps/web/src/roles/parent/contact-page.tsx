@@ -2,22 +2,33 @@
 // were checked when they were saved: https only, and the phone in digits.
 import type { ReactNode } from 'react';
 import { LoadFailure } from '../../features/shell/failure.tsx';
+import { isolate } from '../../platform/i18n/format.ts';
 import { EmptyState } from '../../ui/empty-state.tsx';
-import { Phone } from '../../ui/icons.ts';
+import { Icon } from '../../ui/icon.tsx';
+import { Phone, Users } from '../../ui/icons.ts';
 import { Skeleton } from '../../ui/skeleton.tsx';
 import type { Child, FamilyState } from './family-data.ts';
 import { CARD } from './family-page.tsx';
 import { familyStrings as text } from './strings.ts';
 
 const LINK =
-  'inline-flex min-h-11 items-center justify-center rounded-card border border-line-strong bg-surface-raised px-4 font-semibold active:bg-surface';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-card px-4 font-semibold';
+const PRIMARY = `${LINK} bg-primary text-primary-ink active:brightness-90`;
+const SECONDARY = `${LINK} border border-line-strong bg-surface-raised active:bg-surface`;
 
-/** Siblings of one section share its card. */
-const groupsOf = (children: readonly Child[]) =>
-  Map.groupBy(
-    children.filter(({ section }) => section?.groupLink),
-    ({ section }) => section?.groupLink ?? '',
-  );
+/** Siblings of one section share its card. Two sections can have one link, and each has its own card. */
+function groupsOf(children: readonly Child[]) {
+  const groups = new Map<string, { name: string; link: string; names: string[] }>();
+  for (const { fullName, section } of children) {
+    if (section === null || section.groupLink === null) continue;
+    const { name, groupLink: link } = section;
+    const key = JSON.stringify([name, link]);
+    const group = groups.get(key) ?? { name, link, names: [] };
+    group.names.push(fullName);
+    groups.set(key, group);
+  }
+  return [...groups];
+}
 
 export function ContactPage({
   state: { family, failure, reload },
@@ -27,7 +38,7 @@ export function ContactPage({
   const failed = failure === null ? null : <LoadFailure message={failure} onRetry={reload} />;
   if (family === null) return <div className="mt-4">{failed ?? <Skeleton />}</div>;
   const { contactPhone, groupLink } = family.center;
-  const groups = [...groupsOf(family.children)];
+  const groups = groupsOf(family.children);
   const center = contactPhone !== null || groupLink !== null;
   return (
     <div className="mt-4 flex flex-col gap-4">
@@ -39,30 +50,19 @@ export function ContactPage({
             {text.center}
           </h2>
           {contactPhone === null ? null : (
-            <>
-              <p dir="ltr" className="text-end">
-                {contactPhone}
-              </p>
-              <a href={`tel:${contactPhone}`} className={LINK}>
-                {text.call}
-              </a>
-            </>
+            <a href={`tel:${contactPhone}`} className={PRIMARY}>
+              <Icon icon={Phone} />
+              {text.call}
+            </a>
           )}
           {groupLink === null ? null : <Group to={groupLink}>{text.centerGroup}</Group>}
         </section>
       ) : null}
-      {groups.map(([link, siblings], index) => (
-        <section key={link} aria-labelledby={`group-${index}`} className={CARD}>
+      {groups.map(([key, { name, link, names }], index) => (
+        <section key={key} aria-labelledby={`group-${index}`} className={CARD}>
           <h2 id={`group-${index}`} className="font-semibold wrap-anywhere">
-            <bdi>{siblings[0]?.section?.name}</bdi>
+            <bdi>{name}</bdi> · {names.map(isolate).join('، ')}
           </h2>
-          <ul className="text-sm text-ink-muted">
-            {siblings.map(({ studentId, fullName }) => (
-              <li key={studentId} className="wrap-anywhere">
-                <bdi>{fullName}</bdi>
-              </li>
-            ))}
-          </ul>
           <Group to={link} describedBy={`group-${index}`}>
             {text.sectionGroup}
           </Group>
@@ -87,8 +87,9 @@ const Group = ({
     target="_blank"
     rel="noopener noreferrer"
     aria-describedby={describedBy}
-    className={LINK}
+    className={SECONDARY}
   >
+    <Icon icon={Users} />
     {children}
   </a>
 );

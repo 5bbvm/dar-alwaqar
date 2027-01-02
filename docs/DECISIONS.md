@@ -2090,6 +2090,8 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **Status:** accepted. The states and texts beyond the approved screens 9, 10 and 12 need the maintainer's approval before the merge (T3).
 - **Three tabs:** الرئيسية, السجل and التواصل, as on the approved screens. «النتائج» comes back with the exams (Phase 4).
 - **One copy of the children for the three pages,** in the layout: read when a page opens and when the app comes back to the front. A read that fails takes nothing away: what was there stays under the message. The chosen child is kept between the pages, and only in memory.
+- **The record loads when it is first opened** (annex T3.3), and is asked for early. It is read again when the app comes back, with the older classes kept below the newest page, as in the inbox (`roles/parent/paging.ts`). If the child is not the parent's any more, the list of children is read again and the child goes.
+- **«إعادة المحاولة» takes itself away when it is pressed,** so `LoadFailure` moves the focus to the page's heading, for every role (T1).
 - **The record is held by child.** Choosing another child starts it anew, so an answer that comes late is never shown under another name.
 - **The names are shown in full,** not the first name alone: the center's names are one text, and cutting one could be wrong.
 - **The note is shown in the record too,** not only at home. Otherwise a parent could read it only until the next class.

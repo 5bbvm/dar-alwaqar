@@ -1,4 +1,5 @@
 // What a page shows when a read or an action failed: the same words for every role (T1.1; shared since T2.2).
+import { useLayoutEffect, useRef } from 'react';
 import type { ApiFailure } from '../../platform/api/client.ts';
 import { problemMessage, strings } from '../../platform/i18n/strings.ts';
 import { Button } from '../../ui/button.tsx';
@@ -30,6 +31,7 @@ export function MessageAlert({ message }: { readonly message: ShellMessage }) {
   );
 }
 
+/** Pressing the button takes it away: the focus goes to the page's heading then, not nowhere. */
 export function LoadFailure({
   message,
   onRetry,
@@ -37,8 +39,16 @@ export function LoadFailure({
   readonly message: ShellMessage;
   readonly onRetry: () => void;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const own = ref.current;
+    return () => {
+      if (own?.contains(document.activeElement) !== true) return;
+      document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true });
+    };
+  }, []);
   return (
-    <div className="flex flex-col items-start gap-3">
+    <div ref={ref} className="flex flex-col items-start gap-3">
       <MessageAlert message={message} />
       <Button variant="secondary" onClick={onRetry}>
         {strings.errors.retry}

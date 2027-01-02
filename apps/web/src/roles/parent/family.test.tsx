@@ -3,7 +3,7 @@
 import { addDays, centerTime } from '@dar-alwaqar/shared';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApi, type Schemas } from '../../platform/api/client.ts';
 import { weekdayAndDay } from '../../platform/i18n/days.ts';
 import { strings } from '../../platform/i18n/strings.ts';
@@ -79,6 +79,8 @@ const family = (children: Child[], center: Schemas['Children']['center'] = CENTE
 let answers: Map<string, Answer>;
 let calls: string[];
 
+// The record's own chunk: loaded before, so that no test waits for it.
+beforeAll(async () => void (await import('./record-page.tsx')));
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW });
   calls = [];
@@ -156,8 +158,8 @@ describe('the home', () => {
     expect(main().queryByRole('group', { name: text.children })).toBeNull();
     const last = card(text.last);
     expect(last.getByText('حاضر')).toBeTruthy();
-    expect(last.getByText(weekdayAndDay(TODAY))).toBeTruthy();
-    expect(last.getByText(`الحفظ: ${GOOD} · السلوك: ${WEAK}`)).toBeTruthy();
+    expect(last.getByText(new RegExp(`^${weekdayAndDay(TODAY)} ·`))).toBeTruthy();
+    expect(screen.getByRole('main').textContent).toContain(`الحفظ: ${GOOD} · السلوك: ${WEAK}`);
     expect(last.getByText(/ملاحظة تجريبية\s+في سطرين/)).toBeTruthy();
     expect(card(text.assignment).getByText('واجب تجريبي')).toBeTruthy();
     expect(card(text.assignment).getByText(text.since(weekdayAndDay(TODAY)))).toBeTruthy();
@@ -276,17 +278,89 @@ describe('the record', () => {
     expect(rows()[0]?.textContent).toContain('غائبة');
   });
 
+  it('shows nothing of the child before, while the answer for the other is awaited', async () => {
+    answers.set(FAMILY, family([child(), zaid()]));
+    await open('/record');
+    expect(rows()).toHaveLength(2);
+    answers.set(record(ZAID), () => new Promise(() => undefined));
+    await pick('سارة تجريبي');
+    expect(main().queryAllByRole('listitem')).toHaveLength(0);
+  });
+
+  it('is read again when the app comes back, and keeps the older ones and what it had', async () => {
+    const page = [entry(1), entry(2)];
+    answers.set(record(AHMAD), json({ sessions: page, next: 'next-1' }));
+    answers.set(record(AHMAD, 'next-1'), json({ sessions: [entry(3)], next: null }));
+    await open('/record');
+    await pick(inboxStrings.older);
+    expect(rows()).toHaveLength(3);
+    const corrected = entry(1, { status: 'excused' });
+    answers.set(record(AHMAD), json({ sessions: [entry(0), corrected], next: 'next-2' }));
+    await comeBack();
+    expect(rows()).toHaveLength(4);
+    expect(rows()[1]?.textContent).toContain('معذور');
+    answers.set(record(AHMAD), offline);
+    await comeBack();
+    expect(rows()).toHaveLength(4);
+    expect(main().getByRole('alert')).toBeTruthy();
+  });
+
+  it('says once that there is no connection, and one retry reads both again', async () => {
+    await open('/record');
+    answers.set(FAMILY, offline);
+    answers.set(record(AHMAD), offline);
+    await comeBack();
+    expect(main().getAllByRole('alert')).toHaveLength(1);
+    expect(rows()).toHaveLength(2);
+    answers.set(FAMILY, family([child()]));
+    answers.set(record(AHMAD), json({ sessions: [entry(0)], next: null }));
+    await pick(strings.errors.retry);
+    expect(main().queryByRole('alert')).toBeNull();
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('lets the child go when the record says that they are not theirs any more', async () => {
+    answers.set(FAMILY, family([child(), zaid()]));
+    answers.set(record(AHMAD), json({ sessions: [entry(0)], next: 'next-1' }));
+    await open('/record');
+    answers.set(FAMILY, family([zaid()]));
+    answers.set(record(AHMAD, 'next-1'), () =>
+      Response.json(
+        {
+          type: 'about:blank',
+          title: 't',
+          status: 404,
+          code: 'not_found',
+          requestId: 'r'.repeat(32),
+        },
+        { status: 404, headers: { 'content-type': 'application/problem+json' } },
+      ),
+    );
+    await pick(inboxStrings.older);
+    expect(main().queryByText('أحمد تجريبي')).toBeNull();
+    expect(rows()[0]?.textContent).toContain('غائبة');
+  });
+
   it('says that there is nothing yet, and offers a retry', async () => {
     answers.set(record(AHMAD), offline);
     await open('/record');
+    main().getByRole('button', { name: strings.errors.retry }).focus();
     answers.set(record(AHMAD), json({ sessions: [], next: null }));
     await pick(strings.errors.retry);
     expect(main().getByText(text.noLast)).toBeTruthy();
+    // The button is gone: the focus is on the page's heading.
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
   });
 });
 
 describe('contact', () => {
   const link = (name: string) => main().getByRole('link', { name });
+  /** Of the sections' cards. */
+  const titles = () =>
+    main()
+      .getAllByRole('heading', { level: 2 })
+      .map((title) => title.textContent?.replaceAll(/[\u2066-\u2069]/g, ''))
+      .filter((title) => title !== text.center);
 
   it('calls the center, and opens the groups without telling them where from', async () => {
     answers.set(FAMILY, family([child(), zaid()]));
@@ -301,12 +375,15 @@ describe('contact', () => {
       expect(link(name).getAttribute('target')).toBe('_blank');
     }
     // Siblings of one section share its card.
-    expect(
-      main()
-        .getAllByRole('listitem')
-        .map((row) => row.textContent),
-    ).toEqual(['أحمد تجريبي', 'سارة تجريبي']);
+    expect(titles()).toEqual([`${SECTION} · أحمد تجريبي، سارة تجريبي`]);
     await accessible();
+  });
+
+  it('names each child under their own section, when two sections share a link', async () => {
+    const other = { name: 'شعبة تجريبية 2', groupLink: 'https://example.com/section' };
+    answers.set(FAMILY, family([child(), zaid({ section: other })]));
+    await open('/contact');
+    expect(titles()).toEqual([`${SECTION} · أحمد تجريبي`, 'شعبة تجريبية 2 · سارة تجريبي']);
   });
 
   it('shows only what there is', async () => {

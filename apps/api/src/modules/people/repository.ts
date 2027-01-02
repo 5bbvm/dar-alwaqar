@@ -191,13 +191,6 @@ export function createPeopleRepository(db: Database) {
      * The names of the active people among these IDs, in one statement (the IDs travel as one JSON
      * array). Erased people have no name, so they are left out.
      */
-    namesAndGendersOf: (ids: readonly string[]): Promise<NameAndGender[]> =>
-      db.all(
-        sql`SELECT id, full_name AS fullName, gender FROM people
-            WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)})) AND status = 'active'`,
-        NameAndGenderSchema,
-      ),
-
     namesOf(ids: readonly string[]): Promise<PersonName[]> {
       return db.all(
         sql`SELECT id, full_name AS fullName FROM people
@@ -205,5 +198,12 @@ export function createPeopleRepository(db: Database) {
         PersonNameSchema,
       );
     },
+
+    namesAndGendersOf: (ids: readonly string[]): Promise<NameAndGender[]> =>
+      db.all(
+        sql`SELECT id, full_name AS fullName, gender FROM people
+            WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)})) AND status = 'active'`,
+        NameAndGenderSchema,
+      ),
   };
 }

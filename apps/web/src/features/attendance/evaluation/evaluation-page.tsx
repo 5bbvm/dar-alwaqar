@@ -14,9 +14,9 @@ import { useToast } from '../../../ui/toast.tsx';
 import { AnswerLine } from '../../shell/answer-line.tsx';
 import { failureMessage, type Loaded, LoadFailure, MessageAlert } from '../../shell/failure.tsx';
 import { PageTitle, useKeptFocus } from '../../shell/page-title.tsx';
+import { useRead } from '../../shell/read.ts';
 import type { RoleLayoutProps, ShellMessage } from '../../shell/types.ts';
 import type { UnsentStore } from '../leave-guard.tsx';
-import { useRead } from '../read.ts';
 import { attendanceCalls, attended, type SessionAt, type SessionView } from '../session-api.ts';
 import {
   changes,

@@ -2,6 +2,8 @@
 import { type Destination, RoleShell } from '../../features/shell/role-shell.tsx';
 import type { RoleLayoutProps } from '../../features/shell/types.ts';
 import { strings } from '../../platform/i18n/strings.ts';
+import { InboxPanel } from './inbox.tsx';
+import { useInbox } from './inbox-data.ts';
 
 const DESTINATIONS: readonly Destination[] = [
   { path: '/', label: strings.tabs.home, icon: 'home', empty: strings.empty.parentHome },
@@ -11,5 +13,13 @@ const DESTINATIONS: readonly Destination[] = [
 ];
 
 export default function ParentLayout(props: RoleLayoutProps) {
-  return <RoleShell {...props} destinations={DESTINATIONS} wide="tabs" />;
+  const inbox = useInbox(props.api);
+  return (
+    <RoleShell
+      {...props}
+      destinations={DESTINATIONS}
+      wide="tabs"
+      inbox={{ unseen: inbox.unseen, content: <InboxPanel state={inbox} /> }}
+    />
+  );
 }

@@ -2062,3 +2062,12 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **"Seen" names the notices that were shown, not a time.** A notice is stored with the time at which its request began, so one that commits while the page is read would be marked without ever being shown. Every other ID is ignored, all alike. It writes no audit entry: it changes only the caller's own mark.
 - **Kept for six months,** then removed by a daily job of its own (T1), because accounts cannot know this module. Not in the backup: the inbox is empty after an import.
 - **Revert:** revert the pull request and deploy. The table stays and is ignored, and the database keeps it in step with the links.
+
+## D-140: The parents' inbox, its page (T3.1; applies D-103, D-117, D-139)
+
+- **Status:** accepted. The states and texts beyond the approved screen 11 need the maintainer's approval before the merge (T3).
+- **The bell of the app bar,** as for the admin: the layout reads the inbox once for the dot and the page. It reads again when the page opens and when the app comes back to the front, because there is no push yet. Without an answer, what was there stays.
+- **Opening the page marks what it shows,** after it has read again, by the notices' IDs. They stay marked as new until the page is left. A mark that did not arrive is sent at the next visit, without a message. The dot stays while an older page holds something that was never shown.
+- **The words agree with the child's gender.** «اليوم» is said only on the day of the class; under every title stand the section, the day and the start.
+- **The hooks that read data** moved from `features/attendance/` to `features/shell/read.ts`, because the parent's screens use them and may not import the attendance (T1).
+- **Revert:** revert the pull request and deploy. The bell's page shows its empty state again.

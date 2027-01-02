@@ -1,8 +1,8 @@
-// How the teacher's screens read data (D-134): one request when a screen asks for it, held only by that screen.
-// No library: the teacher's first load is kept small (D-118 keeps TanStack Query to the admin's).
+// How the teachers' and the parents' screens read data (D-134): one request when a screen asks for it, held only by that screen.
+// No library: their first load is kept small (D-118 keeps TanStack Query to the admin's).
 import { useCallback, useEffect, useState } from 'react';
 import type { ApiResult } from '../../platform/api/client.ts';
-import { failureMessage, type Loaded } from '../shell/failure.tsx';
+import { failureMessage, type Loaded } from './failure.tsx';
 
 /**
  * `read` must keep its identity while it asks for the same thing. A newer request makes an older answer void.

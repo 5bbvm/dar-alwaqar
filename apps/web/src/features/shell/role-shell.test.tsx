@@ -154,7 +154,7 @@ describe('RoleShell', () => {
   });
 
   it('opens the inbox from the bell', async () => {
-    const { history } = setup(ParentLayout);
+    const { history } = setup(StudentLayout, { user: { activeRole: 'student' } });
     await click(screen.getByRole('link', { name: strings.shell.notifications }));
     expect(history.path()).toBe('/inbox');
     expect(heading().textContent).toBe(strings.shell.notifications);

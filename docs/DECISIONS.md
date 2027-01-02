@@ -2101,7 +2101,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 
 ## D-143: Push to the phones, the server (T3.2; applies D-119, D-136, D-139)
 
-- **Status:** proposed. The package wants push to pass on real phones before its two tables are final, and the outbox differs from the package (below). Both are the maintainer's to approve (T3).
+- **Status:** accepted. The maintainer approved on 2027-01-02 (T3) that the two tables go to staging before the test on real phones, because staging deploys only from `main`, and the outbox's shape, which differs from the package (below). If the test shows a fault, a later migration corrects it.
 - **A push has no content.** It only wakes the app, which shows one fixed text. Nothing about a child reaches a push service, and there is nothing to encrypt, so no library is needed: `platform/push/` signs with WebCrypto.
 - **The server calls an address that a phone gave it, so only Apple's, Google's and Mozilla's are taken:** https, the default port, no user in it, the exact spelling a parser gives back. It is checked when it is stored and again before every send. Redirects are not followed, an answer's body is not read, and no address is ever logged or returned.
 - **The public key is computed from the private one,** in the Worker, instead of a variable of its own as the package says (T2). The two can then never disagree. `VAPID_PRIVATE_KEY` is required from now on: nothing deploys without it.
@@ -2119,11 +2119,11 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 
 ## D-144: Push to the phones, in the app (T3.2; applies D-103, D-117, D-143)
 
-- **Status:** proposed. Screens 13 to 15 are approved in the package (D-119). The states and texts beyond them, below, are the maintainer's to approve (T3).
+- **Status:** accepted. Screens 13 to 15 are approved in the package (D-119). The maintainer approved the states and texts beyond them, and the 30 days, on 2027-01-02 (T3).
 - **The worker shows one fixed text, always and at once,** without asking the server and whatever a push carries: Safari takes the permission away from an app that shows nothing. A second one takes the place of the first and is heard again. Pressing it brings an open app to the front as it is, so nothing typed is lost; a closed app opens its inbox. An app that is already in front does not read its inbox at that moment, only when it comes back or the page is opened.
 - **The phone registers again at every start and right after a new password,** for whoever is signed in and only where the permission was given. It does so after the page has loaded, quietly, from a chunk of its own. An address made with an older key is given up for a new one, once (the server's 409).
 - **At sign-out the phone is forgotten first,** on the server and in the browser, while the session still lives. This waits two seconds at most, and for no registration still under way: that one stops, and makes no address any more. If the server was not reached, the browser's address is gone all the same, and the next push to it deletes the phone. If the sign-out itself fails, the phone is registered again.
-- **The card «تفعيل الإشعارات» is on the parent's home only,** since only parents get notices. It shows while the phone was never asked, and «إغلاق» closes it for 30 days on that phone (provisional, T3): there is no other way to turn them on. An iPhone has no push outside the app on its home screen, so there is no card there; the order of installing and allowing is T3.4.
+- **The card «تفعيل الإشعارات» is on the parent's home only,** since only parents get notices. It shows while the phone was never asked, and «إغلاق» closes it for 30 days on that phone: there is no other way to turn them on. An iPhone has no push outside the app on its home screen, so there is no card there; the order of installing and allowing is T3.4.
 - **Beyond the screens:** a failure shows the known message in the card, and the button tries again. A browser with a push service that the center does not send to (Edge on Windows) says «هذا المتصفح لا يستقبل إشعارات المركز. تبقى كل الإشعارات متاحة هنا.». Once the permission is given there, every start tries again and gives up silently.
 - **The teacher's two sentences that parents are told** (D-140) come back only after the push has passed on real phones.
 - **Revert:** the server part (D-143) with it or before it, never this part alone: pushes that an app does not show make Safari take the permission away.

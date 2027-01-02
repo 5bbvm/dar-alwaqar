@@ -73,7 +73,8 @@ const ChildSchema = z
     gender: z.enum(['male', 'female']),
     /** The section the child is in today, or the one they start in next. */
     section: z.object({ name: z.string(), groupLink: z.string().nullable() }).nullable(),
-    last: RecordEntrySchema.nullable(),
+    /** A union: `.nullable()` would make the shared component itself nullable in the contract. */
+    last: z.union([RecordEntrySchema, z.null()]),
     next: z
       .object({
         sectionName: z.string(),

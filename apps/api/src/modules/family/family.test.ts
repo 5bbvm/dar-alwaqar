@@ -2,6 +2,7 @@
 // neither ever sees anything of the other. The clock is fixed. Synthetic data only.
 import { addDays, centerTime } from '@dar-alwaqar/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { z } from 'zod';
 import { randomId } from '../../platform/crypto/tokens.ts';
 import type { Database } from '../../platform/db/database.ts';
 import { sql } from '../../platform/db/sql.ts';
@@ -123,11 +124,17 @@ async function assign(who: string, text = TASK): Promise<void> {
 }
 
 type App = typeof fx.app;
+/** The body as it was sent. Parsing drops a field that the contract does not name, at any depth: here it fails. */
+function asSent<T>(schema: z.ZodType<T>, body: unknown): T {
+  const parsed = schema.parse(body);
+  expect(body).toEqual(parsed);
+  return parsed;
+}
 const children = async (as = token, app: App = fx.app) => {
   const answer = await send(app, '/api/parent/children', { token: as });
   expect(answer.status).toBe(200);
   expect(answer.headers.get('cache-control')).toBe('no-store');
-  return ChildrenSchema.strict().parse(await answer.json());
+  return asSent(ChildrenSchema, await answer.json());
 };
 const only = async (as = token) => {
   const [first, ...rest] = (await children(as)).children;
@@ -141,7 +148,7 @@ const record = async (who = child, before = '', as = token, app: App = fx.app) =
   const answer = await askRecord(who, before, as, app);
   expect(answer.status).toBe(200);
   expect(answer.headers.get('cache-control')).toBe('no-store');
-  return ChildRecordSchema.strict().parse(await answer.json());
+  return asSent(ChildRecordSchema, await answer.json());
 };
 
 describe("the parent's children", () => {
@@ -399,23 +406,22 @@ describe("a child's record", () => {
     await evaluate(child);
     await assign(child);
     /** The link is gone right before the first query of this table. */
-    const without = (table: string): App => {
+    const without = (table: string, back = false): App => {
       let pending = true;
-      const gone = async (text: string) => {
-        if (!pending || !text.includes(table)) return;
+      /** With `back`, the link returns right after that query, so only the query itself can notice. */
+      const around = async <T>(text: string, run: () => Promise<T>): Promise<T> => {
+        if (!pending || !text.includes(table)) return run();
         pending = false;
         await unlink(child, parent);
+        const result = await run();
+        if (back) await link(child, parent);
+        return result;
       };
       const appDb: Database = {
         ...sharedDb,
-        all: async (statement, schema) => {
-          await gone(statement.text);
-          return sharedDb.all(statement, schema);
-        },
-        first: async (statement, schema) => {
-          await gone(statement.text);
-          return sharedDb.first(statement, schema);
-        },
+        all: (statement, schema) => around(statement.text, () => sharedDb.all(statement, schema)),
+        first: (statement, schema) =>
+          around(statement.text, () => sharedDb.first(statement, schema)),
       };
       return createFixture(TEST_ACCOUNTS, [], { appDb, config: fx.config }).app;
     };
@@ -425,6 +431,9 @@ describe("a child's record", () => {
     expect(late.sessions.map(({ evaluation }) => evaluation)).toEqual([null]);
     await link(child, parent);
     const view = await children(token, without('FROM assignments'));
-    expect(view.children.map(({ assignment }) => assignment)).toEqual([null]);
+    expect(view.children).toEqual([]);
+    await link(child, parent);
+    const again = await children(token, without('FROM assignments', true));
+    expect(again.children.map(({ assignment }) => assignment)).toEqual([null]);
   });
 });

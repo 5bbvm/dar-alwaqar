@@ -1,5 +1,6 @@
-// A parent's children (T3.3): for each the newest class, the next one and the assignment. Every query for a child's
-// data carries the link to the parent. A parent has a few children, so each is read on its own.
+// A parent's children (T3.3): for each the newest class, the next one and the assignment. The grades,
+// texts and statuses carry the link in their queries; for the name, the section and the next class it is read again at
+// the end. A parent has a few children, so each is read on its own.
 import { addDays, centerDate } from '@dar-alwaqar/shared';
 import { nextSession } from '../../calendar/index.ts';
 import { childrenOf, type Enrollment, enrollmentsOf, isChildOf } from '../../enrollment/index.ts';
@@ -60,20 +61,24 @@ export async function readChildren(
     ids
       .flatMap((id) => people.get(id) ?? [])
       .map(async ({ id, fullName, gender }) => {
-        const [page, stays, assignment] = await Promise.all([
+        const [page, classes, assignment] = await Promise.all([
           pageOf(deps, scope, parentId, id, names, null, 1),
-          enrollmentsOf(deps, id),
+          enrollmentsOf(deps, id).then((stays) => classesOf(deps, stays, now)),
           nextAssignment(deps, scope, id, isChildOf(deps, id, parentId)),
         ]);
         return {
           studentId: id,
           fullName,
           gender,
-          ...(await classesOf(deps, stays, now)),
+          ...classes,
           last: page.sessions[0] ?? null,
           assignment,
         };
       }),
   );
-  return { children, center: { contactPhone, groupLink } };
+  const still = new Set(await childrenOf(deps, parentId));
+  return {
+    children: children.filter(({ studentId }) => still.has(studentId)),
+    center: { contactPhone, groupLink },
+  };
 }

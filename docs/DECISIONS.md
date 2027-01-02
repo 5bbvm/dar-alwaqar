@@ -2075,11 +2075,12 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 
 ## D-141: What a parent reads about their children (T3.3; applies D-119, D-126, D-137)
 
-- **Status:** accepted (approved in the package, D-119).
+- **Status:** accepted (approved in the package, D-119), but for one question that waits for the maintainer (T3), below.
 - **A module `family`,** above every module it reads and below none. It only reads: `GET /api/parent/children` and `GET /api/parent/children/{studentId}/history`, for the active role parent.
-- **The link is inside every query for a child's data,** not only asked before: a parent who is unlinked between two queries of one request gets nothing more. Someone else's child, an erased one and an ID that nobody has are the same 404.
+- **The link is inside every query for a child's statuses, grades, notes and assignment,** not only asked before. For the name, the section and the next class it is read again at the end. So a parent who is unlinked in the middle of a request gets nothing more. Someone else's child, an erased one and an ID that nobody has are the same 404.
 - **The record** has 30 sessions a page, the newest first, of every section the child was ever in. The cursor is the day and the start, because the database allows a child one section a day. Only submitted sessions are in it.
 - **The next class** is the first one in the next 60 days that is not over, cancelled, closed or submitted. After a transfer it can be in the new section, and names it.
-- **It names no teacher and no other child, and counts nobody.** A newly linked parent sees the whole history, notes included (accepted in the package). An evaluation is readable as soon as it is saved; only its notice waits ten minutes (D-139).
+- **It names no teacher and no other child, and counts nobody.** A newly linked parent sees the whole history, notes included (accepted in the package).
+- **Open (T3): an evaluation is readable as soon as it is saved;** only its notice waits ten minutes (D-139). So a parent who looks in those minutes can see a grade that the teacher still corrects. The package does not decide it.
 - **A text that cannot be read** is said to be unavailable, and the rest still opens, as for the teacher.
 - **Revert:** revert the pull request and deploy. Nothing is stored.

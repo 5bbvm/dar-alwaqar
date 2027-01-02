@@ -3908,7 +3908,7 @@ export type components = {
             fullName: string;
             /** @enum {string} */
             gender: "male" | "female";
-            last: components["schemas"]["RecordEntry"];
+            last: components["schemas"]["RecordEntry"] | null;
             next: {
                 endsMinute: number;
                 heldOn: string;
@@ -4304,7 +4304,7 @@ export type components = {
             startsMinute: number;
             /** @enum {string} */
             status: "present" | "absent" | "late" | "excused";
-        } | null;
+        };
         ReplaceAssignmentRequest: {
             assignmentId: string;
             replaces: string | null;

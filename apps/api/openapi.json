@@ -433,7 +433,14 @@
             "type": "string"
           },
           "last": {
-            "$ref": "#/components/schemas/RecordEntry"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordEntry"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "next": {
             "properties": {
@@ -2339,10 +2346,7 @@
           "status",
           "evaluation"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "ReplaceAssignmentRequest": {
         "additionalProperties": false,

@@ -9,6 +9,9 @@ type Requests = Pick<RoleLayoutProps['api'], 'request'>;
 type Inbox = Schemas['Inbox'];
 export type InboxNotice = Inbox['notices'][number];
 
+/** The most notices that the server marks in one request. */
+const MARK_LIMIT = 30;
+
 const readPage = (api: Requests, before?: string): Promise<ApiResult<Inbox>> =>
   api.request<Inbox>((client, init) =>
     client.GET('/api/inbox', {
@@ -68,13 +71,18 @@ export function useInbox(api: Requests, open: boolean): InboxState {
     marked: new Set<string>(),
   }));
 
+  /** New, and not yet marked by this device. */
+  const isUnknown = useCallback(
+    ({ seen, noticeId }: InboxNotice): boolean =>
+      !(seen || own.shown.has(noticeId) || own.marked.has(noticeId)),
+    [own],
+  );
+
   /** An answer from before a mark was stored knows nothing of it: only something else that is new counts then. */
   const unseenIn = useCallback(
     (answer: Inbox, storedBefore: number, before: boolean): boolean =>
-      storedBefore === own.stored
-        ? answer.unseen
-        : before || answer.notices.some(({ seen, noticeId }) => !seen && !own.shown.has(noticeId)),
-    [own],
+      storedBefore === own.stored ? answer.unseen : before || answer.notices.some(isUnknown),
+    [own, isUnknown],
   );
 
   const read = useCallback(
@@ -115,19 +123,21 @@ export function useInbox(api: Requests, open: boolean): InboxState {
     const change = () => {
       const now = document.visibilityState === 'visible';
       setVisible(now);
-      if (now) void read(open);
+      // An earlier visit's list is no place to keep.
+      if (now) void read(open && own.current);
     };
     document.addEventListener('visibilitychange', change);
     return () => document.removeEventListener('visibilitychange', change);
-  }, [open, read]);
+  }, [open, own, read]);
 
   // Only what is on the screen of someone who can see it. Each once in a visit: a mark that did not arrive is
-  // not worth a message, and is sent again at the next one. Each answer is marked as it arrives, so one mark never
-  // holds more than one page, the server's limit.
+  // not worth a message, and is sent again at the next one. More than the server takes at
+  // once go out one after the other: a stored mark changes the state, and the rest follows.
   useEffect(() => {
     if (!open || !visible || !own.current || held.list === null) return;
     const ids = held.list.notices
-      .filter(({ seen, noticeId }) => !seen && !own.shown.has(noticeId))
+      .filter(isUnknown)
+      .slice(0, MARK_LIMIT)
       .map(({ noticeId }) => noticeId);
     if (ids.length === 0) return;
     for (const id of ids) own.shown.add(id);
@@ -137,9 +147,14 @@ export function useInbox(api: Requests, open: boolean): InboxState {
       if (!result.ok) return;
       own.stored += 1;
       for (const id of ids) own.marked.add(id);
-      if (mine === own.marks) setHeld((before) => ({ ...before, unseen: result.data.unseen }));
+      if (mine !== own.marks) return;
+      // A notice that came while the mark was on its way keeps the dot.
+      setHeld((before) => ({
+        ...before,
+        unseen: result.data.unseen || before.list?.notices.some(isUnknown) === true,
+      }));
     });
-  }, [api, open, visible, held, own]);
+  }, [api, open, visible, held, own, isUnknown]);
 
   const older = async (): Promise<ShellMessage | null> => {
     const before = own.list?.next;

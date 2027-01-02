@@ -318,6 +318,49 @@ describe('the page', () => {
     expect(rows()).toHaveLength(2);
   });
 
+  it('keeps no list of an earlier visit, and marks nothing twice (L5)', async () => {
+    const page = Array.from({ length: 30 }, (_, n) => notice(n + 1));
+    answers.set(READ, json(inbox(page, { next: 'next-1' })));
+    answers.set(`${READ}?before=next-1`, json(inbox([notice(31)])));
+    await open('/inbox');
+    await click(main().getByRole('button', { name: text.older }));
+    expect(marks()).toHaveLength(2);
+    await goHome();
+    answers.set(READ, offline);
+    await openInbox();
+    expect(rows()).toHaveLength(31);
+    const seen = page.slice(0, 29).map((old) => ({ ...old, seen: true }));
+    answers.set(READ, json(inbox([notice(40), ...seen], { next: 'next-2' })));
+    await comeBack();
+    expect(rows()).toHaveLength(30);
+    expect(marks().slice(2)).toEqual([{ noticeIds: [noticeId(40)] }]);
+  });
+
+  it('marks no more at once than the server takes', async () => {
+    const pageFrom = (first: number) => Array.from({ length: 30 }, (_, n) => notice(first + n));
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    answers.set(READ, json(inbox(pageFrom(1), { next: 'next-1' })));
+    answers.set(`${READ}?before=next-1`, json(inbox(pageFrom(31))));
+    await open('/inbox');
+    await click(main().getByRole('button', { name: text.older }));
+    expect(marks()).toEqual([]);
+    state.mockRestore();
+    await comeBack();
+    const ids = (first: number) => ({ noticeIds: pageFrom(first).map((one) => one.noticeId) });
+    expect(marks()).toEqual([ids(1), ids(31)]);
+  });
+
+  it('keeps the dot for a notice that came while a mark was on its way', async () => {
+    const marking = held();
+    answers.set(MARK, marking.answer);
+    await open('/inbox');
+    await goHome();
+    answers.set(READ, json(inbox([notice(3), notice(1)])));
+    await comeBack();
+    await marking.release({ unseen: false });
+    expect(dot()).toBe(true);
+  });
+
   it('marks nothing while the app is in the background', async () => {
     const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     await open('/inbox');

@@ -108,10 +108,19 @@ describe('the sign-in reset after a restore (D-110, answer F)', () => {
   const OTHER = 'b2'.repeat(16);
   const hex = (n: number) => n.toString(16).padStart(32, '0');
   const hash = (n: number) => n.toString(16).padStart(64, '0');
-  const TABLES = ['sessions', 'mfa_pending', 'mfa_state', 'mfa_totp', 'mfa_passkeys', 'mfa_codes'];
+  const TABLES = [
+    'sessions',
+    'mfa_pending',
+    'mfa_state',
+    'mfa_totp',
+    'mfa_passkeys',
+    'mfa_codes',
+    'push_subscriptions',
+    'push_outbox',
+  ];
   const KEPT = ['people', 'accounts', 'account_roles', 'erasure_requests'];
 
-  /** Two admins with sessions, steps, both factors and codes, as a restored copy would hold them. */
+  /** Two admins with sessions, steps, both factors, codes and a phone, as a restored copy would hold them. */
   function restored(): DatabaseSync {
     const db = migrated();
     const now = Date.now();
@@ -184,6 +193,14 @@ describe('the sign-in reset after a restore (D-110, answer F)', () => {
         hash(i + 60),
         now,
       );
+      run(
+        `INSERT INTO push_subscriptions (id, person_id, endpoint, vapid_key_id, registered_at) VALUES (?, ?, ?, 'v1', ?)`,
+        hex(i + 80),
+        person,
+        `https://fcm.googleapis.com/fcm/send/${i}`,
+        now,
+      );
+      run(`INSERT INTO push_outbox (subscription_id, not_before) VALUES (?, ?)`, hex(i + 80), now);
     });
     db.exec(fix('0001_synthetic_member.sql'));
     return db;
@@ -233,7 +250,7 @@ describe('the sign-in reset after a restore (D-110, answer F)', () => {
       .split(/;\s*\n/)
       .map((text) => text.replace(/^\s*--.*$/gm, '').trim())
       .filter((text) => text !== '');
-    expect(statements.length).toBe(8);
+    expect(statements.length).toBe(9);
     const db = restored();
     request(db, 'preview', 'done', 7 * 3_600_000);
     const before = counts(db, [...TABLES, ...KEPT, 'audit_log']);
@@ -244,7 +261,7 @@ describe('the sign-in reset after a restore (D-110, answer F)', () => {
   });
 
   it.each(['preview', 'reconcile'])(
-    'after a %s that finished in the last 6 hours, ends every session and removes every factor, once',
+    'after a %s that finished in the last 6 hours, ends every session and removes every factor and phone, once',
     (kind) => {
       const db = restored();
       request(db, kind, 'done', 60_000);

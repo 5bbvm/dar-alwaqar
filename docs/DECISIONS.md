@@ -2098,3 +2098,18 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **Links to groups** open apart, with `noopener noreferrer`. Siblings of one section share its card.
 - **The words for grades** are written again in the parent's strings, because the role may not load the attendance's (D-103). A test compares them.
 - **Revert:** revert the pull request and deploy. The pages show their empty states again.
+
+## D-143: Push to the phones, the server (T3.2; applies D-119, D-136, D-139)
+
+- **Status:** proposed. The package wants push to pass on real phones before its two tables are final, and the outbox differs from the package (below). Both are the maintainer's to approve (T3).
+- **A push has no content.** It only wakes the app, which shows one fixed text. Nothing about a child reaches a push service, and there is nothing to encrypt, so no library is needed: `platform/push/` signs with WebCrypto.
+- **The server calls an address that a phone gave it, so only Apple's, Google's and Mozilla's are taken:** https, the default port, no user in it, the exact spelling a parser gives back. It is checked when it is stored and again before every send. Redirects are not followed, an answer's body is not read, and no address is ever logged or returned.
+- **The public key is computed from the private one,** in the Worker, instead of a variable of its own as the package says (T2). The two can then never disagree. `VAPID_PRIVATE_KEY` is required from now on: nothing deploys without it.
+- **The outbox has one row per phone and time** (T3), not one row per phone with a sequence number that is set again. A push added while another is on its way is a row of its own, so it cannot be lost, and everything due for a phone goes as one push. Failures and the pause after them stand on the phone's own row.
+- **Attendance and the evaluation write it in their own batch,** from the notices just written, so nobody is pushed who has no notice. Present makes none, and neither does anything later than 48 hours after the class. Saving an evaluation again within its ten minutes makes no second push.
+- **Sent at once after an attendance is answered** (`afterResponse`, `platform/http/`), and every five minutes by a job for the rest, evaluations included. A claim of one minute keeps two runs from sending the same one. A run that dies after a send makes it go twice, which the phone shows once.
+- **404 and 410 delete the phone.** Anything else is tried again after 5, 10, 20 minutes and so on, or when the service says so, for 12 hours. A service that refuses our key is an error in the log and in the alert's count.
+- **A new password, whoever sets it, and a disabled account delete the person's phones by a trigger,** so no way of doing it can forget. A session that ends by itself does not, because the push has no content, and neither does the recovery of a second factor. The app registers its phone again at every start, so push does not stay off. At the sixth phone, the one that was opened longest ago goes.
+- **Not in a backup,** and the closed sign-in reset deletes the phones: a restored copy has addresses from before a sign-out.
+- **Accepted:** if an evaluation is taken back within its ten minutes, because the student turned out to be absent, its push still goes, after the one about the correction. The phone then announces something new that the parent has already seen.
+- **Revert:** revert the pull request and deploy. The tables stay and are ignored.

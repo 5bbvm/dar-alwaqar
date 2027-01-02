@@ -125,6 +125,7 @@ describe("the Worker's jobs", () => {
       'restore.access',
       'backup.freshness',
       'audit.digest_check',
+      'push.deliver',
       'evaluation.reseal',
       'accounts.cleanup',
       'notifications.cleanup',

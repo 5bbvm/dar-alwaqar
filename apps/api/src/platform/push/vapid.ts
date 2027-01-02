@@ -2,10 +2,16 @@
 // public half, and every push carries a token signed by the private one. The public half is computed from the
 // private one, so the two can never disagree.
 import { sha256Hex } from '../crypto/digest.ts';
-import { fromBase64Url, toBase64Url } from '../crypto/encoding.ts';
+import { fromBase64Url, toBase64Url, toHex } from '../crypto/encoding.ts';
 
 const KEY = /^[A-Za-z0-9_-]{43}$/;
-export const isVapidKey = (value: string): boolean => KEY.test(value);
+/** The order of P-256. A private key is a number from 1 to just below it. */
+const ORDER = 'ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551';
+export function isVapidKey(value: string): boolean {
+  if (!KEY.test(value)) return false;
+  const number = toHex(fromBase64Url(value));
+  return number < ORDER && /[1-9a-f]/.test(number);
+}
 
 /** RFC 8292 allows a day at most. */
 export const TOKEN_LIFE_MS = 12 * 60 * 60_000;

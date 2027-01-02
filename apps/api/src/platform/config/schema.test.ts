@@ -11,6 +11,9 @@ const KEY = pattern(65);
 const TOTP_KEY = pattern(97);
 const RECOVERY_KEY = pattern(129);
 const NOTES_KEY = pattern(161);
+const base64url = (key: string): string =>
+  key.replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+const PUSH_KEY = base64url(pattern(33));
 const GOOD = {
   ENVIRONMENT: 'production',
   APP_ORIGIN: 'https://app.example.com',
@@ -19,6 +22,7 @@ const GOOD = {
   MFA_TOTP_KEYS: `t1:${TOTP_KEY}`,
   MFA_RECOVERY_KEYS: `r1:${RECOVERY_KEY}`,
   NOTES_KEYS: `n1:${NOTES_KEY}`,
+  VAPID_PRIVATE_KEY: PUSH_KEY,
 };
 
 function configErrorOf(env: unknown): ConfigError {
@@ -43,6 +47,7 @@ describe('parseConfig', () => {
       mfaTotpKeys: `t1:${TOTP_KEY}`,
       mfaRecoveryKeys: `r1:${RECOVERY_KEY}`,
       notesKeys: `n1:${NOTES_KEY}`,
+      vapidPrivateKey: PUSH_KEY,
     });
   });
 
@@ -59,6 +64,7 @@ describe('parseConfig', () => {
       { path: 'MFA_TOTP_KEYS', code: 'invalid_type' },
       { path: 'MFA_RECOVERY_KEYS', code: 'invalid_type' },
       { path: 'NOTES_KEYS', code: 'invalid_type' },
+      { path: 'VAPID_PRIVATE_KEY', code: 'invalid_type' },
     ]);
   });
 
@@ -112,6 +118,10 @@ describe('parseConfig', () => {
     ['MFA_RECOVERY_KEYS', 'a duplicate key ID', `r1:${KEY},r1:${KEY}`],
     ['NOTES_KEYS', 'a bare key without an ID', KEY],
     ['NOTES_KEYS', 'a short key', `n1:${btoa('x'.repeat(31))}`],
+    ['VAPID_PRIVATE_KEY', 'a short key', base64url(btoa('x'.repeat(31)))],
+    ['VAPID_PRIVATE_KEY', 'padding', `${PUSH_KEY}=`],
+    ['VAPID_PRIVATE_KEY', 'the number zero', base64url(btoa('\0'.repeat(32)))],
+    ['VAPID_PRIVATE_KEY', 'a number outside the curve', base64url(btoa('\xff'.repeat(32)))],
   ])('rejects a %s with %s, naming only the path', (path, _label, value) => {
     const error = configErrorOf({ ...GOOD, [path]: value });
     expect(error.issues).toEqual([{ path, code: 'custom' }]);
@@ -132,11 +142,12 @@ describe('key separation', () => {
       'an older notes key equal to a recovery key',
       { NOTES_KEYS: `n2:${NOTES_KEY},n1:${RECOVERY_KEY}` },
     ],
+    ['the throttle key reused for the push', { VAPID_PRIVATE_KEY: base64url(KEY) }],
     ['one key twice in a ring under two IDs', { MFA_TOTP_KEYS: `t2:${TOTP_KEY},t1:${TOTP_KEY}` }],
   ])('refuses %s, naming no value', (_label, override) => {
     const error = configErrorOf({ ...GOOD, ...override });
     expect(error.issues).toEqual([{ path: 'MFA_KEYS_SEPARATE', code: 'custom' }]);
-    for (const key of [KEY, TOTP_KEY, RECOVERY_KEY, NOTES_KEY])
+    for (const key of [KEY, TOTP_KEY, RECOVERY_KEY, NOTES_KEY, base64url(KEY)])
       expect(error.message).not.toContain(key);
   });
 });

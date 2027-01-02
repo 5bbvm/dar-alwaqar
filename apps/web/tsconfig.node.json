@@ -10,6 +10,7 @@
   },
   "include": [
     "src/**/strings.ts",
+    "src/platform/i18n/count.ts",
     "scripts",
     "src/**/*.node.test.ts",
     "vite.config.ts",

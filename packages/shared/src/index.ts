@@ -8,6 +8,7 @@ export {
   type ProblemCode,
 } from './problem-codes.ts';
 export { ROLES, type Role } from './roles.ts';
+export { ASSIGNMENT_MAX_LENGTH, cleanText, NOTE_MAX_LENGTH } from './teacher-text.ts';
 export {
   continueTrace,
   isTraceId,

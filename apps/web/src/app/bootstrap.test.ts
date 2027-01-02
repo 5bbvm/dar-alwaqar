@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RouterHistory } from '../platform/router/router.ts';
-import { createServices, installHost, pwaHost, updatingHistory } from './bootstrap.ts';
+import { createServices, installHost, pushHost, pwaHost, updatingHistory } from './bootstrap.ts';
 import type { BrowserWindow } from './browser.ts';
 
 describe('createServices', () => {
@@ -149,6 +149,31 @@ describe('pwaHost', () => {
     expect(location.assign).toHaveBeenCalledWith('/results');
     pwaHost(win).navigate('/', true);
     expect(location.replace).toHaveBeenCalledWith('/');
+  });
+});
+
+describe('pushHost (T3.2)', () => {
+  const Notification = Object.assign(() => undefined, {
+    permission: 'default',
+    requestPermission: vi.fn(async () => 'granted'),
+  });
+  const all = { navigator: { serviceWorker: { ready: 'worker' } }, PushManager: {}, Notification };
+  const host = (win: object) => pushHost(win as unknown as BrowserWindow);
+
+  it('reads the permission each time, and asks for it', async () => {
+    const made = host(all);
+    expect(made.permission()).toBe('default');
+    Notification.permission = 'granted';
+    expect(made.permission()).toBe('granted');
+    expect(await made.ask()).toBe('granted');
+    expect(made.ready()).toBe('worker');
+  });
+
+  it.each(['navigator', 'PushManager', 'Notification'])('has no push without %s', (missing) => {
+    const win: Record<string, unknown> = { ...all, navigator: all.navigator };
+    if (missing === 'navigator') win['navigator'] = {};
+    else delete win[missing];
+    expect(host(win).permission()).toBeUndefined();
   });
 });
 

@@ -21,6 +21,7 @@ import type { Api, ApiFailure, CurrentUser, PendingStep } from '../platform/api/
 import { strings } from '../platform/i18n/strings.ts';
 import { ChunkLoadError } from '../platform/pwa/chunk.ts';
 import type { InstallStore } from '../platform/pwa/install.ts';
+import type { Push } from '../platform/pwa/push.ts';
 import type { PwaUpdates } from '../platform/pwa/register.ts';
 import { RouterProvider, usePath } from '../platform/router/react.tsx';
 import type { RouterHistory } from '../platform/router/router.ts';
@@ -42,6 +43,8 @@ export interface AppServices {
   readonly pwa: PwaUpdates;
   /** The install guidance (design §5.4). */
   readonly install: InstallStore;
+  /** The notifications on this phone (T3.2). */
+  readonly push: Push;
   /** The auth screens' wait before a silent retry; replaced in tests. */
   readonly wait?: Wait;
   /** The admin second-factor step's loader (T0.7b); replaced in tests. */
@@ -54,6 +57,8 @@ const leavingPage = (): Promise<never> => new Promise<never>(() => undefined);
 function signedIn(services: AppServices, user: CurrentUser): void {
   services.session.set({ status: 'signedIn', user });
   services.env.rememberRole(user.activeRole);
+  // At every start and after a new password, which made the server forget the phone (D-144).
+  if (!user.mustChangePassword) services.push.refresh();
 }
 
 /**
@@ -104,8 +109,10 @@ function failureMessage(failure: ApiFailure): ShellMessage {
  * show the previous user's page (design V6). On failure nothing pretends to sign out (S8).
  */
 export async function signOut(services: AppServices): Promise<ShellMessage> {
-  const { api, session, env, pwa } = services;
+  const { api, session, env, pwa, push } = services;
   session.setLeaving(true);
+  // While the session still lives: nothing of this person reaches the phone afterwards.
+  await push.forget();
   const result = await api.logout();
   const ended =
     result.ok || (result.failure.kind === 'problem' && result.failure.code === 'unauthenticated');
@@ -120,6 +127,7 @@ export async function signOut(services: AppServices): Promise<ShellMessage> {
     return leavingPage();
   }
   session.setLeaving(false);
+  push.refresh();
   const { failure } = result;
   if (
     failure.kind === 'problem' &&
@@ -231,6 +239,7 @@ function RoleView({
           onChunkFailure={() => reloadForChunk(env)}
           holdUpdates={services.pwa.hold}
           install={services.install}
+          push={services.push}
         />
       </Suspense>
     </LayoutBoundary>

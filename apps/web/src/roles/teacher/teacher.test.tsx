@@ -13,6 +13,7 @@ import { RouterProvider } from '../../platform/router/react.tsx';
 import { createBrowserHistory } from '../../platform/router/router.ts';
 import { fakeApi } from '../../testing/api.ts';
 import { fakeInstall } from '../../testing/install.ts';
+import { fakePush } from '../../testing/push.ts';
 import { ToastProvider } from '../../ui/toast.tsx';
 import TeacherLayout from './layout.tsx';
 import { sessionStrings } from './strings.ts';
@@ -145,6 +146,7 @@ async function open(path = '/') {
           {...given}
           onLoaded={() => undefined}
           install={fakeInstall()}
+          push={fakePush()}
         />
       </RouterProvider>
     </ToastProvider>,

@@ -13,3 +13,6 @@ export const RUNTIME_CACHE_PREFIX = `${CACHE_PREFIX}runtime-`;
 
 /** The message that lets a waiting version take over (sent only when the page asks). */
 export const SKIP_WAITING = 'dar-skip-waiting';
+
+/** The bell's page, which a push opens when the app is closed. */
+export const INBOX_PATH = '/inbox';

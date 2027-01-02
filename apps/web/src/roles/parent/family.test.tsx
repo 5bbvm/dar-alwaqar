@@ -11,6 +11,7 @@ import { RouterProvider } from '../../platform/router/react.tsx';
 import { createBrowserHistory } from '../../platform/router/router.ts';
 import { fakeApi } from '../../testing/api.ts';
 import { fakeInstall } from '../../testing/install.ts';
+import { fakePush } from '../../testing/push.ts';
 import { ToastProvider } from '../../ui/toast.tsx';
 import ParentLayout from './layout.tsx';
 import { inboxStrings, familyStrings as text } from './strings.ts';
@@ -126,6 +127,7 @@ async function open(path = '/') {
           holdUpdates={() => () => undefined}
           onLoaded={() => undefined}
           install={fakeInstall()}
+          push={fakePush()}
         />
       </RouterProvider>
     </ToastProvider>,

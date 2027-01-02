@@ -8,6 +8,7 @@ import { useFamily } from './family-data.ts';
 import { HomePage } from './home-page.tsx';
 import { InboxPanel } from './inbox.tsx';
 import { useInbox } from './inbox-data.ts';
+import { PushCard } from './push-card.tsx';
 import { LazyRecord, usePreparedRecord } from './record-lazy.tsx';
 
 const DESTINATIONS: readonly Destination[] = [
@@ -27,7 +28,14 @@ export default function ParentLayout(props: RoleLayoutProps) {
       destinations={DESTINATIONS}
       wide="tabs"
       pages={{
-        '/': { content: <HomePage state={family} /> },
+        '/': {
+          content: (
+            <>
+              <PushCard push={props.push} />
+              <HomePage state={family} />
+            </>
+          ),
+        },
         '/record': {
           content: (
             <LazyRecord api={props.api} state={family} onChunkFailure={props.onChunkFailure} />

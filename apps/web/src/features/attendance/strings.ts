@@ -29,6 +29,20 @@ export const attendanceStrings = {
   // By a colleague, or by this account when the answer was lost.
   correctedMeanwhile: 'تغيّرت حالة هذا الطالب في هذه الأثناء. تُعرض الحالة الحالية.',
   studentGone: 'لم يعد هذا الطالب في قائمة هذه الحصة، ولم تُحفظ الحالة.',
+  // The evaluation beside the status (T2.4, screen 5).
+  evaluation: 'التقييم',
+  evaluatedOf: (count: number, all: number) => `${count} من ${all}`,
+  evaluated: 'تم',
+  evaluate: 'تقييم',
+  evaluateNamed: (name: string) => `تقييم ${name}`,
+  change: 'تعديل',
+  changeNamed: (name: string) => `تعديل تقييم ${name}`,
+  showEvaluation: 'عرض',
+  showNamed: (name: string) => `عرض تقييم ${name}`,
+  notHere: 'من لم يحضر',
+  evaluationGoes: 'يُحذف تقييم هذا الطالب في هذه الحصة مع ملاحظته، ولا يمكن استرجاعه.',
+  saveAndDelete: 'حفظ التصحيح وحذف التقييم',
+  evaluatedMeanwhile: 'كُتب تقييم لهذا الطالب أو عُدّل في هذه الأثناء، ولم تُحفظ الحالة.',
   // The question before sending.
   sendTitle: 'إرسال الحضور؟',
   goBack: 'رجوع',

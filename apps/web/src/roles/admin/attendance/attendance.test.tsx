@@ -5,6 +5,7 @@ import { centerTime } from '@dar-alwaqar/shared';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { evaluationStrings } from '../../../features/attendance/evaluation/strings.ts';
 import { attendanceStrings } from '../../../features/attendance/strings.ts';
 import type { SessionAction } from '../../../features/shell/types.ts';
 import { createApi, type Schemas } from '../../../platform/api/client.ts';
@@ -115,6 +116,7 @@ beforeEach(async () => {
     import('../calendar/calendar-sheets.tsx'),
     import('../../../features/attendance/session-page.tsx'),
     import('../../../features/attendance/sheets.tsx'),
+    import('../../../features/attendance/evaluation/evaluation-page.tsx'),
   ]);
   vi.useFakeTimers({ toFake: ['Date'], now: NOW });
   sent = [];
@@ -497,5 +499,49 @@ describe('one session, for an admin', () => {
       await inDialog(attendanceStrings.leave);
       expect(window.location.pathname).toBe(PAST);
     });
+  });
+});
+
+describe('one evaluation, for an admin', () => {
+  const at = `${API}/evaluations/${id(1)}`;
+  const view_ = (evaluation: Schemas['StudentEvaluation']['evaluation']) => ({
+    studentId: id(1),
+    fullName: 'طالب تجريبي 1',
+    status: 'present',
+    evaluation,
+    assignable: false,
+    assignment: null,
+  });
+  const written = {
+    memorization: 1,
+    tajweed: 2,
+    behavior: null,
+    note: 'ملاحظة أولى',
+    noteUnavailable: false,
+    version: 4,
+  };
+
+  it('is corrected long after the class, without an assignment, and leads back to the session', async () => {
+    answers.set(`GET ${API}`, json(recorded('present', 'present')));
+    answers.set(`GET ${at}`, json(view_(written)));
+    answers.set(`PUT ${at}`, json(view_({ ...written, version: 5 })));
+    await open(SESSION);
+    await click(main().getAllByRole('link', { name: /^تقييم/ })[0] as Element);
+    expect(window.location.pathname).toBe(`${SESSION}/${id(1)}`);
+    expect(main().getAllByRole('textbox')).toHaveLength(1);
+    expect(main().queryByText(evaluationStrings.closed)).toBeNull();
+    expect(main().queryByRole('button', { name: evaluationStrings.skip })).toBeNull();
+    expect(await violations()).toEqual([]);
+    await act(async () => {
+      fireEvent.change(main().getByRole('textbox'), { target: { value: 'ملاحظة مصحّحة' } });
+    });
+    await click(button(evaluationStrings.saveChange));
+    expect(calls('PUT')).toEqual([
+      {
+        call: `PUT ${at}`,
+        body: { memorization: 1, tajweed: 2, behavior: null, note: 'ملاحظة مصحّحة', version: 4 },
+      },
+    ]);
+    await waitFor(() => expect(window.location.pathname).toBe(SESSION));
   });
 });

@@ -1,15 +1,17 @@
 // One session's attendance (T2.2, screens 2 to 4): everyone is present, the teacher taps the exceptions and
 // confirms. What was sent is shown in its place, and can be corrected (T2.3). An admin has the same page for every
 // section. The names stay in memory only.
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { formatMinute, weekdayAndDay } from '../../platform/i18n/days.ts';
 import { isolate } from '../../platform/i18n/format.ts';
 import { strings } from '../../platform/i18n/strings.ts';
 import { Link } from '../../platform/router/react.tsx';
+import { ActionBar } from '../../ui/action-bar.tsx';
 import { Button } from '../../ui/button.tsx';
 import { InlineAlert } from '../../ui/inline-alert.tsx';
 import { Skeleton } from '../../ui/skeleton.tsx';
 import { useToast } from '../../ui/toast.tsx';
+import { AnswerLine } from '../shell/answer-line.tsx';
 import { failureMessage, LoadFailure, MessageAlert } from '../shell/failure.tsx';
 import { LazySheet } from '../shell/lazy-sheet.tsx';
 import { PageTitle, useKeptFocus } from '../shell/page-title.tsx';
@@ -23,6 +25,7 @@ import {
   toExceptions,
   toggled,
 } from './choices.ts';
+import { prepareEvaluationPage } from './evaluation/load.ts';
 import type { UnsentStore } from './leave-guard.tsx';
 import { loadCorrectSheet, loadSendSheet, prepareSheets } from './load.ts';
 import { useClock, useRead } from './read.ts';
@@ -44,6 +47,7 @@ type Notice =
   | { readonly kind: 'recorded' }
   | { readonly kind: 'corrected' }
   | { readonly kind: 'studentGone' }
+  | { readonly kind: 'evaluated' }
   | { readonly kind: 'changed' };
 
 const names = (students: readonly Student[], without: readonly Student[]): string =>
@@ -57,6 +61,8 @@ export interface SessionPageProps extends Pick<RoleLayoutProps, 'api' | 'onChunk
   readonly role: 'teacher' | 'admin';
   readonly at: SessionAt;
   readonly unsent: UnsentStore;
+  /** Where one student of this session is evaluated (T2.4). */
+  readonly evaluationPath: (studentId: string) => string;
   /** The heading until the section's name is here. */
   readonly title: string;
   readonly back: { readonly to: string; readonly label: string };
@@ -69,6 +75,7 @@ export function SessionPage({
   role,
   at,
   unsent,
+  evaluationPath,
   title,
   back: up,
   other,
@@ -90,6 +97,10 @@ export function SessionPage({
   const pageRef = useKeptFocus(view);
 
   useEffect(prepareSheets, []);
+  const submitted = view?.state === 'submitted';
+  useEffect(() => {
+    if (submitted) prepareEvaluationPage();
+  }, [submitted]);
 
   const open = view !== null && view.rosterHash !== null;
   const chosen = view === null ? picked : onList(view.students, picked);
@@ -187,7 +198,9 @@ export function SessionPage({
     const { failure } = result;
     const outdated =
       failure.kind === 'problem' &&
-      ['stale_version', 'session_not_open', 'not_found'].includes(failure.code ?? '');
+      ['stale_version', 'session_not_open', 'not_found', 'evaluation_exists'].includes(
+        failure.code ?? '',
+      );
     // The same correction can be sent again, also when only its answer was lost.
     if (!outdated) return failureMessage(failure);
     setCorrecting(null);
@@ -195,6 +208,7 @@ export function SessionPage({
     // Too late, or not this teacher's any more: the page says so itself. When the session is still there, only
     // the student is gone.
     if (after === null || failure.code === 'session_not_open') setNotice(null);
+    else if (failure.code === 'evaluation_exists') setNotice({ kind: 'evaluated' });
     else setNotice({ kind: failure.code === 'not_found' ? 'studentGone' : 'corrected' });
     return null;
   };
@@ -220,7 +234,11 @@ export function SessionPage({
           {text.between(formatMinute(view.startsMinute), formatMinute(view.endsMinute))}
         </p>
       </div>
-      {notice === null ? null : <NoticeLine notice={notice} joined={joined} gone={gone} />}
+      {notice === null ? null : (
+        <AnswerLine answer={notice}>
+          <NoticeText notice={notice} joined={joined} gone={gone} />
+        </AnswerLine>
+      )}
       {open ? (
         <>
           <p className="text-sm text-ink-muted">{text.hint}</p>
@@ -255,6 +273,7 @@ export function SessionPage({
               now={now}
               limited={role === 'teacher'}
               onCorrect={setCorrecting}
+              pathTo={evaluationPath}
             />
           ) : (
             <Closed view={view} now={now} limited={role === 'teacher'} />
@@ -316,26 +335,6 @@ interface NoticeProps {
   readonly gone: string;
 }
 
-/** Above the list, while the send button stays below it: the answer takes the focus, and the page goes there. */
-function NoticeLine(props: NoticeProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const { notice } = props;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every new answer, also of the same kind
-  useEffect(() => {
-    // After the closing question has given the focus back.
-    const timer = setTimeout(() => {
-      ref.current?.focus({ preventScroll: true });
-      ref.current?.scrollIntoView({ block: 'center' });
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [notice]);
-  return (
-    <div ref={ref} tabIndex={-1} className="outline-none">
-      <NoticeText {...props} />
-    </div>
-  );
-}
-
 function NoticeText({ notice, joined, gone }: NoticeProps) {
   switch (notice.kind) {
     case 'offline':
@@ -346,6 +345,8 @@ function NoticeText({ notice, joined, gone }: NoticeProps) {
       return <InlineAlert tone="info">{text.recorded}</InlineAlert>;
     case 'corrected':
       return <InlineAlert tone="error">{text.correctedMeanwhile}</InlineAlert>;
+    case 'evaluated':
+      return <InlineAlert tone="error">{text.evaluatedMeanwhile}</InlineAlert>;
     case 'studentGone':
       return <InlineAlert tone="error">{text.studentGone}</InlineAlert>;
     case 'changed':
@@ -408,7 +409,6 @@ function Row({
   );
 }
 
-/** Stays above the tabs, so sending never needs a scroll. */
 function SendBar({
   summary: words,
   retry,
@@ -422,13 +422,13 @@ function SendBar({
 }) {
   const label = retry ? strings.errors.retry : text.send;
   return (
-    <div className="sticky bottom-[calc(3rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2 lg:bottom-0">
+    <ActionBar>
       <p role="status" className="min-w-0 text-sm">
         {words}
       </p>
       <Button busy={busy} busyLabel={label} onClick={onSend} className="shrink-0">
         {label}
       </Button>
-    </div>
+    </ActionBar>
   );
 }

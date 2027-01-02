@@ -17,6 +17,8 @@ export const timed = <T extends { readonly now: number }>(
 type Answer = Schemas['SessionAttendance'];
 export type SessionView = Answer & Ahead;
 export type Student = SessionView['students'][number];
+/** Only these can be evaluated (T2.4). */
+export const attended = ({ status }: Student): boolean => status === 'present' || status === 'late';
 export type Exceptions = Schemas['SubmitAttendanceRequest']['exceptions'];
 export type Exception = Exceptions[number]['status'];
 export type Status = Schemas['CorrectAttendanceRequest']['status'];
@@ -38,6 +40,10 @@ const key = ({ sectionId, heldOn, startsMinute }: SessionAt) => ({
   startsMinute,
 });
 
+/** Only someone who attended keeps an evaluation (T2.4). */
+export const losesEvaluation = (version: number | null, status: Status | null): version is number =>
+  version !== null && (status === 'absent' || status === 'excused');
+
 export interface AttendanceCalls {
   readonly read: (at: SessionAt) => Promise<ApiResult<SessionView>>;
   readonly send: (
@@ -47,7 +53,7 @@ export interface AttendanceCalls {
   /** From the version the page shows, so a colleague's correction is never overwritten unseen. */
   readonly correct: (
     at: SessionAt,
-    student: Pick<Student, 'studentId' | 'version'>,
+    student: Pick<Student, 'studentId' | 'version' | 'evaluationVersion'>,
     status: Status,
   ) => Promise<ApiResult<SessionView>>;
 }
@@ -72,12 +78,23 @@ export const attendanceCalls = (api: Requests, role: 'teacher' | 'admin'): Atten
         }),
       ),
     ),
-  correct: async (at, { studentId, version }, status) =>
+  correct: async (at, { studentId, version, evaluationVersion }, status) =>
     timed(
       await api.request<Answer>((client, init) =>
         client.PATCH(
           `/api/${role}/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance/{studentId}`,
-          { ...init, params: { path: { ...key(at), studentId } }, body: { status, version } },
+          {
+            ...init,
+            params: { path: { ...key(at), studentId } },
+            body: {
+              status,
+              version,
+              // The sheet said that it goes, and only this version of it.
+              ...(losesEvaluation(evaluationVersion, status)
+                ? { removesEvaluation: evaluationVersion }
+                : {}),
+            },
+          },
         ),
       ),
     ),

@@ -1,12 +1,5 @@
 // The strings of the teacher's list of sessions, loaded with the teacher's layout (D-117, T2.2).
-const plural = new Intl.PluralRules('ar');
-type Forms = Readonly<Record<'one' | 'two' | 'few' | 'many' | 'other', string>>;
-/** «طالب واحد», «طالبان», «24 طالبًا». */
-const counted = (count: number, forms: Forms): string => {
-  const form = plural.select(count);
-  const words = forms[form === 'zero' ? 'other' : form];
-  return form === 'one' || form === 'two' ? words : `${count} ${words}`;
-};
+import { counted } from '../../platform/i18n/count.ts';
 
 export const sessionStrings = {
   title: 'الحصص',
@@ -48,6 +41,7 @@ export const sessionStrings = {
   notHeld: 'لم تُعقد',
   notHeldFor: (session: string) => `لم تُعقد: ${session}`,
   back: 'العودة إلى الحصص',
+  backToSession: 'العودة إلى حضور الحصة',
   // Sent, and still to be corrected (T2.3).
   sentEarlier: 'حصص سابقة أُرسل حضورها',
 } as const;

@@ -1686,7 +1686,7 @@ Checking a password takes tens of milliseconds, and the account can change meanw
 - **The rule:** `platform/i18n/strings.ts` holds what every role loads. A part of the app that loads on its own keeps its wording in its own `strings.ts`: `roles/admin/strings.ts` and `roles/admin/sign-in/strings.ts` today.
 - **Still one kind of place:** the web source rules (`pnpm hygiene`) refuse Arabic text in code outside a `strings.ts`. Comments may quote it; tests may use it.
 - **Still one rule set:** `testing/catalogues.node.test.ts` holds every catalogue to Western digits and no Latin text but product names. It fails if a `strings.ts` in the source is missing from its list.
-- **The end-to-end tests** may read the shared catalogue and those under `roles/` and, since D-135, `features/<name>/strings.ts`, and no other source file.
+- **The end-to-end tests** may read the shared catalogue and those under `roles/` and, since D-135, `features/<name>/strings.ts` (D-138: also of a part of it), and no other source file.
 - **Measured (gzip):** the entry goes from 89.0 to 86.0 KB, each other role from 93.3 to 90.3 KB, the admin from 97.3 to 96.0 KB.
 
 **Revert:** move the texts back into the shared catalogue.
@@ -2033,3 +2033,17 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **Moving texts to a new key** is a job of the API Worker every five minutes, fifty rows of each table at a time (T1). It runs there because the jobs Worker, which writes the backups, never gets this key. Without old rows it reads none. It writes only over the text it read, moves no version, and logs how many are waiting.
 - **`NOTES_KEYS` is required from here on:** without it the deploy fails and the Worker does not start. The first set-up of an environment still makes only its three keys, and the notes' key has its own run (D-136).
 - **Revert:** revert the pull request and deploy. The two tables stay and are ignored; backups taken meanwhile hold them, so keep the importer's part. While a version from before 0018 runs, erase nobody, because it leaves the texts, and a student who was evaluated cannot be marked absent (`deploy.md` § A production rollback).
+
+## D-138: The evaluation's screens (T2.4; applies D-117, D-137)
+
+- **Status:** accepted. The states and texts beyond the approved screens 5, 6 and 53 need the maintainer's approval before the merge (T3).
+- **One page for two roles,** as the attendance (D-135): `features/attendance/evaluation/`, a part of the same screen area with a chunk and a catalogue of its own (T1). The end-to-end tests may read that catalogue too, as they already may under `roles/` (T2, amends D-117). Its address is the session's with the student's ID behind it.
+- **A sent session is grouped** by who attended, who has no status and who did not come. The status is still corrected on every row.
+- **One button saves both** the evaluation and the next assignment, and sends only what changed. They are two requests at the same time; when one fails, only that one stays typed.
+- **What was typed is kept, field by field.** After a refusal the page reads again: a field nobody typed in shows the newer value, and one that was typed in names what is saved now beside it. Saving again is then a knowing choice.
+- **Losing an evaluation is agreed to in the correction itself:** the sheet says that it goes, and its button names it. The request carries only the version that was on the page. After `evaluation_exists` the page reads again, and never repeats the agreement by itself.
+- **An assignment gets a new ID whenever its text changes,** and keeps it when the same text is sent again.
+- **The limits and the cleaning of the texts** live in `packages/shared`, so the page counts as the server does (T1).
+- **The browser keeps none of it:** no autocomplete and no spelling service for the texts, and nothing on the device.
+- **Leaving unsaved text asks first,** through the guard of the attendance list, which now takes its words from the page.
+- **Revert:** revert the pull request and deploy. What was saved stays, and is shown again when the screens return.

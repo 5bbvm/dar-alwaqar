@@ -406,7 +406,11 @@ describe('the attendance list', () => {
       main()
         .getAllByRole('listitem')
         .map(({ textContent }) => textContent),
-    ).toEqual(['طالب تجريبي 1حاضرتصحيح', 'طالب تجريبي 2غائبتصحيح', 'طالب تجريبي 3متأخرتصحيح']);
+    ).toEqual([
+      'طالب تجريبي 1تقييمتصحيح',
+      'طالب تجريبي 3متأخرتقييمتصحيح',
+      'طالب تجريبي 2غائبتصحيح',
+    ]);
     expect(main().queryByRole('button', { name: text.send })).toBeNull();
     expect(await violations()).toEqual([]);
   });
@@ -655,7 +659,11 @@ describe('correcting a status', () => {
       },
     ]);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(statuses()).toEqual(['طالب تجريبي 1حاضر', 'طالب تجريبي 2متأخر', 'طالب تجريبي 3متأخر']);
+    expect(statuses()).toEqual([
+      'طالب تجريبي 1تقييم',
+      'طالب تجريبي 2متأخرتقييم',
+      'طالب تجريبي 3متأخرتقييم',
+    ]);
     expect(screen.getByText(text.corrected)).toBeTruthy();
     expect(reads(`/api/teacher/class-sessions/${SECTION}/${TODAY}/960`)).toBe(1);
   });
@@ -681,7 +689,7 @@ describe('correcting a status', () => {
     await inDialog(strings.shell.cancel);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(patches()).toEqual([]);
-    expect(statuses()[1]).toBe('طالب تجريبي 2غائب');
+    expect(statuses()[2]).toBe('طالب تجريبي 2غائب');
   });
 
   it('shows the present status when a colleague corrected it first', async () => {
@@ -707,7 +715,7 @@ describe('correcting a status', () => {
     await inDialog(text.saveCorrection);
     await waitFor(() => expect(main().getByRole('alert').textContent).toBe(text.studentGone));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(statuses()).toEqual(['طالب تجريبي 1حاضر']);
+    expect(statuses()).toEqual(['طالب تجريبي 1تقييم']);
   });
 
   it('only shows the statuses once the time is over', async () => {
@@ -720,7 +728,7 @@ describe('correcting a status', () => {
     await waitFor(() => expect(main().getByText(text.closed)).toBeTruthy());
     expect(main().queryByRole('alert')).toBeNull();
     expect(main().queryByRole('button')).toBeNull();
-    expect(statuses()[1]).toBe('طالب تجريبي 2غائب');
+    expect(statuses()[2]).toBe('طالب تجريبي 2غائب');
     expect(await violations()).toEqual([]);
   });
 

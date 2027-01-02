@@ -964,6 +964,20 @@
         ],
         "type": "object"
       },
+      "ForgetPhoneRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint"
+        ],
+        "type": "object"
+      },
       "Health": {
         "properties": {
           "status": {
@@ -2271,10 +2285,16 @@
             "maxLength": 1024,
             "minLength": 1,
             "type": "string"
+          },
+          "publicKey": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
           }
         },
         "required": [
-          "endpoint"
+          "endpoint",
+          "publicKey"
         ],
         "type": "object"
       },
@@ -7450,7 +7470,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PushSubscriptionRequest"
+                "$ref": "#/components/schemas/ForgetPhoneRequest"
               }
             }
           },

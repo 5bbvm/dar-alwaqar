@@ -3,13 +3,8 @@ import { ROLES } from '@dar-alwaqar/shared';
 import { requirePrincipal } from '../../platform/http/auth.ts';
 import { defineRoute } from '../../platform/http/define-route.ts';
 import type { ApiModule } from '../../platform/http/types.ts';
-import { PushKeySchema, PushSubscriptionRequestSchema } from './model.ts';
+import { ForgetPhoneRequestSchema, PushKeySchema, PushSubscriptionRequestSchema } from './model.ts';
 import { forgetPhone, registerPhone } from './service/phones.ts';
-
-const body = {
-  required: true,
-  content: { 'application/json': { schema: PushSubscriptionRequestSchema } },
-} as const;
 
 export const pushKeyRoute = defineRoute({
   method: 'get',
@@ -35,7 +30,12 @@ export const registerPhoneRoute = defineRoute({
     ownership: { none: 'registers a phone for the caller, taken from the session' },
   },
   summary: 'Send the pushes of the caller to this phone too',
-  request: { body },
+  request: {
+    body: {
+      required: true,
+      content: { 'application/json': { schema: PushSubscriptionRequestSchema } },
+    },
+  },
   responses: { 204: { description: 'Registered' } },
 });
 
@@ -47,7 +47,9 @@ export const forgetPhoneRoute = defineRoute({
     ownership: { none: "removes only the caller's own phone; any other address is ignored" },
   },
   summary: 'Send this phone nothing more',
-  request: { body },
+  request: {
+    body: { required: true, content: { 'application/json': { schema: ForgetPhoneRequestSchema } } },
+  },
   responses: { 204: { description: 'Nothing goes to this phone for the caller' } },
 });
 
@@ -60,7 +62,7 @@ export const pushModule: ApiModule = {
       return c.json({ publicKey }, 200);
     });
     app.openapi(registerPhoneRoute, async (c) => {
-      await registerPhone(deps, requirePrincipal(c), c.req.valid('json').endpoint);
+      await registerPhone(deps, requirePrincipal(c), c.req.valid('json'));
       return c.body(null, 204);
     });
     app.openapi(forgetPhoneRoute, async (c) => {

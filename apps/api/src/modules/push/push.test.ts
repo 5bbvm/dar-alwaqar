@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { randomId } from '../../platform/crypto/tokens.ts';
 import { sql } from '../../platform/db/sql.ts';
+import type { Principal } from '../../platform/http/principal.ts';
 import { NO_ERROR_COUNTER } from '../../platform/observability/error-counter.ts';
 import { createLogger } from '../../platform/observability/logger.ts';
 import type { PushOutcome, PushTransport } from '../../platform/push/transport.ts';
@@ -13,6 +14,7 @@ import { seedSession, send } from '../../testing/harness.ts';
 import { EXPIRES_AFTER_MS, MAX_PHONES } from './model.ts';
 import { deliverDue, LAST_CLAIM_AFTER_MS, LEASE_MS, PHONES_PER_CLAIM } from './service/deliver.ts';
 import { createPushJob } from './service/job.ts';
+import { registerPhone } from './service/phones.ts';
 
 const KEY_ID = 'synthetic';
 let calls: string[] = [];
@@ -78,9 +80,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const register = async (endpoint: string, token = parent): Promise<number> =>
-  (await send(fx.app, '/api/push/subscriptions', { method: 'POST', token, body: { endpoint } }))
-    .status;
+const register = async (endpoint: string, token = parent, publicKey = 'public'): Promise<number> =>
+  (
+    await send(fx.app, '/api/push/subscriptions', {
+      method: 'POST',
+      token,
+      body: { endpoint, publicKey },
+    })
+  ).status;
 const forget = async (endpoint: string, token = parent): Promise<number> =>
   (await send(fx.app, '/api/push/subscriptions', { method: 'DELETE', token, body: { endpoint } }))
     .status;
@@ -186,12 +193,19 @@ describe('the phones', () => {
     const answered = await send(fx.app, '/api/push/subscriptions', {
       method: 'POST',
       token: parent,
-      body: { endpoint: 'https://push.apple.com.evil.example/secret' },
+      body: { endpoint: 'https://push.apple.com.evil.example/secret', publicKey: 'public' },
     });
     expect(answered.status).toBe(422);
     expect(await answered.text()).not.toContain('evil');
     expect(await phones()).toEqual([]);
     expect(fx.lines.join('\n')).not.toContain('evil.example');
+  });
+
+  it('refuses an address that was made with another key, and keeps what it had', async () => {
+    await register(at(1));
+    expect(await register(at(1), parent, 'older')).toBe(409);
+    expect(await register(at(2), parent, 'older')).toBe(409);
+    expect((await phones()).map(({ endpoint }) => endpoint)).toEqual([at(1)]);
   });
 
   it('moves a phone to whoever signs in on it, without what waited for the other', async () => {
@@ -202,14 +216,36 @@ describe('the phones', () => {
     expect(await waiting()).toEqual([]);
   });
 
-  it('keeps five: the one opened longest ago goes', async () => {
-    for (let n = 0; n <= MAX_PHONES; n += 1) {
+  it('keeps five of a person: the one opened longest ago goes', async () => {
+    await register(at('teacher'), teacher);
+    for (let n = 0; n < MAX_PHONES; n += 1) {
       vi.setSystemTime(NOW + n);
       await register(at(n));
-      // The first one is opened again each time.
-      if (n > 0) await register(at(0));
     }
-    expect((await phones()).map(({ endpoint }) => endpoint)).toEqual([0, 2, 3, 4, 5].map(at));
+    // The first one is opened again, and then a sixth is added.
+    vi.setSystemTime(NOW + MAX_PHONES);
+    await register(at(0));
+    vi.setSystemTime(NOW + MAX_PHONES + 1);
+    await register(at(MAX_PHONES));
+    expect((await phones()).map(({ endpoint }) => endpoint)).toEqual(
+      [0, 2, 3, 4, 5, 'teacher'].map(at),
+    );
+  });
+
+  it('registers nothing for a session that ended while the request was on its way', async () => {
+    await plant(1);
+    const ended = {
+      personId: adminId,
+      activeRole: 'admin',
+      sessionKey: 'f'.repeat(64),
+    } as Principal;
+    await expect(
+      registerPhone(deps, ended, { endpoint: at(0), publicKey: 'public' }),
+    ).rejects.toMatchObject({ status: 401 });
+    await expect(
+      registerPhone(deps, ended, { endpoint: at(9), publicKey: 'public' }),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(await phones()).toMatchObject([{ person: parentId, endpoint: at(0) }]);
   });
 
   it('gives the public key to everyone signed in', async () => {
@@ -311,6 +347,44 @@ describe('which change is pushed', () => {
     ]);
   });
 
+  it('sends once more for a correction made while the first push is on its way', async () => {
+    await forget(at(2));
+    let nested: Promise<number> | undefined;
+    answer = async () => {
+      // In the same millisecond, so it is due at the very same time.
+      nested ??= correct('late', 1);
+      answer = () => ({ kind: 'sent' });
+      await nested;
+      return { kind: 'sent' };
+    };
+    await submit();
+    expect(await nested).toBe(200);
+    expect(calls).toEqual([at(1), at(1)]);
+    expect(await waiting()).toEqual([]);
+  });
+
+  it('tells only the parents of the child that was corrected, not the whole class again', async () => {
+    const [other, otherParent] = [randomId(), (await fx.account({ roles: ['parent'] })).personId];
+    await db.commit([
+      sql`INSERT INTO people (id, full_name, gender, status, created_at, updated_at)
+          VALUES (${other}, 'Synthetic Other', 'male', 'active', 1, 1)`,
+      sql`INSERT INTO students (person_id, created_at) VALUES (${other}, 1)`,
+      sql`INSERT INTO enrollments (id, student_id, section_id, starts_on, ends_on, created_at, ended_at)
+          VALUES (${randomId()}, ${other}, ${sectionId}, '2026-12-01', NULL, 1, NULL)`,
+      sql`INSERT INTO guardianships VALUES (${other}, ${otherParent}, 1)`,
+    ]);
+    await submit();
+    await register(at('other'), await seedSession(db, { personId: otherParent, role: 'parent' }));
+    // Their child was absent from the start.
+    await db.commit([
+      sql`UPDATE notifications SET kind = 'absent' WHERE person_id = ${otherParent}`,
+    ]);
+    calls = [];
+    vi.setSystemTime(NOW + 1);
+    expect(await correct('late', 1)).toBe(200);
+    expect(calls.sort()).toEqual([at(1), at(2)]);
+  });
+
   it('reaches nobody who is not the child’s parent', async () => {
     await register(at('stranger'), teacher);
     await submit();
@@ -365,6 +439,21 @@ describe('the delivery', () => {
     expect(calls).toEqual([at(0)]);
   });
 
+  it('passes over the phones that another run is sending to', async () => {
+    await plant(PHONES_PER_CLAIM + 1);
+    await db.commit([
+      sql`UPDATE push_outbox SET claim = 'other', claimed_until = ${NOW + LEASE_MS}, not_before = ${NOW - 1}
+          WHERE subscription_id IN (SELECT id FROM push_subscriptions WHERE endpoint <> ${at(0)})`,
+      // And something newer waits for one of them.
+      sql`INSERT INTO push_outbox (subscription_id, not_before)
+          SELECT id, ${NOW} FROM push_subscriptions WHERE endpoint = ${at(1)}`,
+    ]);
+    await run();
+    expect(calls.sort()).toEqual([at(0), at(1)]);
+    // What the other run holds is still its own.
+    expect(await waiting()).toEqual(Array.from({ length: PHONES_PER_CLAIM }, () => NOW - 1));
+  });
+
   it('deletes a phone that is gone, and tries the others again later', async () => {
     await plant(3);
     answer = (endpoint) => {
@@ -373,6 +462,8 @@ describe('the delivery', () => {
       return { kind: 'failed', status: 429, retryAfterMs };
     };
     await run();
+    // A service that is busy is no fault of ours.
+    expect(events().map(({ event }) => event)).not.toContain('push.refused');
     expect(await phones()).toMatchObject([
       { endpoint: at(1), failures: 1, blocked: NOW + 30 * MINUTE },
       { endpoint: at(2), failures: 1, blocked: NOW + 5 * MINUTE },
@@ -423,7 +514,10 @@ describe('the delivery', () => {
   it('says that a push service refuses our key, and logs no address', async () => {
     await plant(2);
     answer = () => ({ kind: 'failed', status: 403, retryAfterMs: null });
-    await run();
+    const counted: string[] = [];
+    const errors = { count: (source: string, kind: string) => counted.push(`${source} ${kind}`) };
+    await deliverDue({ ...deps, errors }, scope);
+    expect(counted).toEqual(['job job_failed']);
     expect(events()).toContainEqual(
       expect.objectContaining({ event: 'push.refused', statuses: [403] }),
     );

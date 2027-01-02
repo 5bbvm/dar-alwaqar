@@ -155,8 +155,9 @@ export const createAttendanceModule = ({
         c.header('Cache-Control', 'no-store');
         const [caller, key] = [requirePrincipal(c), c.req.valid('param')];
         await submitAttendance(deps, c.var.scope, actorIn, caller, key, c.req.valid('json'));
+        const saved = await sessionAttendance(deps, evaluation, actorIn, caller, key);
         afterResponse(c, 'push.deliver', () => sendPushes(deps, c.var.scope));
-        return c.json(await sessionAttendance(deps, evaluation, actorIn, caller, key), 200);
+        return c.json(saved, 200);
       });
       app.openapi(routes.correct, async (c) => {
         c.header('Cache-Control', 'no-store');
@@ -172,8 +173,9 @@ export const createAttendanceModule = ({
           studentId,
           request,
         );
+        const saved = await sessionAttendance(deps, evaluation, actorIn, caller, key);
         afterResponse(c, 'push.deliver', () => sendPushes(deps, c.var.scope));
-        return c.json(await sessionAttendance(deps, evaluation, actorIn, caller, key), 200);
+        return c.json(saved, 200);
       });
     }
     app.openapi(missingAttendanceRoute, async (c) => {

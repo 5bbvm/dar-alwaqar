@@ -3422,7 +3422,7 @@ export type paths = {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["PushSubscriptionRequest"];
+                    "application/json": components["schemas"]["ForgetPhoneRequest"];
                 };
             };
             responses: {
@@ -4136,6 +4136,9 @@ export type components = {
             name: "TypeError" | "ReferenceError" | "RangeError" | "SyntaxError" | "ChunkLoadError" | "other";
             release: string | null;
         };
+        ForgetPhoneRequest: {
+            endpoint: string;
+        };
         Health: {
             /** @enum {string} */
             status: "ok";
@@ -4415,6 +4418,7 @@ export type components = {
         };
         PushSubscriptionRequest: {
             endpoint: string;
+            publicKey: string;
         };
         ReauthRequest: {
             password: string;

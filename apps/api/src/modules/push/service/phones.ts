@@ -13,7 +13,7 @@ type Deps = Pick<AppDeps, 'db' | 'push'>;
 export async function registerPhone(
   deps: Deps,
   caller: Principal,
-  endpoint: string,
+  { endpoint, publicKey }: { readonly endpoint: string; readonly publicKey: string },
   now: number = Date.now(),
 ): Promise<void> {
   // The server would call it: nothing outside the list is ever stored.
@@ -24,11 +24,18 @@ export async function registerPhone(
   }
   const repo = createPushRepository(deps.db);
   const { personId } = caller;
-  const { keyId } = await deps.push.identity();
+  const current = await deps.push.identity();
+  // An address answers only to the key it was made with. Stored under another, it would be refused for ever.
+  if (publicKey !== current.publicKey) throw new AppError(409, 'stale_version');
   // A phone whose session ended meanwhile, at a password change for example, gets nothing.
   const live = liveAs(deps, caller, caller.activeRole);
   const [, added] = await repo.commit(
-    repo.register({ id: randomId(), personId, endpoint, keyId }, live, MAX_PHONES, now),
+    repo.register(
+      { id: randomId(), personId, endpoint, keyId: current.keyId },
+      live,
+      MAX_PHONES,
+      now,
+    ),
   );
   if (added !== 1) throw new AppError(401, 'unauthenticated');
 }

@@ -24,9 +24,15 @@ export const PushKeySchema = z
   })
   .openapi('PushKey');
 
+/** The address the browser gave. The service takes only Apple's, Google's and Mozilla's. */
+const endpoint = z.string().min(1).max(1_024);
+
+export const ForgetPhoneRequestSchema = z.strictObject({ endpoint }).openapi('ForgetPhoneRequest');
+
 export const PushSubscriptionRequestSchema = z
   .strictObject({
-    /** The address the browser gave. The service takes only Apple's, Google's and Mozilla's. */
-    endpoint: z.string().min(1).max(1_024),
+    endpoint,
+    /** The key the browser tied it to. 409 when it is not the current one: the app then asks for a new address. */
+    publicKey: z.string().min(1).max(128),
   })
   .openapi('PushSubscriptionRequest');

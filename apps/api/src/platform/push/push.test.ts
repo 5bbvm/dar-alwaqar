@@ -88,7 +88,11 @@ describe('the token', () => {
     const first = await authorization('https://fcm.googleapis.com', NOW);
     const hour = 3_600_000;
     expect(await authorization('https://fcm.googleapis.com', NOW + 11 * hour - 1)).toBe(first);
-    expect(await authorization('https://web.push.apple.com', NOW)).not.toBe(first);
+    // Also when many are asked for at once, as in one run.
+    const apple = 'https://web.push.apple.com';
+    const [one, two] = await Promise.all([authorization(apple, NOW), authorization(apple, NOW)]);
+    expect(one).toBe(two);
+    expect(one).not.toBe(first);
     expect(await authorization('https://fcm.googleapis.com', NOW + 11 * hour)).not.toBe(first);
   });
 });

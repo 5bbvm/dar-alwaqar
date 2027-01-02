@@ -7,7 +7,7 @@ import type { PushOutcome } from '../../../platform/push/transport.ts';
 import { EXPIRES_AFTER_MS, pauseAfter } from '../model.ts';
 import { type BatchStatement, type ClaimedPhone, createPushRepository } from '../repository.ts';
 
-/** Twice the six connections a Worker may have open: at ten seconds each at worst, twenty seconds. */
+/** Twice the six connections a Worker may have open. Each send gives up after ten seconds, waiting included. */
 export const PHONES_PER_CLAIM = 12;
 /** Longer than a claim can take, so nobody takes over what is still being sent. */
 export const LEASE_MS = 60_000;

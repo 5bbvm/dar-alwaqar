@@ -50,22 +50,27 @@ export async function createVapid(privateKey: string, subject: string): Promise<
   };
   if (x === undefined || y === undefined) throw new Error('The push key has no public half.');
   const publicKey = toBase64Url(Uint8Array.of(4, ...fromBase64Url(x), ...fromBase64Url(y)));
-  const tokens = new Map<string, { readonly header: string; readonly until: number }>();
+  const tokens = new Map<string, { readonly header: Promise<string>; readonly until: number }>();
+  const sign = async (origin: string, now: number): Promise<string> => {
+    const exp = Math.floor((now + TOKEN_LIFE_MS) / 1_000);
+    const signed = `${json({ typ: 'JWT', alg: 'ES256' })}.${json({ aud: origin, exp, sub: subject })}`;
+    const signature = await crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      key,
+      new TextEncoder().encode(signed),
+    );
+    return `vapid t=${signed}.${toBase64Url(new Uint8Array(signature))}, k=${publicKey}`;
+  };
   return {
     publicKey,
     keyId: (await sha256Hex(publicKey)).slice(0, 16),
     async authorization(origin, now) {
       const held = tokens.get(origin);
       if (held !== undefined && now < held.until) return held.header;
-      const exp = Math.floor((now + TOKEN_LIFE_MS) / 1_000);
-      const signed = `${json({ typ: 'JWT', alg: 'ES256' })}.${json({ aud: origin, exp, sub: subject })}`;
-      const signature = await crypto.subtle.sign(
-        { name: 'ECDSA', hash: 'SHA-256' },
-        key,
-        new TextEncoder().encode(signed),
-      );
-      const header = `vapid t=${signed}.${toBase64Url(new Uint8Array(signature))}, k=${publicKey}`;
+      // Held before it is signed, so that the phones of one run share it.
+      const header = sign(origin, now);
       tokens.set(origin, { header, until: now + TOKEN_REUSE_MS });
+      header.catch(() => tokens.delete(origin));
       return header;
     },
   };

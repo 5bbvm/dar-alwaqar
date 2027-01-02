@@ -4183,6 +4183,7 @@ export type components = {
             offset: number;
             search: string;
             withoutGuardian?: boolean;
+            withoutPush?: boolean;
             withoutSection?: boolean;
         };
         LoginRequest: {
@@ -4348,6 +4349,7 @@ export type components = {
                     awaitingFirstSignIn: boolean;
                     /** @enum {string} */
                     status: "active" | "disabled";
+                    withoutPush: boolean;
                 } | null;
                 children: string[];
                 fullName: string;
@@ -4355,6 +4357,7 @@ export type components = {
                 section: string | null;
             }[];
             total: number;
+            withoutPush: number;
         };
         PersonDetails: {
             fullName: string;
@@ -4366,6 +4369,7 @@ export type components = {
             account: {
                 awaitingFirstSignIn: boolean;
                 loginCode: string | null;
+                push: boolean | null;
                 roles: ("admin" | "teacher" | "parent" | "student")[];
                 /** @enum {string} */
                 status: "active" | "disabled";

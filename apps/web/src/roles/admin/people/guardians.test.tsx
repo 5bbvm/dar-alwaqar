@@ -34,7 +34,7 @@ const relative = (n: number): Relative => ({ personId: id(n), fullName: `ولي 
 const listed = (n: number, change: Partial<PeopleList['people'][number]> = {}) => ({
   ...relative(n),
   children: [],
-  account: { status: 'active', awaitingFirstSignIn: false },
+  account: { status: 'active', awaitingFirstSignIn: false, withoutPush: true },
   ...change,
 });
 const student = (guardians: readonly Relative[] = []): PersonPage => ({
@@ -217,7 +217,9 @@ describe('a student’s page', () => {
         ? pageOf([listed(2)], 4)
         : pageOf(
             [
-              listed(3, { account: { status: 'disabled', awaitingFirstSignIn: false } }),
+              listed(3, {
+                account: { status: 'disabled', awaitingFirstSignIn: false, withoutPush: false },
+              }),
               listed(4),
               listed(5),
             ],
@@ -233,7 +235,9 @@ describe('a student’s page', () => {
   it('does not offer the parents already linked, nor a disabled account', async () => {
     await setup(student([relative(2)]), undefined, undefined, [
       listed(2),
-      listed(3, { account: { status: 'disabled', awaitingFirstSignIn: false } }),
+      listed(3, {
+        account: { status: 'disabled', awaitingFirstSignIn: false, withoutPush: false },
+      }),
       listed(4),
     ]);
     await click(button(peopleStrings.linkParent));
@@ -297,6 +301,7 @@ describe('a parent’s page', () => {
       loginCode: '48217360',
       status: 'active',
       awaitingFirstSignIn: false,
+      push: false,
       roles: ['parent', 'teacher'],
     },
   };

@@ -56,6 +56,7 @@ const parent: PersonPage = {
     loginCode: '48217360',
     status: 'active',
     awaitingFirstSignIn: false,
+    push: null,
     roles: ['parent'],
   },
 };

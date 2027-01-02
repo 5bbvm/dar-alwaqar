@@ -6,3 +6,4 @@ export { armPush } from './service/arm.ts';
 export { deliverDue } from './service/deliver.ts';
 export { createPushErasure } from './service/erasure.ts';
 export { createPushJob } from './service/job.ts';
+export { peopleWithPush } from './service/phones.ts';

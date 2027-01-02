@@ -1,5 +1,4 @@
-// The lists of students, parents, teachers and admins, with the search (screens 17 and 18). What a row
-// says about notifications joins it with the ticket that brings them.
+// The lists of students, parents, teachers and admins, with the search (screens 17 and 18).
 import { useEffect, useState } from 'react';
 import { LoadFailure } from '../../../features/shell/failure.tsx';
 import { PageTitle } from '../../../features/shell/page-title.tsx';
@@ -32,6 +31,8 @@ export interface ListView {
   readonly search: string;
   /** Only accounts nobody has settled in yet. */
   readonly awaiting: boolean;
+  /** Only parents in ordinary use without notifications. Nobody is in both, so one filter at a time. */
+  readonly withoutPush: boolean;
   /** Only students linked to no parent. */
   readonly withoutGuardian: boolean;
   /** Only students in no section. */
@@ -52,9 +53,9 @@ export function PeopleListPage({
   /** Login slips of this visit still waiting for the printer. */
   readonly unprinted: number;
 }) {
-  const { kind, awaiting, withoutGuardian, withoutSection } = view;
+  const { kind, awaiting, withoutPush, withoutGuardian, withoutSection } = view;
   const search = useDelayed(view.search.trim());
-  const scope = `people:${kind}:${awaiting ? 'awaiting' : `${withoutSection ? 'none' : ''}:${withoutGuardian ? 'alone' : 'all'}`}`;
+  const scope = `people:${kind}:${awaiting ? 'awaiting' : withoutPush ? 'silent' : `${withoutSection ? 'none' : ''}:${withoutGuardian ? 'alone' : 'all'}`}`;
   const list = usePagedRead<PeopleList>(
     scope,
     search,
@@ -63,6 +64,8 @@ export function PeopleListPage({
         list: kind,
         search,
         awaitingFirstSignIn: awaiting,
+        // Only when it is asked for: a server from before it refuses a field it does not know.
+        ...(withoutPush ? { withoutPush } : {}),
         withoutGuardian,
         withoutSection,
         offset,
@@ -70,17 +73,15 @@ export function PeopleListPage({
     nextOffset,
   );
   const { state } = list;
-  const waiting = state.status === 'ready' ? (state.data.at(-1)?.awaitingFirstSignIn ?? 0) : null;
-  // The last count stays while the same list loads again, so its button keeps its place and the focus.
-  const [counted, setCounted] = useState({ kind, count: 0 });
-  useEffect(() => {
-    if (waiting !== null) setCounted({ kind, count: waiting });
-  }, [kind, waiting]);
-  const count = waiting ?? (counted.kind === kind ? counted.count : 0);
+  const last = state.status === 'ready' ? state.data.at(-1) : undefined;
+  const waiting = useCount(kind, last?.awaitingFirstSignIn);
+  const silent = useCount(kind, last?.withoutPush);
   // The last one settled in meanwhile: the filter has nothing left to show, so it goes.
+  const spent =
+    (awaiting && last?.awaitingFirstSignIn === 0) || (withoutPush && last?.withoutPush === 0);
   useEffect(() => {
-    if (awaiting && waiting === 0) onView({ ...view, awaiting: false });
-  }, [awaiting, waiting, onView, view]);
+    if (spent) onView({ ...view, awaiting: false, withoutPush: false });
+  }, [spent, onView, view]);
 
   const people = state.status === 'ready' ? rows(state.data) : null;
   const { ref: listRef, loadMore } = useContinued(
@@ -91,7 +92,7 @@ export function PeopleListPage({
   );
   // Rows kept from an earlier search say nothing about this one.
   const nobody =
-    people?.length !== 0 || (awaiting && waiting === 0)
+    people?.length !== 0 || spent
       ? null
       : search !== '' || list.stale || withoutGuardian || withoutSection
         ? 'match'
@@ -131,6 +132,7 @@ export function PeopleListPage({
                 ...view,
                 kind: option,
                 awaiting: false,
+                withoutPush: false,
                 withoutGuardian: false,
                 withoutSection: false,
               })
@@ -140,13 +142,24 @@ export function PeopleListPage({
           </Chip>
         ))}
       </fieldset>
-      {awaiting || count > 0 ? (
-        <div>
-          <Chip on={awaiting} onClick={() => onView({ ...view, awaiting: !awaiting })}>
-            {peopleStrings.awaitingCount(count)}
+      <div className="flex flex-wrap gap-2 empty:hidden">
+        {withoutPush || silent > 0 ? (
+          <Chip
+            on={withoutPush}
+            onClick={() => onView({ ...view, withoutPush: !withoutPush, awaiting: false })}
+          >
+            {peopleStrings.withoutPushCount(silent)}
           </Chip>
-        </div>
-      ) : null}
+        ) : null}
+        {awaiting || waiting > 0 ? (
+          <Chip
+            on={awaiting}
+            onClick={() => onView({ ...view, awaiting: !awaiting, withoutPush: false })}
+          >
+            {peopleStrings.awaitingCount(waiting)}
+          </Chip>
+        ) : null}
+      </div>
       {kind === 'students' ? (
         <div className="flex flex-wrap gap-2">
           <Chip
@@ -200,6 +213,15 @@ export function PeopleListPage({
   );
 }
 
+/** The last count stays while the same list loads again, so its button keeps its place and the focus. */
+function useCount(kind: PeopleKind, count: number | undefined): number {
+  const [kept, setKept] = useState({ kind, count: 0 });
+  useEffect(() => {
+    if (count !== undefined) setKept({ kind, count });
+  }, [kind, count]);
+  return count ?? (kept.kind === kind ? kept.count : 0);
+}
+
 function Rows({
   people,
   students,
@@ -229,7 +251,7 @@ function Rows({
                 {enrollmentStrings.needsSection}
               </span>
             ) : null}
-            <AccountPill account={account} />
+            <AccountPill account={account} withoutPush={account?.withoutPush} />
           </Link>
         </li>
       ))}

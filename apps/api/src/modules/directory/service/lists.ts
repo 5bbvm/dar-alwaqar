@@ -18,6 +18,7 @@ import {
   listPeople,
   studentIds,
 } from '../../people/index.ts';
+import { peopleWithPush } from '../../push/index.ts';
 import { findSection, listSections, type SectionView, sectionNames } from '../../sections/index.ts';
 import type {
   ListPeopleRequest,
@@ -29,6 +30,11 @@ import type {
 } from '../model.ts';
 
 type Deps = Pick<AppDeps, 'db'>;
+type PushDeps = Pick<AppDeps, 'db' | 'push'>;
+
+/** A disabled account gets nothing, and one never signed in to has its own filter: neither is asked about push. */
+const inUse = (account: { readonly status: string; readonly awaitingFirstSignIn: boolean }) =>
+  account.status === 'active' && !account.awaitingFirstSignIn;
 
 const ROLE_OF = {
   parents: 'parent',
@@ -78,6 +84,7 @@ async function listStudents(deps: Deps, request: ListPeopleRequest): Promise<Peo
   return {
     total,
     awaitingFirstSignIn: 0,
+    withoutPush: 0,
     people: people.map(({ id, fullName }) => ({
       personId: id,
       fullName,
@@ -88,16 +95,30 @@ async function listStudents(deps: Deps, request: ListPeopleRequest): Promise<Peo
   };
 }
 
-export async function listDirectory(deps: Deps, request: ListPeopleRequest): Promise<PeopleList> {
-  const { list, search, offset, awaitingFirstSignIn } = request;
+export async function listDirectory(
+  deps: PushDeps,
+  request: ListPeopleRequest,
+): Promise<PeopleList> {
+  const { list, search, offset, awaitingFirstSignIn, withoutPush } = request;
   if (list === 'students') return listStudents(deps, request);
-  const [holders, links] = await Promise.all([
+  // Only parents are sent notifications.
+  const [holders, links, reached] = await Promise.all([
     accountsWithRole(deps, ROLE_OF[list]),
     list === 'parents' ? guardianLinks(deps) : [],
+    list === 'parents' ? peopleWithPush(deps) : null,
   ]);
   const accounts = new Map(holders.map((account) => [account.personId, account]));
   const awaiting = [...accounts.values()].filter((account) => account.awaitingFirstSignIn);
-  const ids = awaitingFirstSignIn ? awaiting.map(({ personId }) => personId) : [...accounts.keys()];
+  const silent = new Set(
+    reached === null
+      ? []
+      : holders
+          .filter((account) => inUse(account) && !reached.has(account.personId))
+          .map(({ personId }) => personId),
+  );
+  const ids = (awaitingFirstSignIn ? awaiting : holders)
+    .map(({ personId }) => personId)
+    .filter((id) => reached === null || withoutPush !== true || silent.has(id));
   const { total, people } = await listPeople(deps, ids, search, offset);
   const children = await childrenOf(
     deps,
@@ -107,6 +128,7 @@ export async function listDirectory(deps: Deps, request: ListPeopleRequest): Pro
   return {
     total,
     awaitingFirstSignIn: awaiting.length,
+    withoutPush: silent.size,
     people: people.map(({ id, fullName }) => {
       const account = accounts.get(id);
       return {
@@ -117,7 +139,11 @@ export async function listDirectory(deps: Deps, request: ListPeopleRequest): Pro
         account:
           account === undefined
             ? null
-            : { status: account.status, awaitingFirstSignIn: account.awaitingFirstSignIn },
+            : {
+                status: account.status,
+                awaitingFirstSignIn: account.awaitingFirstSignIn,
+                withoutPush: silent.has(id),
+              },
       };
     }),
   };
@@ -217,14 +243,15 @@ export async function sectionPage(deps: Deps, sectionId: string): Promise<Sectio
   };
 }
 
-export async function personPage(deps: Deps, personId: string): Promise<PersonPage> {
-  const [person, account, students, links, enrollments, sections] = await Promise.all([
+export async function personPage(deps: PushDeps, personId: string): Promise<PersonPage> {
+  const [person, account, students, links, enrollments, sections, reached] = await Promise.all([
     findEditablePerson(deps, personId),
     accountView(deps, personId),
     studentIds(deps, [personId]),
     guardianLinks(deps, [personId]),
     enrollmentsOf(deps, personId),
     sectionNames(deps),
+    peopleWithPush(deps),
   ]);
   // Someone erased has the same answer as someone who never was.
   if (person === null) throw new AppError(404, 'not_found');
@@ -252,6 +279,13 @@ export async function personPage(deps: Deps, personId: string): Promise<PersonPa
       startsOn,
       endsOn,
     })),
-    account: account === null ? null : { ...account, roles: [...account.roles] },
+    account:
+      account === null
+        ? null
+        : {
+            ...account,
+            push: account.roles.includes('parent') && inUse(account) ? reached.has(personId) : null,
+            roles: [...account.roles],
+          },
   };
 }

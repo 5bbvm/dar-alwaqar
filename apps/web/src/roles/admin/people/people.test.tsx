@@ -125,7 +125,6 @@ describe('the lists', () => {
         list: 'students',
         search: '',
         awaitingFirstSignIn: false,
-        withoutPush: false,
         withoutGuardian: false,
         withoutSection: false,
         offset: 0,
@@ -330,7 +329,8 @@ describe('the lists', () => {
     await click(button(awaiting));
     expect(names()).toEqual(['ولي أمر 3']);
     expect([pressed(push), pressed(awaiting)]).toEqual(['false', 'true']);
-    expect(sent.at(-1)?.body).toMatchObject({ awaitingFirstSignIn: true, withoutPush: false });
+    expect(sent.at(-1)?.body).toMatchObject({ awaitingFirstSignIn: true });
+    expect(sent.at(-1)?.body).not.toHaveProperty('withoutPush');
     await click(button(push));
     expect(sent.at(-1)?.body).toMatchObject({ awaitingFirstSignIn: false, withoutPush: true });
     expect([pressed(push), pressed(awaiting)]).toEqual(['true', 'false']);
@@ -339,7 +339,8 @@ describe('the lists', () => {
     await click(button(push));
     // Nobody is left: the filter goes by itself and the whole list is back.
     await screen.findByRole('link', { name: 'ولي أمر 1' });
-    expect(sent.at(-1)?.body).toMatchObject({ awaitingFirstSignIn: false, withoutPush: false });
+    expect(sent.at(-1)?.body).toMatchObject({ awaitingFirstSignIn: false });
+    expect(sent.at(-1)?.body).not.toHaveProperty('withoutPush');
     expect(main().queryByRole('button', { name: /بلا إشعارات/ })).toBeNull();
   });
 });
@@ -368,6 +369,8 @@ describe('one person', () => {
     [true, peopleStrings.pushOn],
     [false, peopleStrings.withoutPush],
     [null, null],
+    // From a server before it.
+    [undefined, null],
   ])('says whether the notifications reach them (%s)', async (push, text) => {
     const account = { ...PERSON.account, status: 'active', push };
     setup(`/people/${id(1)}`, () => ({ ...PERSON, account }));

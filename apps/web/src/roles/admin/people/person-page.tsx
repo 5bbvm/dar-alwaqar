@@ -138,7 +138,7 @@ export function PersonPage({
           <AccountPill account={account} />
         </div>
       )}
-      {account === null || account.push === null ? null : (
+      {typeof account?.push !== 'boolean' ? null : (
         <p className="text-sm text-ink-muted">
           {account.push ? peopleStrings.pushOn : peopleStrings.withoutPush}
         </p>

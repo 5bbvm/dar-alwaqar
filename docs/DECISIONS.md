@@ -2134,6 +2134,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **The admins see whether a parent is reached, and nothing else:** not how many phones, which ones, or since when. The push module gives the IDs of the people and keeps the rest to itself.
 - **«بلا إشعارات» means a parent in ordinary use** (T2): the account is active and was signed in to, and no phone is registered under the key in force. A disabled account and one that waits for its first sign-in have their own words, so a parent is in one filter at most, and each row has one pill, as on the screen. The count, the filter and the pill are one set.
 - **A phone under an older key does not count,** because nothing is sent to it. After a change of keys every parent shows as «بلا إشعارات» until they open the app again, which is the truth.
+- **«مفعّلة» means that the server has an address.** If a parent blocks the notifications in the phone's settings, it still says so until the next push finds the address gone.
 - **Only parents have it,** since only parents are sent notifications.
 - **The parents' list takes a fifth read** (T2), side by side with the first two, so it waits no longer.
 - **Revert:** revert the pull request and deploy. Nothing is stored.

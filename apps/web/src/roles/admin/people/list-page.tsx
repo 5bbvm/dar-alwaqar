@@ -64,7 +64,8 @@ export function PeopleListPage({
         list: kind,
         search,
         awaitingFirstSignIn: awaiting,
-        withoutPush,
+        // Only when it is asked for: a server from before it refuses a field it does not know.
+        ...(withoutPush ? { withoutPush } : {}),
         withoutGuardian,
         withoutSection,
         offset,

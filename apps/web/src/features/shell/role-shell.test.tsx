@@ -12,6 +12,7 @@ import TeacherLayout from '../../roles/teacher/layout.tsx';
 import { fakeApi } from '../../testing/api.ts';
 import { fakeInstall } from '../../testing/install.ts';
 import { createMemoryHistory } from '../../testing/memory-history.ts';
+import { fakePush } from '../../testing/push.ts';
 import { type Destination, RoleShell } from './role-shell.tsx';
 import type { RoleLayoutProps, ShellMessage } from './types.ts';
 
@@ -48,6 +49,7 @@ function setup(
         onChunkFailure={() => false}
         holdUpdates={() => () => undefined}
         install={install}
+        push={fakePush()}
       />
     </RouterProvider>,
   );

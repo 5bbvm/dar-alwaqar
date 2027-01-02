@@ -14,8 +14,9 @@ import { peopleStrings } from '../roles/admin/people/strings.ts';
 import { sectionStrings } from '../roles/admin/sections/strings.ts';
 import { mfaStrings } from '../roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../roles/admin/strings.ts';
-import { familyStrings, inboxStrings } from '../roles/parent/strings.ts';
+import { familyStrings, inboxStrings, pushCardStrings } from '../roles/parent/strings.ts';
 import { sessionStrings } from '../roles/teacher/strings.ts';
+import { pushStrings } from '../sw/strings.ts';
 
 const CATALOGUES: readonly (readonly [string, object])[] = [
   ['features/attendance/strings.ts', attendanceStrings],
@@ -30,8 +31,9 @@ const CATALOGUES: readonly (readonly [string, object])[] = [
   ['roles/admin/sections/strings.ts', sectionStrings],
   ['roles/admin/sign-in/strings.ts', mfaStrings],
   ['roles/admin/strings.ts', adminStrings],
-  ['roles/parent/strings.ts', { inboxStrings, familyStrings }],
+  ['roles/parent/strings.ts', { inboxStrings, familyStrings, pushCardStrings }],
   ['roles/teacher/strings.ts', sessionStrings],
+  ['sw/strings.ts', pushStrings],
 ];
 
 /** Every text of a catalogue; a function is called with a number for each parameter. */

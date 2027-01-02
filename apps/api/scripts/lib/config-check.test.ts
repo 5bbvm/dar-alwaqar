@@ -22,7 +22,15 @@ const valid: ResolvedWorkerConfig = {
   vars: { ENVIRONMENT: 'staging', APP_ORIGIN: 'https://staging.example.com', SERVICE_MODE: 'open' },
   send_metrics: false,
   limits: { cpu_ms: 80 },
-  secrets: { required: ['AUTH_THROTTLE_KEY', 'MFA_TOTP_KEYS', 'MFA_RECOVERY_KEYS', 'NOTES_KEYS'] },
+  secrets: {
+    required: [
+      'AUTH_THROTTLE_KEY',
+      'MFA_TOTP_KEYS',
+      'MFA_RECOVERY_KEYS',
+      'NOTES_KEYS',
+      'VAPID_PRIVATE_KEY',
+    ],
+  },
   ratelimits: [
     { name: 'LOGIN_IP_LIMITER', namespace_id: '1001', simple: { limit: 60, period: 60 } },
     { name: 'REPORT_IP_LIMITER', namespace_id: '1004', simple: { limit: 30, period: 60 } },
@@ -47,6 +55,7 @@ describe('configProblems', () => {
       'secrets.required must list MFA_TOTP_KEYS',
       'secrets.required must list MFA_RECOVERY_KEYS',
       'secrets.required must list NOTES_KEYS',
+      'secrets.required must list VAPID_PRIVATE_KEY',
       'the LOGIN_IP_LIMITER rate limit is missing (S16)',
       'the REPORT_IP_LIMITER rate limit is missing (D-109)',
       "analytics_engine_datasets must be exactly ERRORS on the environment's own dataset (D-109)",

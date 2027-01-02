@@ -10,6 +10,7 @@ import { RouterProvider } from '../../../platform/router/react.tsx';
 import { fakeApi, ok } from '../../../testing/api.ts';
 import { fakeInstall } from '../../../testing/install.ts';
 import { createMemoryHistory } from '../../../testing/memory-history.ts';
+import { fakePush } from '../../../testing/push.ts';
 import { ToastProvider } from '../../../ui/toast.tsx';
 import { enrollmentStrings } from '../enrollment/strings.ts';
 import AdminLayout from '../layout.tsx';
@@ -95,6 +96,7 @@ async function setup(answer: () => Response) {
           onChunkFailure={() => false}
           holdUpdates={() => () => undefined}
           install={fakeInstall()}
+          push={fakePush()}
         />
       </RouterProvider>
     </ToastProvider>,

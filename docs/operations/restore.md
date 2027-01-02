@@ -76,7 +76,7 @@ An import needs a database that holds nothing but rows of that backup. In practi
 
 Within **6 hours** of the reconciliation in step 5: `data.yml` → `fix` → `apps/api/data-fixes/closed/0001_signin_reset_after_restore.sql`.
 
-- It ends every session and sign-in step and removes every admin's second factors and codes. Every admin sees a notice about it.
+- It ends every session and sign-in step and removes every admin's second factors and codes, and every phone's push address. A phone registers again when its owner has signed in. Every admin sees a notice about it.
 - `data.yml` runs it only while the checkout says `closed` (it is under `data-fixes/closed/`), and it refuses itself, changing nothing, if no erasure preview or reconciliation finished in the last 6 hours.
 - **Run it once.** A second run while closed changes nothing, because nobody can sign in to set up a factor.
 

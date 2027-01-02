@@ -9,6 +9,7 @@ import { strings } from '../platform/i18n/strings.ts';
 import { ChunkLoadError } from '../platform/pwa/chunk.ts';
 import { fakeInstall } from '../testing/install.ts';
 import { createMemoryHistory } from '../testing/memory-history.ts';
+import { fakePush } from '../testing/push.ts';
 import { App, type AppServices, signOut, startSession, switchRole } from './app.tsx';
 import { type BrowserEnv, type BrowserWindow, createBrowserEnv } from './browser.ts';
 import type { LayoutLoaders, LayoutModule } from './role-layouts.ts';
@@ -145,6 +146,7 @@ function setup({
       for (const listener of pwaListeners) listener();
     },
   };
+  const push = fakePush();
   const services: AppServices = {
     session,
     history,
@@ -153,6 +155,7 @@ function setup({
     layouts: loaders,
     pwa,
     install: fakeInstall(),
+    push,
     wait: async () => undefined,
     signInStep,
   };
@@ -162,7 +165,7 @@ function setup({
     });
   };
   render(<App services={services} />);
-  return { services, session, history, api, env, loaders, start, pwa };
+  return { services, session, history, api, env, loaders, start, pwa, push };
 }
 
 const press = async (name: string) => {
@@ -392,6 +395,22 @@ describe('the update notice (V8)', () => {
   });
 });
 
+describe('the notifications on this phone (T3.2)', () => {
+  it('registers it again at every start, and right after a new password', async () => {
+    const first = setup();
+    await first.start();
+    expect(first.push.refresh).toHaveBeenCalledOnce();
+    cleanup();
+    const { start, push } = setup({ me: ok({ ...USER, mustChangePassword: true }) });
+    await start();
+    expect(push.refresh).not.toHaveBeenCalled();
+    type(strings.passwordChange.newPassword, 'a long fresh phrase');
+    type(strings.passwordChange.confirm, 'a long fresh phrase');
+    await press(strings.passwordChange.submit);
+    await vi.waitFor(() => expect(push.refresh).toHaveBeenCalledOnce());
+  });
+});
+
 describe('signOut', () => {
   it('forgets the role, tells the other tabs and replaces the page', async () => {
     const { services, env } = setup();
@@ -412,6 +431,27 @@ describe('signOut', () => {
     expect(env.replace).not.toHaveBeenCalled();
     release();
     await vi.waitFor(() => expect(env.replace).toHaveBeenCalledWith('/login'));
+  });
+
+  it('takes the phone off the pushes first, while the session lives', async () => {
+    const { services, api, push } = setup();
+    let release = (): void => undefined;
+    push.forget.mockImplementationOnce(
+      () => new Promise<undefined>((resolve) => (release = () => resolve(undefined))),
+    );
+    void signOut(services);
+    await vi.waitFor(() => expect(push.forget).toHaveBeenCalledOnce());
+    expect(api.logout).not.toHaveBeenCalled();
+    release();
+    await vi.waitFor(() => expect(api.logout).toHaveBeenCalledOnce());
+    expect(push.refresh).not.toHaveBeenCalled();
+  });
+
+  it('puts the phone back when sign-out fails', async () => {
+    const { services, api, push } = setup();
+    api.logout.mockResolvedValueOnce(offline());
+    await signOut(services);
+    expect(push.refresh).toHaveBeenCalledOnce();
   });
 
   it('keeps the cached code when sign-out fails', async () => {

@@ -1,5 +1,6 @@
-// The service worker (T0.7 plan P3.3): wires the worker's events to routing.ts, which holds every
-// decision and is tested. Built on its own by vite.sw.config.ts, which injects the two constants.
+// The service worker (T0.7 plan P3.3): wires the worker's events to routing.ts and push.ts, which hold
+// every decision and are tested. Built on its own by vite.sw.config.ts, which injects the two constants.
+import { openFromPush, showPush } from './push.ts';
 import {
   type Caches,
   handleAsset,
@@ -57,6 +58,14 @@ self.addEventListener('message', (event) => {
   if (shouldSkipWaiting(event.origin, event.data, self.location.origin)) {
     void self.skipWaiting();
   }
+});
+
+self.addEventListener('push', (event) => {
+  event.waitUntil(showPush(self.registration));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.waitUntil(openFromPush(event.notification, self.clients));
 });
 
 self.addEventListener('fetch', (event) => {

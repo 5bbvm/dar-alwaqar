@@ -13,6 +13,7 @@ import { RouterProvider } from '../../platform/router/react.tsx';
 import { fakeApi, offline, ok, problem } from '../../testing/api.ts';
 import { fakeInstall } from '../../testing/install.ts';
 import { createMemoryHistory } from '../../testing/memory-history.ts';
+import { fakePush } from '../../testing/push.ts';
 import { ToastProvider } from '../../ui/toast.tsx';
 import AdminLayout from './layout.tsx';
 import { personName } from './names.ts';
@@ -93,6 +94,7 @@ function setup(
           onChunkFailure={() => false}
           holdUpdates={() => () => undefined}
           install={fakeInstall()}
+          push={fakePush()}
         />
       </RouterProvider>
     </ToastProvider>,

@@ -145,17 +145,17 @@ These steps run on the account holder's computer, never in CI or an agent's term
    - It stores the entry in the password manager first, then sets each GitHub secret from stdin. It prints names only.
    - If it fails partway, it names the secrets already set and the one that was not confirmed, which may be set too: the answer can be lost after GitHub stored it. Look with `gh secret list --env <env>`, and delete all of this run's secrets there. **Only when none of them is left,** delete that run's password-manager entry (its title carries the run's time) and run it again. Nothing has used them yet. Never delete the entry of a secret that exists: GitHub never shows it again.
 
-3. Add `NOTES_KEYS` with `--only`, as below: nothing can be deployed without it. For production, then make its sealed copy (`notes-keys.md`).
+3. Add `NOTES_KEYS`, then `VAPID_PRIVATE_KEY`, with `--only`, as below: nothing can be deployed without them. For production, then make the sealed copy of `NOTES_KEYS` (`notes-keys.md`).
 
 ### One more secret for an environment in use
 
-A later feature can need a secret of its own: `NOTES_KEYS` for the teachers' notes, without which nothing can be deployed since T2.4, and `VAPID_PRIVATE_KEY` before the phone notifications (T3.2). Add one at a time:
+A later feature can need a secret of its own: `NOTES_KEYS` for the teachers' notes, and `VAPID_PRIVATE_KEY` for the phone notifications. Nothing can be deployed without the first since T2.4, and without the second since T3.2. Add one at a time:
 
 `pnpm --filter @dar-alwaqar/api deploy:secrets --env <env> --vault <bw|op> --repo <owner/name> --only <name>`
 
 - It refuses if that secret exists, and touches no other. Then check that the password manager holds its entry. Nothing is deployed.
 - It makes a password-manager entry of its own, then sets the GitHub secret. If setting it is not confirmed, **keep the entry** and look with `gh secret list --env <env>`. If the secret is there, the entry holds its value, and the run succeeded after all. For `NOTES_KEYS` on production, the sealed copy is still to be made. Only if it is not there, delete the entry and run it again.
-- For `VAPID_PRIVATE_KEY` it also prints the public key and keeps it in the same entry. That one is not secret; it goes into the Worker's configuration with T3.2.
+- For `VAPID_PRIVATE_KEY` it also prints the public key and keeps it in the same entry. That one is not secret, and nothing needs it: the Worker derives it from the private key (D-143).
 
 ## The backups bucket
 

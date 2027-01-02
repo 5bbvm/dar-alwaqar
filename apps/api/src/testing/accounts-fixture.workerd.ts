@@ -16,6 +16,7 @@ import { createDatabase, type Database } from '../platform/db/database.ts';
 import { sql } from '../platform/db/sql.ts';
 import type { ApiApp, ApiModule } from '../platform/http/types.ts';
 import { NO_ERROR_COUNTER } from '../platform/observability/error-counter.ts';
+import { NO_PUSH, type PushTransport } from '../platform/push/transport.ts';
 import { requireRateLimiter } from '../platform/ratelimit/binding.ts';
 import { requireObjectReader } from '../platform/storage/binding.ts';
 import { testConfig } from './deps.ts';
@@ -82,6 +83,7 @@ export interface FixtureOptions {
   readonly appDb?: Database;
   /** Configuration overrides (for example a rotated keyring). */
   readonly config?: Partial<AppConfig>;
+  readonly push?: PushTransport;
 }
 
 /** Accounts as the Worker builds it, with test limits: the real second-factor gate. */
@@ -109,6 +111,7 @@ export function createFixture(
       backups: requireObjectReader(env, 'BACKUPS'),
       reportIpLimiter: requireRateLimiter(env, 'REPORT_IP_LIMITER'),
       errors: NO_ERROR_COUNTER,
+      push: options.push ?? NO_PUSH,
     },
     {
       logSink: (_level, line) => lines.push(line),

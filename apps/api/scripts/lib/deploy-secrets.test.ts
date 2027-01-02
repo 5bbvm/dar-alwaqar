@@ -47,8 +47,9 @@ describe('generateWorkerSecrets', () => {
         APP_ORIGIN: 'https://app.example',
         SERVICE_MODE: 'open',
         ...secrets,
-        // A run of its own makes it (D-136).
+        // Each is made by a run of its own (D-136).
         NOTES_KEYS: generateLaterSecret('NOTES_KEYS').value,
+        VAPID_PRIVATE_KEY: generateLaterSecret('VAPID_PRIVATE_KEY').value,
       }),
     ).not.toThrow();
   });

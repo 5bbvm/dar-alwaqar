@@ -1,8 +1,10 @@
 // The per-account throttle (D-075): charged atomically before any hashing (B1), a doubling delay
 // with no hard lock, decay after a day, and the failure-pattern alert.
+
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createHmac } from '../../../platform/crypto/digest.ts';
 import { sql } from '../../../platform/db/sql.ts';
+import { NO_PUSH } from '../../../platform/push/transport.ts';
 import {
   createFixture,
   PASSWORD,
@@ -94,6 +96,7 @@ describe('login throttle', () => {
         backups: NO_DB_DEPS.backups,
         reportIpLimiter: NO_DB_DEPS.reportIpLimiter,
         errors: NO_DB_DEPS.errors,
+        push: NO_PUSH,
       },
       TEST_ACCOUNTS,
     );
@@ -213,6 +216,7 @@ describe('chargeAttempt and remainingDelay', () => {
         backups: NO_DB_DEPS.backups,
         reportIpLimiter: NO_DB_DEPS.reportIpLimiter,
         errors: NO_DB_DEPS.errors,
+        push: NO_PUSH,
       },
       TEST_ACCOUNTS,
     );

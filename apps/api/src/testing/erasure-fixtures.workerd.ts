@@ -12,6 +12,7 @@ import { evaluationErasureFixture } from '../modules/evaluation/erasure.fixture.
 import { mfaErasureFixture } from '../modules/mfa/erasure.fixture.workerd.ts';
 import { notificationsErasureFixture } from '../modules/notifications/erasure.fixture.workerd.ts';
 import { studentsErasureFixture } from '../modules/people/erasure.fixture.workerd.ts';
+import { pushErasureFixture } from '../modules/push/erasure.fixture.workerd.ts';
 import { accessRequestsFixture } from '../modules/restore/erasure.fixture.workerd.ts';
 import { sectionTeachersErasureFixture } from '../modules/sections/erasure.fixture.workerd.ts';
 import type { ErasureFixture } from './erasure-fixture.ts';
@@ -30,5 +31,6 @@ export const ERASURE_FIXTURES: readonly ErasureFixture[] = [
   evaluationErasureFixture,
   // After the links: it needs one of them.
   notificationsErasureFixture,
+  pushErasureFixture,
   sectionTeachersErasureFixture,
 ];

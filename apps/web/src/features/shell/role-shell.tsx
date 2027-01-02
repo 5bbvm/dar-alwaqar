@@ -15,6 +15,7 @@ import {
 } from 'react';
 import { strings } from '../../platform/i18n/strings.ts';
 import { ChunkLoadError, loadChunk } from '../../platform/pwa/chunk.ts';
+import { INBOX_PATH } from '../../platform/pwa/constants.ts';
 import { Link, usePath, useRouter } from '../../platform/router/react.tsx';
 import { sendErrorReport } from '../../platform/telemetry/report.ts';
 import { Button } from '../../ui/button.tsx';
@@ -179,7 +180,7 @@ export interface RoleShellProps extends RoleLayoutProps {
   readonly pages?: Readonly<Record<string, ShellPage>>;
 }
 
-export const INBOX_PATH = '/inbox';
+export { INBOX_PATH } from '../../platform/pwa/constants.ts';
 export const MORE_PATH = '/more';
 
 const TAB_LINK =

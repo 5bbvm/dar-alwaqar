@@ -1,6 +1,7 @@
 // Wires the app's services to the real browser (D-100): the entry only calls this and renders.
 import { createApi } from '../platform/api/client.ts';
 import { createInstall, type InstallHost, type PromptEvent } from '../platform/pwa/install.ts';
+import { createPush, type PushHost } from '../platform/pwa/push.ts';
 import {
   type PwaHost,
   type PwaUpdates,
@@ -86,6 +87,19 @@ export function installHost(win: BrowserWindow): InstallHost {
   };
 }
 
+/** Push needs all three: an iPhone has them only in the app on its home screen. */
+export function pushHost(win: BrowserWindow): PushHost {
+  const has =
+    'serviceWorker' in win.navigator &&
+    'PushManager' in win &&
+    typeof win.Notification === 'function';
+  return {
+    permission: () => (has ? win.Notification.permission : undefined),
+    ask: () => win.Notification.requestPermission(),
+    ready: () => win.navigator.serviceWorker.ready,
+  };
+}
+
 export function createServices(win: BrowserWindow): AppServices {
   // First, so an error while starting is reported too (D-109).
   installErrorReports(win);
@@ -93,15 +107,17 @@ export function createServices(win: BrowserWindow): AppServices {
   const session = createSessionStore();
   const pwa = startPwa(pwaHost(win));
   const history = updatingHistory(createBrowserHistory(win), pwa);
+  // Same origin only (the plan's P2.1): the API is served by the same Worker as the app.
+  const api = createApi(win.location.origin, session.signal);
   return {
     session,
-    // Same origin only (the plan's P2.1): the API is served by the same Worker as the app.
-    api: createApi(win.location.origin, session.signal),
+    api,
     history,
     env: createBrowserEnv(win),
     layouts: shareLoads(roleLayouts),
     pwa,
     // Created at start, so the browser's install prompt is never missed.
     install: createInstall(installHost(win)),
+    push: createPush(pushHost(win), api),
   };
 }

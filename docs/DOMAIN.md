@@ -16,7 +16,8 @@ This document defines the core entities, their relationships and the rules that 
 - **Grades (D-119):** four words, ممتاز، جيد جدًا، جيد، يحتاج متابعة.
 - **Assignment:** the student's current next assignment, as short free text. Replacing it keeps the previous one in the history.
 - **Exam:** a nomination for an exam level, then scheduling with an examining teacher, then a result, then a certificate if the student passed.
-- **Notification:** one line in a parent's inbox: something is new about one of their children in one session, a status, a corrected status or an evaluation. It names the child, the section and the class, and holds no grade and no text (D-139). Push, which carries no content, comes with T3.2.
+- **Notification:** one line in a parent's inbox: something is new about one of their children in one session, a status, a corrected status or an evaluation. It names the child, the section and the class, and holds no grade and no text (D-139).
+- **Phone (push subscription, D-143):** an address at Apple's, Google's or Mozilla's push service that reaches the app on one phone. It belongs to whoever is signed in there, at most five to a person, and ends with a new password, a disabled account or a sign-out. A push carries no content, so the phone shows one fixed text.
 - **Audit entry:** a record of a sensitive action. Append-only. Its subject is a person, a section, a closure, the center's settings, or for the system's own notices a component, a part of the system with a fixed ID (D-109). A nightly digest chain over the log shows a rewritten old entry.
 - **Admin second factor (D-098):** an admin's MFA state (`active`, `recovering` or `awaiting_first_enrolment`), their passkeys and TOTP authenticator, their recovery or enrolment codes, their short-lived sign-in steps, and their notice mark (the last security notice they have seen).
 

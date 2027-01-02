@@ -79,3 +79,10 @@ DELETE FROM mfa_state WHERE EXISTS (
   WHERE kind IN ('preview', 'reconcile') AND state = 'done'
     AND finished_at > CAST(strftime('%s', 'now') AS INTEGER) * 1000 - 6 * 60 * 60 * 1000
 );
+
+-- The phones too: a restored copy has addresses from before a sign-out or a new password. What waits goes with them.
+DELETE FROM push_subscriptions WHERE EXISTS (
+  SELECT 1 FROM erasure_requests
+  WHERE kind IN ('preview', 'reconcile') AND state = 'done'
+    AND finished_at > CAST(strftime('%s', 'now') AS INTEGER) * 1000 - 6 * 60 * 60 * 1000
+);

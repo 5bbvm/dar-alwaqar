@@ -1,8 +1,9 @@
 // The Worker's configuration (D-058): string vars and secrets only. Bindings (D1, rate limits) never
 // pass through this schema. Errors name the failing keys and issue codes, never the values.
 import { z } from 'zod';
-import { fromBase64, toHex } from '../crypto/encoding.ts';
+import { fromBase64, fromBase64Url, toHex } from '../crypto/encoding.ts';
 import { isKeyring, parseKeyring } from '../crypto/keyring.ts';
+import { isVapidKey } from '../push/vapid.ts';
 
 // Workers forbids code generation; zod's JIT is never needed (it would fall back anyway).
 z.config({ jitless: true });
@@ -20,6 +21,7 @@ export const REQUIRED_SECRETS = [
   'MFA_TOTP_KEYS',
   'MFA_RECOVERY_KEYS',
   'NOTES_KEYS',
+  'VAPID_PRIVATE_KEY',
 ] as const;
 
 /** The smallest throttle key: 32 bytes once decoded. */
@@ -79,20 +81,23 @@ const varsSchema = z
 /** Secrets: never in `wrangler.jsonc`, so only the Worker's startup validates their values. */
 /**
  * No key serves two purposes: the throttle key and every key of the three rings are distinct bytes, so one
- * key never does both AES-GCM and HMAC (design §3.6), nor opens both a sign-in secret and a note. Judged only once each field is valid.
+ * key never does both AES-GCM and HMAC (design §3.6), nor opens both a sign-in secret and a note. The push key is
+ * none of them either. Judged only once each field is valid.
  */
 const keysAreSeparate = (secrets: {
   AUTH_THROTTLE_KEY: string;
   MFA_TOTP_KEYS: string;
   MFA_RECOVERY_KEYS: string;
   NOTES_KEYS: string;
+  VAPID_PRIVATE_KEY: string;
 }): boolean => {
   // zod runs this even when a field failed; that field's own issue is reported, so pass here.
   if (
     !isThrottleKey(secrets.AUTH_THROTTLE_KEY) ||
     !isKeyring(secrets.MFA_TOTP_KEYS, 'aes-gcm') ||
     !isKeyring(secrets.MFA_RECOVERY_KEYS, 'hmac') ||
-    !isKeyring(secrets.NOTES_KEYS, 'aes-gcm')
+    !isKeyring(secrets.NOTES_KEYS, 'aes-gcm') ||
+    !isVapidKey(secrets.VAPID_PRIVATE_KEY)
   ) {
     return true;
   }
@@ -102,6 +107,7 @@ const keysAreSeparate = (secrets: {
     ...parseKeyring(secrets.NOTES_KEYS, 'aes-gcm').entries.values(),
   ].map((entry) => toHex(entry.bytes));
   keys.push(toHex(fromBase64(secrets.AUTH_THROTTLE_KEY)));
+  keys.push(toHex(fromBase64Url(secrets.VAPID_PRIVATE_KEY)));
   return new Set(keys).size === keys.length;
 };
 
@@ -112,6 +118,8 @@ const secretsSchema = z
     MFA_TOTP_KEYS: z.string().refine((value) => isKeyring(value, 'aes-gcm')),
     MFA_RECOVERY_KEYS: z.string().refine((value) => isKeyring(value, 'hmac')),
     NOTES_KEYS: z.string().refine((value) => isKeyring(value, 'aes-gcm')),
+    // One P-256 private key, base64url (D-143). Every phone's address is tied to its public half.
+    VAPID_PRIVATE_KEY: z.string().refine(isVapidKey),
   })
   .refine(keysAreSeparate, { path: ['MFA_KEYS_SEPARATE'] });
 
@@ -128,6 +136,8 @@ export interface AppConfig {
   readonly mfaRecoveryKeys: string;
   /** The AES-256-GCM keyring that seals what teachers write about a student (D-136). */
   readonly notesKeys: string;
+  /** The P-256 key that signs every push (D-143). */
+  readonly vapidPrivateKey: string;
 }
 
 /** The WebAuthn RP ID: the exact host of the app's origin (design §3.4). */
@@ -186,5 +196,6 @@ export function parseConfig(env: unknown): AppConfig {
     mfaTotpKeys: secrets.data.MFA_TOTP_KEYS,
     mfaRecoveryKeys: secrets.data.MFA_RECOVERY_KEYS,
     notesKeys: secrets.data.NOTES_KEYS,
+    vapidPrivateKey: secrets.data.VAPID_PRIVATE_KEY,
   };
 }

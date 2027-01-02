@@ -74,7 +74,7 @@ apps/api/src/
   index.ts              Worker entry: validates config at global scope (D-058), bindings on first use (D-111), and exports the request and cron handlers
   jobs.ts               the jobs Worker's entry: the nightly backup and audit digest, configured by wrangler.jobs.jsonc; config at global scope, bindings on first use (D-108, D-109, D-111)
   app.ts                composition root: platform middleware and the module registry
-  platform/             cross-cutting infrastructure, no business rules (config, crypto, db, erasure, http, jobs, observability, ratelimit, storage)
+  platform/             cross-cutting infrastructure, no business rules (config, crypto, db, erasure, http, jobs, observability, push, ratelimit, storage)
   modules/<domain>/
     index.ts            the module's only public entry point
     jobs.ts             its entry point for the jobs Worker, imported only by src/jobs.ts (D-108)

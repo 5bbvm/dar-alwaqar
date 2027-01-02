@@ -7,6 +7,7 @@ import StudentLayout from '../../roles/student/layout.tsx';
 import { fakeApi } from '../../testing/api.ts';
 import { fakeInstall } from '../../testing/install.ts';
 import { createMemoryHistory } from '../../testing/memory-history.ts';
+import { fakePush } from '../../testing/push.ts';
 
 // The sheets chunk fails to load as many times as `failures` says, then loads. A failed import is
 // not cached, so each open asks again. The steps share one test: once loaded, the module stays.
@@ -40,6 +41,7 @@ function show(onChunkFailure: () => boolean) {
         onChunkFailure={onChunkFailure}
         holdUpdates={() => () => undefined}
         install={fakeInstall()}
+        push={fakePush()}
       />
     </RouterProvider>,
   );

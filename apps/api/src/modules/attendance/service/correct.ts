@@ -10,6 +10,7 @@ import { type SessionKey, windowOf } from '../../calendar/index.ts';
 import { enrolledOn } from '../../enrollment/index.ts';
 import { announceStatuses, withdrawEvaluation } from '../../notifications/index.ts';
 import { activeAmong, activeStudent } from '../../people/index.ts';
+import { armPush } from '../../push/index.ts';
 import type { CorrectAttendanceRequest } from '../model.ts';
 import {
   type AttendanceRepository,
@@ -91,6 +92,7 @@ async function plan(
       [{ studentId, kind: mark === null ? status : `corrected_${status}` }],
       now,
     ),
+    ...armPush(deps, rowId, windowOf(session).closesAt, now),
   ];
 }
 

@@ -4,6 +4,7 @@
 import type { Role } from '@dar-alwaqar/shared';
 import type { Api, CurrentUser } from '../../platform/api/client.ts';
 import type { InstallStore } from '../../platform/pwa/install.ts';
+import type { Push } from '../../platform/pwa/push.ts';
 
 /** A message for the user after a failed action, with the request ID when the server gave one. */
 export interface ShellMessage {
@@ -35,4 +36,6 @@ export interface RoleLayoutProps {
   readonly holdUpdates: () => () => void;
   /** The install card's state, shown on the role's home page (design §5.4). */
   readonly install: InstallStore;
+  /** The notifications on this phone (T3.2). */
+  readonly push: Push;
 }

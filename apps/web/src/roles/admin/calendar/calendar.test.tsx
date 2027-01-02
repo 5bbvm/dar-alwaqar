@@ -12,6 +12,7 @@ import { RouterProvider } from '../../../platform/router/react.tsx';
 import { fakeApi, ok } from '../../../testing/api.ts';
 import { fakeInstall } from '../../../testing/install.ts';
 import { createMemoryHistory } from '../../../testing/memory-history.ts';
+import { fakePush } from '../../../testing/push.ts';
 import { settle } from '../../../testing/settle.ts';
 import { ToastProvider } from '../../../ui/toast.tsx';
 import { enrollmentStrings } from '../enrollment/strings.ts';
@@ -134,6 +135,7 @@ async function setup(
           onChunkFailure={() => false}
           holdUpdates={() => () => undefined}
           install={fakeInstall()}
+          push={fakePush()}
         />
       </RouterProvider>
     </ToastProvider>,

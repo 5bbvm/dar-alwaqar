@@ -37,7 +37,13 @@
   },
   // Declared, not inferred from .dev.vars, so the generated types are deterministic (D-058).
   "secrets": {
-    "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS", "NOTES_KEYS"]
+    "required": [
+      "AUTH_THROTTLE_KEY",
+      "MFA_TOTP_KEYS",
+      "MFA_RECOVERY_KEYS",
+      "NOTES_KEYS",
+      "VAPID_PRIVATE_KEY"
+    ]
   },
   // D-025: generous per-IP limit for the login route; the per-account throttle is the real control.
   // Namespaces are account-wide (D-092): 1000 local, 1001 production, 1002 staging.
@@ -107,7 +113,13 @@
         "SERVICE_MODE": "open"
       },
       "secrets": {
-        "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS", "NOTES_KEYS"]
+        "required": [
+          "AUTH_THROTTLE_KEY",
+          "MFA_TOTP_KEYS",
+          "MFA_RECOVERY_KEYS",
+          "NOTES_KEYS",
+          "VAPID_PRIVATE_KEY"
+        ]
       },
       "d1_databases": [
         {
@@ -165,7 +177,13 @@
         "SERVICE_MODE": "open"
       },
       "secrets": {
-        "required": ["AUTH_THROTTLE_KEY", "MFA_TOTP_KEYS", "MFA_RECOVERY_KEYS", "NOTES_KEYS"]
+        "required": [
+          "AUTH_THROTTLE_KEY",
+          "MFA_TOTP_KEYS",
+          "MFA_RECOVERY_KEYS",
+          "NOTES_KEYS",
+          "VAPID_PRIVATE_KEY"
+        ]
       },
       "d1_databases": [
         {

@@ -14,6 +14,7 @@ import { RouterProvider } from '../../../platform/router/react.tsx';
 import { createBrowserHistory } from '../../../platform/router/router.ts';
 import { fakeApi, ok } from '../../../testing/api.ts';
 import { fakeInstall } from '../../../testing/install.ts';
+import { fakePush } from '../../../testing/push.ts';
 import { settle } from '../../../testing/settle.ts';
 import { ToastProvider } from '../../../ui/toast.tsx';
 import { calendarStrings } from '../calendar/strings.ts';
@@ -165,6 +166,7 @@ async function open(path: string) {
           onChunkFailure={() => false}
           holdUpdates={() => () => undefined}
           install={fakeInstall()}
+          push={fakePush()}
         />
       </RouterProvider>
     </ToastProvider>,

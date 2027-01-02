@@ -1,6 +1,7 @@
 // Sessions and their attendance (T2.2, T2.3). A teacher is always the caller, and the section in the address must
 // be one they are assigned to now; anything else is not found. An admin uses the same three addresses for every
 // section, and reads what is missing.
+import { afterResponse } from '../../platform/http/after-response.ts';
 import { requirePrincipal } from '../../platform/http/auth.ts';
 import { defineRoute } from '../../platform/http/define-route.ts';
 import { ownershipPolicy } from '../../platform/http/ownership.ts';
@@ -23,6 +24,7 @@ import { correctAttendance } from './service/correct.ts';
 import type { EvaluationUse } from './service/evaluation-port.ts';
 import { missingAttendance, pastSessions } from './service/past.ts';
 import { sessionAttendance, teacherSessions } from './service/read.ts';
+import { sendPushes } from './service/send.ts';
 import { submitAttendance } from './service/submit.ts';
 
 const attendance = {
@@ -153,7 +155,9 @@ export const createAttendanceModule = ({
         c.header('Cache-Control', 'no-store');
         const [caller, key] = [requirePrincipal(c), c.req.valid('param')];
         await submitAttendance(deps, c.var.scope, actorIn, caller, key, c.req.valid('json'));
-        return c.json(await sessionAttendance(deps, evaluation, actorIn, caller, key), 200);
+        const saved = await sessionAttendance(deps, evaluation, actorIn, caller, key);
+        afterResponse(c, 'push.deliver', () => sendPushes(deps, c.var.scope));
+        return c.json(saved, 200);
       });
       app.openapi(routes.correct, async (c) => {
         c.header('Cache-Control', 'no-store');
@@ -169,7 +173,9 @@ export const createAttendanceModule = ({
           studentId,
           request,
         );
-        return c.json(await sessionAttendance(deps, evaluation, actorIn, caller, key), 200);
+        const saved = await sessionAttendance(deps, evaluation, actorIn, caller, key);
+        afterResponse(c, 'push.deliver', () => sendPushes(deps, c.var.scope));
+        return c.json(saved, 200);
       });
     }
     app.openapi(missingAttendanceRoute, async (c) => {

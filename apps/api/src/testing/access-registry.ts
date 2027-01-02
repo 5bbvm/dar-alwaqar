@@ -15,6 +15,7 @@ import { healthAccessCases } from '../modules/health/access.cases.ts';
 import { mfaAccessCases } from '../modules/mfa/access.cases.ts';
 import { notificationsAccessCases } from '../modules/notifications/access.cases.ts';
 import { observabilityAccessCases } from '../modules/observability/access.cases.ts';
+import { pushAccessCases } from '../modules/push/access.cases.ts';
 import { sectionsAccessCases } from '../modules/sections/access.cases.ts';
 import { settingsAccessCases } from '../modules/settings/access.cases.ts';
 import type { RouteAccessCases } from './access-matrix.ts';
@@ -59,6 +60,7 @@ export const PRODUCTION_ACCESS_CASES: readonly RouteAccessCases[] = [
   ...evaluationAccessCases,
   ...familyAccessCases,
   ...notificationsAccessCases,
+  ...pushAccessCases,
   ...directoryAccessCases,
 ];
 

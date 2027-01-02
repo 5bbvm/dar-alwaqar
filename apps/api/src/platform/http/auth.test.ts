@@ -6,6 +6,7 @@ import { createFixture, sharedDb, TEST_ACCOUNTS } from '../../testing/accounts-f
 import { recordingDatabase, seedSession, send } from '../../testing/harness.ts';
 import { testModule } from '../../testing/test-modules.ts';
 import { NO_ERROR_COUNTER } from '../observability/error-counter.ts';
+import { NO_PUSH } from '../push/transport.ts';
 import { UNAVAILABLE_OBJECT_READER } from '../storage/object-store.ts';
 import {
   clearedSessionCookie,
@@ -94,6 +95,7 @@ describe('the access guard', () => {
         backups: UNAVAILABLE_OBJECT_READER,
         reportIpLimiter: probe.limiter,
         errors: NO_ERROR_COUNTER,
+        push: NO_PUSH,
       },
       { logSink: () => {}, extraModules: [testModule] },
     );

@@ -9,6 +9,7 @@ import { type SessionKey, stillToSubmit, submitSession, windowOf } from '../../c
 import { enrolledOn } from '../../enrollment/index.ts';
 import { announceStatuses } from '../../notifications/index.ts';
 import { activeAmong } from '../../people/index.ts';
+import { armPush } from '../../push/index.ts';
 import type { SubmitAttendanceRequest } from '../model.ts';
 import {
   type AttendanceRepository,
@@ -99,6 +100,7 @@ async function plan(
       marks.map(({ studentId, status }) => ({ studentId, kind: status })),
       now,
     ),
+    ...armPush(deps, sessionId, windowOf(session).closesAt, now),
   ];
 }
 

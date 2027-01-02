@@ -16,7 +16,7 @@ This document defines the core entities, their relationships and the rules that 
 - **Grades (D-119):** four words, ممتاز، جيد جدًا، جيد، يحتاج متابعة.
 - **Assignment:** the student's current next assignment, as short free text. Replacing it keeps the previous one in the history.
 - **Exam:** a nomination for an exam level, then scheduling with an examining teacher, then a result, then a certificate if the student passed.
-- **Notification:** a message in a user's inbox, optionally also delivered as a push notification.
+- **Notification:** one line in a parent's inbox: something is new about one of their children in one session, a status, a corrected status or an evaluation. It names the child, the section and the class, and holds no grade and no text (D-139). Push, which carries no content, comes with T3.2.
 - **Audit entry:** a record of a sensitive action. Append-only. Its subject is a person, a section, a closure, the center's settings, or for the system's own notices a component, a part of the system with a fixed ID (D-109). A nightly digest chain over the log shows a rewritten old entry.
 - **Admin second factor (D-098):** an admin's MFA state (`active`, `recovering` or `awaiting_first_enrolment`), their passkeys and TOTP authenticator, their recovery or enrolment codes, their short-lived sign-in steps, and their notice mark (the last security notice they have seen).
 
@@ -26,7 +26,7 @@ This document defines the core entities, their relationships and the rules that 
 - Attendance and evaluation exist only for students enrolled in the session's section on that date, and an evaluation only while its student is present or late (D-137).
 - A student's next assignment is seen and replaced by the teachers of the section the student is in now, not by those they had before (D-137).
 - A teacher acts only on sections assigned to them. A parent sees only linked students. A student sees only themselves.
-- Only someone with an active account and the parent role can be linked to a student as a parent, and the role cannot be taken away while a link exists. A disabled parent keeps the link but cannot sign in. Unlinking ends the access at once (D-126).
+- Only someone with an active account and the parent role can be linked to a student as a parent, and the role cannot be taken away while a link exists. A disabled parent keeps the link but cannot sign in. Unlinking ends the access at once (D-126), and removes that child's notices from the parent's inbox (D-139).
 - Notes and assignments about a child are stored encrypted, and read only by the section's teachers, admins and the child's current guardians (D-119).
 - A record can be corrected by its teacher only within the correction window (48 hours, D-116). After that, only an admin can correct it. Every correction is audited.
 - A section's schedule changes from tomorrow at the earliest (its first one may start today), and hours that were in force are only ended, so a past week always reads the same. The meetings of one section never overlap. One teacher in two sections at one time is allowed once the admin accepts it (D-128).

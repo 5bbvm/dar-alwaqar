@@ -815,6 +815,112 @@
         ],
         "type": "object"
       },
+      "Inbox": {
+        "properties": {
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notices": {
+            "items": {
+              "properties": {
+                "at": {
+                  "type": "integer"
+                },
+                "heldOn": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "present",
+                    "late",
+                    "absent",
+                    "excused",
+                    "corrected_present",
+                    "corrected_late",
+                    "corrected_absent",
+                    "corrected_excused",
+                    "evaluation"
+                  ],
+                  "type": "string"
+                },
+                "noticeId": {
+                  "type": "string"
+                },
+                "sectionName": {
+                  "type": "string"
+                },
+                "seen": {
+                  "type": "boolean"
+                },
+                "startsMinute": {
+                  "type": "integer"
+                },
+                "studentId": {
+                  "type": "string"
+                },
+                "studentName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "noticeId",
+                "kind",
+                "studentId",
+                "studentName",
+                "sectionName",
+                "heldOn",
+                "startsMinute",
+                "at",
+                "seen"
+              ],
+              "type": "object"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "unseen": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "notices",
+          "next",
+          "unseen"
+        ],
+        "type": "object"
+      },
+      "InboxSeen": {
+        "properties": {
+          "unseen": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "unseen"
+        ],
+        "type": "object"
+      },
+      "InboxSeenRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "noticeIds": {
+            "items": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "noticeIds"
+        ],
+        "type": "object"
+      },
       "LatestBackup": {
         "properties": {
           "latest": {
@@ -6882,6 +6988,81 @@
           }
         },
         "summary": "Liveness check"
+      }
+    },
+    "/api/inbox": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "pattern": "^(\\d{1,15})-([0-9a-f]{32})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            },
+            "description": "One page of the inbox"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "The caller's notices, the newest first"
+      }
+    },
+    "/api/inbox/seen": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxSeenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxSeen"
+                }
+              }
+            },
+            "description": "Whether anything is still new"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An error, as RFC 9457 problem details"
+          }
+        },
+        "summary": "Mark the notices that were shown"
       }
     },
     "/api/reports/error": {

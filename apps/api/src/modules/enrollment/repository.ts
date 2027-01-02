@@ -57,6 +57,8 @@ export function createEnrollmentRepository(db: Database) {
       sql`INSERT INTO guardianships (student_id, guardian_id, created_at)
           VALUES (${studentId}, ${guardianId}, ${now})`,
 
+    currentLinks: (): SqlStatement => sql`SELECT student_id, guardian_id FROM guardianships`,
+
     unlink: ({ studentId, guardianId }: Link): SqlStatement =>
       sql`DELETE FROM guardianships WHERE student_id = ${studentId} AND guardian_id = ${guardianId}`,
 

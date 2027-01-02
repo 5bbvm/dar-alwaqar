@@ -18,6 +18,7 @@ export type {
   SecondFactorStart,
 } from './service/second-factor.ts';
 export {
+  accountsAbleTo,
   activeAdminPeerSubject,
   activeWithRole,
   createSessionResolver,

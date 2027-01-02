@@ -7,6 +7,7 @@ import type { RequestScope } from '../../../platform/http/types.ts';
 import { auditEntry } from '../../audit/index.ts';
 import { type SessionKey, stillToSubmit, submitSession, windowOf } from '../../calendar/index.ts';
 import { enrolledOn } from '../../enrollment/index.ts';
+import { announceStatuses } from '../../notifications/index.ts';
 import { activeAmong } from '../../people/index.ts';
 import type { SubmitAttendanceRequest } from '../model.ts';
 import {
@@ -73,6 +74,10 @@ async function plan(
     ...stillMay(actor),
   ]);
   const sessionId = session.rowId ?? randomId();
+  const marks = ids.map((studentId) => ({
+    studentId,
+    status: exceptions.get(studentId) ?? ('present' as const),
+  }));
   return [
     auditEntry(
       scope,
@@ -86,9 +91,12 @@ async function plan(
       { subject: repo.subjectWhile(key.sectionId, onlyIf) },
     ),
     submitSession(deps, sessionId, key, found, now),
-    repo.mark(
+    repo.mark(sessionId, marks, now),
+    // After the statuses, which the notices refer to.
+    announceStatuses(
+      deps,
       sessionId,
-      ids.map((studentId) => ({ studentId, status: exceptions.get(studentId) ?? 'present' })),
+      marks.map(({ studentId, status }) => ({ studentId, kind: status })),
       now,
     ),
   ];

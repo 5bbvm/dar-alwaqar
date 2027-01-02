@@ -88,6 +88,7 @@ Actions → `deploy` → Run workflow on `main`. Choose action `rollback`, type 
 - **After a rollback across a change of the schedules,** compare the Worker's cron triggers in the dashboard with `triggers` in that version's `wrangler.jsonc`. The rollback may leave the newer ones. The log line `job.unknown_schedule` shows such a leftover.
 
 - **After a rollback to a version from before the evaluations (migration 0018), erase nobody** until the newer version runs again. The older one does not know the two tables: it would record the erasure as done and leave the teachers' texts. An evaluated student cannot be marked absent meanwhile.
+- **After a rollback to a version from before the inbox (migration 0019),** nothing new reaches it, and what happened meanwhile is not announced later. Unlinking and erasing still remove the notices, because the database does it.
 - **Never roll back across a change of `NOTES_KEYS`** once its job has moved texts: the previous version has the old keys, and cannot read what was moved. Fix forward.
 
 **A rollback moves only the API.** Fix the jobs Worker forward with a new deploy (D-108).

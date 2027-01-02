@@ -13,6 +13,7 @@ export { calendarModule } from './routes.ts';
 export {
   findSession,
   type SessionInSection,
+  sessionsById,
   stillToSubmit,
   submitSession,
 } from './service/attendance-port.ts';

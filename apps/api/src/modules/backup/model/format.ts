@@ -155,6 +155,7 @@ export const EXCLUDED_TABLES: Readonly<Record<string, string>> = {
   password_blocklist: 'the migrations bring it',
   erasure_requests: 'they live for a day, and the erasure ledger decides after a restore',
   access_requests: 'they live for a day, and are written again after a restore',
+  notifications: 'the inbox is empty after an import (D-119)',
   mfa_state: 'a restore clears every second factor (D-106 answer 4)',
   mfa_totp: 'a restore clears every second factor (D-106 answer 4)',
   mfa_passkeys: 'a restore clears every second factor (D-106 answer 4)',

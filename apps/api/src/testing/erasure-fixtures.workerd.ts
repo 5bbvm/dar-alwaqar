@@ -10,6 +10,7 @@ import {
 import { erasureRequestsFixture } from '../modules/erasure/erasure.fixture.workerd.ts';
 import { evaluationErasureFixture } from '../modules/evaluation/erasure.fixture.workerd.ts';
 import { mfaErasureFixture } from '../modules/mfa/erasure.fixture.workerd.ts';
+import { notificationsErasureFixture } from '../modules/notifications/erasure.fixture.workerd.ts';
 import { studentsErasureFixture } from '../modules/people/erasure.fixture.workerd.ts';
 import { accessRequestsFixture } from '../modules/restore/erasure.fixture.workerd.ts';
 import { sectionTeachersErasureFixture } from '../modules/sections/erasure.fixture.workerd.ts';
@@ -27,5 +28,7 @@ export const ERASURE_FIXTURES: readonly ErasureFixture[] = [
   enrollmentsErasureFixture,
   attendanceErasureFixture,
   evaluationErasureFixture,
+  // After the links: it needs one of them.
+  notificationsErasureFixture,
   sectionTeachersErasureFixture,
 ];

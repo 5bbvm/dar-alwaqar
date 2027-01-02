@@ -72,6 +72,10 @@
     {
       "name": "0018_evaluations.sql",
       "sha256": "c407ce762d0e42ca202a8391b9467d62d09dfd885dd50bc66cac31bcd6d36c76"
+    },
+    {
+      "name": "0019_notifications.sql",
+      "sha256": "108b475c4a409eb0ef11ee0996601c60b5de37b27cd7b48560a198bfad0e62b3"
     }
   ]
 }

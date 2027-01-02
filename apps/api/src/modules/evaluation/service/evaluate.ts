@@ -12,6 +12,7 @@ import {
 } from '../../attendance/index.ts';
 import { auditEntry } from '../../audit/index.ts';
 import type { SessionKey } from '../../calendar/index.ts';
+import { announceEvaluation } from '../../notifications/index.ts';
 import { getPersonNames } from '../../people/index.ts';
 import {
   cleanText,
@@ -178,6 +179,7 @@ async function plan(
         },
       ),
       write(sessionId, studentId, content, sealed, now),
+      announceEvaluation(deps, sessionId, studentId, now),
     ],
   };
 }

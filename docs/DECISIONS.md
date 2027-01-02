@@ -2050,7 +2050,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 
 ## D-139: The parents' inbox (T3.1; applies D-119)
 
-- **Status:** accepted (approved in the package, D-119). The package wants push to pass on real phones before its tables are final: whether this table may go first is the maintainer's decision (T3), asked before the merge.
+- **Status:** accepted (approved in the package, D-119). The package wants push to pass on real phones before its tables are final; the maintainer approved on 2027-01-02 that this table goes first (T3).
 - **A module `notifications`,** above people, accounts, sections, calendar and enrollment, below attendance and the evaluation. Those two put its statement into their own guarded batch, after the rows it is about, so a notice commits with the change or neither does. Who is told is read inside that statement: the parents linked at that moment, with an active account and the parent role.
 - **The outbox moves to T3.2 (T2, the reviewer agrees),** because it belongs to the phones' push addresses. It is then written in the same batch by the caller, which knows what is quiet: a present student, and anything more than 48 hours after the class. So no column is needed for that.
 - **A notice refers to the link and to the status it is about,** both with ON DELETE CASCADE (T2, the reviewer agrees). It cannot outlive either, whatever removes them: unlinking, the access job after a restore, an erasure, or an older version of the Worker. So nothing may ever write a status or a link with INSERT OR REPLACE. The erasure still names both people itself.
@@ -2065,7 +2065,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 
 ## D-140: The parents' inbox, its page (T3.1; applies D-103, D-117, D-139)
 
-- **Status:** accepted. The states and texts beyond the approved screen 11 need the maintainer's approval before the merge (T3).
+- **Status:** accepted. The maintainer approved the states and texts beyond screen 11 on 2027-01-02 (T3).
 - **The bell of the app bar,** as for the admin: the layout reads the inbox once for the dot and the page. It reads again when the page opens and when the app comes back to the front, because there is no push yet. Without an answer, what was there stays, with its dot.
 - **Opening the page marks what it shows,** after it has read again, by the notices' IDs. They stay marked as new until the page is left, and nothing is marked while the app is in the background. A mark that did not arrive is sent at the next visit, without a message. The dot stays while an older page holds something that was never shown.
 - **The words agree with the child's gender.** «اليوم» is said only on the day of the class; under every title stand the section, the day and the start.
@@ -2075,13 +2075,13 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 
 ## D-141: What a parent reads about their children (T3.3; applies D-119, D-126, D-137)
 
-- **Status:** accepted (approved in the package, D-119), but for one question that waits for the maintainer (T3), below.
+- **Status:** accepted (approved in the package, D-119), and the maintainer answered the one open question on 2027-01-02, below (T3).
 - **A module `family`,** above every module it reads and below none. It only reads: `GET /api/parent/children` and `GET /api/parent/children/{studentId}/history`, for the active role parent.
 - **The link is inside every query for a child's statuses, grades, notes and assignment,** not only asked before. For the name, the section and the next class it is read again at the end. So a parent who is unlinked in the middle of a request gets nothing more. Someone else's child, an erased one and an ID that nobody has are the same 404.
 - **The record** has 30 sessions a page, the newest first, of every section the child was ever in. The cursor is the day and the start, because the database allows a child one section a day. Only submitted sessions are in it.
 - **The next class** is the first one in the next 60 days that is not over, cancelled, closed or submitted. After a transfer it can be in the new section, and names it.
 - **It names no teacher and no other child, and counts nobody.** A newly linked parent sees the whole history, notes included (accepted in the package).
-- **Open (T3): an evaluation is readable as soon as it is saved;** only its notice waits ten minutes (D-139). So a parent who looks in those minutes can see a grade that the teacher still corrects. The package does not decide it.
+- **An evaluation is readable as soon as it is saved;** only its notice waits ten minutes (D-139). So a parent who looks in those minutes can see a grade that the teacher still corrects. The maintainer accepted this (T3).
 - **A text that cannot be read** is said to be unavailable, and the rest still opens, as for the teacher.
 - **Revert:** revert the pull request and deploy. Nothing is stored.
 

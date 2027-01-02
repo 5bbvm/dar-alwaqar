@@ -3902,6 +3902,8 @@ export type components = {
                 sectionName: string;
                 seen: boolean;
                 startsMinute: number;
+                /** @enum {string} */
+                studentGender: "male" | "female";
                 studentId: string;
                 studentName: string;
             }[];

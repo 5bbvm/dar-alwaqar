@@ -3,7 +3,7 @@
 import type { AppDeps } from '../../../platform/http/types.ts';
 import { sessionsById } from '../../calendar/index.ts';
 import { currentLinks } from '../../enrollment/index.ts';
-import { getPersonNames } from '../../people/index.ts';
+import { getNamesAndGenders } from '../../people/index.ts';
 import { sectionNames } from '../../sections/index.ts';
 import { type Cursor, cursorOf, INBOX_PAGE_SIZE, type Inbox } from '../model.ts';
 import { createNotificationsRepository } from '../repository.ts';
@@ -27,23 +27,24 @@ export async function readInbox(
   const next = rows.length > INBOX_PAGE_SIZE && last !== undefined ? cursorOf(last) : null;
   if (page.length === 0) return { notices: [], next, unseen };
   const [people, sessions, sections] = await Promise.all([
-    getPersonNames(deps, [...new Set(page.map(({ studentId }) => studentId))]),
+    getNamesAndGenders(deps, [...new Set(page.map(({ studentId }) => studentId))]),
     sessionsById(deps, [...new Set(page.map(({ sessionId }) => sessionId))]),
     sectionNames(deps),
   ]);
-  const names = new Map(people.map(({ id, fullName }) => [id, fullName]));
+  const children = new Map(people.map(({ id, ...child }) => [id, child]));
   const notices = page.flatMap(({ id, kind, studentId, sessionId, deliverAt, seenAt }) => {
-    const [studentName, session] = [names.get(studentId), sessions.get(sessionId)];
+    const [child, session] = [children.get(studentId), sessions.get(sessionId)];
     const sectionName = session && sections.get(session.sectionId);
     // Erased, and the link with them, between the two reads.
-    if (studentName === undefined || session === undefined || sectionName === undefined) return [];
+    if (child === undefined || session === undefined || sectionName === undefined) return [];
     const { heldOn, startsMinute } = session;
     return [
       {
         noticeId: id,
         kind,
         studentId,
-        studentName,
+        studentName: child.fullName,
+        studentGender: child.gender,
         sectionName,
         heldOn,
         startsMinute,

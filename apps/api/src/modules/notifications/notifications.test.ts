@@ -177,6 +177,7 @@ async function plant(count: number, from = NOW): Promise<void> {
 
 describe('what is announced', () => {
   it('tells each parent the status of their own child, at once, the present one too', async () => {
+    await db.commit([sql`UPDATE people SET gender = 'female' WHERE id = ${other}`]);
     expect(await submit([{ studentId: child, status: 'absent' }])).toBe(200);
     const { notices, next, unseen } = await inbox();
     expect(notices).toEqual([
@@ -185,6 +186,7 @@ describe('what is announced', () => {
         kind: 'absent',
         studentId: child,
         studentName: `Synthetic ${child}`,
+        studentGender: 'male',
         sectionName: `Synthetic ${sectionId}`,
         heldOn: TODAY,
         startsMinute: START,
@@ -195,7 +197,7 @@ describe('what is announced', () => {
     expect([next, unseen]).toEqual([null, true]);
     const otherToken = await seedSession(db, { personId: otherParentId, role: 'parent' });
     expect((await inbox(otherToken)).notices).toMatchObject([
-      { kind: 'present', studentId: other },
+      { kind: 'present', studentId: other, studentGender: 'female' },
     ]);
   });
 

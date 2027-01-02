@@ -858,6 +858,13 @@
                 "startsMinute": {
                   "type": "integer"
                 },
+                "studentGender": {
+                  "enum": [
+                    "male",
+                    "female"
+                  ],
+                  "type": "string"
+                },
                 "studentId": {
                   "type": "string"
                 },
@@ -870,6 +877,7 @@
                 "kind",
                 "studentId",
                 "studentName",
+                "studentGender",
                 "sectionName",
                 "heldOn",
                 "startsMinute",

@@ -40,6 +40,8 @@ const InboxNoticeSchema = z.object({
   kind: z.enum(NOTICE_KINDS),
   studentId: z.string(),
   studentName: z.string(),
+  /** The words about a child agree with it in Arabic. */
+  studentGender: z.enum(['male', 'female']),
   sectionName: z.string(),
   heldOn: z.string(),
   startsMinute: z.number().int(),

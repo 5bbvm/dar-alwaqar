@@ -4,6 +4,7 @@ import { randomId } from '../../../platform/crypto/tokens.ts';
 import type { AppDeps } from '../../../platform/http/types.ts';
 import {
   type EditablePerson,
+  type NameAndGender,
   type NewPerson,
   NewPersonSchema,
   type PersonName,
@@ -78,4 +79,12 @@ export async function getPersonNames(
 ): Promise<PersonName[]> {
   if (personIds.length === 0) return [];
   return createPeopleRepository(deps.db).namesOf(personIds);
+}
+
+/** As `getPersonNames`, for sentences about them (T3.1). The same rules for the caller. */
+export async function getNamesAndGenders(
+  deps: Pick<AppDeps, 'db'>,
+  personIds: readonly string[],
+): Promise<NameAndGender[]> {
+  return createPeopleRepository(deps.db).namesAndGendersOf(personIds);
 }

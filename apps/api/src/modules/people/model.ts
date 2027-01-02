@@ -97,6 +97,10 @@ export const PageRowSchema = z.object({
 export const PersonNameSchema = z.object({ id: z.string(), fullName: z.string() });
 export type PersonName = z.infer<typeof PersonNameSchema>;
 
+/** For a sentence about the person: Arabic words agree with the gender (T3.1). */
+export const NameAndGenderSchema = PersonNameSchema.extend({ gender: z.enum(GENDERS) });
+export type NameAndGender = z.infer<typeof NameAndGenderSchema>;
+
 /** An erased person, as the erasure ledger records them (D-107): no personal data is left. */
 export const TombstoneSchema = z.object({
   personId: z.string(),

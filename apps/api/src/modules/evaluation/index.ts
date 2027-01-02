@@ -3,4 +3,5 @@
 export { evaluationModule } from './routes.ts';
 export { createEvaluationErasure } from './service/erasure.ts';
 export { createEvaluationUse } from './service/evaluate.ts';
+export { evaluationsFor, type GivenEvaluation, nextAssignment } from './service/family.ts';
 export { createResealJob } from './service/reseal-job.ts';

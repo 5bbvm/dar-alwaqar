@@ -10,20 +10,26 @@ import type { Grades } from './model.ts';
 export type BatchStatement = SqlStatement;
 
 const GradeColumn = z.number().int().nullable();
-const EvaluationRow = z
-  .object({
-    memorization: GradeColumn,
-    tajweed: GradeColumn,
-    behavior: GradeColumn,
-    keyId: z.string().nullable(),
-    iv: z.string().nullable(),
-    ciphertext: z.string().nullable(),
-    version: z.number().int(),
-  })
-  .transform(({ keyId, iv, ciphertext, ...row }) => ({
-    ...row,
-    note: keyId === null || iv === null || ciphertext === null ? null : { keyId, iv, ciphertext },
-  }));
+const Given = z.object({
+  memorization: GradeColumn,
+  tajweed: GradeColumn,
+  behavior: GradeColumn,
+  keyId: z.string().nullable(),
+  iv: z.string().nullable(),
+  ciphertext: z.string().nullable(),
+});
+/** The note's three columns as one value. */
+const withNote = <Row extends Pick<z.infer<typeof Given>, 'keyId' | 'iv' | 'ciphertext'>>({
+  keyId,
+  iv,
+  ciphertext,
+  ...row
+}: Row) => ({
+  ...row,
+  note: keyId === null || iv === null || ciphertext === null ? null : { keyId, iv, ciphertext },
+});
+const EvaluationRow = Given.extend({ version: z.number().int() }).transform(withNote);
+const GivenRow = Given.extend({ sessionId: z.string() }).transform(withNote);
 export type StoredEvaluation = z.infer<typeof EvaluationRow>;
 
 const SealedRow = z.object({ keyId: z.string(), iv: z.string(), ciphertext: z.string() });
@@ -65,6 +71,24 @@ export function createEvaluationRepository(db: Database) {
               note_ciphertext AS ciphertext, version
             FROM evaluations WHERE ${at(sessionId, studentId)}`,
         EvaluationRow,
+      ),
+
+    /** A student's evaluations in these sessions, while the condition holds (T3.3). */
+    given: (studentId: string, sessionIds: readonly string[], onlyIf: SqlStatement) =>
+      db.all(
+        sql`SELECT session_id AS sessionId, memorization, tajweed, behavior, note_key_id AS keyId,
+              note_iv AS iv, note_ciphertext AS ciphertext
+            FROM evaluations WHERE student_id = ${studentId} AND ${onlyIf}
+              AND session_id IN (SELECT value FROM json_each(${JSON.stringify(sessionIds)}))`,
+        GivenRow,
+      ),
+
+    /** The current assignment and when it was given, while the condition holds (T3.3). */
+    givenAssignment: (studentId: string, onlyIf: SqlStatement) =>
+      db.first(
+        sql`SELECT id, key_id AS keyId, iv, ciphertext, created_at AS givenAt FROM assignments
+            WHERE ${current(studentId)} AND ${onlyIf}`,
+        AssignmentRow.extend({ givenAt: z.number().int() }),
       ),
 
     async versionsIn(sessionId: string): Promise<ReadonlyMap<string, number>> {

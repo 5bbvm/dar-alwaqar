@@ -1,4 +1,5 @@
 // The center's days over every section (T1.5, T2.2): what is closed, and each section's sessions.
+import { centerTime } from '@dar-alwaqar/shared';
 import {
   type ClassSession,
   type Closure,
@@ -62,6 +63,33 @@ export async function readSectionUntil(
     sessions: sessionsOf(first, to, { slots, closures, rows }),
     submittedAt: submissions(rows),
   };
+}
+
+/**
+ * The first session of a section in these days, both included, that is not over, cancelled or submitted (T3.3); null
+ * when there is none.
+ */
+export async function nextSession(
+  deps: Deps,
+  { id, slots }: SectionSlots,
+  from: string,
+  to: string,
+  now: number,
+): Promise<ClassSession | null> {
+  const repo = createCalendarRepository(deps.db);
+  const [closures, rows] = await Promise.all([
+    repo.closuresIn(from, to),
+    repo.sessionsOf(id, from, to),
+  ]);
+  return (
+    sessionsOf(from, to, { slots, closures, rows })
+      .filter(({ status }) => status === 'open')
+      .filter(({ heldOn, endsMinute }) => centerTime(heldOn, endsMinute) > now)
+      .sort(
+        (one, other) =>
+          one.heldOn.localeCompare(other.heldOn) || one.startsMinute - other.startsMinute,
+      )[0] ?? null
+  );
 }
 
 export interface DayAtCenter extends Pick<CenterDays, 'sessionsOf'> {

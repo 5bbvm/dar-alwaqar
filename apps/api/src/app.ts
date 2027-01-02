@@ -34,6 +34,7 @@ import {
   createResealJob,
   evaluationModule,
 } from './modules/evaluation/index.ts';
+import { familyModule } from './modules/family/index.ts';
 import { healthModule } from './modules/health/index.ts';
 import {
   createMfaErasure,
@@ -103,6 +104,8 @@ export const MODULES: readonly ApiModule[] = [
   createAttendanceModule({ evaluation: createEvaluationUse }),
   // A student's evaluation in a session, and the next assignment (T2.4).
   evaluationModule,
+  // What a parent reads about their own children (T3.3).
+  familyModule,
   // The admins' lists and the person page: reads only, above the modules it reads (T1.3a).
   directoryModule,
 ];

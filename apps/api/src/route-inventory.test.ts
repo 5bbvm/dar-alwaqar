@@ -79,6 +79,8 @@ const AUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
     'admin policy',
   'PUT /api/teacher/students/{studentId}/assignment': 'teacher policy',
   'GET /api/inbox': 'parent none',
+  'GET /api/parent/children': 'parent none',
+  'GET /api/parent/children/{studentId}/history': 'parent policy',
   'POST /api/inbox/seen': 'parent none',
   'GET /api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}': 'admin policy',
   'PUT /api/admin/class-sessions/{sectionId}/{heldOn}/{startsMinute}/attendance': 'admin policy',

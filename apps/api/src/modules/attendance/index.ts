@@ -8,5 +8,6 @@ export {
   type MarkedStudent,
   markedStudent,
 } from './service/evaluation-port.ts';
+export { type HeldSession, historyOf, type Place } from './service/history.ts';
 export { absencesIn } from './service/read.ts';
 export { createAttendanceErasure, createAttendanceUse } from './service/use.ts';

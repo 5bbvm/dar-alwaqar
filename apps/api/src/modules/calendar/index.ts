@@ -17,5 +17,5 @@ export {
   stillToSubmit,
   submitSession,
 } from './service/attendance-port.ts';
-export { readDayAtCenter, readDaysAtCenter, readSectionUntil } from './service/day.ts';
+export { nextSession, readDayAtCenter, readDaysAtCenter, readSectionUntil } from './service/day.ts';
 export { createScheduleEffect } from './service/schedule-effect.ts';

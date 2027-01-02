@@ -1,7 +1,6 @@
 // How to reach the center (T3.3, screen 12): its phone, its group, and the group of each child's section. The links
 // were checked when they were saved: https only, and the phone in digits.
 import type { ReactNode } from 'react';
-import { LoadFailure } from '../../features/shell/failure.tsx';
 import { isolate } from '../../platform/i18n/format.ts';
 import { EmptyState } from '../../ui/empty-state.tsx';
 import { Icon } from '../../ui/icon.tsx';
@@ -9,6 +8,7 @@ import { Phone, Users } from '../../ui/icons.ts';
 import { Skeleton } from '../../ui/skeleton.tsx';
 import type { Child, FamilyState } from './family-data.ts';
 import { CARD } from './family-page.tsx';
+import { PageFailure } from './page-failure.tsx';
 import { familyStrings as text } from './strings.ts';
 
 const LINK =
@@ -35,7 +35,7 @@ export function ContactPage({
 }: {
   readonly state: FamilyState;
 }) {
-  const failed = failure === null ? null : <LoadFailure message={failure} onRetry={reload} />;
+  const failed = failure === null ? null : <PageFailure message={failure} onRetry={reload} />;
   if (family === null) return <div className="mt-4">{failed ?? <Skeleton />}</div>;
   const { contactPhone, groupLink } = family.center;
   const groups = groupsOf(family.children);

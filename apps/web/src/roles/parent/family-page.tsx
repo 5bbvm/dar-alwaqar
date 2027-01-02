@@ -1,12 +1,12 @@
 // What the parent's pages share (T3.3): the states before and without an answer, the choice between children, and one
 // class of a child. The shell shows the heading.
 import type { ReactNode } from 'react';
-import { LoadFailure } from '../../features/shell/failure.tsx';
 import { weekdayAndDay } from '../../platform/i18n/days.ts';
 import { EmptyState } from '../../ui/empty-state.tsx';
 import { Users } from '../../ui/icons.ts';
 import { Skeleton } from '../../ui/skeleton.tsx';
 import type { Child, Entry, FamilyState } from './family-data.ts';
+import { PageFailure } from './page-failure.tsx';
 import { familyStrings as text } from './strings.ts';
 
 export const CARD = 'flex flex-col gap-2 rounded-card border border-line bg-surface-raised p-4';
@@ -19,7 +19,7 @@ export function ChildPage({
   readonly state: FamilyState;
   readonly children: (child: Child) => ReactNode;
 }) {
-  const failed = failure === null ? null : <LoadFailure message={failure} onRetry={reload} />;
+  const failed = failure === null ? null : <PageFailure message={failure} onRetry={reload} />;
   if (family === null) return <div className="mt-4">{failed ?? <Skeleton />}</div>;
   return (
     <div className="mt-4 flex flex-col gap-4">

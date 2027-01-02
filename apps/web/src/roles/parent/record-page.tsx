@@ -1,7 +1,7 @@
 // A child's record (T3.3, screen 10): every class with its status, grades and note, the newest first. It loads when it is
 // first opened (`record-lazy.tsx`).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { failureMessage, LoadFailure, MessageAlert } from '../../features/shell/failure.tsx';
+import { failureMessage, MessageAlert } from '../../features/shell/failure.tsx';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import { Button } from '../../ui/button.tsx';
 import { Skeleton } from '../../ui/skeleton.tsx';
@@ -13,6 +13,7 @@ import {
   readRecord,
 } from './family-data.ts';
 import { CARD, ChildPage, ClassEntry } from './family-page.tsx';
+import { PageFailure } from './page-failure.tsx';
 import { onTop, type Paged } from './paging.ts';
 import { inboxStrings, familyStrings as text } from './strings.ts';
 
@@ -142,7 +143,7 @@ function Record({
   }, [ended, asked]);
 
   const failed =
-    failure === null || told ? null : <LoadFailure message={failure} onRetry={() => void read()} />;
+    failure === null || told ? null : <PageFailure message={failure} onRetry={() => void read()} />;
   if (held === null) return failed ?? (failure === null ? <Skeleton /> : null);
   const { rows, next } = held;
   const more = async (): Promise<void> => {

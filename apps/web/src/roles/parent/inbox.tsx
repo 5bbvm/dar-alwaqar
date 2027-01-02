@@ -1,7 +1,7 @@
 // The parent's notices (T3.1, screen 11), the newest first. What is new stays marked while the page is open; the
 // server hears that it was shown. The shell shows the heading.
 import { useEffect, useRef, useState } from 'react';
-import { LoadFailure, MessageAlert } from '../../features/shell/failure.tsx';
+import { MessageAlert } from '../../features/shell/failure.tsx';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import { formatMinute, today, weekdayAndDay } from '../../platform/i18n/days.ts';
 import { isolate } from '../../platform/i18n/format.ts';
@@ -12,6 +12,7 @@ import { Icon } from '../../ui/icon.tsx';
 import { Bell, Check } from '../../ui/icons.ts';
 import { Skeleton } from '../../ui/skeleton.tsx';
 import type { InboxNotice, InboxState } from './inbox-data.ts';
+import { PageFailure } from './page-failure.tsx';
 import { inboxStrings as text } from './strings.ts';
 
 /** «زيد غائب اليوم», «تصحيح: أحمد متأخر», «تقييم جديد: أحمد». */
@@ -54,7 +55,7 @@ export function InboxPanel({ state }: { readonly state: InboxState }) {
   const failed =
     failure === null ? null : (
       <div className="mt-4">
-        <LoadFailure message={failure} onRetry={retry} />
+        <PageFailure message={failure} onRetry={retry} />
       </div>
     );
   if (list === null) return failed ?? <Skeleton />;

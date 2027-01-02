@@ -109,10 +109,12 @@ it('says what failed, and keeps the address for the next start', async () => {
 });
 
 it('refreshes and forgets only where the phone allows notifications', async () => {
+  held = address(KEY);
   for (permission of ['default', 'denied', undefined] as const) {
     make().refresh();
     await make().forget();
   }
+  await new Promise((done) => setTimeout(done, 50));
   expect(calls).toEqual([]);
   permission = 'granted';
   make().refresh();

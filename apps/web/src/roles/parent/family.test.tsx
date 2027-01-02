@@ -14,7 +14,7 @@ import { fakeInstall } from '../../testing/install.ts';
 import { fakePush } from '../../testing/push.ts';
 import { ToastProvider } from '../../ui/toast.tsx';
 import ParentLayout from './layout.tsx';
-import { inboxStrings, familyStrings as text } from './strings.ts';
+import { inboxStrings, pushCardStrings, familyStrings as text } from './strings.ts';
 
 type Child = Schemas['Child'];
 type Entry = Schemas['RecordEntry'];
@@ -98,7 +98,7 @@ afterEach(() => {
 });
 
 const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
-async function open(path = '/') {
+async function open(path = '/', push = fakePush()) {
   window.history.replaceState(null, '', path);
   const { request } = createApi('https://app.example', () => undefined, (async (asked: Request) => {
     const { pathname, search } = new URL(asked.url);
@@ -127,7 +127,7 @@ async function open(path = '/') {
           holdUpdates={() => () => undefined}
           onLoaded={() => undefined}
           install={fakeInstall()}
-          push={fakePush()}
+          push={push}
         />
       </RouterProvider>
     </ToastProvider>,
@@ -407,4 +407,14 @@ describe('contact', () => {
     await comeBack();
     expect(main().getByText(text.noContact)).toBeTruthy();
   });
+});
+
+it('offers the notifications on the home only (T3.2)', async () => {
+  const push = () => fakePush({ permission: vi.fn(() => 'default') });
+  const title = { name: pushCardStrings.title };
+  await open('/', push());
+  expect(screen.getByRole('heading', title)).toBeDefined();
+  cleanup();
+  await open('/contact', push());
+  expect(screen.queryByRole('heading', title)).toBeNull();
 });

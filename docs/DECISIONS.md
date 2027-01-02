@@ -2116,3 +2116,14 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **`Urgency: high` is sent for evaluations too,** where the package asks for it for attendance only (T2): one row can stand for both, and a parent waits for either.
 - **A wrong key shows in the log as `push.refused`.** A small center may never reach the alert's ten errors in an hour, so look for it after the first deploy of each environment.
 - **Revert:** revert the pull request and deploy. The tables stay and are ignored.
+
+## D-144: Push to the phones, in the app (T3.2; applies D-103, D-117, D-143)
+
+- **Status:** proposed. Screens 13 to 15 are approved in the package (D-119). The states and texts beyond them, below, are the maintainer's to approve (T3).
+- **The worker shows one fixed text, always and at once,** without asking the server and whatever a push carries: Safari takes the permission away from an app that shows nothing. A second one takes the place of the first and is heard again. Pressing it brings an open app to the front as it is, so nothing typed is lost; a closed app opens its inbox.
+- **The phone registers again at every start and right after a new password,** for whoever is signed in and only where the permission was given. It does so after the page has loaded, quietly, from a chunk of its own. An address made with an older key is given up for a new one, once (the server's 409).
+- **At sign-out the phone is forgotten first,** on the server and in the browser, while the session still lives. This waits two seconds at most. If the server was not reached, the browser's address is gone all the same, and the next push to it deletes the phone. If the sign-out itself fails, the phone is registered again. One action runs after the other, so a registration under way cannot undo it.
+- **The card «تفعيل الإشعارات» is on the parent's home only,** since only parents get notices. It shows while the phone was never asked, and «إغلاق» closes it for good on that phone. An iPhone has no push outside the app on its home screen, so there is no card there; the order of installing and allowing is T3.4.
+- **Beyond the screens:** a failure shows the known message in the card, and the button tries again. A browser with a push service that the center does not send to (Edge on Windows) says «هذا المتصفح لا يستقبل إشعارات المركز. تبقى كل الإشعارات متاحة هنا.».
+- **The teacher's two sentences that parents are told** (D-140) come back only after the push has passed on real phones.
+- **Revert:** revert the pull request and deploy. The phones then get nothing, and the next pushes find no one who shows them.

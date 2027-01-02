@@ -71,15 +71,19 @@ it('stays when the question was closed without an answer', async () => {
 });
 
 it('says what failed and can be tried again', async () => {
+  let fail: (reason: Error) => void = () => undefined;
   const connect = vi
     .fn<Push['connect']>()
     .mockResolvedValueOnce({ kind: 'failed', failure: { kind: 'network' } })
-    .mockRejectedValueOnce(new Error('no worker'))
+    .mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
     .mockResolvedValue({ kind: 'on' });
   show({ connect });
   await press();
   expect(screen.getByRole('alert').textContent).toBe(strings.errors.offline);
   await press();
+  // The old message is gone while it is tried again.
+  expect(screen.queryByRole('alert')).toBeNull();
+  await act(async () => fail(new Error('no worker')));
   expect(screen.getByRole('alert').textContent).toBe(strings.errors.unexpected);
   await press();
   expect(title()).toBeNull();

@@ -92,7 +92,7 @@ apps/web/src/
   app/                  the router table, the session gate, the root and the browser wiring
   platform/<area>/      cross-cutting code with no screens (api, i18n, router, pwa, telemetry)
   ui/                   design-system components, tokens, the font and the one icon set
-  features/<name>/      one folder per screen area (auth, shell, ...)
+  features/<name>/      one folder per screen area (auth, shell, attendance, ...)
   roles/<role>/         one layout per role, loaded only for that role; never imports another role;
                         code reachable only from a role lives under it (D-103)
   roles/admin/sign-in/  the admin second-factor step, a second lazy entry loaded before the session (D-103)

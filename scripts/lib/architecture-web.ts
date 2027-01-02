@@ -147,6 +147,10 @@ export function webEdgeAllowed(
         to.kind === 'platform' ||
         // The shell, and the auth helpers the admin sign-in step reuses (T0.7b, D-103).
         (to.kind === 'feature' && (to.feature === 'shell' || to.feature === 'auth')) ||
+        // One page for the two roles that take attendance (T2.3, D-135).
+        (to.kind === 'feature' &&
+          to.feature === 'attendance' &&
+          (from.role === 'teacher' || from.role === 'admin')) ||
         (to.kind === 'role' && to.role === from.role)
       );
     case 'ui':

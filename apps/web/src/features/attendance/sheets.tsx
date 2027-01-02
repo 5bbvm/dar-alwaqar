@@ -1,12 +1,14 @@
-// The questions of the teacher's pages (T2.2, screens 3 and 41), in one chunk of their own.
+// The questions about a session's attendance (T2.2, T2.3, screens 3, 7, 41 and 43), in one chunk of their own.
 import { type ReactNode, useState } from 'react';
-import { MessageAlert } from '../../features/shell/failure.tsx';
-import type { SessionAction, ShellMessage } from '../../features/shell/types.ts';
+import { isolate } from '../../platform/i18n/format.ts';
+import { strings } from '../../platform/i18n/strings.ts';
 import { Button } from '../../ui/button.tsx';
 import { Sheet } from '../../ui/sheet.tsx';
+import { MessageAlert } from '../shell/failure.tsx';
+import type { SessionAction, ShellMessage } from '../shell/types.ts';
 import { type Chosen, summary, whoIs } from './choices.ts';
-import type { Student } from './sessions-api.ts';
-import { sessionStrings as text } from './strings.ts';
+import type { Status, Student } from './session-api.ts';
+import { attendanceStrings as text } from './strings.ts';
 
 /** One action and the way back. */
 function Question({
@@ -14,6 +16,7 @@ function Question({
   confirm,
   back,
   busy = false,
+  disabled = false,
   message = null,
   onConfirm,
   onBack,
@@ -23,6 +26,8 @@ function Question({
   readonly confirm: string;
   readonly back: string;
   readonly busy?: boolean;
+  /** Nothing was chosen that could be confirmed. */
+  readonly disabled?: boolean;
   readonly message?: ShellMessage | null;
   readonly onConfirm: () => void;
   readonly onBack: () => void;
@@ -33,7 +38,7 @@ function Question({
       {children}
       {message === null ? null : <MessageAlert message={message} />}
       <div className="flex flex-col gap-2">
-        <Button block busy={busy} busyLabel={confirm} onClick={onConfirm}>
+        <Button block busy={busy} disabled={disabled} busyLabel={confirm} onClick={onConfirm}>
           {confirm}
         </Button>
         <Button block variant="secondary" disabled={busy} onClick={onBack}>
@@ -80,6 +85,61 @@ export function SendSheet({
           ))}
         </ul>
       )}
+    </Question>
+  );
+}
+
+const STATUSES: readonly Status[] = ['present', 'late', 'absent', 'excused'];
+
+/** Another status for one student, or the first one for a student whose enrolment was entered late. */
+export function CorrectSheet({
+  student: { fullName, status },
+  onSave,
+  onBack,
+}: {
+  readonly student: Student;
+  /** Answers with what went wrong; the sheet is closed from outside when nothing did. */
+  readonly onSave: (status: Status) => ReturnType<SessionAction>;
+  readonly onBack: () => void;
+}) {
+  const [picked, setPicked] = useState<Status | null>(status);
+  const { busy, message, run } = useAction(async () => (picked === null ? null : onSave(picked)));
+  const name = isolate(fullName);
+  const title = status === null ? text.completeTitle(name) : text.correctNamed(name);
+  return (
+    <Question
+      title={title}
+      confirm={status === null ? text.save : text.saveCorrection}
+      back={strings.shell.cancel}
+      busy={busy}
+      disabled={picked === status}
+      message={message}
+      onConfirm={run}
+      onBack={onBack}
+    >
+      <p className="text-sm text-ink-muted wrap-anywhere">
+        {status === null ? text.enteredLate(name) : text.current(text.statuses[status])}
+      </p>
+      <fieldset aria-label={title} className="grid grid-cols-2 gap-2">
+        {STATUSES.map((one) => (
+          <label
+            key={one}
+            className="flex min-h-11 items-center justify-center rounded-full border border-line-strong px-3 has-checked:border-primary has-checked:bg-primary has-checked:text-primary-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary"
+          >
+            <input
+              type="radio"
+              name="status"
+              className="sr-only"
+              checked={picked === one}
+              onChange={() => {
+                if (!busy) setPicked(one);
+              }}
+            />
+            {text.statuses[one]}
+          </label>
+        ))}
+      </fieldset>
+      <p className="text-sm text-ink-muted">{text.logged}</p>
     </Question>
   );
 }

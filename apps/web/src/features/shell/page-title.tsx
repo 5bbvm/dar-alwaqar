@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
  * nowhere. The ref goes around the page, or a part of it with its own heading; `data` is what it shows, null
  * while it loads.
  */
-export function useKeptFocus(data: object | null, heading: 'h1' | 'h2' = 'h1') {
+export function useKeptFocus(data: object | null, heading: 'h1' | 'h2' | 'h3' = 'h1') {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const { activeElement, body } = document;

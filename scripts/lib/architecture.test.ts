@@ -99,9 +99,10 @@ describe('the web tooling folders (T0.7 plan S14)', () => {
         'apps/web/e2e/login.spec.ts':
           "import { test } from '@playwright/test';\nimport { strings } from '../src/platform/i18n/strings.ts';\nimport { c } from './support/c.ts';",
         'apps/web/e2e/support/c.ts':
-          "import { adminStrings } from '../../src/roles/admin/strings.ts';\nimport { mfaStrings } from '../../src/roles/admin/sign-in/strings.ts';",
+          "import { adminStrings } from '../../src/roles/admin/strings.ts';\nimport { mfaStrings } from '../../src/roles/admin/sign-in/strings.ts';\nimport { f } from '../../src/features/attendance/strings.ts';",
         'apps/web/src/roles/admin/strings.ts': '',
         'apps/web/src/roles/admin/sign-in/strings.ts': '',
+        'apps/web/src/features/attendance/strings.ts': '',
       }),
     ).toEqual([]);
   });
@@ -117,6 +118,11 @@ describe('the web tooling folders (T0.7 plan S14)', () => {
     [
       'a test reaching other source',
       { 'apps/web/e2e/a.spec.ts': "import { x } from '../src/platform/api/client.ts';" },
+      'stay in apps/web/e2e/',
+    ],
+    [
+      'a test reaching the code of a feature',
+      { 'apps/web/e2e/a.spec.ts': "import { x } from '../src/features/attendance/load.ts';" },
       'stay in apps/web/e2e/',
     ],
     [

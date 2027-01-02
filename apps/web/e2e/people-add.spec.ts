@@ -5,7 +5,9 @@
 // bypassed, so csp.spec.ts makes a slip under it.
 import { addDays } from '@dar-alwaqar/shared';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { attendanceStrings } from '../src/features/attendance/strings.ts';
 import { strings } from '../src/platform/i18n/strings.ts';
+import { pastStrings } from '../src/roles/admin/attendance/strings.ts';
 import { calendarStrings } from '../src/roles/admin/calendar/strings.ts';
 import { enrollmentStrings } from '../src/roles/admin/enrollment/strings.ts';
 import { homeStrings } from '../src/roles/admin/home/strings.ts';
@@ -60,12 +62,23 @@ test.describe
     async function audit(screen: string, on = page) {
       for (const width of [360, 1280]) {
         await on.setViewportSize({ width, height: 800 });
+        // A page is audited at its full height: at a scrolled one, axe measures a control that is halfway
+        // under the top bar as too small. Under a sheet the page is hidden from axe.
+        if ((await on.getByRole('dialog').count()) === 0) {
+          const height = await on.evaluate(() => document.documentElement.scrollHeight);
+          await on.setViewportSize({ width, height: Math.max(800, height) });
+        }
         expect(await axeViolations(on), `axe on ${screen} at ${width}`).toEqual([]);
         expect(await smallTargets(on), `44×44 on ${screen} at ${width}`).toEqual([]);
       }
       await on.setViewportSize({ width: 320, height: 640 });
       expect(await scrollsSideways(on), screen).toBe(false);
       await on.setViewportSize({ width: 1280, height: 800 });
+    }
+    /** A question is a sheet that loads when it is asked for: the audit waits for it. */
+    async function auditQuestion(screen: string, on = page) {
+      await expect(on.getByRole('dialog')).toBeVisible();
+      await audit(screen, on);
     }
 
     test.beforeAll(async ({ browser }) => {
@@ -238,7 +251,7 @@ test.describe
       await page.getByRole('main').getByRole('link', { name }).click();
       await audit('a person');
       await press(peopleStrings.newPassword);
-      await audit('the question');
+      await auditQuestion('the question');
       // The sign-in is recent, so the server would not ask: once, this test does.
       await page.route(
         '**/reset-password',
@@ -352,7 +365,7 @@ test.describe
       await audit('a new student with a parent');
       await press(peopleStrings.saveStudent);
       await expect(dialog().getByText(parent)).toBeVisible();
-      await audit('the question before saving');
+      await auditQuestion('the question before saving');
       await dialog().getByRole('button', { name: adminStrings.save, exact: true }).click();
       // The parent's slip is still unprinted, so the admin is back at it.
       await expect(passwordShown()).toBeVisible();
@@ -369,7 +382,7 @@ test.describe
 
       await main.getByRole('button', { name: parent }).click();
       await expect(dialog().getByText(parent)).toBeVisible();
-      await audit('the question before unlinking');
+      await auditQuestion('the question before unlinking');
       await dialog().getByRole('button', { name: peopleStrings.unlink, exact: true }).click();
       await expect(dialog()).toHaveCount(0);
       await expect(main.getByRole('link', { name: parent })).toHaveCount(0);
@@ -380,7 +393,7 @@ test.describe
       await audit('the choice of a parent');
       await dialog().getByRole('button', { name: parent }).click();
       await expect(dialog().getByText(child)).toBeVisible();
-      await audit('the question before linking');
+      await auditQuestion('the question before linking');
       await dialog().getByRole('button', { name: peopleStrings.linkConfirm, exact: true }).click();
       await expect(main.getByRole('link', { name: parent })).toBeVisible();
     });
@@ -438,7 +451,7 @@ test.describe
       await expect(row(name)).toContainText(adminStrings.secondFactorOn);
       await manage(name);
       await press(peopleStrings.disable);
-      await audit('the question before disabling an admin');
+      await auditQuestion('the question before disabling an admin');
       await press(peopleStrings.disable);
       await expect(row(name)).toContainText(adminStrings.memberDisabled);
       await other.reload();
@@ -466,7 +479,7 @@ test.describe
       await audit('the choice of an account');
       await dialog().getByRole('button', { name }).click();
       await expect(dialog().getByText(memberStrings.sessionsEnd)).toBeVisible();
-      await audit('the question before making someone an admin');
+      await auditQuestion('the question before making someone an admin');
       await press(memberStrings.add);
       const shown = page.getByRole('dialog', { name: adminStrings.resultTitle });
       await expect(shown).toBeVisible();
@@ -490,7 +503,7 @@ test.describe
       await manage(name);
       await press(memberStrings.removeFromAdmins);
       await expect(dialog().getByText(memberStrings.removeBody)).toBeVisible();
-      await audit('the question before removing an admin');
+      await auditQuestion('the question before removing an admin');
       await press(memberStrings.remove);
       await expect(row(name)).toHaveCount(0);
       await signInAs(other, code, own);
@@ -528,7 +541,7 @@ test.describe
         await audit('the choice of a teacher');
         await dialog().getByRole('button', { name: teacher }).click();
         await expect(dialog().getByText(sectionStrings.assignBody)).toBeVisible();
-        await audit('the question before assigning a teacher');
+        await auditQuestion('the question before assigning a teacher');
         await button(sectionStrings.assignConfirm).click();
       };
 
@@ -556,7 +569,7 @@ test.describe
       await expect(main.getByRole('link', { name: teacher })).toBeVisible();
 
       await main.getByRole('button', { name: sectionStrings.remove }).click();
-      await audit('the question before removing a teacher');
+      await auditQuestion('the question before removing a teacher');
       await button(sectionStrings.remove).click();
       await expect(main.getByText(sectionStrings.noTeacher)).toBeVisible();
       await page.goBack();
@@ -565,7 +578,7 @@ test.describe
 
       await main.getByRole('link', { name: second }).click();
       await press(sectionStrings.archive);
-      await audit('the question before archiving a section');
+      await auditQuestion('the question before archiving a section');
       await button(sectionStrings.archiveConfirm).click();
       await expect(main.getByText(sectionStrings.archived, { exact: true })).toBeVisible();
       await expect(main.getByRole('button')).toHaveCount(0);
@@ -638,7 +651,7 @@ test.describe
       await expect(main.getByText(first)).toBeVisible();
       await audit('a student transferred from tomorrow');
       await press(enrollmentStrings.end);
-      await audit('ending');
+      await auditQuestion('the question before ending');
       await button(enrollmentStrings.endConfirm).click();
       await expect(main.getByText(enrollmentStrings.againTomorrow)).toBeVisible();
       await audit('a student on the last day');
@@ -693,11 +706,11 @@ test.describe
       await expect(extra).toContainText(calendarStrings.extra);
       await audit('a section with an extra session');
       await extra.getByRole('button').click();
-      await audit('the question before cancelling a session');
+      await auditQuestion('the question before cancelling a session');
       await button(calendarStrings.cancel).click();
       await expect(extra).toContainText(calendarStrings.cancelled);
       await extra.getByRole('button').click();
-      await audit('the question before undoing it');
+      await auditQuestion('the question before undoing it');
       await button(calendarStrings.undo).click();
       await expect(extra).not.toContainText(calendarStrings.cancelled);
 
@@ -725,7 +738,7 @@ test.describe
       await field(sectionStrings.to).fill('18:30');
       await button(sectionStrings.saveTimes).click();
       await expect(dialog().getByText(weekdayAndDay(monday))).toBeVisible();
-      await audit('the question about a void cancellation');
+      await auditQuestion('the question about a void cancellation');
       await button(sectionStrings.saveTimes).click();
       await expect(dialog()).toHaveCount(0);
       await expect(cancelled.filter({ hasText: calendarStrings.cancelled })).toHaveCount(0);
@@ -733,7 +746,7 @@ test.describe
       await sections().click();
       await main.getByRole('link', { name: sectionStrings.closures }).click();
       await row(closure).getByRole('button').click();
-      await audit('the question before removing a closure');
+      await auditQuestion('the question before removing a closure');
       await button(calendarStrings.remove).click();
       await expect(main.getByText(calendarStrings.noClosures)).toBeVisible();
     });
@@ -763,7 +776,11 @@ test.describe
       await expect(dialog()).toHaveCount(0);
 
       await home().click();
-      const session = main.getByRole('listitem').filter({ hasText: '00:10' });
+      // Two hours after its end the same session is also in the list of missing attendance.
+      const session = main
+        .getByRole('region', { name: homeStrings.today })
+        .getByRole('listitem')
+        .filter({ hasText: '00:10' });
       await expect(session).toContainText(first);
       await audit('the home');
 
@@ -841,16 +858,16 @@ test.describe
       await audit('the teacher’s sessions', teacher);
       await main.getByRole('link', { name: new RegExp(sessionStrings.take) }).click();
       await expect(main.getByRole('group')).toHaveCount(3);
-      const { absent, late } = sessionStrings.statuses;
+      const { absent, late } = attendanceStrings.statuses;
       await mark(students[0] as string, absent).click();
       await mark(students[2] as string, late).click();
       await audit('an attendance list', teacher);
 
       // Back asks, and staying keeps the choices.
       await teacher.goBack();
-      await expect(sheet.getByText(sessionStrings.leaveBody)).toBeVisible();
-      await audit('the question before leaving a list', teacher);
-      await tap(sessionStrings.stay);
+      await expect(sheet.getByText(attendanceStrings.leaveBody)).toBeVisible();
+      await auditQuestion('the question before leaving a list', teacher);
+      await tap(attendanceStrings.stay);
       await expect(mark(students[0] as string, absent)).toHaveAttribute('aria-pressed', 'true');
 
       // The connection fails once, and the same choices go out with one tap.
@@ -859,11 +876,11 @@ test.describe
       await teacher.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await expect(teacher.getByRole('heading', { level: 1 })).not.toBeInViewport();
       await teacher.route('**/attendance', (route) => route.abort(), { times: 1 });
-      await tap(sessionStrings.send);
+      await tap(attendanceStrings.send);
       await expect(sheet.getByText(`${absent}: 1 · ${late}: 1 · حاضر: 1`)).toBeVisible();
-      await audit('the question before sending', teacher);
-      await sheet.getByRole('button', { name: sessionStrings.send, exact: true }).click();
-      await expect(main.getByText(sessionStrings.offline)).toBeInViewport({ ratio: 1 });
+      await auditQuestion('the question before sending', teacher);
+      await sheet.getByRole('button', { name: attendanceStrings.send, exact: true }).click();
+      await expect(main.getByText(attendanceStrings.offline)).toBeInViewport({ ratio: 1 });
       await expect(mark(students[2] as string, late)).toHaveAttribute('aria-pressed', 'true');
       // The focus stays in the page, near the retry.
       expect(await teacher.evaluate(() => document.activeElement?.closest('main') !== null)).toBe(
@@ -879,10 +896,88 @@ test.describe
       await expect(teacher.getByRole('heading', { level: 1 })).toBeFocused();
       await audit('a sent attendance', teacher);
 
+      // One status is corrected (T2.3).
+      const first = main.getByRole('listitem').filter({ hasText: students[0] as string });
+      await first.getByRole('button').click();
+      await sheet.getByText(attendanceStrings.statuses.excused, { exact: true }).click();
+      await audit('a correction', teacher);
+      await sheet.getByRole('button', { name: attendanceStrings.saveCorrection }).click();
+      await expect(first).toContainText(attendanceStrings.statuses.excused);
+      await expect(sheet).toHaveCount(0);
+
       // Nothing is left to lose: Back goes to the list, which knows.
       await teacher.goBack();
       await expect(main.getByText(sessionStrings.sent)).toBeVisible();
       await expect(sheet).toHaveCount(0);
       await own.close();
+    });
+
+    test('19. an admin completes, corrects and settles the previous sessions of a section', async () => {
+      test.slow(); // Every screen is audited at three widths.
+      const [section, late] = ['شعبة تجريبية 4', 'طالب تجريبي 44'];
+      const main = page.getByRole('main');
+      const button = (name: string) => dialog().getByRole('button', { name, exact: true });
+      const field = (label: string) => dialog().getByLabel(label, { exact: true });
+      const toSection = async () => {
+        await navigation(page).getByRole('link', { name: strings.tabs.sections }).click();
+        await main.getByRole('link', { name: section }).click();
+      };
+      const session = (from: string) => main.getByRole('listitem').filter({ hasText: from });
+
+      // A student who came after the attendance was sent, and a second session that nobody recorded. It was
+      // yesterday, so it has begun at any hour of the day, and the student was in the section since then.
+      const yesterday = addDays(today(), -1);
+      await people().click();
+      await openForm('student');
+      await page.getByLabel(peopleStrings.fullName).fill(late);
+      await press(peopleStrings.genders.male);
+      await page
+        .getByLabel(enrollmentStrings.name, { exact: true })
+        .selectOption({ label: section });
+      await page.getByLabel(enrollmentStrings.from).fill(yesterday);
+      await press(peopleStrings.saveStudent);
+      await expect(row(late)).toContainText(section);
+      await toSection();
+      await press(calendarStrings.extra);
+      await field(calendarStrings.date).fill(yesterday);
+      await field(sectionStrings.from).fill('00:21');
+      await field(sectionStrings.to).fill('00:31');
+      await button(calendarStrings.add).click();
+      await expect(dialog()).toHaveCount(0);
+
+      await main.getByRole('link', { name: pastStrings.title }).click();
+      await expect(session('00:00')).toContainText(pastStrings.withoutStatus(1));
+      await audit('the previous sessions');
+      await session('00:00').getByRole('link').click();
+      await expect(row(late)).toContainText(attendanceStrings.none);
+      await audit('a session without one status');
+      await row(late).getByRole('button').click();
+      await expect(dialog()).toContainText(attendanceStrings.enteredLate(late).slice(0, 10));
+      await auditQuestion('the question about a late student');
+      await dialog().getByText(attendanceStrings.statuses.present, { exact: true }).click();
+      await button(attendanceStrings.save).click();
+      await expect(row(late)).toContainText(attendanceStrings.statuses.present);
+      await expect(dialog()).toHaveCount(0);
+
+      // Back leads to the page it was opened from, which knows.
+      await page.goBack();
+      await expect(session('00:00')).toContainText(pastStrings.open);
+      await session('00:21').getByRole('link').click();
+      await expect(main.getByText(attendanceStrings.hint)).toBeVisible();
+      await audit('the attendance, for an admin');
+      await main.getByRole('button', { name: pastStrings.notHeld, exact: true }).click();
+      await auditQuestion('the question whether it was not held, for an admin');
+      await button(attendanceStrings.notHeldConfirm).click();
+      await expect(dialog()).toHaveCount(0);
+
+      await toSection();
+      await main.getByRole('link', { name: pastStrings.title }).click();
+      await expect(session('00:21')).toContainText(pastStrings.notHeld);
+      await audit('a session that was not held');
+      await session('00:21').getByRole('button').click();
+      await auditQuestion('the question before taking it back');
+      await button(calendarStrings.undo).click();
+      await expect(session('00:21').getByRole('link')).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     });
   });

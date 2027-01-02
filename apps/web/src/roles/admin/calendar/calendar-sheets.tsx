@@ -3,7 +3,7 @@
 import { addDays, isCalendarDate } from '@dar-alwaqar/shared';
 import { useRef, useState } from 'react';
 import type { Api } from '../../../platform/api/client.ts';
-import { formatDay, today, weekdayAndDay } from '../../../platform/i18n/days.ts';
+import { formatDay, weekdayAndDay } from '../../../platform/i18n/days.ts';
 import { isolate } from '../../../platform/i18n/format.ts';
 import { InlineAlert } from '../../../ui/inline-alert.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
@@ -36,9 +36,10 @@ export type CalendarAction =
       readonly section: { readonly sectionId: string; readonly name: string };
     }
   | {
-      readonly kind: 'cancel' | 'restore';
+      /** `notHeld`: one that is over, or has begun. */
+      readonly kind: 'cancel' | 'notHeld' | 'restore';
       readonly sectionId: string;
-      readonly session: PlannedSession;
+      readonly session: Pick<PlannedSession, 'heldOn' | 'startsMinute'>;
     };
 
 interface Props {
@@ -77,12 +78,18 @@ export default function CalendarSheet({
       const { sectionId, session, kind } = action;
       const { heldOn, startsMinute } = session;
       const key = { sectionId, heldOn, startsMinute };
-      const cancelling = kind === 'cancel';
+      const cancelling = kind !== 'restore';
+      const words = {
+        cancel: [calendarStrings.cancelTitle, calendarStrings.cancel],
+        notHeld: [calendarStrings.notHeldTitle, calendarStrings.notHeldConfirm],
+        restore: [calendarStrings.undoTitle, calendarStrings.undo],
+      } as const;
+      const [title, submit] = words[kind];
       return (
         <ConfirmSheet
           api={api}
-          title={cancelling ? calendarStrings.cancelTitle : calendarStrings.undoTitle}
-          submit={cancelling ? calendarStrings.cancel : calendarStrings.undo}
+          title={title}
+          submit={submit}
           variant={cancelling ? 'danger' : 'primary'}
           cancelLabel={adminStrings.back}
           refusals={{
@@ -224,8 +231,8 @@ function ExtraSheet({
   const startsRef = useRef<HTMLInputElement>(null);
   const endsRef = useRef<HTMLInputElement>(null);
 
-  // The page lists the sessions from today on: an earlier one could not be taken back there (until T2.3).
-  const range = dayRange(DAYS_AHEAD, today());
+  // As far back as an enrolment: one that was held and never entered gets its attendance this way.
+  const range = dayRange(DAYS_AHEAD);
   const dayError = outside(heldOn, range);
   const startsMinute = parseMinute(starts);
   const endsMinute = parseEnd(ends);

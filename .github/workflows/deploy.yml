@@ -178,6 +178,7 @@ jobs:
           MFA_TOTP_KEYS: ${{ secrets.MFA_TOTP_KEYS }}
           MFA_RECOVERY_KEYS: ${{ secrets.MFA_RECOVERY_KEYS }}
           NOTES_KEYS: ${{ secrets.NOTES_KEYS }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           ANALYTICS_READ: ${{ secrets.ANALYTICS_READ }}
         run: node scripts/deploy/write-secrets.ts production "$RUNNER_TEMP/secrets.json"
 

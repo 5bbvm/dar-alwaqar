@@ -129,6 +129,14 @@ export type LogEvent =
       readonly notices: number;
       readonly complete: boolean;
     }
+  // The pushes of one run (T3.2): counts only, never an address. `refused`: a push service does not accept ours.
+  | {
+      readonly event: 'push.delivered';
+      readonly sent: number;
+      readonly gone: number;
+      readonly failed: number;
+    }
+  | { readonly event: 'push.refused'; readonly statuses: readonly number[] }
   // The backups (D-108): sizes, counts, table names and the file's hash, never a value.
   | {
       readonly event: 'backup.written';
@@ -260,6 +268,8 @@ const EVENT_FIELDS: { readonly [K in EventName]: readonly string[] } = {
   'job.failed': ['job', 'errorName', 'frames'],
   'accounts.cleaned': ['sessions', 'throttleRows', 'complete'],
   'notifications.cleaned': ['notices', 'complete'],
+  'push.delivered': ['sent', 'gone', 'failed'],
+  'push.refused': ['statuses'],
   'backup.written': ['rows', 'parts', 'bytes', 'sha256'],
   'backup.attempt_failed': ['attempt', 'errorName'],
   'backup.alert_failed': ['errorName'],

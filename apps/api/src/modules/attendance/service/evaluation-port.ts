@@ -27,6 +27,8 @@ export interface MarkedStudent {
   readonly status: AttendanceStatus;
   /** The caller may write now. */
   readonly inTime: boolean;
+  /** When the teacher's time ends. What is written later alarms nobody. */
+  readonly closesAt: number;
   /** For every batch: signed in with this role, and the account active. */
   readonly live: BatchStatement;
   /** For every batch: the student attended and was not erased, and the caller may still act. */
@@ -58,6 +60,7 @@ export async function markedStudent(
     sessionId: session.rowId,
     status: mark.status,
     inTime: actor.inTime(windowOf(session), now),
+    closesAt: windowOf(session).closesAt,
     live: actor.live,
     conditions: [repo.hasStatus(session.rowId, studentId, ATTENDED), active, ...stillMay(actor)],
   };

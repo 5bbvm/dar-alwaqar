@@ -46,3 +46,7 @@ export const withdrawEvaluation = (
   studentId: string,
 ): BatchStatement =>
   createNotificationsRepository(deps.db).withdraw(sessionId, { studentId, kind: 'evaluation' });
+
+/** For the batch that announced it, after that statement: who was told, and from when (T3.2). */
+export const justTold = (deps: Deps, sessionId: string, now: number): BatchStatement =>
+  createNotificationsRepository(deps.db).justTold(sessionId, now);

@@ -5,6 +5,7 @@ import type { PasswordHasher } from '../crypto/password-hasher.ts';
 import type { Database } from '../db/database.ts';
 import type { ErrorCounter } from '../observability/error-counter.ts';
 import type { Logger } from '../observability/logger.ts';
+import type { PushTransport } from '../push/transport.ts';
 import type { RateLimiter } from '../ratelimit/binding.ts';
 import type { ObjectReader } from '../storage/object-store.ts';
 import type { PendingPrincipal, PendingState } from './pending.ts';
@@ -34,7 +35,7 @@ export type ApiApp = OpenAPIHono<AppEnv>;
 /**
  * Platform services built once by the composition root and handed to every module (D-072, D-080):
  * the validated configuration, the database, the password hasher, the per-IP login and report limiters,
- * the backups to read, and the error counter.
+ * the backups to read, the error counter, and the push transport.
  */
 export interface AppDeps {
   readonly config: AppConfig;
@@ -47,6 +48,8 @@ export interface AppDeps {
   readonly reportIpLimiter: RateLimiter;
   /** Counts errors without personal data, for the alert (D-109). */
   readonly errors: ErrorCounter;
+  /** Sends to the phones' push services (D-143). */
+  readonly push: PushTransport;
 }
 
 /** A domain module's public registration hook (D-062). */

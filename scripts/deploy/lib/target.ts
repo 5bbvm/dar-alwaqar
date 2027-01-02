@@ -14,6 +14,7 @@ export const REQUIRED_SECRET_NAMES = [
   'MFA_TOTP_KEYS',
   'MFA_RECOVERY_KEYS',
   'NOTES_KEYS',
+  'VAPID_PRIVATE_KEY',
 ];
 
 export interface Target {

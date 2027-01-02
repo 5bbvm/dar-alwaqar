@@ -49,6 +49,7 @@ import {
 } from './modules/notifications/index.ts';
 import { createAlertJob, observabilityModule } from './modules/observability/index.ts';
 import { createErasureService, createStudentsErasure } from './modules/people/index.ts';
+import { createPushErasure, createPushJob, pushModule } from './modules/push/index.ts';
 import { createAccessRequestsErasure, createAccessRequestsJob } from './modules/restore/index.ts';
 import { createSectionsModule, createSectionTeachersErasure } from './modules/sections/index.ts';
 import { settingsModule } from './modules/settings/index.ts';
@@ -100,6 +101,8 @@ export const MODULES: readonly ApiModule[] = [
   createEnrollmentModule({ attendance: createAttendanceUse }),
   // The parents' inbox (T3.1). Attendance and the evaluation write into it.
   notificationsModule,
+  // The phones that get a push (T3.2). Attendance and the evaluation arm it.
+  pushModule,
   // A teacher's sessions and their attendance (T2.2). An evaluation goes before its student is absent (T2.4).
   createAttendanceModule({ evaluation: createEvaluationUse }),
   // A student's evaluation in a session, and the next assignment (T2.4).
@@ -119,6 +122,7 @@ export function erasureParticipants(deps: AppDeps): readonly ErasureParticipant[
     createAccountsErasure(deps),
     createAuditErasure(),
     createMfaErasure(deps),
+    createPushErasure(deps),
     createErasureRequestsErasure(),
     createAccessRequestsErasure(),
     // Before the links and the attendance they refer to.
@@ -156,6 +160,7 @@ export function createJobs(
     createAccessRequestsJob(deps),
     createFreshnessJob(deps),
     createDigestCheckJob(deps),
+    createPushJob(deps),
     // After a change of the notes' keys (D-136).
     createResealJob(deps),
     createAccountsCleanup(deps),

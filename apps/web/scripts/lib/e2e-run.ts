@@ -19,12 +19,19 @@ export interface RunSecrets {
   readonly totpKey: string;
   readonly recoveryKey: string;
   readonly notesKey: string;
+  readonly pushKey: string;
 }
 
 const newKey = (): string => randomBytes(32).toString('base64');
 
 export function newRunSecrets(): RunSecrets {
-  return { throttleKey: newKey(), totpKey: newKey(), recoveryKey: newKey(), notesKey: newKey() };
+  return {
+    throttleKey: newKey(),
+    totpKey: newKey(),
+    recoveryKey: newKey(),
+    notesKey: newKey(),
+    pushKey: randomBytes(32).toString('base64url'),
+  };
 }
 
 /** The values the server's output must never contain. */
@@ -33,6 +40,7 @@ export const secretValues = (secrets: RunSecrets): string[] => [
   secrets.totpKey,
   secrets.recoveryKey,
   secrets.notesKey,
+  secrets.pushKey,
 ];
 
 /**
@@ -47,6 +55,7 @@ export function devEnv(secrets: RunSecrets = newRunSecrets()): string {
     `MFA_TOTP_KEYS=t1:${secrets.totpKey}`,
     `MFA_RECOVERY_KEYS=r1:${secrets.recoveryKey}`,
     `NOTES_KEYS=n1:${secrets.notesKey}`,
+    `VAPID_PRIVATE_KEY=${secrets.pushKey}`,
     '',
   ].join('\n');
 }

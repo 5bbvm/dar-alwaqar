@@ -76,6 +76,10 @@
     {
       "name": "0019_notifications.sql",
       "sha256": "108b475c4a409eb0ef11ee0996601c60b5de37b27cd7b48560a198bfad0e62b3"
+    },
+    {
+      "name": "0020_push.sql",
+      "sha256": "af78a69c6b68fb85061ebbbba9b981895e2df67b554d2993007806c9ca48c3b0"
     }
   ]
 }

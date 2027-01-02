@@ -9,6 +9,7 @@ process.env['AUTH_THROTTLE_KEY'] ??= randomBytes(32).toString('base64');
 process.env['MFA_TOTP_KEYS'] ??= `t1:${randomBytes(32).toString('base64')}`;
 process.env['MFA_RECOVERY_KEYS'] ??= `r1:${randomBytes(32).toString('base64')}`;
 process.env['NOTES_KEYS'] ??= `n1:${randomBytes(32).toString('base64')}`;
+process.env['VAPID_PRIVATE_KEY'] ??= randomBytes(32).toString('base64url');
 
 // A public age key whose private half was never kept: the jobs Worker needs one to write a backup.
 const TEST_RECIPIENT = 'age1qzq4hla2x5z9n2j93glhc5e0wzuwtzwzpesd0lu3zu3qycvtws9qy6rgwu';

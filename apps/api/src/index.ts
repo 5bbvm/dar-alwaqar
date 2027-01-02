@@ -21,6 +21,7 @@ import {
 } from './platform/observability/analytics-reader.ts';
 import { requireErrorCounter } from './platform/observability/error-counter.ts';
 import { createLogger } from './platform/observability/logger.ts';
+import { createPushTransport } from './platform/push/transport.ts';
 import { requireRateLimiter } from './platform/ratelimit/binding.ts';
 import { requireObjectReader, requireObjectStore } from './platform/storage/binding.ts';
 import type { ObjectStore } from './platform/storage/object-store.ts';
@@ -32,6 +33,11 @@ const analyticsAccess = withConfigLog(() => parseAnalyticsAccess(globalEnv), log
 const analytics = analyticsAccess === null ? null : createAnalyticsReader(analyticsAccess);
 // The module is precompiled by the platform: Workers refuses to compile wasm from bytes at runtime.
 const passwordHasher = createPasswordHasher(() => new Argon2(new WebAssembly.Instance(wasm)));
+
+const push = createPushTransport({
+  privateKey: config.vapidPrivateKey,
+  subject: config.appOrigin,
+});
 
 /** Runs one binding check, collecting its issues instead of stopping at the first. */
 function attempt<T>(issues: ConfigIssue[], load: () => T): T | undefined {
@@ -76,7 +82,16 @@ function bindingsFor(env: unknown): Bound | ConfigError {
     logger.error({ event: 'config_invalid', issues });
     bound = new ConfigError(issues);
   } else {
-    const deps = { config, db, passwordHasher, loginIpLimiter, backups, reportIpLimiter, errors };
+    const deps = {
+      config,
+      db,
+      passwordHasher,
+      loginIpLimiter,
+      backups,
+      reportIpLimiter,
+      errors,
+      push,
+    };
     bound = { deps, ledger };
   }
   return bound;

@@ -15,6 +15,7 @@ import { auditEntry } from '../../audit/index.ts';
 import type { SessionKey } from '../../calendar/index.ts';
 import { announceEvaluation } from '../../notifications/index.ts';
 import { getPersonNames } from '../../people/index.ts';
+import { armPush } from '../../push/index.ts';
 import {
   type Grades,
   type SaveEvaluationRequest,
@@ -179,6 +180,7 @@ async function plan(
       ),
       write(sessionId, studentId, content, sealed, now),
       announceEvaluation(deps, sessionId, studentId, now),
+      ...armPush(deps, sessionId, marked.closesAt, now),
     ],
   };
 }

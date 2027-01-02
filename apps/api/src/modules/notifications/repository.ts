@@ -64,6 +64,11 @@ export function createNotificationsRepository(db: Database) {
                 AND waiting.deliver_at > ${now}
             )`,
 
+    /** (person, when it is due) of what was just announced about a session, without the students who were present. */
+    justTold: (sessionId: string, now: number): SqlStatement =>
+      sql`SELECT person_id, deliver_at FROM notifications
+          WHERE session_id = ${sessionId} AND created_at = ${now} AND kind <> 'present'`,
+
     /** Waiting or not. */
     withdraw: (sessionId: string, { studentId, kind }: News): SqlStatement =>
       sql`DELETE FROM notifications

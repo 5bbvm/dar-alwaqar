@@ -4,6 +4,7 @@ import { createApp } from '../../src/app.ts';
 import { UNAVAILABLE_PASSWORD_HASHER } from '../../src/platform/crypto/password-hasher.ts';
 import { UNAVAILABLE_DATABASE } from '../../src/platform/db/unavailable.ts';
 import { NO_ERROR_COUNTER } from '../../src/platform/observability/error-counter.ts';
+import { NO_PUSH } from '../../src/platform/push/transport.ts';
 import { UNAVAILABLE_RATE_LIMITER } from '../../src/platform/ratelimit/binding.ts';
 import { UNAVAILABLE_OBJECT_READER } from '../../src/platform/storage/object-store.ts';
 
@@ -34,6 +35,7 @@ export function buildContract(): string {
       mfaTotpKeys: '',
       mfaRecoveryKeys: '',
       notesKeys: '',
+      vapidPrivateKey: '',
     },
     db: UNAVAILABLE_DATABASE,
     passwordHasher: UNAVAILABLE_PASSWORD_HASHER,
@@ -41,6 +43,7 @@ export function buildContract(): string {
     backups: UNAVAILABLE_OBJECT_READER,
     reportIpLimiter: UNAVAILABLE_RATE_LIMITER,
     errors: NO_ERROR_COUNTER,
+    push: NO_PUSH,
   });
   const document = app.getOpenAPI31Document({ openapi: '3.1.0', info: { ...CONTRACT_INFO } });
   return `${JSON.stringify(sortKeys(document), null, 2)}\n`;

@@ -2,10 +2,10 @@
 import { centerDate } from '@dar-alwaqar/shared';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { loadNotHeldSheet } from '../../features/attendance/load.ts';
+import { useClock, useRead } from '../../features/attendance/read.ts';
 import { failureMessage, LoadFailure } from '../../features/shell/failure.tsx';
 import { LazySheet } from '../../features/shell/lazy-sheet.tsx';
 import { PageTitle, useKeptFocus } from '../../features/shell/page-title.tsx';
-import { useClock, useRead } from '../../features/shell/read.ts';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import { formatMinute, weekdayAndDay } from '../../platform/i18n/days.ts';
 import { isolate } from '../../platform/i18n/format.ts';

@@ -105,6 +105,21 @@ async function open(path: string) {
   await waitFor(() => expect(sent.length).toBeGreaterThan(0));
   await act(async () => undefined);
 }
+/** An answer that waits until the test lets it go. */
+function held() {
+  let resolveIt: (response: Response) => void = () => undefined;
+  const waiting = new Promise<Response>((resolve) => {
+    resolveIt = resolve;
+  });
+  return {
+    answer: () => waiting,
+    release: (data: unknown) =>
+      act(async () => {
+        resolveIt(Response.json(data));
+        await new Promise((done) => setTimeout(done, 20));
+      }),
+  };
+}
 const main = () => within(screen.getByRole('main'));
 const rows = () => main().getAllByRole('listitem');
 const dot = () => screen.queryByText(strings.shell.newNotifications) !== null;
@@ -112,6 +127,7 @@ const click = (element: Element) =>
   act(async () => {
     fireEvent.click(element);
   });
+const goHome = () => click(screen.getAllByRole('link', { name: strings.tabs.home })[0] as Element);
 const openInbox = () => click(screen.getByRole('link', { name: strings.shell.notifications }));
 const comeBack = () =>
   act(async () => {
@@ -199,7 +215,7 @@ describe('the page', () => {
     expect(dot()).toBe(true);
     expect(main().queryByRole('alert')).toBeNull();
     answers.set(MARK, json({ unseen: false }));
-    await click(screen.getAllByRole('link', { name: strings.tabs.home })[0] as Element);
+    await goHome();
     await openInbox();
     await waitFor(() => expect(marks()).toHaveLength(2));
     await waitFor(() => expect(dot()).toBe(false));
@@ -216,15 +232,157 @@ describe('the page', () => {
     expect(main().getByRole('alert').textContent).toBe(strings.errors.offline);
     expect(rows()).toHaveLength(30);
     answers.set(`${READ}?before=next-1`, json(inbox([notice(31)])));
+    older()?.focus();
     await click(older() as Element);
     expect(rows()).toHaveLength(31);
     expect(main().queryByRole('alert')).toBeNull();
     expect(older()).toBeNull();
     await waitFor(() => expect(marks()).toEqual([{ noticeIds: [noticeId(31)] }]));
-    const before = reads().length;
+    // The button is gone: the focus is on the first one that came.
+    expect(document.activeElement).toBe(rows()[30]);
+    // Something new comes on top; the older ones stay below it, and so does what this visit has marked.
+    answers.set(READ, json(inbox([notice(40), ...page.slice(0, 29)], { next: 'next-2' })));
     await comeBack();
-    expect(reads()).toHaveLength(before);
-    expect(rows()).toHaveLength(31);
+    expect(rows()).toHaveLength(32);
+    expect(rows()[0]?.textContent).toContain('40');
+    expect(rows()[31]?.textContent).toContain(text.unread);
+    expect(marks().at(-1)).toEqual({ noticeIds: [noticeId(40)] });
+    expect(older()).toBeNull();
+  });
+
+  it('still looks for news at home after older ones were read (M1)', async () => {
+    const page = Array.from({ length: 30 }, (_, n) => notice(n + 1, { seen: true }));
+    answers.set(READ, json(inbox(page, { next: 'next-1' })));
+    answers.set(`${READ}?before=next-1`, json(inbox([notice(31, { seen: true })])));
+    await open('/inbox');
+    await click(main().getByRole('button', { name: text.older }));
+    await goHome();
+    expect(dot()).toBe(false);
+    answers.set(READ, json(inbox([notice(40), ...page.slice(0, 29)], { next: 'next-2' })));
+    await comeBack();
+    expect(dot()).toBe(true);
+  });
+
+  it('keeps the notices and the dot when it is opened without a connection, and marks nothing (M2)', async () => {
+    await open('/');
+    answers.set(READ, offline);
+    await openInbox();
+    expect(main().getByRole('alert').textContent).toBe(strings.errors.offline);
+    expect(rows()).toHaveLength(2);
+    expect(dot()).toBe(true);
+    await goHome();
+    expect(dot()).toBe(true);
+    expect(marks()).toEqual([]);
+    await openInbox();
+    answers.set(READ, json(inbox([notice(1)])));
+    await click(main().getByRole('button', { name: strings.errors.retry }));
+    expect(main().queryByRole('alert')).toBeNull();
+    expect(marks()).toEqual([{ noticeIds: [noticeId(1)] }]);
+  });
+
+  it('keeps what is new on the page until it is left, whatever a later read says', async () => {
+    await open('/inbox');
+    answers.set(READ, json(inbox([notice(1, { seen: true })])));
+    await comeBack();
+    expect(rows()[0]?.textContent).toContain(text.unread);
+    await goHome();
+    await openInbox();
+    expect(rows()[0]?.textContent).not.toContain(text.unread);
+    expect(marks()).toHaveLength(1);
+  });
+
+  it('remembers what was marked when the next visit has no connection', async () => {
+    await open('/inbox');
+    expect(marks()).toHaveLength(1);
+    await goHome();
+    answers.set(READ, offline);
+    await openInbox();
+    expect(rows()[0]?.textContent).not.toContain(text.unread);
+    expect(dot()).toBe(false);
+  });
+
+  it('believes the newest read and the newest mark, whatever arrives last', async () => {
+    const [firstMark, firstRead] = [held(), held()];
+    answers.set(MARK, firstMark.answer);
+    await open('/inbox');
+    answers.set(MARK, json({ unseen: false }));
+    answers.set(READ, firstRead.answer);
+    await comeBack();
+    answers.set(READ, json(inbox([notice(3), notice(1)])));
+    await comeBack();
+    expect(marks()).toHaveLength(2);
+    expect(dot()).toBe(false);
+    await firstMark.release({ unseen: true });
+    await firstRead.release(inbox([notice(1)]));
+    expect(dot()).toBe(false);
+    expect(rows()).toHaveLength(2);
+  });
+
+  it('marks nothing while the app is in the background', async () => {
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await open('/inbox');
+    expect(rows()).toHaveLength(2);
+    expect(marks()).toEqual([]);
+    state.mockRestore();
+    await comeBack();
+    expect(marks()).toEqual([{ noticeIds: [noticeId(1)] }]);
+  });
+
+  it('loses no new notice to an older page that answers late', async () => {
+    const page = Array.from({ length: 30 }, (_, n) => notice(n + 1, { seen: true }));
+    answers.set(READ, json(inbox(page, { next: 'next-1' })));
+    const late = held();
+    answers.set(`${READ}?before=next-1`, late.answer);
+    await open('/inbox');
+    await click(main().getByRole('button', { name: text.older }));
+    answers.set(READ, json(inbox([notice(40), ...page.slice(0, 29)], { next: 'next-2' })));
+    await comeBack();
+    await late.release(inbox([notice(31, { seen: true })]));
+    expect(rows()).toHaveLength(32);
+    expect(rows()[0]?.textContent).toContain('40');
+    expect(rows()[31]?.textContent).toContain('31');
+  });
+
+  it('drops a late older page that no longer fits below the list', async () => {
+    const pageFrom = (first: number) =>
+      Array.from({ length: 30 }, (_, n) => notice(first + n, { seen: true }));
+    answers.set(READ, json(inbox(pageFrom(1), { next: 'next-1' })));
+    const late = held();
+    answers.set(`${READ}?before=next-1`, late.answer);
+    await open('/inbox');
+    await click(main().getByRole('button', { name: text.older }));
+    answers.set(READ, json(inbox(pageFrom(51), { next: 'next-2' })));
+    await comeBack();
+    await late.release(inbox([notice(31, { seen: true })]));
+    expect(rows()).toHaveLength(30);
+    expect(main().getByRole('button', { name: text.older })).toBeTruthy();
+  });
+
+  it('offers no older ones before the page has read again', async () => {
+    const page = Array.from({ length: 30 }, (_, n) => notice(n + 1, { seen: true }));
+    answers.set(READ, json(inbox(page, { next: 'next-1' })));
+    await open('/');
+    const opening = held();
+    answers.set(READ, opening.answer);
+    await openInbox();
+    const older = main().getByRole('button', { name: text.older });
+    expect(older.getAttribute('aria-disabled')).toBe('true');
+    await opening.release(inbox(page, { next: 'next-1' }));
+    expect(older.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('believes a stored mark over a read that began before it', async () => {
+    const marking = held();
+    answers.set(MARK, marking.answer);
+    await open('/inbox');
+    const early = held();
+    answers.set(READ, early.answer);
+    await comeBack();
+    await marking.release({ unseen: false });
+    expect(dot()).toBe(false);
+    await early.release(inbox([notice(1), notice(2, { seen: true })]));
+    expect(dot()).toBe(false);
+    expect(marks()).toHaveLength(1);
   });
 
   it('says that there is nothing yet, and offers a retry after a failure', async () => {

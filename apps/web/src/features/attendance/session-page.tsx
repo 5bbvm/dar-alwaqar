@@ -15,7 +15,6 @@ import { AnswerLine } from '../shell/answer-line.tsx';
 import { failureMessage, LoadFailure, MessageAlert } from '../shell/failure.tsx';
 import { LazySheet } from '../shell/lazy-sheet.tsx';
 import { PageTitle, useKeptFocus } from '../shell/page-title.tsx';
-import { useClock, useRead } from '../shell/read.ts';
 import type { RoleLayoutProps, ShellMessage } from '../shell/types.ts';
 import {
   type Chosen,
@@ -29,6 +28,7 @@ import {
 import { prepareEvaluationPage } from './evaluation/load.ts';
 import type { UnsentStore } from './leave-guard.tsx';
 import { loadCorrectSheet, loadSendSheet, prepareSheets } from './load.ts';
+import { useClock, useRead } from './read.ts';
 import { Closed, Recorded } from './recorded.tsx';
 import {
   attendanceCalls,

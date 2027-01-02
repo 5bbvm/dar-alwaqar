@@ -1,6 +1,6 @@
 // The parent's notices (T3.1, screen 11), the newest first. What is new stays marked while the page is open; the
 // server hears that it was shown. The shell shows the heading.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LoadFailure, MessageAlert } from '../../features/shell/failure.tsx';
 import type { ShellMessage } from '../../features/shell/types.ts';
 import { formatMinute, today, weekdayAndDay } from '../../platform/i18n/days.ts';
@@ -35,80 +35,83 @@ export function titleOf({ kind, studentName, studentGender, heldOn }: InboxNotic
 }
 
 export function InboxPanel({ state }: { readonly state: InboxState }) {
-  const { inbox, reload, older, markShown } = state;
-  const [opened, setOpened] = useState(false);
+  const { list, current, failure, isNew, retry, older } = state;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ShellMessage | null>(null);
-  /** Sent once per visit, whatever came back. */
-  const [told] = useState(() => new Set<string>());
+  const rows = useRef<HTMLOListElement>(null);
+  /** Where the page begins that was asked for last. */
+  const [asked, setAsked] = useState(0);
 
-  // The copy from the app's start may be hours old: nothing is marked before the page has read again.
+  // The last page takes the button away: the focus goes to the first notice that came, not nowhere.
+  const ended = list !== null && list.next === null && list.notices.length > asked;
   useEffect(() => {
-    void reload().then(() => setOpened(true));
-  }, [reload]);
+    const { activeElement, body } = document;
+    if (ended && asked > 0 && (activeElement === null || activeElement === body)) {
+      (rows.current?.children[asked] as HTMLElement | undefined)?.focus({ preventScroll: true });
+    }
+  }, [ended, asked]);
 
-  const notices = inbox.status === 'ready' ? inbox.data.notices : null;
-  useEffect(() => {
-    if (!opened || notices === null) return;
-    const shown = notices.filter(({ seen, noticeId }) => !seen && !told.has(noticeId));
-    if (shown.length === 0) return;
-    for (const { noticeId } of shown) told.add(noticeId);
-    void markShown(shown);
-  }, [opened, notices, told, markShown]);
-
-  if (inbox.status === 'failed') {
-    return (
+  const failed =
+    failure === null ? null : (
       <div className="mt-4">
-        <LoadFailure message={inbox.message} onRetry={() => void reload()} />
+        <LoadFailure message={failure} onRetry={retry} />
       </div>
     );
-  }
-  if (notices === null || inbox.status !== 'ready') return <Skeleton />;
-  if (notices.length === 0) {
-    return <EmptyState icon={Bell}>{strings.shell.notificationsEmpty}</EmptyState>;
+  if (list === null) return failed ?? <Skeleton />;
+  if (list.notices.length === 0) {
+    return failed ?? <EmptyState icon={Bell}>{strings.shell.notificationsEmpty}</EmptyState>;
   }
   const more = async (): Promise<void> => {
     setBusy(true);
+    setAsked(list.notices.length);
     setError(await older());
     setBusy(false);
   };
   return (
-    <div className="mt-4 flex flex-col gap-3">
-      <ol className="flex flex-col gap-2">
-        {notices.map((notice) => (
-          <li
-            key={notice.noticeId}
-            className="flex gap-3 rounded-card border border-line bg-surface-raised p-3"
+    <>
+      {failed}
+      <div className="mt-4 flex flex-col gap-3">
+        <ol ref={rows} className="flex flex-col gap-2">
+          {list.notices.map((notice) => {
+            const fresh = isNew(notice);
+            return (
+              <li
+                key={notice.noticeId}
+                tabIndex={-1}
+                className="flex gap-3 rounded-card border border-line bg-surface-raised p-3"
+              >
+                <span className="text-primary">
+                  <Icon icon={fresh ? Bell : Check} />
+                </span>
+                <div className="min-w-0">
+                  <p className={`wrap-anywhere ${fresh ? 'font-semibold' : ''}`}>
+                    {fresh ? <span className="sr-only">{text.unread}: </span> : null}
+                    {titleOf(notice)}
+                  </p>
+                  <p className="text-sm text-ink-muted wrap-anywhere">
+                    <bdi>{notice.sectionName}</bdi> · {weekdayAndDay(notice.heldOn)}،{' '}
+                    {formatMinute(notice.startsMinute)}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        {error === null ? null : <MessageAlert message={error} />}
+        {list.next === null ? null : (
+          <Button
+            variant="secondary"
+            block
+            disabled={!current}
+            busy={busy}
+            busyLabel={text.older}
+            onClick={() => void more()}
           >
-            <span className="text-primary">
-              <Icon icon={notice.seen ? Check : Bell} />
-            </span>
-            <div className="min-w-0">
-              <p className={`wrap-anywhere ${notice.seen ? '' : 'font-semibold'}`}>
-                {notice.seen ? null : <span className="sr-only">{text.unread}: </span>}
-                {titleOf(notice)}
-              </p>
-              <p className="text-sm text-ink-muted wrap-anywhere">
-                <bdi>{notice.sectionName}</bdi> · {weekdayAndDay(notice.heldOn)}،{' '}
-                {formatMinute(notice.startsMinute)}
-              </p>
-            </div>
-          </li>
-        ))}
-      </ol>
-      {error === null ? null : <MessageAlert message={error} />}
-      {inbox.data.next === null ? null : (
-        <Button
-          variant="secondary"
-          block
-          busy={busy}
-          busyLabel={text.older}
-          onClick={() => void more()}
-        >
-          {text.older}
-        </Button>
-      )}
-      <p className="text-sm text-ink-muted">{text.kept}</p>
-    </div>
+            {text.older}
+          </Button>
+        )}
+        <p className="text-sm text-ink-muted">{text.kept}</p>
+      </div>
+    </>
   );
 }

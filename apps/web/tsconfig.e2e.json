@@ -14,6 +14,8 @@
     "e2e",
     "playwright.config.ts",
     "src/features/attendance/strings.ts",
+    "src/features/attendance/evaluation/strings.ts",
+    "src/platform/i18n/count.ts",
     "src/platform/i18n/strings.ts",
     "src/roles/**/strings.ts"
   ]

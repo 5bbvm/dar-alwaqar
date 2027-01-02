@@ -5,6 +5,7 @@
 // bypassed, so csp.spec.ts makes a slip under it.
 import { addDays } from '@dar-alwaqar/shared';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { evaluationStrings } from '../src/features/attendance/evaluation/strings.ts';
 import { attendanceStrings } from '../src/features/attendance/strings.ts';
 import { strings } from '../src/platform/i18n/strings.ts';
 import { pastStrings } from '../src/roles/admin/attendance/strings.ts';
@@ -909,6 +910,46 @@ test.describe
       await teacher.goBack();
       await expect(main.getByText(sessionStrings.sent)).toBeVisible();
       await expect(sheet).toHaveCount(0);
+
+      // The evaluation (T2.4): the first who attended, and on to the next.
+      const [, present, tardy] = students as [string, string, string];
+      const heading = (name: string) => teacher.getByRole('heading', { level: 1, name });
+      const box = (name: string) => main.getByRole('textbox', { name });
+      const grade = (subject: string, name: string) =>
+        main.getByRole('group', { name: subject }).getByRole('button', { name, exact: true });
+      const [best, , , worst] = evaluationStrings.grades;
+      await main.getByRole('link', { name: new RegExp(sessionStrings.show) }).click();
+      await main.getByRole('link', { name: present }).click();
+      await expect(heading(present)).toBeFocused();
+      await grade(evaluationStrings.subjects.memorization, best).click();
+      await grade(evaluationStrings.subjects.behavior, worst).click();
+      await box(evaluationStrings.note).fill('ملاحظة تجريبية\nفي سطرين');
+      await box(evaluationStrings.assignment).fill('واجب تجريبي');
+      await audit('an evaluation', teacher);
+      await tap(evaluationStrings.saveNext);
+      await expect(heading(tardy)).toBeFocused();
+      await expect(box(evaluationStrings.note)).toHaveValue('');
+      // Something that is not saved is not lost by Back.
+      await grade(evaluationStrings.subjects.tajweed, best).click();
+      await teacher.goBack();
+      await expect(sheet.getByText(evaluationStrings.leaveBody)).toBeVisible();
+      await auditQuestion('the question before leaving an evaluation', teacher);
+      await tap(evaluationStrings.leave);
+      // What was saved came back from the server.
+      await expect(heading(present)).toBeVisible();
+      await expect(box(evaluationStrings.note)).toHaveValue('ملاحظة تجريبية\nفي سطرين');
+      await expect(box(evaluationStrings.assignment)).toHaveValue('واجب تجريبي');
+      await main.getByRole('link', { name: sessionStrings.backToSession }).click();
+      const evaluated = main.getByRole('listitem').filter({ hasText: present });
+      await expect(evaluated).toContainText(attendanceStrings.evaluated);
+      await audit('a session with an evaluation', teacher);
+      // Only someone who attended keeps one, and losing it is agreed to.
+      await evaluated.getByRole('button').click();
+      await sheet.getByText(absent, { exact: true }).click();
+      await auditQuestion('the question before an evaluation is deleted', teacher);
+      await sheet.getByRole('button', { name: attendanceStrings.saveAndDelete }).click();
+      await expect(evaluated).toContainText(absent);
+      await expect(evaluated).not.toContainText(attendanceStrings.evaluated);
       await own.close();
     });
 
@@ -956,7 +997,7 @@ test.describe
       await auditQuestion('the question about a late student');
       await dialog().getByText(attendanceStrings.statuses.present, { exact: true }).click();
       await button(attendanceStrings.save).click();
-      await expect(row(late)).toContainText(attendanceStrings.statuses.present);
+      await expect(row(late)).toContainText(attendanceStrings.evaluate);
       await expect(dialog()).toHaveCount(0);
 
       // Back leads to the page it was opened from, which knows.

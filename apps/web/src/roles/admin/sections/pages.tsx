@@ -8,7 +8,7 @@ import { strings } from '../../../platform/i18n/strings.ts';
 import { loadChunk } from '../../../platform/pwa/chunk.ts';
 import { usePath, useRouter } from '../../../platform/router/react.tsx';
 import { useToast } from '../../../ui/toast.tsx';
-import { AdminSession } from '../attendance/admin-session.tsx';
+import { AdminEvaluation, AdminSession } from '../attendance/admin-session.tsx';
 import { pastAt } from '../attendance/attendance-api.ts';
 import { PastPage } from '../attendance/past-page.tsx';
 import { ClosuresPage } from '../calendar/closures-page.tsx';
@@ -66,13 +66,24 @@ export default function SectionPages({
     return (
       <Column>
         {/* Another session starts afresh: no choice may pass to another list. */}
-        <AdminSession
-          key={path}
-          api={api}
-          at={past.session}
-          unsent={unsent}
-          onChunkFailure={onChunkFailure}
-        />
+        {past.studentId === null ? (
+          <AdminSession
+            key={path}
+            api={api}
+            at={past.session}
+            unsent={unsent}
+            onChunkFailure={onChunkFailure}
+          />
+        ) : (
+          <AdminEvaluation
+            key={path}
+            api={api}
+            at={past.session}
+            studentId={past.studentId}
+            unsent={unsent}
+            onChunkFailure={onChunkFailure}
+          />
+        )}
       </Column>
     );
   }

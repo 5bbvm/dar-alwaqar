@@ -1,5 +1,6 @@
 // A student's evaluation in one session (T2.4): by the section's teachers until 48 hours after the class, by an
 // admin at any time. It is written together with its audit entry, or not at all.
+import { cleanText, NOTE_MAX_LENGTH } from '@dar-alwaqar/shared';
 import type { Principal } from '../../../platform/http/principal.ts';
 import { AppError } from '../../../platform/http/problem.ts';
 import type { RequestScope } from '../../../platform/http/types.ts';
@@ -15,9 +16,7 @@ import type { SessionKey } from '../../calendar/index.ts';
 import { announceEvaluation } from '../../notifications/index.ts';
 import { getPersonNames } from '../../people/index.ts';
 import {
-  cleanText,
   type Grades,
-  NOTE_MAX_LENGTH,
   type SaveEvaluationRequest,
   type StudentEvaluation,
   SUBJECTS,

@@ -7,6 +7,7 @@ export const pastStrings = {
   complete: 'إكمال',
   open: 'فتح',
   withoutStatus: (count: number) => `طالب بلا حالة: ${count}`,
+  backToSession: 'العودة إلى حضور الحصة',
   // A section's previous sessions (screen 42).
   title: 'الحصص السابقة',
   none: 'لا توجد حصص سابقة بعد.',

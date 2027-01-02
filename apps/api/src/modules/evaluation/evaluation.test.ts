@@ -1,7 +1,7 @@
 // The evaluation and the next assignment through the real routes (T2.4, D-137), in workerd: who reads and writes,
 // what is stored, and every other request that can get there first. A race is made certain, not likely: the
 // other write runs right before the guarded batch. The clock is fixed. Synthetic data only.
-import { addDays, centerTime } from '@dar-alwaqar/shared';
+import { ASSIGNMENT_MAX_LENGTH, addDays, centerTime, NOTE_MAX_LENGTH } from '@dar-alwaqar/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { randomId } from '../../platform/crypto/tokens.ts';
@@ -16,13 +16,7 @@ import {
 } from '../../testing/accounts-fixture.workerd.ts';
 import { erasureService, realParticipants } from '../../testing/erasure-scenario.workerd.ts';
 import { seedSession, send } from '../../testing/harness.ts';
-import {
-  ASSIGNMENT_MAX_LENGTH,
-  AssignmentSchema,
-  cleanText,
-  NOTE_MAX_LENGTH,
-  StudentEvaluationSchema,
-} from './model.ts';
+import { AssignmentSchema, StudentEvaluationSchema } from './model.ts';
 import { createResealJob } from './service/reseal-job.ts';
 
 const fx = createFixture();
@@ -604,6 +598,8 @@ describe('the stored texts', () => {
         '503 service_unavailable',
       );
     }
+    // Sent again under its name: nothing says that the text is another one.
+    expect(await outcome(assign({ assignmentId: first }, { app: lost.app }))).toBe('200');
     expect(await stored()).toEqual(before);
     expect(lost.events().find(({ event }) => event === 'notes.unreadable')).toMatchObject({
       reason: 'key_unknown',
@@ -720,20 +716,5 @@ describe('moving the texts to a new key', () => {
       { event: 'notes.unreadable', reason: 'key_unknown', keyId: 'n2' },
       { event: 'notes.resealed', moved: 0, waiting: 0, unreadable: 2 },
     ]);
-  });
-});
-
-describe('a text in its stored form', () => {
-  it('keeps line breaks and drops what is invisible', () => {
-    expect(cleanText('  one\r\ntwo\u2028three\tfour\u0000\u202e\u200f  ', 300)).toBe(
-      'one\ntwo\nthree four',
-    );
-    // The sign at the end of a verse is visible, whatever its category.
-    expect(cleanText('من \u06dd\u200f5', 300)).toBe('من \u06dd5');
-    expect(cleanText('\u200f \n', 300)).toBeNull();
-    expect(cleanText('x\ud800', 300)).toBeUndefined();
-    // Measured after it is cleaned.
-    expect(cleanText(` ${'x'.repeat(5)} `, 5)).toBe('xxxxx');
-    expect(cleanText('x'.repeat(6), 5)).toBeUndefined();
   });
 });

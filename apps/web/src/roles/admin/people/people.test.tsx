@@ -33,11 +33,12 @@ const adult = (n: number, account: Partial<NonNullable<Row['account']>> = {}): R
   fullName: `ولي أمر ${n}`,
   children: [],
   section: null,
-  account: { status: 'active', awaitingFirstSignIn: false, ...account },
+  account: { status: 'active', awaitingFirstSignIn: false, withoutPush: false, ...account },
 });
 const page = (people: Row[], rest: Partial<PeopleList> = {}): PeopleList => ({
   total: people.length,
   awaitingFirstSignIn: 0,
+  withoutPush: 0,
   people,
   ...rest,
 });
@@ -124,6 +125,7 @@ describe('the lists', () => {
         list: 'students',
         search: '',
         awaitingFirstSignIn: false,
+        withoutPush: false,
         withoutGuardian: false,
         withoutSection: false,
         offset: 0,
@@ -148,6 +150,7 @@ describe('the lists', () => {
             adult(1),
             adult(2, { awaitingFirstSignIn: true }),
             adult(3, { status: 'disabled' }),
+            adult(4, { withoutPush: true }),
           ]),
         ),
       ),
@@ -160,6 +163,7 @@ describe('the lists', () => {
       'ولي أمر 1',
       `ولي أمر 2${peopleStrings.awaiting}`,
       `ولي أمر 3${peopleStrings.disabled}`,
+      `ولي أمر 4${peopleStrings.withoutPush}`,
     ]);
   });
 
@@ -299,6 +303,45 @@ describe('the lists', () => {
     expect(names()).toEqual(['ولي أمر 1']);
     expect(main().queryByRole('button', { name: /لم يدخل/ })).toBeNull();
   });
+
+  it('narrow to the parents without notifications, one filter at a time, until none is left', async () => {
+    let silent = 2;
+    const { sent } = setup('/people', (body) =>
+      body?.list === 'students'
+        ? page([])
+        : page(
+            body?.withoutPush === true
+              ? silent === 0
+                ? []
+                : [adult(2, { withoutPush: true })]
+              : body?.awaitingFirstSignIn === true
+                ? [adult(3, { awaitingFirstSignIn: true })]
+                : [adult(1)],
+            { awaitingFirstSignIn: 1, withoutPush: silent },
+          ),
+    );
+    await screen.findByText(peopleStrings.empty.students);
+    await click(button(peopleStrings.kinds.parents));
+    const pressed = (name: string) => button(name).getAttribute('aria-pressed');
+    const [push, awaiting] = [peopleStrings.withoutPushCount(2), peopleStrings.awaitingCount(1)];
+    await click(button(push));
+    expect(names()).toEqual(['ولي أمر 2']);
+    expect([pressed(push), pressed(awaiting)]).toEqual(['true', 'false']);
+    await click(button(awaiting));
+    expect(names()).toEqual(['ولي أمر 3']);
+    expect([pressed(push), pressed(awaiting)]).toEqual(['false', 'true']);
+    expect(sent.at(-1)?.body).toMatchObject({ awaitingFirstSignIn: true, withoutPush: false });
+    await click(button(push));
+    expect(sent.at(-1)?.body).toMatchObject({ awaitingFirstSignIn: false, withoutPush: true });
+    expect([pressed(push), pressed(awaiting)]).toEqual(['true', 'false']);
+    await click(button(push));
+    silent = 0;
+    await click(button(push));
+    // Nobody is left: the filter goes by itself and the whole list is back.
+    await screen.findByRole('link', { name: 'ولي أمر 1' });
+    expect(sent.at(-1)?.body).toMatchObject({ awaitingFirstSignIn: false, withoutPush: false });
+    expect(main().queryByRole('button', { name: /بلا إشعارات/ })).toBeNull();
+  });
 });
 
 describe('one person', () => {
@@ -315,10 +358,25 @@ describe('one person', () => {
       loginCode: '48217360',
       status: 'disabled',
       awaitingFirstSignIn: false,
+      push: null,
       roles: ['teacher', 'parent'],
     },
   };
   const isList = (url: string) => url.endsWith('/search');
+
+  it.each([
+    [true, peopleStrings.pushOn],
+    [false, peopleStrings.withoutPush],
+    [null, null],
+  ])('says whether the notifications reach them (%s)', async (push, text) => {
+    const account = { ...PERSON.account, status: 'active', push };
+    setup(`/people/${id(1)}`, () => ({ ...PERSON, account }));
+    await screen.findByRole('heading', { level: 1, name: 'ولي أمر 1' });
+    const shown = [peopleStrings.pushOn, peopleStrings.withoutPush].filter(
+      (line) => screen.queryByText(line) !== null,
+    );
+    expect(shown).toEqual(text === null ? [] : [text]);
+  });
 
   it('opens from the list with the code, the state and the roles; back finds the same list', async () => {
     const { history } = setup('/people', (body, url) =>

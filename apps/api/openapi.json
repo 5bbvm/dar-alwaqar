@@ -1174,6 +1174,9 @@
           "withoutGuardian": {
             "type": "boolean"
           },
+          "withoutPush": {
+            "type": "boolean"
+          },
           "withoutSection": {
             "type": "boolean"
           }
@@ -1960,11 +1963,15 @@
                         "disabled"
                       ],
                       "type": "string"
+                    },
+                    "withoutPush": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "status",
-                    "awaitingFirstSignIn"
+                    "awaitingFirstSignIn",
+                    "withoutPush"
                   ],
                   "type": [
                     "object",
@@ -2003,11 +2010,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "withoutPush": {
+            "type": "integer"
           }
         },
         "required": [
           "total",
           "awaitingFirstSignIn",
+          "withoutPush",
           "people"
         ],
         "type": "object"
@@ -2048,6 +2059,12 @@
                   "null"
                 ]
               },
+              "push": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
               "roles": {
                 "items": {
                   "enum": [
@@ -2072,6 +2089,7 @@
               "loginCode",
               "status",
               "awaitingFirstSignIn",
+              "push",
               "roles"
             ],
             "type": [

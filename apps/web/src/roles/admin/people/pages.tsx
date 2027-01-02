@@ -24,6 +24,7 @@ const ALL_STUDENTS: ListView = {
   kind: 'students',
   search: '',
   awaiting: false,
+  withoutPush: false,
   withoutGuardian: false,
   withoutSection: false,
 };

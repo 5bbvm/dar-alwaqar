@@ -45,17 +45,24 @@ export function Chip({
 /** What needs attention about an account; nothing for one in ordinary use, or for no account. */
 export function AccountPill({
   account,
+  withoutPush = false,
 }: {
   readonly account: { readonly status: string; readonly awaitingFirstSignIn: boolean } | null;
+  /** In the list of parents: one the centre's notifications do not reach. */
+  readonly withoutPush?: boolean | undefined;
 }) {
   if (account === null) return null;
   const disabled = account.status === 'disabled';
-  if (!disabled && !account.awaitingFirstSignIn) return null;
+  if (!disabled && !account.awaitingFirstSignIn && !withoutPush) return null;
   return (
     <span
       className={`shrink-0 rounded-full border px-3 py-0.5 text-sm ${disabled ? 'border-danger text-danger' : 'border-line-strong text-ink-muted'}`}
     >
-      {disabled ? peopleStrings.disabled : peopleStrings.awaiting}
+      {disabled
+        ? peopleStrings.disabled
+        : account.awaitingFirstSignIn
+          ? peopleStrings.awaiting
+          : peopleStrings.withoutPush}
     </span>
   );
 }

@@ -12,6 +12,8 @@ const ClaimedPhone = z.object({
 });
 export type ClaimedPhone = z.infer<typeof ClaimedPhone>;
 
+const Holder = z.object({ personId: z.string() });
+
 export interface Phone {
   readonly id: string;
   readonly personId: string;
@@ -88,6 +90,13 @@ export function createPushRepository(db: Database) {
       sql`UPDATE push_subscriptions SET failures = ${failures}, blocked_until = ${until}
           WHERE id = ${id}`,
     ],
+
+    /** Who has a phone that this key reaches. */
+    holders: (keyId: string): Promise<{ readonly personId: string }[]> =>
+      db.all(
+        sql`SELECT DISTINCT person_id AS personId FROM push_subscriptions WHERE vapid_key_id = ${keyId}`,
+        Holder,
+      ),
 
     gone: (id: string): SqlStatement => sql`DELETE FROM push_subscriptions WHERE id = ${id}`,
 

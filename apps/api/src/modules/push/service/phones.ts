@@ -40,6 +40,16 @@ export async function registerPhone(
   if (added !== 1) throw new AppError(401, 'unauthenticated');
 }
 
+/**
+ * Everyone with the notifications on. Who, and nothing about their phones. A phone registered under an older key gets
+ * nothing until its app is opened again, so it does not count.
+ */
+export async function peopleWithPush(deps: Deps): Promise<ReadonlySet<string>> {
+  const { keyId } = await deps.push.identity();
+  const holders = await createPushRepository(deps.db).holders(keyId);
+  return new Set(holders.map(({ personId }) => personId));
+}
+
 /** Only the caller's own. Anything else is left, and not said. */
 export async function forgetPhone(deps: Deps, caller: Principal, endpoint: string): Promise<void> {
   const repo = createPushRepository(deps.db);

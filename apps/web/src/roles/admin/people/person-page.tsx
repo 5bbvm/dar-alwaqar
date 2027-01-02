@@ -1,6 +1,5 @@
 // One person's page (screens 24 and 27): who they are, their login code and roles, and what an admin may
-// change, with a student's section and parents, and a parent's children. The notifications join it with their
-// own ticket.
+// change, with a student's section and parents, and a parent's children and whether the notifications reach them.
 import { useState } from 'react';
 import { LoadFailure } from '../../../features/shell/failure.tsx';
 import { LazySheet } from '../../../features/shell/lazy-sheet.tsx';
@@ -138,6 +137,11 @@ export function PersonPage({
           )}
           <AccountPill account={account} />
         </div>
+      )}
+      {account === null || account.push === null ? null : (
+        <p className="text-sm text-ink-muted">
+          {account.push ? peopleStrings.pushOn : peopleStrings.withoutPush}
+        </p>
       )}
       <section aria-labelledby="person-roles" className="flex flex-col gap-2">
         <h2 id="person-roles" className="text-lg font-semibold">

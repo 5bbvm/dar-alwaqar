@@ -28,6 +28,8 @@ export const ListPeopleRequestSchema = z
     withoutGuardian: z.boolean().optional(),
     /** Only students in no section, today or from tomorrow; the other lists ignore it. */
     withoutSection: z.boolean().optional(),
+    /** Only parents in ordinary use without notifications on a phone; the other lists ignore it. */
+    withoutPush: z.boolean().optional(),
     offset: z.number().int().min(0).max(MAX_OFFSET),
   })
   .openapi('ListPeopleRequest');
@@ -39,6 +41,8 @@ export const PeopleListSchema = z
     total: z.number().int(),
     /** How many of the whole list are awaiting their first sign-in, whatever the search. */
     awaitingFirstSignIn: z.number().int(),
+    /** How many parents of the whole list the filter `withoutPush` finds, whatever the search; 0 in the others. */
+    withoutPush: z.number().int(),
     people: z.array(
       z.object({
         personId: z.string(),
@@ -49,7 +53,12 @@ export const PeopleListSchema = z
         section: z.string().nullable(),
         /** Null for a student: no account in the first release. */
         account: z
-          .object({ status: z.enum(['active', 'disabled']), awaitingFirstSignIn: z.boolean() })
+          .object({
+            status: z.enum(['active', 'disabled']),
+            awaitingFirstSignIn: z.boolean(),
+            /** A parent in ordinary use without notifications; false in the other lists. */
+            withoutPush: z.boolean(),
+          })
           .nullable(),
       }),
     ),
@@ -193,6 +202,8 @@ export const PersonPageSchema = z
         loginCode: z.string().nullable(),
         status: z.enum(['active', 'disabled']),
         awaitingFirstSignIn: z.boolean(),
+        /** Notifications on a phone, for a parent in ordinary use; null for anyone else. */
+        push: z.boolean().nullable(),
         roles: z.array(z.enum(ROLES)),
       })
       .nullable(),

@@ -60,6 +60,12 @@ const linked = (studentId: string, guardianId: string, at = 1) =>
     sql`INSERT INTO guardianships (student_id, guardian_id, created_at)
         VALUES (${studentId}, ${guardianId}, ${at})`,
   );
+/** The fixture's key is called 'synthetic'. */
+const phone = (personId: string, keyId = 'synthetic') =>
+  fx.db.run(
+    sql`INSERT INTO push_subscriptions (id, person_id, endpoint, vapid_key_id, registered_at)
+        VALUES (${randomId()}, ${personId}, ${`https://fcm.googleapis.com/fcm/send/${randomId()}`}, ${keyId}, 1)`,
+  );
 /** A word no other test uses, so each test sees only its own people. */
 const word = () => `w${randomId()}`;
 
@@ -82,11 +88,12 @@ describe('the lists', () => {
     expect(await list({ search: mark })).toEqual({
       total: 1,
       awaitingFirstSignIn: 0,
+      withoutPush: 0,
       people: [
         { personId: child, fullName: `${mark} child`, children: [], section: null, account: null },
       ],
     });
-    const active = { status: 'active', awaitingFirstSignIn: false };
+    const active = { status: 'active', awaitingFirstSignIn: false, withoutPush: true };
     expect((await list({ list: 'parents', search: mark })).people).toEqual([
       {
         personId: both.personId,
@@ -100,7 +107,7 @@ describe('the lists', () => {
         fullName: `${mark} off`,
         children: [],
         section: null,
-        account: { status: 'disabled', awaitingFirstSignIn: false },
+        account: { status: 'disabled', awaitingFirstSignIn: false, withoutPush: false },
       },
     ]);
     expect((await list({ list: 'teachers', search: mark })).people).toHaveLength(1);
@@ -126,7 +133,7 @@ describe('the lists', () => {
     expect(narrowed.people.map(({ personId }) => personId)).toEqual([waiting.personId]);
     expect(narrowed.total).toBe(1);
     const nobody = await list({ list: 'teachers', search: word() });
-    expect(nobody).toEqual({ total: 0, awaitingFirstSignIn: 1, people: [] });
+    expect(nobody).toEqual({ total: 0, awaitingFirstSignIn: 1, withoutPush: 0, people: [] });
     expect((await list({ awaitingFirstSignIn: true })).total).toBe(0);
   });
 
@@ -145,6 +152,56 @@ describe('the lists', () => {
     const id = await student(stored);
     const found = await list({ search: typed });
     expect(found.people.map(({ personId }) => personId)).toContain(id);
+  });
+
+  it('find the parents in ordinary use that no notification reaches', async () => {
+    const mark = word();
+    const count = async () => (await list({ list: 'parents' })).withoutPush;
+    const before = await count();
+    const parent = (name: string, options: object = {}) =>
+      fx.account({ fullName: `${mark} ${name}`, roles: ['parent'], ...options });
+    const [on, off, old] = [await parent('on'), await parent('off'), await parent('old')];
+    const both = await parent('both', { roles: ['parent', 'teacher'] });
+    const waiting = await parent('waiting', { mustChangePassword: true });
+    const disabled = await parent('disabled', { status: 'disabled' });
+    await phone(on.personId);
+    await phone(on.personId);
+    // Made with an earlier key: nothing reaches it until its app is opened again.
+    await phone(old.personId, 'earlier');
+
+    const all = await list({ list: 'parents', search: mark });
+    expect(
+      all.people
+        .filter(({ account }) => account?.withoutPush)
+        .map(({ personId }) => personId)
+        .sort(),
+    ).toEqual([both, off, old].map(({ personId }) => personId).sort());
+    expect(all.total).toBe(6);
+    const narrowed = await list({ list: 'parents', search: mark, withoutPush: true });
+    expect(narrowed.people.map(({ fullName }) => fullName)).toEqual([
+      `${mark} both`,
+      `${mark} off`,
+      `${mark} old`,
+    ]);
+    expect(narrowed).toMatchObject({ total: 3, withoutPush: before + 3 });
+    // The count is of the whole list, and only parents have it.
+    expect(await count()).toBe(before + 3);
+    const teachers = await list({ list: 'teachers', search: mark, withoutPush: true });
+    expect(teachers).toMatchObject({
+      total: 1,
+      withoutPush: 0,
+      people: [{ account: { withoutPush: false } }],
+    });
+
+    const push = async (id: string) =>
+      (await parse(PersonPageSchema, await send(fx.app, `/api/admin/people/${id}`, { token })))
+        .account?.push;
+    expect(await push(on.personId)).toBe(true);
+    expect(await push(old.personId)).toBe(false);
+    expect(await push(both.personId)).toBe(false);
+    expect(await push(waiting.personId)).toBeNull();
+    expect(await push(disabled.personId)).toBeNull();
+    expect(await push(adminId)).toBeNull();
   });
 
   it('take a wildcard as plain text', async () => {
@@ -205,16 +262,16 @@ describe('the lists', () => {
     expect(people).toMatchObject([{ children: [`${mark} c2`, `${mark} c1`] }]);
   });
 
-  it('take at most four reads after the session, whatever the size', async () => {
+  it('take at most five reads after the session, whatever the size', async () => {
     const recorder = recordingDatabase(sharedDb);
     const { app } = createFixture(TEST_ACCOUNTS, [], { appDb: recorder.db });
-    // The parents' list also reads the links and the children's names (T1.3b).
+    // The parents' list also reads the links, the children's names (T1.3b), and who has push (T3.4).
     const parent = await fx.account({ roles: ['parent'] });
     await linked(await student('Synthetic Child'), parent.personId);
     for (const [name, count] of [
       ['students', 4],
       ['teachers', 2],
-      ['parents', 4],
+      ['parents', 5],
     ] as const) {
       recorder.reads.length = 0;
       await list({ list: name }, app);
@@ -288,6 +345,7 @@ describe('the person page', () => {
         loginCode: parent.loginCode,
         status: 'active',
         awaitingFirstSignIn: false,
+        push: false,
         roles: ['parent'],
       },
     });

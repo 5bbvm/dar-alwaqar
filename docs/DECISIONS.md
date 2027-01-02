@@ -2036,7 +2036,7 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 
 ## D-138: The evaluation's screens (T2.4; applies D-117, D-137)
 
-- **Status:** accepted. The states and texts beyond the approved screens 5, 6 and 53 need the maintainer's approval before the merge (T3).
+- **Status:** accepted. The maintainer approved the states and texts beyond screens 5, 6 and 53 on 2027-01-02 (T3).
 - **One page for two roles,** as the attendance (D-135): `features/attendance/evaluation/`, a part of the same screen area with a chunk and a catalogue of its own (T1). The end-to-end tests may read that catalogue too, as they already may under `roles/` (T2, amends D-117). Its address is the session's with the student's ID behind it.
 - **A sent session is grouped** by who attended, who has no status and who did not come. The status is still corrected on every row.
 - **One button saves both** the evaluation and the next assignment, and sends only what changed. They are two requests at the same time; when one fails, only that one stays typed.
@@ -2084,3 +2084,17 @@ Format 1 is one file of at most 5 MB before encryption. With attendance and note
 - **An evaluation is readable as soon as it is saved;** only its notice waits ten minutes (D-139). So a parent who looks in those minutes can see a grade that the teacher still corrects. The maintainer accepted this (T3).
 - **A text that cannot be read** is said to be unavailable, and the rest still opens, as for the teacher.
 - **Revert:** revert the pull request and deploy. Nothing is stored.
+
+## D-142: The parent's pages (T3.3; applies D-103, D-117, D-141)
+
+- **Status:** accepted. The maintainer approved the states and texts beyond screens 9, 10 and 12 on 2027-01-02 (T3).
+- **Three tabs:** الرئيسية, السجل and التواصل, as on the approved screens. «النتائج» comes back with the exams (Phase 4).
+- **One copy of the children for the three pages,** in the layout: read when a page opens and when the app comes back to the front. A read that fails takes nothing away: what was there stays under the message. The chosen child is kept between the pages, and only in memory.
+- **The record loads when it is first opened** (annex T3.3), and is asked for early. It is read again when the app comes back, with the older classes kept below the newest page, as in the inbox (`roles/parent/paging.ts`). If the child is not the parent's any more, the list of children is read again and the child goes.
+- **«إعادة المحاولة» takes itself away when it is pressed,** so the focus goes to the page's heading, on the parent's pages only (`roles/parent/page-failure.tsx`). The shared `LoadFailure` leaves the focus alone: it also stands in dialogs and under lists that go on, and both look after it themselves.
+- **The record is held by child.** Choosing another child starts it anew, so an answer that comes late is never shown under another name.
+- **The names are shown in full,** not the first name alone: the center's names are one text, and cutting one could be wrong.
+- **The note is shown in the record too,** not only at home. Otherwise a parent could read it only until the next class.
+- **Links to groups** open apart, with `noopener noreferrer`. Siblings of one section share its card.
+- **The words for grades** are written again in the parent's strings, because the role may not load the attendance's (D-103). A test compares them.
+- **Revert:** revert the pull request and deploy. The pages show their empty states again.

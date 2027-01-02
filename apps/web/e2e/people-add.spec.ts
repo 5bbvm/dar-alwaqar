@@ -17,7 +17,7 @@ import { peopleStrings } from '../src/roles/admin/people/strings.ts';
 import { sectionStrings } from '../src/roles/admin/sections/strings.ts';
 import { mfaStrings } from '../src/roles/admin/sign-in/strings.ts';
 import { adminStrings } from '../src/roles/admin/strings.ts';
-import { inboxStrings } from '../src/roles/parent/strings.ts';
+import { familyStrings, inboxStrings } from '../src/roles/parent/strings.ts';
 import { sessionStrings } from '../src/roles/teacher/strings.ts';
 import { account } from './support/accounts.ts';
 import { axeViolations, scrollsSideways, smallTargets } from './support/audit.ts';
@@ -990,6 +990,27 @@ test.describe
       await parent.reload();
       await expect(notices).toHaveCount(2);
       await expect(notices.nth(0)).not.toContainText(inboxStrings.unread);
+
+      // Their pages (T3.3): the child that was chosen, and only that one.
+      const shown = parent.getByRole('main');
+      const go = (name: string) => navigation(parent).getByRole('link', { name }).click();
+      await go(strings.tabs.home);
+      await shown.getByRole('button', { name: present }).click();
+      const last = shown.getByRole('region', { name: familyStrings.last });
+      await expect(last).toContainText(absent);
+      await expect(last).toContainText(section);
+      await expect(shown.getByText('واجب تجريبي')).toBeVisible();
+      await audit('the parent’s home', parent);
+      await go(strings.tabs.record);
+      await expect(shown.getByRole('listitem')).toHaveCount(1);
+      await expect(shown.getByRole('listitem')).toContainText(absent);
+      await audit('the record', parent);
+      await go(strings.tabs.contact);
+      await expect(shown.getByRole('link', { name: familyStrings.call })).toHaveAttribute(
+        'href',
+        'tel:+96265550100',
+      );
+      await audit('the contact page', parent);
       await home.close();
     });
 

@@ -18,3 +18,31 @@ export const inboxStrings = {
   kept: 'تُحفظ الإشعارات 6 أشهر.',
   older: 'عرض الأقدم',
 } as const;
+
+export const familyStrings = {
+  statuses,
+  // The same words as on the teacher's page; the catalogues' test compares them.
+  subjects: { memorization: 'الحفظ', tajweed: 'التجويد', behavior: 'السلوك' },
+  /** From the best, 1, to 4. */
+  grades: ['ممتاز', 'جيد جدًا', 'جيد', 'يحتاج متابعة'],
+  children: 'الأبناء', // The name of the choice between them
+  noChildren: 'لا يوجد طالب مرتبط بهذا الحساب. يُرجى التواصل مع إدارة المركز.',
+  noteUnavailable: 'تعذّر عرض الملاحظة الآن.',
+  // Home (screen 9).
+  last: 'آخر حصة',
+  noLast: 'لا حصص مسجّلة بعد.',
+  assignment: 'الواجب القادم',
+  since: (day: string) => `منذ ${day}`,
+  noAssignment: 'لا يوجد واجب.',
+  assignmentUnavailable: 'تعذّر عرض الواجب الآن.',
+  next: 'الحصة القادمة',
+  noNext: 'لا توجد حصة قريبة.',
+  // The record (screen 10).
+  noEvaluation: 'بلا تقييم',
+  // Contact (screen 12).
+  center: 'المركز',
+  call: 'اتصال بالمركز',
+  centerGroup: 'مجموعة المركز',
+  sectionGroup: 'مجموعة الشعبة',
+  noContact: 'لم تُضف إدارة المركز طريقة تواصل بعد.',
+} as const;

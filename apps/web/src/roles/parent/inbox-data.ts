@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { failureMessage } from '../../features/shell/failure.tsx';
 import type { RoleLayoutProps, ShellMessage } from '../../features/shell/types.ts';
 import type { ApiResult, Schemas } from '../../platform/api/client.ts';
+import { onTop } from './paging.ts';
 
 type Requests = Pick<RoleLayoutProps['api'], 'request'>;
 type Inbox = Schemas['Inbox'];
@@ -26,7 +27,7 @@ const mark = (api: Requests, noticeIds: string[]): Promise<ApiResult<Schemas['In
 
 interface Held {
   /** Every page that was read so far, as one; null before the first answer. */
-  readonly list: Pick<Inbox, 'notices' | 'next'> | null;
+  readonly list: { readonly notices: readonly InboxNotice[]; readonly next: string | null } | null;
   readonly unseen: boolean;
   /** Whether a read has succeeded since the page was opened. Nothing is marked before. */
   readonly current: boolean;
@@ -41,15 +42,8 @@ export interface InboxState extends Held {
   readonly older: () => Promise<ShellMessage | null>;
 }
 
-/** The newest page on top of the older ones that are on screen, so that nobody loses their place. */
-function onTop(newest: Inbox, held: Held['list']): NonNullable<Held['list']> {
-  const last = newest.notices.at(-1)?.noticeId;
-  const at = held?.notices.findIndex(({ noticeId }) => noticeId === last) ?? -1;
-  const below = at === -1 ? [] : (held?.notices.slice(at + 1) ?? []);
-  return held === null || newest.next === null || below.length === 0
-    ? newest
-    : { notices: [...newest.notices, ...below], next: held.next };
-}
+const idOf = ({ noticeId }: InboxNotice): string => noticeId;
+const paged = ({ notices, next }: NonNullable<Held['list']>) => ({ rows: notices, next });
 
 export function useInbox(api: Requests, open: boolean): InboxState {
   const [held, setHeld] = useState<Held>({
@@ -97,7 +91,12 @@ export function useInbox(api: Requests, open: boolean): InboxState {
         setHeld((before) => (before.current ? before : { ...before, failure }));
         return;
       }
-      const list = keepPlace ? onTop(result.data, own.list) : result.data;
+      const { rows, next } = onTop(
+        paged(result.data),
+        keepPlace && own.list !== null ? paged(own.list) : null,
+        idOf,
+      );
+      const list = { notices: rows, next };
       own.list = list;
       own.current = true;
       setHeld(({ unseen }) => ({
